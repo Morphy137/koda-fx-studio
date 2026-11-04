@@ -1,0 +1,13 @@
+{
+  "app": {
+    "title": "Fifine Studio",
+    "subtitle": "Estudio de voz para el Fifine K688",
+    "version": "Versión {version}",
+    "status": {
+      "scaffold": "Estructura del proyecto lista. El motor de audio llega en la Fase 1."
+    }
+  },
+  "ui": {
+    "language": "Idioma"
+  }
+}

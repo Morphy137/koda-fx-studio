@@ -1,0 +1,41 @@
+# Fifine Studio
+
+Software personal de voz para el micrófono **Fifine K688**: limpieza de voz, cambiador de voz (clásico e IA), soundboard, compartir pantalla con audio sin eco ("Stream Safe") y control del hardware.
+
+> Uso personal. Windows 10 2004+ / Windows 11 x64.
+
+## Estructura
+```
+crates/
+  dsp/            Bloques DSP en tiempo real (filtros, dinámica, medidores)
+  audio-engine/   WASAPI, hilo de audio en tiempo real, grafo de procesamiento
+  voice-fx/       Efectos de voz: pitch, formantes, robot, vocoder, reverb, IA
+  routing/        Loopback por proceso, enrutamiento por app, Stream Safe
+  device-k688/    USB Audio Class + HID del K688
+  core-service/   Orquestación, presets, ajustes, API para la UI
+app/              Tauri 2 + SvelteKit (UI)
+  src/lib/i18n/   Traducciones (en, es)
+docs/             Propuesta, roadmap, ADRs, protocolo del K688
+tools/            Scripts de ingeniería inversa y diagnóstico
+```
+
+## Requisitos
+- Rust stable (MSVC) + Visual Studio Build Tools 2022
+- Node.js 20+
+- WebView2 (incluido en Windows 11)
+- [VB-Cable](https://vb-audio.com/Cable/) (desde la Fase 1)
+
+## Desarrollo
+```powershell
+cargo test --workspace
+cargo clippy --workspace --all-targets
+cd app
+npm install
+npm run tauri dev
+```
+
+## Documentación
+- [Propuesta](docs/proposal.md)
+- [Roadmap a la 1.0](docs/roadmap.md)
+- [Decisiones de arquitectura](docs/adr/)
+- [Protocolo del K688](docs/protocol-k688.md)

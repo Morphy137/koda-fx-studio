@@ -1,0 +1,13 @@
+{
+  "app": {
+    "title": "Fifine Studio",
+    "subtitle": "Voice studio for the Fifine K688",
+    "version": "Version {version}",
+    "status": {
+      "scaffold": "Project scaffold ready. Audio engine arrives in Phase 1."
+    }
+  },
+  "ui": {
+    "language": "Language"
+  }
+}
