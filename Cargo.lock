@@ -1040,6 +1040,13 @@ dependencies = [
 [[package]]
 name = "fs-audio-engine"
 version = "0.1.0"
+dependencies = [
+ "fs-dsp",
+ "rtrb",
+ "serde",
+ "thiserror 2.0.21",
+ "windows",
+]
 
 [[package]]
 name = "fs-core-service"
@@ -1055,6 +1062,10 @@ version = "0.1.0"
 [[package]]
 name = "fs-dsp"
 version = "0.1.0"
+dependencies = [
+ "rtrb",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "fs-hid-monitor"

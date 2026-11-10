@@ -1,0 +1,229 @@
+//! Monitor thread: plays the processed voice to the monitoring device (shared mode).
+//!
+//! The stream is opened only while monitoring is enabled and released again after the gain has
+//! faded to silence, so nothing is rendered to the monitoring device while monitoring is off.
+//! Opening and closing happen between streams (setup phase); the loop that services the device
+//! never allocates, locks or logs.
+
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use rtrb::Consumer;
+use windows::Win32::Media::Audio::IMMDeviceEnumerator;
+
+use super::{
+    E_FAIL_BITS, EVENT_WAIT_TIMEOUT_MS, ExitGuard, RealtimeThread, SetupMessage, SetupSender,
+    enter_realtime_thread, fill_levels, spawn_error, wait_for_start_gate,
+};
+use crate::devices::DeviceInfo;
+use crate::drift::{DriftCompensator, DriftSettings, MONITOR_FILL_MARGIN_MS};
+use crate::error::{EngineError, Result, hresult_bits};
+use crate::format::ENGINE_SAMPLE_RATE;
+use crate::gain::SmoothedGain;
+use crate::render::{MonoSource, RenderLoop};
+use crate::shared::SharedState;
+use crate::status::StreamRole;
+use crate::streams::open_monitor;
+use crate::sys::{WaitOutcome, create_enumerator};
+
+/// How often the idle thread checks whether monitoring was switched on.
+const IDLE_POLL: Duration = Duration::from_millis(50);
+/// Fill level used until the capture period is known (replaced when a stream starts).
+const PLACEHOLDER_FILL_FRAMES: usize = 1;
+
+pub struct MonitorArgs {
+    pub shared: Arc<SharedState>,
+    pub endpoint: DeviceInfo,
+    pub ring: Consumer<f32>,
+    pub setup: SetupSender,
+}
+
+pub fn spawn(args: MonitorArgs) -> Result<JoinHandle<()>> {
+    thread::Builder::new()
+        .name("fs-monitor".to_owned())
+        .spawn(move || thread_main(args))
+        .map_err(|error| spawn_error(StreamRole::Monitor, &error))
+}
+
+fn thread_main(args: MonitorArgs) {
+    let _exit = ExitGuard::new(Arc::clone(&args.shared), StreamRole::Monitor);
+    let setup = args.setup.clone();
+    match MonitorWorker::prepare(args) {
+        Ok(worker) => worker.run(),
+        Err(error) => {
+            let _ = setup.send(SetupMessage::Failed { error });
+        }
+    }
+}
+
+/// Reads the monitor ring, applies the smoothed monitor gain and handles the on/off lifecycle.
+struct MonitorSource {
+    compensator: DriftCompensator,
+    gain: SmoothedGain,
+    shared: Arc<SharedState>,
+}
+
+impl MonitorSource {
+    /// True once monitoring is off and the fade-out has reached silence.
+    fn ready_to_close(&self) -> bool {
+        !self.shared.monitor_enabled() && self.gain.is_silent()
+    }
+
+    /// Returns to the idle state: nothing queued, capture stops feeding the ring.
+    fn reset_for_close(&mut self) {
+        self.compensator.flush();
+        self.gain.reset_to_silence();
+        self.shared.set_monitor_feed(false);
+        self.shared.monitor.mark_idle();
+    }
+}
+
+impl MonoSource for MonitorSource {
+    fn fill(&mut self, out: &mut [f32]) -> bool {
+        let enabled = self.shared.monitor_enabled();
+        if !enabled && self.gain.is_silent() {
+            self.compensator.flush();
+            self.shared.set_monitor_feed(false);
+            return false;
+        }
+        if enabled {
+            self.shared.set_monitor_feed(true);
+        }
+        let report = self.compensator.pull(out);
+        self.shared
+            .monitor
+            .record_pull(&report, self.compensator.is_primed());
+        if !report.audible {
+            return false;
+        }
+        let target = if enabled {
+            self.shared.monitor_gain_linear()
+        } else {
+            0.0
+        };
+        self.gain.apply(out, target);
+        if report.underrun_frames > 0 {
+            // Fade back in after the re-priming instead of jumping to the old gain.
+            self.gain.reset_to_silence();
+        }
+        true
+    }
+}
+
+/// Field order matters: the stream is released before MMCSS and COM are torn down.
+struct MonitorWorker {
+    pending: Option<RenderLoop>,
+    source: MonitorSource,
+    endpoint: DeviceInfo,
+    enumerator: IMMDeviceEnumerator,
+    setup: SetupSender,
+    shared: Arc<SharedState>,
+    _realtime: RealtimeThread,
+}
+
+impl MonitorWorker {
+    /// Opens the stream right away only if monitoring is already enabled; otherwise the thread
+    /// idles without touching the device.
+    fn prepare(args: MonitorArgs) -> Result<Self> {
+        let realtime = enter_realtime_thread()?;
+        let enumerator = create_enumerator()?;
+        let settings = DriftSettings::new(
+            ENGINE_SAMPLE_RATE,
+            PLACEHOLDER_FILL_FRAMES,
+            PLACEHOLDER_FILL_FRAMES,
+        );
+        let mut worker = Self {
+            pending: None,
+            source: MonitorSource {
+                compensator: DriftCompensator::new(args.ring, settings),
+                gain: SmoothedGain::new(),
+                shared: Arc::clone(&args.shared),
+            },
+            endpoint: args.endpoint,
+            enumerator,
+            setup: args.setup,
+            shared: args.shared,
+            _realtime: realtime,
+        };
+        if worker.shared.monitor_enabled() {
+            worker.pending = Some(worker.open_stream()?);
+        }
+        Ok(worker)
+    }
+
+    fn open_stream(&self) -> Result<RenderLoop> {
+        let opened = open_monitor(&self.enumerator, &self.endpoint)?;
+        self.setup
+            .send(SetupMessage::Opened(opened.info.clone()))
+            .map_err(|_| EngineError::ThreadEnded {
+                role: StreamRole::Monitor,
+            })?;
+        Ok(RenderLoop::new(opened))
+    }
+
+    fn run(mut self) {
+        if !wait_for_start_gate(&self.shared) {
+            return;
+        }
+        while !self.shared.stop_requested() {
+            let render = match self.pending.take() {
+                Some(render) => render,
+                None => match self.open_when_enabled() {
+                    Some(render) => render,
+                    None => continue,
+                },
+            };
+            self.play(render);
+        }
+    }
+
+    /// Idles until monitoring is switched on, then opens the stream. `None` means "check again".
+    fn open_when_enabled(&self) -> Option<RenderLoop> {
+        if !self.shared.monitor_enabled() {
+            thread::park_timeout(IDLE_POLL);
+            return None;
+        }
+        match self.open_stream() {
+            Ok(render) => Some(render),
+            Err(error) => {
+                let hresult = error.hresult().unwrap_or(E_FAIL_BITS);
+                self.shared.record_fatal(StreamRole::Monitor, hresult);
+                None
+            }
+        }
+    }
+
+    /// Runs one stream until monitoring is off and faded out, a stop is requested or it fails.
+    fn play(&mut self, mut render: RenderLoop) {
+        let (target, priming) = fill_levels(
+            &self.shared,
+            MONITOR_FILL_MARGIN_MS,
+            render.request_frames(),
+        );
+        self.source.compensator.set_fill_levels(target, priming);
+        if let Err(error) = render.start() {
+            self.shared
+                .record_fatal(StreamRole::Monitor, hresult_bits(&error));
+            return;
+        }
+        self.shared.set_monitor_stream_open(true);
+
+        while !self.shared.stop_requested() && !self.source.ready_to_close() {
+            match render.wait(EVENT_WAIT_TIMEOUT_MS) {
+                WaitOutcome::Signaled => {
+                    if let Err(error) = render.service(&mut self.source) {
+                        self.shared
+                            .record_fatal(StreamRole::Monitor, hresult_bits(&error));
+                    }
+                }
+                WaitOutcome::TimedOut => {}
+                WaitOutcome::Failed => self.shared.record_fatal(StreamRole::Monitor, E_FAIL_BITS),
+            }
+        }
+        render.stop();
+        drop(render);
+        self.shared.set_monitor_stream_open(false);
+        self.source.reset_for_close();
+    }
+}
