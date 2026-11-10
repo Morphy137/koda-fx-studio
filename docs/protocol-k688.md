@@ -7,6 +7,7 @@
 |---|---|
 | VID / PID | `0x3142` / `0x0068` |
 | Producto USB | `fifine Microphone` |
+| Fabricante USB | `MV-SILICON` (verificado 2026-11-10 con `tools/hid-monitor`) |
 | Serial | `20190808` |
 | Driver | Genérico de Windows (`usb.inf`, `wdma_usb.inf`, `input.inf`) |
 | Versión UAC | _Pendiente (0.1)._ `wdma_usb.inf` sugiere USB Audio Class 1; confirmar con `bcdADC`. |
@@ -21,7 +22,7 @@
 ## Interfaces
 | MI | Clase | Detalle |
 |---|---|---|
-| `MI_00` | USB Audio Class (control) | Captura mono 24-bit / 48 kHz; reproducción estéreo 24-bit / 48 kHz (jack de audífonos) |
+| `MI_00` | USB Audio Class (control) | Captura 24-bit / 48 kHz; reproducción estéreo 24-bit / 48 kHz (jack de audífonos). Windows expone la captura en modo compartido como 2 canales, float 32, 48 kHz (medido 2026-11-10); falta confirmar con el descriptor si el dispositivo es mono o estéreo. |
 | `MI_01`, `MI_02` | _Pendiente (0.1)_ | Presumiblemente las interfaces de streaming de audio (captura y reproducción); confirmar con el volcado de descriptores |
 | `MI_03` | HID Consumer Control | `UsagePage 0x000C`, `Usage 0x0001`, Input 2 bytes |
 | `MI_04` | HID Vendor-defined | `UsagePage 0xFF00`, `Usage 0x55AA`, Input 257 / Output 257 / Feature 9 bytes |
@@ -42,14 +43,56 @@ _Pendiente (0.2): qué cambia al tocarlo._
 | Captura en silencio digital (muestras en cero) | — | — |
 
 ## HID Consumer Control (MI_03)
-_Pendiente: mapear qué reportes envían el mute táctil y las perillas._
+
+Report descriptor (33 bytes, verificado 2026-11-10 con `cargo run -p fs-hid-monitor -- list`):
+```
+05 0c 09 01 a1 01 09 e9 09 ea 09 b5 09 b6 09 e2
+09 b3 09 cd 09 b7 15 00 25 01 75 01 95 08 81 42
+c0
+```
+
+Un solo reporte de entrada de **1 byte**, sin Report ID (Windows antepone un byte `00`, de ahí los 2 bytes). Cada bit es un botón de Consumer Control:
+
+| Bit | Usage | Significado estándar |
+|---|---|---|
+| 0 | `0xE9` | Subir volumen |
+| 1 | `0xEA` | Bajar volumen |
+| 2 | `0xB5` | Pista siguiente |
+| 3 | `0xB6` | Pista anterior |
+| 4 | `0xE2` | Mute |
+| 5 | `0xB3` | Avance rápido |
+| 6 | `0xCD` | Reproducir / pausar |
+| 7 | `0xB7` | Detener |
+
+Son teclas multimedia que Windows interpreta por su cuenta (volumen y mute **del sistema**, no del micrófono). No hay ningún campo para la posición de las perillas. El descriptor parece genérico del chip: falta comprobar qué bits usa de verdad el K688.
+
+_Pendiente (0.2): tocar el mute y girar las perillas con `monitor` en marcha y anotar qué reportes aparecen._
 
 | Acción física | Reporte (hex) | Notas |
 |---|---|---|
 | — | — | — |
 
 ## HID Vendor (MI_04)
-_Pendiente: volcar el report descriptor y leer el feature report (solo lectura)._
+
+Report descriptor (50 bytes, verificado 2026-11-10):
+```
+06 00 ff 0a aa 55 a1 01 09 01 15 00 26 ff 00 75
+08 96 00 01 81 02 09 01 15 00 26 ff 00 75 08 96
+00 01 91 02 09 01 15 00 26 ff 00 75 08 95 08 b1
+02 c0
+```
+
+| Reporte | Tamaño | Notas |
+|---|---|---|
+| Input | 256 bytes | Sin Report ID; bytes opacos (0–255) |
+| Output | 256 bytes | Sin Report ID. **No escribir.** |
+| Feature | 8 bytes | Sin Report ID. Aún no leído. |
+
+El descriptor no describe ningún campo: es un túnel de bytes sin estructura. En 5 segundos de escucha pasiva, sin tocar el micrófono, no emitió ningún reporte de entrada.
+
+**Hipótesis (sin confirmar):** el fabricante USB es `MV-SILICON` (Shanghai Mountain View Silicon), que fabrica SoC de audio con DSP. Ese fabricante tiene una herramienta de PC para ajustar los efectos del chip por USB HID (ACPWorkbench). Si este canal es ese protocolo, serviría para configurar el DSP interno más que para actualizar firmware, y podría existir documentación o un SDK de referencia. Es una pista para la tarea 0.3, no un permiso para escribir.
+
+_Pendiente: leer el feature report (solo lectura, con `--read-feature 0`) cuando el dueño lo autorice._
 
 **Software oficial de referencia:** _pendiente (0.3): anotar si existe alguna utilidad de Fifine para el K688. Si no existe, este canal queda en solo lectura de forma definitiva._
 

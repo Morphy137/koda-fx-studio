@@ -71,6 +71,8 @@ flowchart LR
 
 > Las herramientas en Rust (`tools/hid-monitor`, `tools/latency-probe`) son crates binarios y se agregan a `members` en el `Cargo.toml` raíz al crearlas.
 
+> **Avance (2026-11-10):** las herramientas de 0.2 y 0.4 y el workflow de 0.9 están escritos, y los descriptores HID de 0.1 están documentados. Ninguna casilla se marca todavía: falta la parte manual de cada tarea. El detalle está en `docs/research/phase-0.md`.
+
 ### Entregables
 `docs/protocol-k688.md` completo para lectura, `docs/research/phase-0.md` con mediciones y conclusiones, las herramientas en `tools/` y el workflow de CI.
 
@@ -260,3 +262,4 @@ Una semana de uso diario sin fallos.
 |---|---|---|---|
 | 2026-11-04 | — | Propuesta, decisión de stack (Rust + Tauri), estructura del workspace, repo privado en GitHub | Empezar la Fase 0 (tareas 0.1 y 0.2) |
 | 2026-11-10 | — | Revisión de la documentación: propuesta alineada con los ADRs, sin Wave Link, WASAPI compartido, monitoreo por los audífonos del PC (adelantado a 1.8), hardware en solo lectura, crates `soundboard` y `voice-ai`, CI y prototipo de RVC agregados a la Fase 0 | Empezar la Fase 0 (tareas 0.7 y 0.9, luego 0.1 y 0.2) |
+| 2026-11-10 | 0 | `tools/hid-monitor` (solo lectura) y `tools/latency-probe` (WASAPI compartido), workflow de CI, descriptores HID documentados. Medido: período fijo de 10 ms en modo compartido en todos los dispositivos; fabricante del chip MV-SILICON | Instalar VB-Cable y quitar Wave Link (0.7); mapear mute y perillas con `hid-monitor`; correr `latency-probe run`; volcar descriptores UAC con USBTreeView |
