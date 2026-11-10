@@ -21,14 +21,17 @@ tools/            Scripts de ingeniería inversa y diagnóstico
 
 ## Requisitos
 - Rust stable (MSVC) + Visual Studio Build Tools 2022
-- Node.js 20+
+- Node.js 20.19+ o 22.12+
 - WebView2 (incluido en Windows 11)
-- [VB-Cable](https://vb-audio.com/Cable/) (desde la Fase 1)
+- [VB-Cable](https://vb-audio.com/Cable/) (desde la Fase 0)
+
+No requiere ni usa Elgato Wave Link: la app lo reemplaza.
 
 ## Desarrollo
 ```powershell
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo clippy --workspace --all-targets
 cd app
 npm install
 npm run tauri dev
