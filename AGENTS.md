@@ -7,15 +7,20 @@ Project-specific rules for any AI agent working in this repository. Global user 
 - Owner: Morphy137. Not distributed. Private GitHub repo.
 - Source of truth for scope: `docs/proposal.md`. Source of truth for progress: `docs/roadmap.md` (update checkboxes and the "Session log" at the end of every session).
 
+## Environment assumptions
+- The K688 is connected over **USB-C straight to the PC**. Nothing is plugged into the microphone's headphone jack: the owner's headphones are connected to the PC and are the default output. Monitoring goes there by default.
+- The app **replaces Elgato Wave Link**, which is uninstalled. Never depend on, or route through, third-party software with overlapping functionality (Wave Link, Voicemod, etc.). The only external dependencies are signed VB-Audio virtual audio drivers.
+
 ## Stack (see `docs/adr/`)
 - Rust workspace (`crates/*`) + Tauri 2 app (`app/src-tauri`) + SvelteKit 5 / TypeScript UI (`app/src`).
 - Virtual devices: **VB-Cable** (signed). **Never** propose self-signed / test-signed kernel drivers: kernel anti-cheats (Vanguard, FACEIT, EAC, BattlEye) block test-signing mode.
 
 ## Architecture constraints
 - `crates/dsp`, `crates/voice-fx`: pure DSP, no I/O, no OS calls. Unit-test every module.
+- Anything that does I/O gets its own crate, created when its phase starts: `crates/soundboard` (file decoding, Phase 5) and `crates/voice-ai` (ONNX inference, model loading, worker threads, Phase 8). Rust tools under `tools/` are binary crates added to the workspace `members`.
 - **Real-time audio thread rules**: no allocation, no locks/mutexes, no blocking I/O, no logging, no panics in the audio callback. Use preallocated buffers, lock-free SPSC ring buffers and atomics for parameter changes. Flush denormals.
-- `crates/audio-engine`: WASAPI only (via the `windows` crate). Audio thread registered with MMCSS "Pro Audio".
-- `crates/device-k688`: HID **read-only by default**. Any write to the vendor channel (`UsagePage 0xFF00`, `Usage 0x55AA`) must be documented in `docs/protocol-k688.md` first and gated behind an explicit expert flag. Never fuzz or brute-force writes (risk of bricking).
+- `crates/audio-engine`: WASAPI only (via the `windows` crate), always in **shared mode** (the microphone must stay usable by other apps; never open a device in exclusive mode). Audio thread registered with MMCSS "Pro Audio".
+- `crates/device-k688`: HID **read-only by default**. Any write to the vendor channel (`UsagePage 0xFF00`, `Usage 0x55AA`) must be documented in `docs/protocol-k688.md` first, backed by a capture of official vendor software, and gated behind an explicit expert flag. Never fuzz or brute-force writes (risk of bricking). Hardware features are optional: the app must work fully with audio only.
 - `crates/core-service`: the only crate the Tauri layer talks to.
 - UI strings: never hardcoded. Use `t("semantic.key")` from `app/src/lib/i18n` and add keys to both `en.json` and `es.json`.
 - Prefer MIT/BSD/Apache dependencies (personal use, but keep it clean). Ask before adding heavy dependencies.
@@ -23,9 +28,9 @@ Project-specific rules for any AI agent working in this repository. Global user 
 ## Commands
 ```powershell
 # From repo root
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo clippy --workspace --all-targets
-cargo fmt --all
 # From app/
 npm run check      # svelte-check (types)
 npm run tauri dev  # run the app

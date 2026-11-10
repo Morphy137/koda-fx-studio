@@ -11,9 +11,11 @@ flowchart LR
     F1 --> F3["F3 UI base premium"]
     F2 --> F4["F4 Voice FX"]
     F3 --> F4
-    F4 --> F5["F5 Soundboard + monitoreo"]
-    F1 --> F6["F6 Stream Safe"]
+    F4 --> F5["F5 Soundboard"]
+    F0 --> F6["F6 Stream Safe"]
+    F1 --> F6
     F0 --> F7["F7 Hardware K688"]
+    F3 --> F7
     F2 --> F8["F8 IA: denoise + voz"]
     F5 --> F9["F9 Pulido y 1.0"]
     F6 --> F9
@@ -23,21 +25,27 @@ flowchart LR
 
 | Fase | Nombre | Rama | Sesiones est. | Resultado visible |
 |---|---|---|---|---|
-| 0 | Investigación y prototipos | `chore/phase-0-research` | 1–2 | Protocolo documentado y viabilidad confirmada |
-| 1 | Motor de audio | `feature/audio-engine` | 2–3 | Tu voz pasa por la app y llega a Discord |
+| 0 | Investigación y prototipos | `chore/phase-0-research` | 2–3 | Protocolo documentado, viabilidad confirmada y CI funcionando |
+| 1 | Motor de audio | `feature/audio-engine` | 2–3 | Tu voz pasa por la app, llega a Discord y te escuchas en tus audífonos |
 | 2 | Cadena de voz | `feature/voice-chain` | 2–3 | Voz limpia: puerta de ruido, EQ, compresor, denoise |
 | 3 | UI base premium | `feature/ui-foundation` | 2–3 | App bonita con medidores y controles reales |
 | 4 | Voice FX | `feature/voice-fx` | 3–4 | Cambiador de voz con presets y atajos |
-| 5 | Soundboard + monitoreo | `feature/soundboard` | 1–2 | Sonidos por tecla, escucharte con efectos |
+| 5 | Soundboard | `feature/soundboard` | 1–2 | Sonidos por tecla en Discord y en tus audífonos |
 | 6 | Stream Safe | `feature/stream-safe` | 2 | Compartir pantalla con audio sin eco |
-| 7 | Hardware K688 | `feature/k688-hardware` | 1–3 | Mute y LED sincronizados, ganancia |
+| 7 | Hardware K688 | `feature/k688-hardware` | 1–2 | Mute sincronizado y estado del micrófono en la app (solo lectura) |
 | 8 | IA | `feature/ai-voice` | 3–4 | DeepFilterNet + voz IA (RVC) en la GPU AMD |
 | 9 | Pulido y 1.0 | `chore/release-1.0` | 2 | Instalable, perfiles, asistente, inicio con Windows |
 
-**Total estimado:** 19–28 sesiones. El orden F2 ↔ F3 y F6 ↔ F7 puede intercambiarse.
+**Total estimado:** 20–28 sesiones. El orden F6 ↔ F7 puede intercambiarse. F3 puede empezar en paralelo con F2 (sistema de diseño y componentes), pero su criterio de aceptación necesita la F2 terminada.
+
+### Supuestos de entorno (decididos el 2026-11-10)
+- El K688 va por **USB-C directo al PC**. No hay audífonos en el jack del micrófono: los audífonos están conectados al PC y son la salida principal.
+- **Wave Link se desinstala**; la app lo reemplaza. No se depende de software con la misma función, solo de drivers de VB-Audio.
+- WASAPI en **modo compartido** siempre: el micrófono sigue disponible para otras apps.
 
 ### Definición de "terminado" (aplica a todas las fases)
-- `cargo test --workspace` y `cargo clippy --workspace --all-targets` sin errores; `npm run check` sin errores.
+- `cargo fmt --all --check`, `cargo test --workspace` y `cargo clippy --workspace --all-targets -- -D warnings` sin errores ni advertencias; `npm run check` sin errores.
+- CI en verde (desde que exista, tarea 0.9).
 - Textos nuevos en `en.json` y `es.json`.
 - Rama fusionada a `development` y casillas actualizadas aquí.
 - Probado a mano con el K688 real (cuando aplique).
@@ -47,20 +55,27 @@ flowchart LR
 ## Fase 0 — Investigación y prototipos
 **Objetivo:** eliminar las incógnitas técnicas antes de construir.
 
+### Orden sugerido
+0.7 y 0.9 primero (preparan el entorno); después 0.1–0.3 (hardware), 0.4–0.6 (audio) y 0.8 (IA).
+
 ### Tareas
-- [ ] **0.1 Descriptores USB:** volcar los descriptores UAC (Feature Units, rangos de volumen y mute) y el HID report descriptor de `MI_03` y `MI_04` → `docs/protocol-k688.md`.
-- [ ] **0.2 HID pasivo:** herramienta `tools/hid-monitor` (Rust + `hidapi`, **solo lectura**) que imprime los reportes de entrada. Mapear mute táctil, perilla de ganancia, perilla de audífonos y conexión/desconexión del jack.
-- [ ] **0.3 Captura USB:** con Wireshark + USBPcap, capturar el tráfico al usar el mute y las perillas. Buscar si Fifine tiene alguna utilidad oficial (firmware) y capturar lo que envía.
-- [ ] **0.4 Prototipo WASAPI:** `tools/latency-probe` que captura del K688 y reproduce en VB-Cable. Medir la latencia con buffers de 3, 5 y 10 ms (modo compartido vs. `IAudioClient3` de bajo período).
+- [ ] **0.1 Descriptores USB:** volcar con `USBTreeView` los descriptores UAC (versión UAC, `bcdDevice`, terminales, Feature Units, rangos de volumen y mute) y el HID report descriptor de `MI_03` y `MI_04` → `docs/protocol-k688.md`. Documentar también `MI_01` y `MI_02`. Revisar la topología: si existe una ruta de monitoreo directo (micrófono → jack) aparecerá aquí como control estándar.
+- [ ] **0.2 HID pasivo:** herramienta `tools/hid-monitor` (Rust + `hidapi`, **solo lectura**) que imprime los reportes de entrada. Mapear el mute táctil y las perillas de ganancia y de audífonos. Registrar también si el mute táctil cambia el estado de mute UAC o solo deja la captura en silencio digital.
+- [ ] **0.3 Captura USB:** con Wireshark + USBPcap, capturar el tráfico al usar el mute y las perillas. Confirmar si Fifine tiene alguna utilidad oficial para el K688 (firmware o configuración). Si existe, capturar lo que envía; si no, dejar asentado en el protocolo que el canal vendor queda en solo lectura.
+- [ ] **0.4 Prototipo WASAPI** (requiere 0.7): `tools/latency-probe` que captura del K688 y reproduce en VB-Cable, en **modo compartido**. Consultar con `IAudioClient3::GetSharedModeEnginePeriod` el período mínimo real de cada dispositivo (con el driver USB Audio Class 1 de Windows es probable que no baje de 10 ms). Medir la latencia de punta a punta, incluido el buffer interno de VB-Cable, y documentar el método de medición.
 - [ ] **0.5 Prototipo de loopback por proceso:** capturar el audio de **un** proceso (por ejemplo, el navegador) y luego excluir uno (Discord).
-- [ ] **0.6 Prueba de Discord (Stream Safe):** documentar qué captura Discord al compartir *pantalla completa* frente a *una ventana*, y si capta el audio de otro dispositivo de salida que no sea el predeterminado. Probar con y sin Wave Link.
-- [ ] **0.7 Instalar VB-Cable** y verificar que Discord lo ve como micrófono.
+- [ ] **0.6 Prueba de Discord (Stream Safe):** con el prototipo de 0.4 reproduciendo tu voz en `CABLE Input` y en tus audífonos, compartir en Discord *pantalla completa* y luego *una ventana*, y anotar en cada caso si quien mira la transmisión oye: (a) las voces de la llamada, (b) tu voz por el monitoreo en la salida principal, (c) tu voz por lo que se reproduce en `CABLE Input`. Repetir con el monitoreo en una salida que no sea la principal. Hacerlo **sin Wave Link** (ya desinstalado).
+- [ ] **0.7 Instalar VB-Cable** y verificar que Discord lo ve como micrófono. Configurar ambos extremos a 48 kHz. Desinstalar Wave Link.
+- [ ] **0.8 Prototipo de voz IA:** medir RVC en ONNX Runtime con DirectML en la RX 9060 XT (tiempo de inferencia por bloque, uso de GPU con un juego abierto). Es el riesgo principal del proyecto: si no alcanza, se decide aquí el plan alternativo de la Fase 8.
+- [ ] **0.9 CI:** workflow de GitHub Actions en `windows-latest` con `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` y `npm run check`, en cada push y pull request hacia `development` y `main`.
+
+> Las herramientas en Rust (`tools/hid-monitor`, `tools/latency-probe`) son crates binarios y se agregan a `members` en el `Cargo.toml` raíz al crearlas.
 
 ### Entregables
-`docs/protocol-k688.md` completo para lectura, `docs/research/phase-0.md` con mediciones y conclusiones, y las herramientas en `tools/`.
+`docs/protocol-k688.md` completo para lectura, `docs/research/phase-0.md` con mediciones y conclusiones, las herramientas en `tools/` y el workflow de CI.
 
 ### Criterio de aceptación
-Latencia de captura a VB-Cable ≤ 20 ms confirmada; mapa de reportes HID de los controles físicos; estrategia de Stream Safe validada con Discord.
+Latencia de captura a VB-Cable **medida** y presupuesto de latencia fijado con esos datos (actualizar la propuesta y los criterios de las Fases 1 y 4); mapa de reportes HID de los controles físicos; comportamiento de Discord documentado y estrategia de Stream Safe elegida; viabilidad de RVC con DirectML decidida.
 
 ---
 
@@ -70,15 +85,16 @@ Latencia de captura a VB-Cable ≤ 20 ms confirmada; mapa de reportes HID de los
 ### Tareas
 - [ ] **1.1 Enumeración de dispositivos:** `IMMDeviceEnumerator`; listar entradas y salidas, detectar el K688 por `VID_3142&PID_0068` y VB-Cable por nombre o ID.
 - [ ] **1.2 Hot-plug:** `IMMNotificationClient`; reconectar automáticamente si se desconecta el K688 o cambia el dispositivo predeterminado.
-- [ ] **1.3 Captura y render con WASAPI** en modo evento, a 48 kHz en `f32` interno; conversión 24-bit → f32 y mono → estéreo.
+- [ ] **1.3 Captura y render con WASAPI** en **modo compartido** y por eventos, a 48 kHz en `f32` interno; conversión de formato y mono → estéreo. El motor acepta cualquier dispositivo de captura, no solo el K688.
 - [ ] **1.4 Hilo en tiempo real:** MMCSS "Pro Audio", flush de denormales (FTZ/DAZ), sin asignaciones de memoria.
 - [ ] **1.5 Buffers lock-free:** ring buffer SPSC (`rtrb`) entre captura y render; compensación de deriva de reloj entre dispositivos (resampling adaptativo con `rubato`).
-- [ ] **1.6 Grafo de procesamiento:** trait `Processor { fn process(&mut self, block: &mut AudioBlock) }`, cadena ordenable, cambios de parámetros por mensajes lock-free (UI → audio) y medidores (audio → UI).
+- [ ] **1.6 Grafo de procesamiento:** trait `Processor` con `prepare(sample_rate, max_block)` (aquí se reserva la memoria), `process(&mut self, block: &mut AudioBlock)`, `reset()` y `latency_samples()`. Cadena ordenable, cambios de parámetros por mensajes lock-free (UI → audio) y medidores (audio → UI). La cadena suma la latencia declarada por cada módulo.
 - [ ] **1.7 `core-service`:** API `start/stop`, selección de dispositivos y suscripción a medidores. Comandos de Tauri y eventos a ~30 Hz.
-- [ ] **1.8 Tests:** pruebas de la cadena con señales sintéticas (sin hardware) y un test manual documentado.
+- [ ] **1.8 Monitoreo básico:** segunda salida hacia un dispositivo elegido (por defecto, los audífonos del PC) para escuchar la voz procesada, con volumen e interruptor. Es un tercer reloj: necesita su propio ring buffer y compensación de deriva. Hace falta desde ya para ajustar a oído las Fases 2 y 4.
+- [ ] **1.9 Tests:** pruebas de la cadena con señales sintéticas (sin hardware) y un test manual documentado.
 
 ### Criterio de aceptación
-Hablando por el K688 con la cadena vacía, Discord recibe la voz por "CABLE Output" sin cortes durante 30 minutos; la reconexión del USB se recupera sola.
+Hablando por el K688 con la cadena vacía, Discord recibe la voz por "CABLE Output" sin cortes durante 30 minutos y te escuchas por el monitoreo; la latencia cumple el presupuesto fijado en la Fase 0; la reconexión del USB se recupera sola.
 
 ---
 
@@ -88,7 +104,7 @@ Hablando por el K688 con la cadena vacía, Discord recibe la voz por "CABLE Outp
 ### Tareas
 - [ ] **2.1 Biquads** (RBJ cookbook): HPF, LPF, peak, shelf; suavizado de coeficientes sin "clics".
 - [ ] **2.2 Puerta de ruido / expansor** con histéresis, hold y modo "aprender silencio" (umbral automático).
-- [ ] **2.3 Denoise RNNoise** (`nnnoiseless`, Rust puro) con mezcla dry/wet.
+- [ ] **2.3 Denoise RNNoise** (`nnnoiseless`, Rust puro) con mezcla dry/wet. Trabaja en tramas fijas de 480 muestras: usar una cola interna preasignada y declarar los 10 ms en `latency_samples()`. Verificar que no asigna memoria al procesar.
 - [ ] **2.4 EQ paramétrico de 8 bandas.**
 - [ ] **2.5 Compresor** feed-forward (knee suave, attack, release, ratio, makeup) y reporte de reducción de ganancia.
 - [ ] **2.6 De-esser** (compresor en 5–9 kHz con sidechain filtrado).
@@ -125,7 +141,7 @@ Toda la Fase 2 se controla desde la UI; uso de CPU de la UI en reposo < 2 %.
 **Objetivo:** reemplazar Voicemod para bromear.
 
 ### Tareas
-- [ ] **4.1 Pitch shift** en tiempo real (Signalsmith Stretch, MIT, vía binding C++ con `cc`, o PSOLA propio), de −12 a +12 semitonos.
+- [ ] **4.1 Pitch shift** en tiempo real, de −12 a +12 semitonos. Empezar midiendo la latencia y la calidad de Signalsmith Stretch (MIT, vía binding C++ con `cc`) con bloques cortos frente a un PSOLA propio, y elegir con esos datos: la configuración por defecto de Signalsmith usa bloques largos, pensados para música.
 - [ ] **4.2 Formantes** independientes del pitch (envolvente espectral por LPC o cepstrum).
 - [ ] **4.3 Robot / Dalek** (modulación en anillo + bitcrusher).
 - [ ] **4.4 Radio / teléfono / walkie** (paso banda + distorsión + estática + "beep" de PTT).
@@ -137,32 +153,36 @@ Toda la Fase 2 se controla desde la UI; uso de CPU de la UI en reposo < 2 %.
 - [ ] **4.10 Pantalla Efectos:** cuadrícula de voces con vista previa en vivo, favoritos y editor de preset (combinar módulos).
 
 ### Criterio de aceptación
-Cambio de preset sin cortes (crossfade); latencia agregada ≤ 25 ms con pitch shift.
+Cambio de preset sin cortes (crossfade); latencia agregada por el pitch shift dentro del presupuesto fijado tras la medición de 4.1 (referencia inicial: ≤ 40 ms).
 
 ---
 
-## Fase 5 — Soundboard y monitoreo
+## Fase 5 — Soundboard (`crates/soundboard`, crate nuevo)
+> La decodificación lee archivos, así que va en un crate propio: `dsp` y `voice-fx` son DSP puro, sin I/O. Los archivos se decodifican fuera del hilo de audio; el hilo de audio solo lee buffers ya cargados.
+
 ### Tareas
 - [ ] **5.1 Decodificación** WAV/MP3/OGG/FLAC (`symphonia`), precargados y resampleados a 48 kHz.
-- [ ] **5.2 Reproductor polifónico** mezclado en el micrófono virtual **y** en tu monitor; volumen por sonido; modos uno, repetir y detener.
+- [ ] **5.2 Reproductor polifónico** mezclado en el micrófono virtual **y** en tu monitoreo; volumen por sonido; modos uno, repetir y detener.
 - [ ] **5.3 Ducking** de la voz mientras suena un sonido (opcional).
 - [ ] **5.4 Atajos por sonido** y pantalla Soundboard (cuadrícula, arrastrar archivos, recortar inicio y fin).
-- [ ] **5.5 Monitoreo:** escuchar tu voz procesada por un dispositivo elegido. Por defecto, el jack del K688, que **no** es la salida principal, para que no lo capture Discord (ver Fase 6). Control de volumen y aviso de realimentación.
+- [ ] **5.5 Monitoreo, pulido:** mezcla de monitoreo independiente (voz y soundboard con volúmenes separados) y aviso de realimentación. El monitoreo básico ya existe desde la tarea 1.8.
 
 ### Criterio de aceptación
-Los sonidos se oyen en Discord y en tus audífonos; tu monitoreo no aparece al compartir pantalla.
+Los sonidos se oyen en Discord y en tus audífonos.
 
 ---
 
 ## Fase 6 — Stream Safe (`crates/routing`)
 **Objetivo:** compartir pantalla con audio sin que nadie se escuche a sí mismo, ni tú.
 
+> El diseño de esta fase depende del resultado de la tarea 0.6. Como los audífonos van al PC, el monitoreo sale por la salida principal y Discord podría capturarlo al compartir pantalla completa. Según lo que se mida, la solución será una de estas: compartir una ventana, silenciar el monitoreo mientras se comparte, o usar la mezcla Stream con un segundo cable.
+
 ### Tareas
 - [ ] **6.1 Loopback por proceso** (`ActivateAudioInterfaceAsync` + `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK`), en modo incluir y en modo excluir árbol de procesos.
 - [ ] **6.2 Lista de apps con audio** (`IAudioSessionManager2`) con icono, nombre y nivel en vivo.
 - [ ] **6.3 Enrutamiento por app:** asignar el dispositivo de salida de cada app (API de política de audio usada por Windows/EarTrumpet). Aislar el código no documentado detrás de un trait, con alternativa manual si falla.
-- [ ] **6.4 Asistente Stream Safe:** detectar la configuración riesgosa (Discord en un dispositivo Elgato o Wave Link, monitoreo en la salida principal o "Escuchar este dispositivo" activo) y ofrecer arreglarla con un clic.
-- [ ] **6.5 Mezcla Stream opcional** (para OBS): solo las apps elegidas.
+- [ ] **6.4 Asistente Stream Safe:** detectar la configuración riesgosa (Discord con salida en un dispositivo virtual, monitoreo activo mientras se comparte pantalla completa, o "Escuchar este dispositivo" activo) y ofrecer arreglarla con un clic.
+- [ ] **6.5 Mezcla Stream opcional** (para OBS): solo las apps elegidas. Requiere un **segundo cable virtual** (VB-Cable A+B); sin él, la opción aparece deshabilitada con la explicación.
 - [ ] **6.6 Indicador** en la UI: "Stream Safe ✓ / ⚠" con el motivo.
 
 ### Criterio de aceptación
@@ -171,27 +191,29 @@ Prueba real con amigos: compartir pantalla con audio de un video o juego, sin ec
 ---
 
 ## Fase 7 — Hardware K688 (`crates/device-k688`)
-> El alcance depende de lo descubierto en la Fase 0.
+> El alcance depende de lo descubierto en la Fase 0. Se asume **solo lectura**: la app funciona completa aunque el micrófono no exponga nada más que audio.
 
 ### Tareas
 - [ ] **7.1 Volumen y mute de captura** por UAC (`IAudioEndpointVolume`), sincronizados con la UI.
 - [ ] **7.2 Lectura HID** de los controles físicos (mute táctil y perillas, si se reportan) → eventos en `core-service`.
-- [ ] **7.3 Mute sincronizado:** el mute táctil también silencia el micrófono virtual, y el mute de la app enciende el LED (solo si el protocolo lo permite).
-- [ ] **7.4 Jack de audífonos:** activar el endpoint, controlar el volumen y detectar la conexión.
-- [ ] **7.5 Pantalla Dispositivo:** estado, firmware o serial, ganancia con "zona verde" guiada y pruebas de controles.
-- [ ] **7.6 Modo experto** (oculto): comandos del canal vendor documentados, con confirmación explícita.
+- [ ] **7.3 Mute sincronizado:** el mute táctil también silencia el micrófono virtual. Fuente del estado, en orden de preferencia según la Fase 0: reporte HID, estado de mute UAC o detección de silencio digital en la captura.
+- [ ] **7.4 Pantalla Dispositivo:** estado, firmware o serial, ganancia con "zona verde" guiada y pruebas de controles.
+- [ ] **7.5 (Opcional) Jack de audífonos del K688:** ofrecerlo como salida de monitoreo y controlar su volumen. Hoy no se usa: no hay audífonos conectados al micrófono.
+- [ ] **7.6 (Condicional) Escritura en el canal vendor:** encender el LED desde la app u otros comandos, en un modo experto oculto con confirmación explícita. **Solo** si la tarea 0.3 encontró una referencia oficial y los comandos están documentados en `docs/protocol-k688.md`. Si no, se descarta.
 
 ### Criterio de aceptación
-El estado de mute nunca se desincroniza entre el micrófono, la app y Discord.
+El estado de mute nunca se desincroniza entre el micrófono, la app y Discord. La dirección app → LED queda fuera del criterio.
 
 ---
 
-## Fase 8 — IA (`crates/voice-fx`, módulo `ai`)
+## Fase 8 — IA (`crates/voice-ai`, crate nuevo)
 **Objetivo:** denoise de alta calidad y voz IA en tu RX 9060 XT.
+
+> Va en un crate propio y no en `voice-fx`: carga modelos, usa la GPU y tiene hilos de trabajo, y `voice-fx` es DSP puro sin I/O. Parte del prototipo de la tarea 0.8.
 
 ### Tareas
 - [ ] **8.1 ONNX Runtime** (`ort`) con proveedor **DirectML**, descarga del runtime y detección de GPU con alternativa a CPU.
-- [ ] **8.2 DeepFilterNet 3** como denoise "Alta calidad" (alternativa a RNNoise), con medición de latencia y CPU/GPU.
+- [ ] **8.2 DeepFilterNet 3** como denoise "Alta calidad" (alternativa a RNNoise), con medición de latencia y CPU. Evaluar primero el crate nativo `deep_filter` (Rust, inferencia en CPU con `tract`): si sirve, no depende de 8.1 y esta tarea puede adelantarse a la Fase 2.
 - [ ] **8.3 Voz IA (RVC v2):**
   - [ ] Exportar a ONNX el extractor de contenido (HuBERT/ContentVec), el detector de pitch (RMVPE) y el sintetizador.
   - [ ] Inferencia por bloques en un **hilo de trabajo aparte** (nunca en el hilo de audio), con crossfade entre bloques.
@@ -203,7 +225,7 @@ El estado de mute nunca se desincroniza entre el micrófono, la app y Discord.
 Voz IA estable con latencia ≤ 300 ms sin cortes durante 15 minutos de uso con un juego abierto.
 
 > [!WARNING]
-> Riesgo principal del proyecto: rendimiento de RVC con DirectML en RDNA4. La Fase 8 empieza con un prototipo de medición; si no alcanza, se evalúa un modelo más liviano o modo CPU con mayor latencia.
+> Riesgo principal del proyecto: rendimiento de RVC con DirectML en RDNA4. El prototipo de medición se adelantó a la Fase 0 (tarea 0.8); si no alcanza, se evalúa un modelo más liviano o modo CPU con mayor latencia.
 
 ---
 
@@ -224,6 +246,7 @@ Una semana de uso diario sin fallos.
 ---
 
 ## Después de la 1.0 (backlog)
+- Mezclador completo por app (canales Sistema, Juego, Navegador, Música y Chat; mezclas Monitor y Stream), con los cables virtuales adicionales que requiera.
 - Host de plugins VST3/CLAP.
 - Grabador local (voz cruda y procesada).
 - Overlay en juego (efecto activo y mute).
@@ -236,3 +259,4 @@ Una semana de uso diario sin fallos.
 | Fecha | Fase | Qué se hizo | Siguiente paso |
 |---|---|---|---|
 | 2026-11-04 | — | Propuesta, decisión de stack (Rust + Tauri), estructura del workspace, repo privado en GitHub | Empezar la Fase 0 (tareas 0.1 y 0.2) |
+| 2026-11-10 | — | Revisión de la documentación: propuesta alineada con los ADRs, sin Wave Link, WASAPI compartido, monitoreo por los audífonos del PC (adelantado a 1.8), hardware en solo lectura, crates `soundboard` y `voice-ai`, CI y prototipo de RVC agregados a la Fase 0 | Empezar la Fase 0 (tareas 0.7 y 0.9, luego 0.1 y 0.2) |
