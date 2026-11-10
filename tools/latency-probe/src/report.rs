@@ -2,6 +2,7 @@
 //!
 //! All functions are pure (they only build strings) so they can be unit-tested.
 
+use crate::queue_policy::target_padding_frames;
 use crate::stats::{LatencyEstimate, StatsSnapshot, linear_slope};
 use crate::stream::StreamReport;
 use crate::units::{frames_to_ms, hns_to_ms};
@@ -118,6 +119,8 @@ pub struct RunSummary<'a> {
     /// Average ring fill of each full second, in frames.
     pub per_second_fill: &'a [f64],
     pub elapsed_seconds: f64,
+    /// Render padding target the run was configured with, in device periods.
+    pub render_periods: u32,
 }
 
 pub fn format_run_summary(summary: &RunSummary<'_>) -> String {
@@ -151,7 +154,8 @@ pub fn format_run_summary(summary: &RunSummary<'_>) -> String {
 fn fill_lines(summary: &RunSummary<'_>, sample_rate: u32) -> Vec<String> {
     let Some(fill) = summary.snapshot.fill_summary() else {
         return vec![
-            "ring fill: never sampled (the render thread was never primed; no audio reached it)"
+            "ring fill: never sampled (the render thread was never primed: the ring never held one \
+             capture period plus one render request)"
                 .to_owned(),
         ];
     };
@@ -159,7 +163,14 @@ fn fill_lines(summary: &RunSummary<'_>, sample_rate: u32) -> Vec<String> {
     let max = fill.max_frames as f64;
     vec![
         format!(
-            "ring fill sampled at each render wake-up before reading ({} samples):",
+            "start-up backlog discarded when playback started: {}",
+            format_frames(
+                u32::try_from(summary.snapshot.startup_discarded_frames).unwrap_or(u32::MAX),
+                sample_rate
+            )
+        ),
+        format!(
+            "ring fill sampled at each render write before reading ({} samples):",
             fill.samples
         ),
         format!("  min {}", format_average_frames(min, sample_rate)),
@@ -203,6 +214,18 @@ fn drift_lines(summary: &RunSummary<'_>, sample_rate: u32) -> Vec<String> {
 fn latency_lines(summary: &RunSummary<'_>, sample_rate: u32) -> Vec<String> {
     let snapshot = &summary.snapshot;
     let mut lines = Vec::new();
+    let render_target = target_padding_frames(
+        summary.render.period_frames,
+        summary.render_periods,
+        summary.render.buffer_frames,
+    );
+    lines.push(format!(
+        "render padding target: {} device period(s) x {} fr = {} (device buffer {})",
+        summary.render_periods,
+        summary.render.period_frames,
+        format_frames(render_target, sample_rate),
+        format_frames(summary.render.buffer_frames, sample_rate),
+    ));
     if let Some(queue) = snapshot.average_render_queue_frames() {
         lines.push(format!(
             "render buffer padding after each write (avg): {}",
@@ -307,10 +330,12 @@ mod tests {
             snapshot: stats.snapshot(),
             per_second_fill: &per_second,
             elapsed_seconds: 3.0,
+            render_periods: 1,
         };
         let text = format_run_summary(&summary);
         assert!(text.contains("estimated end-to-end latency: 30.000 ms"));
         assert!(text.contains("formula: capture period + average ring fill"));
+        assert!(text.contains("render padding target: 1 device period(s) x 480 fr = 480 fr"));
         assert!(text.contains("ring-fill drift: +2.00 frames/s"));
     }
 
@@ -325,9 +350,11 @@ mod tests {
             snapshot: stats.snapshot(),
             per_second_fill: &[],
             elapsed_seconds: 1.0,
+            render_periods: 2,
         };
         let text = format_run_summary(&summary);
         assert!(text.contains("never sampled"));
+        assert!(text.contains("render padding target: 2 device period(s) x 480 fr = 960 fr"));
         assert!(text.contains("unavailable"));
         assert!(text.contains("not enough full seconds"));
     }

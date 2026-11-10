@@ -10,11 +10,13 @@ use crate::units::frames_to_ms;
 
 const NO_ERROR: u32 = 0;
 const NO_MINIMUM: u64 = u64::MAX;
+const UNKNOWN_PERIOD: u32 = 0;
 
 #[derive(Debug)]
 pub struct SharedStats {
     stop: AtomicBool,
     primed: AtomicBool,
+    startup_discarded_frames: AtomicU64,
     fill_sum: AtomicU64,
     fill_count: AtomicU64,
     fill_min: AtomicU64,
@@ -31,6 +33,7 @@ pub struct SharedStats {
     frames_rendered: AtomicU64,
     capture_error: AtomicU32,
     render_error: AtomicU32,
+    capture_period_frames: AtomicU32,
 }
 
 impl Default for SharedStats {
@@ -38,6 +41,7 @@ impl Default for SharedStats {
         Self {
             stop: AtomicBool::new(false),
             primed: AtomicBool::new(false),
+            startup_discarded_frames: AtomicU64::new(0),
             fill_sum: AtomicU64::new(0),
             fill_count: AtomicU64::new(0),
             fill_min: AtomicU64::new(NO_MINIMUM),
@@ -54,6 +58,7 @@ impl Default for SharedStats {
             frames_rendered: AtomicU64::new(0),
             capture_error: AtomicU32::new(NO_ERROR),
             render_error: AtomicU32::new(NO_ERROR),
+            capture_period_frames: AtomicU32::new(UNKNOWN_PERIOD),
         }
     }
 }
@@ -65,6 +70,23 @@ impl SharedStats {
 
     pub fn stop_requested(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
+    }
+
+    /// Published by the capture thread once its stream is open; the render thread needs it to
+    /// decide when the ring holds enough audio to start playback.
+    pub fn set_capture_period_frames(&self, frames: u32) {
+        self.capture_period_frames.store(frames, Ordering::Relaxed);
+    }
+
+    /// Zero until the capture stream has reported its period.
+    pub fn capture_period_frames(&self) -> u32 {
+        self.capture_period_frames.load(Ordering::Relaxed)
+    }
+
+    /// Frames of start-up backlog dropped from the ring when playback started.
+    pub fn record_startup_discard(&self, frames: u64) {
+        self.startup_discarded_frames
+            .store(frames, Ordering::Relaxed);
     }
 
     pub fn mark_primed(&self) {
@@ -134,6 +156,7 @@ impl SharedStats {
     pub fn snapshot(&self) -> StatsSnapshot {
         StatsSnapshot {
             primed: self.primed.load(Ordering::Relaxed),
+            startup_discarded_frames: self.startup_discarded_frames.load(Ordering::Relaxed),
             fill_sum: self.fill_sum.load(Ordering::Relaxed),
             fill_count: self.fill_count.load(Ordering::Relaxed),
             fill_min: self.fill_min.load(Ordering::Relaxed),
@@ -155,6 +178,7 @@ impl SharedStats {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatsSnapshot {
     pub primed: bool,
+    pub startup_discarded_frames: u64,
     pub fill_sum: u64,
     pub fill_count: u64,
     pub fill_min: u64,
@@ -242,7 +266,7 @@ pub struct LatencyEstimate {
 
 impl LatencyEstimate {
     pub const FORMULA: &'static str =
-        "capture period + average ring fill + average render buffer padding";
+        "capture period + average ring fill + average render padding (queue kept near the target)";
 
     pub fn from_frames(
         capture_period_frames: f64,
@@ -281,6 +305,22 @@ mod tests {
         assert_eq!(summary.samples, 3);
         assert!((summary.average_frames - 560.0).abs() < 1e-9);
         assert_eq!(stats.snapshot().fill_last, 960);
+    }
+
+    #[test]
+    fn capture_period_is_unknown_until_published() {
+        let stats = SharedStats::default();
+        assert_eq!(stats.capture_period_frames(), 0);
+        stats.set_capture_period_frames(480);
+        assert_eq!(stats.capture_period_frames(), 480);
+    }
+
+    #[test]
+    fn startup_discard_is_reported_in_the_snapshot() {
+        let stats = SharedStats::default();
+        assert_eq!(stats.snapshot().startup_discarded_frames, 0);
+        stats.record_startup_discard(480);
+        assert_eq!(stats.snapshot().startup_discarded_frames, 480);
     }
 
     #[test]

@@ -3,34 +3,27 @@
 //! Only this (main) thread prints; the audio threads publish statistics through atomics.
 
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver};
-use std::thread::{self, JoinHandle};
+use std::sync::mpsc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use rtrb::RingBuffer;
-use windows::Win32::Media::Audio::IMMDeviceEnumerator;
 
 use crate::args::RunOptions;
-use crate::error::{Context, ProbeError, Result};
+use crate::error::{Context, Result};
 use crate::flow::Flow;
-use crate::format::{StreamFormat, plan_stream_format};
-use crate::matching::select_unique;
+use crate::plan::{build_plan, query_mix_format, select_endpoint};
 use crate::report::{RunSummary, format_run_summary, format_stream_report, format_tick_line};
 use crate::stats::SharedStats;
 use crate::stream::{StreamPlan, StreamReport};
-use crate::wasapi::{
-    ComGuard, Endpoint, MixFormat, activate, create_enumerator, list_endpoints, open_endpoint,
-};
+use crate::wasapi::{ComGuard, create_enumerator};
+use crate::workers::{ReportReceiver, check_fatal, join_threads, receive_report};
 use crate::{capture, render};
 
 /// Ring capacity in milliseconds of audio; large enough to absorb start-up jitter.
 const RING_CAPACITY_MS: u32 = 500;
 const MILLISECONDS_PER_SECOND: u32 = 1_000;
-/// How long to wait for both streams to report that they are open.
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(15);
 const TICK_INTERVAL: Duration = Duration::from_secs(1);
-
-type ReportReceiver = Receiver<std::result::Result<StreamReport, ProbeError>>;
 
 pub fn run(options: &RunOptions) -> Result<()> {
     let _com = ComGuard::init_mta()?;
@@ -43,8 +36,18 @@ pub fn run(options: &RunOptions) -> Result<()> {
 
     // The capture device clock defines the internal sample rate; the render side converts.
     let internal_rate = capture_mix.sample_rate;
-    let capture_plan = build_plan(capture_endpoint, &capture_mix, internal_rate, options);
-    let render_plan = build_plan(render_endpoint, &render_mix, internal_rate, options);
+    let capture_plan = build_plan(
+        capture_endpoint,
+        &capture_mix,
+        internal_rate,
+        options.low_latency,
+    );
+    let render_plan = build_plan(
+        render_endpoint,
+        &render_mix,
+        internal_rate,
+        options.low_latency,
+    );
     print_plan_banner(&capture_plan, &render_plan, options);
 
     let ring_channels = render_plan.format.channels;
@@ -62,8 +65,14 @@ pub fn run(options: &RunOptions) -> Result<()> {
         capture_tx,
     )
     .context("spawn capture thread")?;
-    let render_handle = render::spawn(render_plan, consumer, Arc::clone(&stats), render_tx)
-        .context("spawn render thread")?;
+    let render_handle = render::spawn(
+        render_plan,
+        consumer,
+        Arc::clone(&stats),
+        render_tx,
+        options.render_periods,
+    )
+    .context("spawn render thread")?;
     let handles = [capture_handle, render_handle];
 
     let reports = match await_reports(&capture_rx, &render_rx) {
@@ -90,41 +99,10 @@ pub fn run(options: &RunOptions) -> Result<()> {
             snapshot: stats.snapshot(),
             per_second_fill: &monitored.averages,
             elapsed_seconds,
+            render_periods: options.render_periods,
         })
     );
-    finish(&stats, panicked)
-}
-
-fn select_endpoint(enumerator: &IMMDeviceEnumerator, flow: Flow, needle: &str) -> Result<Endpoint> {
-    let endpoints = list_endpoints(enumerator, flow)?;
-    let names: Vec<String> = endpoints
-        .iter()
-        .map(|endpoint| endpoint.name.clone())
-        .collect();
-    let index = select_unique(&names, needle)
-        .map_err(|error| ProbeError::new(format!("{} device: {error}", flow.label())))?;
-    Ok(endpoints[index].clone())
-}
-
-fn query_mix_format(enumerator: &IMMDeviceEnumerator, endpoint: &Endpoint) -> Result<StreamFormat> {
-    let device = open_endpoint(enumerator, &endpoint.id)?;
-    let client = activate(&device)?;
-    Ok(MixFormat::query(&client)?.describe())
-}
-
-fn build_plan(
-    endpoint: Endpoint,
-    mix: &StreamFormat,
-    internal_rate: u32,
-    options: &RunOptions,
-) -> StreamPlan {
-    let planned = plan_stream_format(mix, internal_rate);
-    StreamPlan {
-        endpoint,
-        format: planned.format,
-        needs_conversion: planned.needs_conversion,
-        low_latency: options.low_latency,
-    }
+    check_fatal(&stats, &[Flow::Capture, Flow::Render], panicked)
 }
 
 fn ring_capacity_samples(sample_rate: u32, channels: u16) -> usize {
@@ -135,13 +113,14 @@ fn ring_capacity_samples(sample_rate: u32, channels: u16) -> usize {
 
 fn print_plan_banner(capture: &StreamPlan, render: &StreamPlan, options: &RunOptions) {
     println!(
-        "Probing for {} s in {} mode: \"{}\" -> \"{}\"",
+        "Probing for {} s in {} mode, render padding target {} device period(s): \"{}\" -> \"{}\"",
         options.seconds,
         if options.low_latency {
             "low-latency"
         } else {
             "default-period"
         },
+        options.render_periods,
         capture.endpoint.name,
         render.endpoint.name
     );
@@ -159,18 +138,6 @@ fn await_reports(capture_rx: &ReportReceiver, render_rx: &ReportReceiver) -> Res
     let capture = receive_report(capture_rx, Flow::Capture)?;
     let render = receive_report(render_rx, Flow::Render)?;
     Ok(Reports { capture, render })
-}
-
-fn receive_report(receiver: &ReportReceiver, flow: Flow) -> Result<StreamReport> {
-    match receiver.recv_timeout(STARTUP_TIMEOUT) {
-        Ok(Ok(report)) => Ok(report),
-        Ok(Err(error)) => Err(ProbeError::new(format!("{} stream: {error}", flow.label()))),
-        Err(_) => Err(ProbeError::new(format!(
-            "{} thread did not report within {} s",
-            flow.label(),
-            STARTUP_TIMEOUT.as_secs()
-        ))),
-    }
 }
 
 struct MonitorResult {
@@ -204,34 +171,4 @@ fn monitor(stats: &SharedStats, seconds: u32, sample_rate: u32) -> MonitorResult
         averages,
         elapsed: start.elapsed(),
     }
-}
-
-/// Joins the audio threads; returns true when any of them panicked.
-fn join_threads(handles: [JoinHandle<()>; 2]) -> bool {
-    // Every thread must be joined, so count instead of short-circuiting with `any`.
-    let panicked_threads = handles
-        .into_iter()
-        .map(|handle| handle.join().is_err())
-        .filter(|panicked| *panicked)
-        .count();
-    panicked_threads > 0
-}
-
-fn finish(stats: &SharedStats, panicked: bool) -> Result<()> {
-    let mut problems = Vec::new();
-    for flow in [Flow::Capture, Flow::Render] {
-        if let Some(code) = stats.fatal_error(flow) {
-            problems.push(format!(
-                "{} thread stopped on a WASAPI error (HRESULT 0x{code:08X})",
-                flow.label()
-            ));
-        }
-    }
-    if panicked {
-        problems.push("an audio thread panicked".to_owned());
-    }
-    if problems.is_empty() {
-        return Ok(());
-    }
-    Err(ProbeError::new(problems.join("; ")))
 }

@@ -10,8 +10,10 @@
 | Fabricante USB | `MV-SILICON` (verificado 2026-11-10 con `tools/hid-monitor`) |
 | Serial | `20190808` |
 | Driver | Genérico de Windows (`usb.inf`, `wdma_usb.inf`, `input.inf`) |
-| Versión UAC | _Pendiente (0.1)._ `wdma_usb.inf` sugiere USB Audio Class 1; confirmar con `bcdADC`. |
-| Firmware (`bcdDevice`) | _Pendiente (0.1)._ |
+| Nombre del dispositivo compuesto | `Shenzhen Xunweijia MV-SILICON fifine Microphone USB Composite Device` (USBTreeView, 2026-11-11) |
+| Versión UAC | **USB Audio Class 1**: el driver cargado es `usbaudio.sys` 10.0.26100.9457 (verificado 2026-11-11). Falta el valor exacto de `bcdADC`. |
+| Firmware (`bcdDevice`) | `REV_0100` (1.00), según el Hardware ID `USB\VID_3142&PID_0068&REV_0100&MI_00` |
+| Puerto | USB 3.0, controlador AMD xHCI, puerto 4 |
 | Conexión en uso | USB-C directo al PC. Jack de audífonos del micrófono sin uso. |
 
 ## Reglas de seguridad
@@ -22,13 +24,26 @@
 ## Interfaces
 | MI | Clase | Detalle |
 |---|---|---|
-| `MI_00` | USB Audio Class (control) | Captura 24-bit / 48 kHz; reproducción estéreo 24-bit / 48 kHz (jack de audífonos). Windows expone la captura en modo compartido como 2 canales, float 32, 48 kHz (medido 2026-11-10); falta confirmar con el descriptor si el dispositivo es mono o estéreo. |
+| `MI_00` | USB Audio Class (control) | Captura 24-bit / 48 kHz; reproducción estéreo 24-bit / 48 kHz (jack de audífonos). Windows expone la captura en modo compartido como 2 canales, float 32, 48 kHz (medido 2026-11-10), pero el dispositivo es mono (ver "Formatos de audio"). |
 | `MI_01`, `MI_02` | _Pendiente (0.1)_ | Presumiblemente las interfaces de streaming de audio (captura y reproducción); confirmar con el volcado de descriptores |
 | `MI_03` | HID Consumer Control | `UsagePage 0x000C`, `Usage 0x0001`, Input 2 bytes |
 | `MI_04` | HID Vendor-defined | `UsagePage 0xFF00`, `Usage 0x55AA`, Input 257 / Output 257 / Feature 9 bytes |
 
+## Formatos de audio (USBTreeView, 2026-11-11)
+
+| Dirección | Canales | Frecuencias | Profundidad |
+|---|---|---|---|
+| Captura (micrófono) | **1 (mono)** | 44 100 y 48 000 Hz | 16 y 24 bits |
+| Reproducción (jack) | 2 (estéreo) | 44 100 y 48 000 Hz | 16 y 24 bits |
+
+- El micrófono es **mono**. Los 2 canales que entrega WASAPI en modo compartido son el mismo canal duplicado por el motor de audio de Windows: el motor de la app puede quedarse con uno solo.
+- El filtro de audio tiene 4 pines: flujo de reproducción, flujo de captura (`Capture`), salida analógica (`Speakers`, el jack) y entrada analógica (`Microphone`).
+- El endpoint de captura anuncia solo formatos de 16 bits (44,1 y 48 kHz, mono) en su lista de formatos compatibles, aunque el dispositivo admite 24 bits. Falta comprobar qué formato está configurado en el panel de Sonido.
+
 ## Topología UAC
 _Pendiente (0.1): terminales de entrada y salida, Feature Units y Mixer Units, y cómo se conectan. Anotar si existe una ruta micrófono → jack (monitoreo directo por hardware) y si tiene control de volumen o mute._
+
+Los volcados del 2026-11-11 corresponden a los nodos hijos (`USB Audio Device` y `Audio Endpoint`), que no muestran los descriptores USB. Para obtenerlos hay que seleccionar en USBTreeView el nodo padre, `[Port4] : ... USB Composite Device`: ahí aparecen el *Device Descriptor*, el *Configuration Descriptor* y las *Audio Control Units*.
 
 ## Controles UAC (Feature Units)
 _Pendiente (Fase 0): volumen y mute de captura y reproducción, y sus rangos en dB._
@@ -38,7 +53,7 @@ _Pendiente (0.2): qué cambia al tocarlo._
 
 | Señal | ¿Cambia? | Notas |
 |---|---|---|
-| Reporte HID en `MI_03` | — | — |
+| Reporte HID en `MI_03` | No | Verificado 2026-11-11 |
 | Estado de mute UAC (`IAudioEndpointVolume`) | — | — |
 | Captura en silencio digital (muestras en cero) | — | — |
 
@@ -66,7 +81,7 @@ Un solo reporte de entrada de **1 byte**, sin Report ID (Windows antepone un byt
 
 Son teclas multimedia que Windows interpreta por su cuenta (volumen y mute **del sistema**, no del micrófono). No hay ningún campo para la posición de las perillas. El descriptor parece genérico del chip: falta comprobar qué bits usa de verdad el K688.
 
-_Pendiente (0.2): tocar el mute y girar las perillas con `monitor` en marcha y anotar qué reportes aparecen._
+**Verificado 2026-11-11:** con `monitor` en marcha durante 30 s, tocar el mute y girar las dos perillas **no produce ningún reporte** en `MI_03` ni en `MI_04`. El K688 no usa estos botones.
 
 | Acción física | Reporte (hex) | Notas |
 |---|---|---|

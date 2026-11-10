@@ -1072,6 +1072,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs-loopback-probe"
+version = "0.1.0"
+dependencies = [
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "fs-routing"
 version = "0.1.0"
 

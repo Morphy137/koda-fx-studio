@@ -8,16 +8,18 @@ use std::ptr;
 
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
-    AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY, AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED,
-    DEVICE_STATE_ACTIVE, EDataFlow, IAudioCaptureClient, IAudioClient, IAudioClient3,
-    IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX,
-    WAVEFORMATEXTENSIBLE, eCapture, eRender,
+    AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY, AUDCLNT_BUFFERFLAGS_SILENT,
+    AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR, AUDCLNT_SHAREMODE_SHARED, DEVICE_STATE_ACTIVE, EDataFlow,
+    IAudioCaptureClient, IAudioClient, IAudioClient3, IAudioRenderClient, IMMDevice,
+    IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, eCapture, eRender,
 };
 use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
     CoUninitialize, STGM_READ,
 };
+use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::Threading::{
     AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW,
     WaitForSingleObject,
@@ -27,6 +29,7 @@ use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, w};
 use crate::error::{Context, ProbeError, Result};
 use crate::flow::Flow;
 use crate::format::{StreamFormat, read_waveformat};
+use crate::units::ticks_to_hns;
 
 const MMCSS_TASK_NAME: PCWSTR = w!("Pro Audio");
 
@@ -384,6 +387,79 @@ pub fn render_service(client: &IAudioClient) -> Result<IAudioRenderClient> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Endpoint volume (read-only) and the common QPC clock
+// ---------------------------------------------------------------------------------------------
+
+/// Snapshot of an endpoint's mute flag and master volume.
+#[derive(Debug, Clone, Copy)]
+pub struct VolumeState {
+    pub muted: bool,
+    pub scalar: f32,
+    pub decibels: f32,
+}
+
+impl PartialEq for VolumeState {
+    /// Bitwise comparison of the floats, so a NaN reported twice is not a change.
+    fn eq(&self, other: &Self) -> bool {
+        self.muted == other.muted
+            && self.scalar.to_bits() == other.scalar.to_bits()
+            && self.decibels.to_bits() == other.decibels.to_bits()
+    }
+}
+
+/// Read-only view of `IAudioEndpointVolume`: no `Set*` method is ever called.
+pub struct EndpointVolume(IAudioEndpointVolume);
+
+impl EndpointVolume {
+    pub fn open(device: &IMMDevice) -> Result<Self> {
+        Ok(Self(activate::<IAudioEndpointVolume>(device)?))
+    }
+
+    pub fn read(&self) -> Result<VolumeState> {
+        // SAFETY: plain COM getter on a live interface.
+        let muted = unsafe { self.0.GetMute() }.context("IAudioEndpointVolume::GetMute")?;
+        // SAFETY: plain COM getter on a live interface.
+        let scalar = unsafe { self.0.GetMasterVolumeLevelScalar() }
+            .context("IAudioEndpointVolume::GetMasterVolumeLevelScalar")?;
+        // SAFETY: plain COM getter on a live interface.
+        let decibels = unsafe { self.0.GetMasterVolumeLevel() }
+            .context("IAudioEndpointVolume::GetMasterVolumeLevel")?;
+        Ok(VolumeState {
+            muted: muted.as_bool(),
+            scalar,
+            decibels,
+        })
+    }
+}
+
+/// `QueryPerformanceCounter` expressed in 100-ns units, the unit WASAPI uses for QPC positions.
+#[derive(Debug, Clone, Copy)]
+pub struct QpcClock {
+    frequency: i64,
+}
+
+impl QpcClock {
+    pub fn new() -> Result<Self> {
+        let mut frequency = 0i64;
+        // SAFETY: the out-pointer refers to a live local.
+        unsafe { QueryPerformanceFrequency(&mut frequency) }
+            .context("QueryPerformanceFrequency")?;
+        if frequency <= 0 {
+            return Err(ProbeError::new("QueryPerformanceFrequency returned zero"));
+        }
+        Ok(Self { frequency })
+    }
+
+    /// Current QPC time in 100-ns units; real-time safe (no allocation, no locks).
+    pub fn now_hns(&self) -> u64 {
+        let mut ticks = 0i64;
+        // SAFETY: the out-pointer refers to a live local; the call cannot fail on Windows 10+.
+        let _ = unsafe { QueryPerformanceCounter(&mut ticks) };
+        ticks_to_hns(ticks, self.frequency)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Packet access (used on the real-time threads: no allocation, no locks)
 // ---------------------------------------------------------------------------------------------
 
@@ -399,6 +475,7 @@ pub struct CapturePacket<'a> {
     data: *const f32,
     frames: u32,
     flags: u32,
+    qpc_position_hns: u64,
 }
 
 impl<'a> CapturePacket<'a> {
@@ -407,9 +484,18 @@ impl<'a> CapturePacket<'a> {
         let mut data: *mut u8 = ptr::null_mut();
         let mut frames = 0u32;
         let mut flags = 0u32;
+        let mut qpc_position_hns = 0u64;
         // SAFETY: all out-pointers refer to live locals; a successful call is paired with
         // ReleaseBuffer in `Drop`.
-        unsafe { client.GetBuffer(&mut data, &mut frames, &mut flags, None, None) }?;
+        unsafe {
+            client.GetBuffer(
+                &mut data,
+                &mut frames,
+                &mut flags,
+                None,
+                Some(&mut qpc_position_hns),
+            )
+        }?;
         if frames == 0 || data.is_null() {
             return Ok(None);
         }
@@ -418,6 +504,7 @@ impl<'a> CapturePacket<'a> {
             data: data.cast_const().cast::<f32>(),
             frames,
             flags,
+            qpc_position_hns,
         }))
     }
 
@@ -431,6 +518,16 @@ impl<'a> CapturePacket<'a> {
 
     pub fn has_discontinuity(&self) -> bool {
         self.flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0
+    }
+
+    /// QPC time (100-ns units) at which the device recorded the first frame of the packet, or
+    /// `None` when the driver flagged the timestamp as unreliable.
+    pub fn qpc_position_hns(&self) -> Option<u64> {
+        let flagged = self.flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR.0 as u32 != 0;
+        if flagged || self.qpc_position_hns == 0 {
+            return None;
+        }
+        Some(self.qpc_position_hns)
     }
 
     /// Interleaved f32 samples of the packet. The stream is always opened as 32-bit float.

@@ -1,4 +1,5 @@
-//! Capture thread: WASAPI shared-mode event-driven capture into the SPSC ring buffer.
+//! Capture thread: WASAPI shared-mode event-driven capture, delivered packet by packet to a
+//! [`PacketSink`] (the SPSC ring forwarder for `run`, analysers for the other commands).
 //!
 //! Real-time rules for everything reachable from `CaptureWorker::run`: no allocation, no locks,
 //! no printing, no panics. All buffers are preallocated before the stream starts and statistics
@@ -24,6 +25,13 @@ use crate::wasapi::{
 /// Wake-up interval used to notice a stop request when no buffer event arrives.
 const EVENT_WAIT_TIMEOUT_MS: u32 = 100;
 
+/// Consumer of captured packets; runs on the real-time capture thread, so implementations must
+/// not allocate, lock, print or panic.
+pub trait PacketSink {
+    fn on_packet(&mut self, packet: &CapturePacket<'_>);
+}
+
+/// Captures into the SPSC ring consumed by the render thread (the `run` command).
 pub fn spawn(
     plan: StreamPlan,
     ring_channels: u16,
@@ -31,18 +39,46 @@ pub fn spawn(
     stats: Arc<SharedStats>,
     reports: ReportSender,
 ) -> io::Result<JoinHandle<()>> {
-    thread::Builder::new()
-        .name("capture".to_owned())
-        .spawn(move || thread_main(plan, ring_channels, producer, stats, reports))
+    let input_channels = plan.format.channels;
+    let shared_stats = Arc::clone(&stats);
+    spawn_sink(plan, stats, reports, move |opened| {
+        shared_stats.set_capture_period_frames(opened.report.period_frames);
+        Forwarder::new(
+            opened,
+            input_channels,
+            ring_channels,
+            producer,
+            Arc::clone(&shared_stats),
+        )
+    })
 }
 
-fn thread_main(
+/// Captures into any [`PacketSink`]. The sink is built on the capture thread, after the stream
+/// has been opened, so it may size its buffers from the negotiated stream report.
+pub fn spawn_sink<S, B>(
     plan: StreamPlan,
-    ring_channels: u16,
-    producer: Producer<f32>,
     stats: Arc<SharedStats>,
     reports: ReportSender,
-) {
+    build_sink: B,
+) -> io::Result<JoinHandle<()>>
+where
+    S: PacketSink,
+    B: FnOnce(&OpenedStream) -> S + Send + 'static,
+{
+    thread::Builder::new()
+        .name("capture".to_owned())
+        .spawn(move || thread_main(plan, stats, reports, build_sink))
+}
+
+fn thread_main<S, B>(
+    plan: StreamPlan,
+    stats: Arc<SharedStats>,
+    reports: ReportSender,
+    build_sink: B,
+) where
+    S: PacketSink,
+    B: FnOnce(&OpenedStream) -> S,
+{
     let context = match prepare_thread(&plan) {
         Ok(context) => context,
         Err(error) => {
@@ -57,14 +93,12 @@ fn thread_main(
             return;
         }
     };
-    let forwarder = Forwarder::new(
-        &context.opened,
-        plan.format.channels,
-        ring_channels,
-        producer,
+    let sink = build_sink(&context.opened);
+    let mut worker = CaptureWorker {
+        capture,
+        sink,
         stats,
-    );
-    let mut worker = CaptureWorker { capture, forwarder };
+    };
 
     if reports.send(Ok(context.opened.report.clone())).is_err() {
         return;
@@ -72,34 +106,28 @@ fn thread_main(
     worker.run(&context.opened);
 }
 
-struct CaptureWorker {
+struct CaptureWorker<S: PacketSink> {
     capture: IAudioCaptureClient,
-    forwarder: Forwarder,
+    sink: S,
+    stats: Arc<SharedStats>,
 }
 
-impl CaptureWorker {
+impl<S: PacketSink> CaptureWorker<S> {
     fn run(&mut self, opened: &OpenedStream) {
         if let Err(error) = start_stream(&opened.client) {
-            self.forwarder
-                .stats
-                .record_fatal(Flow::Capture, hresult_bits(&error));
+            self.stats.record_fatal(Flow::Capture, hresult_bits(&error));
             return;
         }
 
-        while !self.forwarder.stats.stop_requested() {
+        while !self.stats.stop_requested() {
             match opened.event.wait(EVENT_WAIT_TIMEOUT_MS) {
                 WaitOutcome::Signaled => {
                     if let Err(error) = self.drain_packets() {
-                        self.forwarder
-                            .stats
-                            .record_fatal(Flow::Capture, hresult_bits(&error));
+                        self.stats.record_fatal(Flow::Capture, hresult_bits(&error));
                     }
                 }
                 WaitOutcome::TimedOut => {}
-                WaitOutcome::Failed => self
-                    .forwarder
-                    .stats
-                    .record_fatal(Flow::Capture, E_FAIL_CODE),
+                WaitOutcome::Failed => self.stats.record_fatal(Flow::Capture, E_FAIL_CODE),
             }
         }
         let _ = stop_stream(&opened.client);
@@ -110,7 +138,7 @@ impl CaptureWorker {
             let Some(packet) = CapturePacket::acquire(&self.capture)? else {
                 break;
             };
-            self.forwarder.forward(&packet);
+            self.sink.on_packet(&packet);
         }
         Ok(())
     }
@@ -185,6 +213,12 @@ impl Forwarder {
             );
             done += chunk_frames;
         }
+    }
+}
+
+impl PacketSink for Forwarder {
+    fn on_packet(&mut self, packet: &CapturePacket<'_>) {
+        self.forward(packet);
     }
 }
 
