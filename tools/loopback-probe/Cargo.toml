@@ -1,0 +1,28 @@
+[package]
+name = "fs-loopback-probe"
+description = "Phase 0 research tool: loopback-probe."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_System_Threading",
+    "Win32_System_Performance",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_Devices_FunctionDiscovery",
+] }
+# Required by `#[implement]`, whose expansion refers to `::windows_core` (same release as `windows`).
+windows-core = "0.62"
+
+[lints]
+workspace = true
