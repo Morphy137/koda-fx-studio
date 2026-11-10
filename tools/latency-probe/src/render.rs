@@ -1,4 +1,6 @@
-//! Render thread: WASAPI shared-mode event-driven playback fed from the SPSC ring buffer.
+//! Render thread: WASAPI event-driven playback fed from the SPSC ring buffer. Shared mode by
+//! default; a virtual cable can opt into exclusive mode, where the whole device buffer is written
+//! on every event after converting the internal f32 frames to the device's sample format.
 //!
 //! Real-time rules for everything reachable from `RenderWorker::run`: no allocation, no locks,
 //! no printing, no panics. Statistics are published through relaxed atomics only.
@@ -18,6 +20,7 @@ use std::thread::{self, JoinHandle};
 use rtrb::Consumer;
 use windows::Win32::Media::Audio::{IAudioClient, IAudioRenderClient};
 
+use crate::exclusive::{ExclusiveSampleFormat, write_samples};
 use crate::flow::Flow;
 use crate::queue_policy::{
     ring_is_primed, startup_backlog_frames, target_padding_frames, writable_frames,
@@ -105,11 +108,19 @@ fn thread_main<S, B>(
     };
     let report = &context.opened.report;
     let source = build_source(&context.opened);
+    let channels = usize::from(plan.format.channels);
     let mut worker = RenderWorker {
         render,
         source,
         stats,
-        channels: usize::from(plan.format.channels),
+        channels,
+        exclusive: report.exclusive.as_ref().map(|exclusive| {
+            ExclusiveOutput::new(
+                exclusive.sample_format,
+                plan.format.channels,
+                report.buffer_frames,
+            )
+        }),
         target_padding_frames: target_padding_frames(
             report.period_frames,
             render_periods,
@@ -123,12 +134,33 @@ fn thread_main<S, B>(
     worker.run(&context.opened);
 }
 
+/// State of an exclusive-mode stream: the device sample format and a scratch buffer, allocated
+/// before the real-time loop, that holds one whole device buffer of internal f32 frames.
+struct ExclusiveOutput {
+    format: ExclusiveSampleFormat,
+    bytes_per_frame: usize,
+    buffer_frames: u32,
+    scratch: Vec<f32>,
+}
+
+impl ExclusiveOutput {
+    fn new(format: ExclusiveSampleFormat, channels: u16, buffer_frames: u32) -> Self {
+        Self {
+            format,
+            bytes_per_frame: format.bytes_per_frame(channels),
+            buffer_frames,
+            scratch: vec![0.0; buffer_frames as usize * usize::from(channels)],
+        }
+    }
+}
+
 struct RenderWorker<S: FrameSource> {
     render: IAudioRenderClient,
     source: S,
     stats: Arc<SharedStats>,
     channels: usize,
     target_padding_frames: u32,
+    exclusive: Option<ExclusiveOutput>,
 }
 
 impl<S: FrameSource> RenderWorker<S> {
@@ -159,13 +191,43 @@ impl<S: FrameSource> RenderWorker<S> {
     /// Starts the stream with the same amount of queued silence the loop then maintains, so the
     /// start-up padding matches the steady-state target.
     fn prefill_with_silence(&self) -> windows::core::Result<()> {
+        if let Some(output) = &self.exclusive {
+            // Exclusive devices are primed with a whole buffer of zero bytes (silence in every
+            // supported format).
+            let mut packet = RenderPacket::acquire(&self.render, output.buffer_frames)?;
+            packet.bytes_mut(output.bytes_per_frame).fill(0);
+            return Ok(());
+        }
         let mut packet = RenderPacket::acquire(&self.render, self.target_padding_frames)?;
         packet.mark_silent();
         Ok(())
     }
 
+    /// Exclusive event mode: the whole buffer is refilled on every event.
+    fn service_exclusive(&mut self) -> windows::core::Result<()> {
+        let Some(output) = self.exclusive.as_mut() else {
+            return Ok(());
+        };
+        let mut packet = RenderPacket::acquire(&self.render, output.buffer_frames)?;
+        // Frames queued ahead of this write cannot be observed in exclusive mode; report none.
+        if !self.source.fill(&mut output.scratch, 0) {
+            output.scratch.fill(0.0);
+        }
+        write_samples(
+            output.format,
+            &output.scratch,
+            packet.bytes_mut(output.bytes_per_frame),
+        );
+        self.stats
+            .record_render_queue(u64::from(output.buffer_frames));
+        Ok(())
+    }
+
     /// Tops the queue up to the target padding, never to the whole device buffer.
     fn service_buffer(&mut self, client: &IAudioClient) -> windows::core::Result<()> {
+        if self.exclusive.is_some() {
+            return self.service_exclusive();
+        }
         let padding = current_padding_frames(client)?;
         let writable = writable_frames(self.target_padding_frames, padding);
         if writable == 0 {
@@ -235,5 +297,18 @@ impl FrameSource for RingReader {
             self.stats.record_underrun(missing_frames as u64);
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exclusive_scratch_holds_one_whole_device_buffer() {
+        let output = ExclusiveOutput::new(ExclusiveSampleFormat::Pcm24Packed, 2, 480);
+        assert_eq!(output.scratch.len(), 960);
+        assert_eq!(output.bytes_per_frame, 6);
+        assert_eq!(output.buffer_frames, 480);
     }
 }

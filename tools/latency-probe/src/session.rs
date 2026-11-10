@@ -12,7 +12,9 @@ use rtrb::RingBuffer;
 use crate::args::RunOptions;
 use crate::error::{Context, Result};
 use crate::flow::Flow;
-use crate::plan::{build_plan, query_mix_format, select_endpoint};
+use crate::plan::{
+    build_plan, build_render_plan, exclusive_permit_if_requested, query_mix_format, select_endpoint,
+};
 use crate::report::{RunSummary, format_run_summary, format_stream_report, format_tick_line};
 use crate::stats::SharedStats;
 use crate::stream::{StreamPlan, StreamReport};
@@ -31,6 +33,9 @@ pub fn run(options: &RunOptions) -> Result<()> {
 
     let capture_endpoint = select_endpoint(&enumerator, Flow::Capture, &options.capture)?;
     let render_endpoint = select_endpoint(&enumerator, Flow::Render, &options.render)?;
+    // The CABLE-only guard runs before any stream or client is opened.
+    let exclusive_permit =
+        exclusive_permit_if_requested(&render_endpoint, options.exclusive_render)?;
     let capture_mix = query_mix_format(&enumerator, &capture_endpoint)?;
     let render_mix = query_mix_format(&enumerator, &render_endpoint)?;
 
@@ -42,11 +47,12 @@ pub fn run(options: &RunOptions) -> Result<()> {
         internal_rate,
         options.low_latency,
     );
-    let render_plan = build_plan(
+    let render_plan = build_render_plan(
         render_endpoint,
         &render_mix,
         internal_rate,
         options.low_latency,
+        exclusive_permit,
     );
     print_plan_banner(&capture_plan, &render_plan, options);
 
@@ -113,20 +119,31 @@ fn ring_capacity_samples(sample_rate: u32, channels: u16) -> usize {
 
 fn print_plan_banner(capture: &StreamPlan, render: &StreamPlan, options: &RunOptions) {
     println!(
-        "Probing for {} s in {} mode, render padding target {} device period(s): \"{}\" -> \"{}\"",
+        "Probing for {} s in {} mode, {}: \"{}\" -> \"{}\"",
         options.seconds,
         if options.low_latency {
             "low-latency"
         } else {
             "default-period"
         },
-        options.render_periods,
+        render_banner(render, options),
         capture.endpoint.name,
         render.endpoint.name
     );
     println!(
         "WARNING: the microphone is being played on the render device; use headphones or a virtual cable.\n"
     );
+}
+
+fn render_banner(render: &StreamPlan, options: &RunOptions) -> String {
+    if render.exclusive.is_some() {
+        return "render stream EXCLUSIVE (capture stays shared; low-latency applies to capture only)"
+            .to_owned();
+    }
+    format!(
+        "render padding target {} device period(s)",
+        options.render_periods
+    )
 }
 
 struct Reports {

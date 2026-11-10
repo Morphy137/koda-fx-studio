@@ -4,6 +4,8 @@
 //! microphone to a render device in shared mode and reports buffer sizes, ring-buffer fill,
 //! under/overruns, clock drift and an estimated end-to-end latency; `mute-watch` shows how the
 //! microphone's touch-mute reaches the PC; `cable-loop` measures a virtual cable's own delay.
+//! `--exclusive-render` (run, cable-loop) and `exclusive-formats` explore WASAPI exclusive mode on
+//! the render side of a virtual cable only; capture is always shared.
 
 mod args;
 mod cable_loop;
@@ -13,6 +15,9 @@ mod channels;
 mod click;
 mod devices;
 mod error;
+mod exclusive;
+mod exclusive_formats;
+mod exclusive_stream;
 mod flow;
 mod format;
 mod matching;
@@ -47,6 +52,7 @@ fn main() -> ExitCode {
         Ok(Command::Run(options)) => finish(session::run(&options)),
         Ok(Command::MuteWatch(options)) => finish(mute_watch::run(&options)),
         Ok(Command::CableLoop(options)) => finish(cable_loop::run(&options)),
+        Ok(Command::ExclusiveFormats(options)) => finish(exclusive_formats::run(&options)),
         Err(error) => {
             eprintln!("error: {error}\n\n{}", args::usage());
             ExitCode::from(EXIT_USAGE)

@@ -11,7 +11,8 @@
 | Serial | `20190808` |
 | Driver | Genérico de Windows (`usb.inf`, `wdma_usb.inf`, `input.inf`) |
 | Nombre del dispositivo compuesto | `Shenzhen Xunweijia MV-SILICON fifine Microphone USB Composite Device` (USBTreeView, 2026-11-11) |
-| Versión UAC | **USB Audio Class 1**: el driver cargado es `usbaudio.sys` 10.0.26100.9457 (verificado 2026-11-11). Falta el valor exacto de `bcdADC`. |
+| Versión UAC | **USB Audio Class 1.0** (`bcdADC = 0x0100`); driver `usbaudio.sys` 10.0.26100.9457 (verificado 2026-11-11) |
+| Vendor ID | `0x3142` = Shenzhen Xunweijia Technology Development Co., Ltd |
 | Firmware (`bcdDevice`) | `REV_0100` (1.00), según el Hardware ID `USB\VID_3142&PID_0068&REV_0100&MI_00` |
 | Puerto | USB 3.0, controlador AMD xHCI, puerto 4 |
 | Conexión en uso | USB-C directo al PC. Jack de audífonos del micrófono sin uso. |
@@ -25,7 +26,8 @@
 | MI | Clase | Detalle |
 |---|---|---|
 | `MI_00` | USB Audio Class (control) | Captura 24-bit / 48 kHz; reproducción estéreo 24-bit / 48 kHz (jack de audífonos). Windows expone la captura en modo compartido como 2 canales, float 32, 48 kHz (medido 2026-11-10), pero el dispositivo es mono (ver "Formatos de audio"). |
-| `MI_01`, `MI_02` | _Pendiente (0.1)_ | Presumiblemente las interfaces de streaming de audio (captura y reproducción); confirmar con el volcado de descriptores |
+| `MI_01` | USB Audio Streaming | Reproducción hacia el jack (verificado 2026-11-11; ver "Interfaces y endpoints") |
+| `MI_02` | USB Audio Streaming | Captura del micrófono (verificado 2026-11-11) |
 | `MI_03` | HID Consumer Control | `UsagePage 0x000C`, `Usage 0x0001`, Input 2 bytes |
 | `MI_04` | HID Vendor-defined | `UsagePage 0xFF00`, `Usage 0x55AA`, Input 257 / Output 257 / Feature 9 bytes |
 
@@ -41,21 +43,61 @@
 - El endpoint de captura anuncia solo formatos de 16 bits (44,1 y 48 kHz, mono) en su lista de formatos compatibles, aunque el dispositivo admite 24 bits. Falta comprobar qué formato está configurado en el panel de Sonido.
 
 ## Topología UAC
-_Pendiente (0.1): terminales de entrada y salida, Feature Units y Mixer Units, y cómo se conectan. Anotar si existe una ruta micrófono → jack (monitoreo directo por hardware) y si tiene control de volumen o mute._
 
-Los volcados del 2026-11-11 corresponden a los nodos hijos (`USB Audio Device` y `Audio Endpoint`), que no muestran los descriptores USB. Para obtenerlos hay que seleccionar en USBTreeView el nodo padre, `[Port4] : ... USB Composite Device`: ahí aparecen el *Device Descriptor*, el *Configuration Descriptor* y las *Audio Control Units*.
+Verificado el 2026-11-11 con el volcado del nodo compuesto en USBTreeView. `bcdADC = 0x0100` (USB Audio Class 1.0), `bcdUSB = 0x0110` (USB 1.1, Full-Speed, 12 Mbit/s), 100 mA, 5 interfaces.
+
+```mermaid
+flowchart LR
+    IT4["IT 4: Micrófono (1 canal)"] --> FU5["FU 5: mute + volumen"]
+    FU5 --> OT7["OT 7: USB hacia el PC (captura)"]
+    IT4 --> FU8["FU 8: mute + volumen"]
+    FU8 --> MU6["Mixer 6"]
+    IT1["IT 1: USB desde el PC (2 canales)"] --> MU6
+    MU6 --> FU2["FU 2: mute + volumen L/R"]
+    FU2 --> OT3["OT 3: Jack de audífonos"]
+```
+
+| Unidad | Qué controla | Cómo se ve en Windows |
+|---|---|---|
+| Feature Unit 5 | Mute y volumen de la **captura** | Nivel del dispositivo de grabación (`IAudioEndpointVolume` de captura) |
+| Feature Unit 8 | Mute y volumen del **monitoreo directo** (micrófono → jack) | Control "Micrófono" en la pestaña Niveles del dispositivo de reproducción |
+| Mixer Unit 6 | Mezcla el micrófono (vía FU 8) con el audio del PC | — |
+| Feature Unit 2 | Mute y volumen general del jack (L y R) | Nivel del dispositivo de reproducción |
+
+Conclusiones:
+
+- **Existe monitoreo directo por hardware** (micrófono → jack) y se controla con una Feature Unit estándar. No hace falta el canal vendor para esto. Hoy no se usa: no hay audífonos en el jack.
+- La captura tiene mute y volumen estándar (FU 5): es lo que maneja `IAudioEndpointVolume`.
+- No hay controles de ganancia automática, graves, agudos ni ecualizador en ninguna unidad.
+
+### Interfaces y endpoints
+
+| Interfaz | Función | Endpoint | Formatos |
+|---|---|---|---|
+| 0 | Audio Control | Solo control | — |
+| 1 | Audio Streaming, reproducción | `0x02` OUT, isócrono adaptativo | 2 canales, 16 o 24 bits, 44,1 / 48 kHz |
+| 2 | Audio Streaming, captura | `0x82` IN, isócrono adaptativo | 1 canal, 16 o 24 bits, 44,1 / 48 kHz |
+| 3 | HID Consumer Control | `0x81` IN, interrupción, 64 bytes, 1 ms | — |
+| 4 | HID Vendor | **Ninguno** (solo control) | — |
+
+La interfaz 4 no tiene endpoint de interrupción: el dispositivo **no puede enviar nada por su cuenta** en el canal vendor. Solo responde a peticiones de control (`GET_REPORT` / `SET_REPORT`). Eso explica que la escucha pasiva no reciba nada, y confirma que es un canal de petición y respuesta para una herramienta de PC.
 
 ## Controles UAC (Feature Units)
-_Pendiente (Fase 0): volumen y mute de captura y reproducción, y sus rangos en dB._
+Rango observado en la captura (FU 5): volumen al 95 % = 14,72 dB. _Pendiente: rangos mínimo y máximo en dB de cada Feature Unit._
 
 ## Mute táctil
-_Pendiente (0.2): qué cambia al tocarlo._
+
+Verificado el 2026-11-11 con `latency-probe mute-watch` mientras el dueño tocaba el botón (4 ciclos de mute).
 
 | Señal | ¿Cambia? | Notas |
 |---|---|---|
-| Reporte HID en `MI_03` | No | Verificado 2026-11-11 |
-| Estado de mute UAC (`IAudioEndpointVolume`) | — | — |
-| Captura en silencio digital (muestras en cero) | — | — |
+| Reporte HID en `MI_03` | No | — |
+| Estado de mute UAC (`IAudioEndpointVolume`) | No | Siguió en "mute off" y volumen 95 % durante toda la prueba |
+| Captura en silencio digital (muestras en cero) | **Sí** | Todas las muestras pasan a 0,0 exacto mientras está silenciado |
+
+**El mute táctil lo aplica el firmware poniendo la señal en cero**, sin avisar al PC. La única forma de detectarlo es el silencio digital en la captura. Es fiable: con el micrófono activo el ruido de fondo nunca es cero exacto (picos mínimos observados de 0,000003). La detección tarda lo que dure la ventana de análisis (100 ms en la prueba).
+
+Consecuencia: la app puede **reflejar** el mute físico, pero no puede activarlo ni apagarlo, ni encender el LED por las vías estándar.
 
 ## HID Consumer Control (MI_03)
 

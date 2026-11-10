@@ -1,8 +1,8 @@
 # latency-probe
 
-Prototipo de investigación de la Fase 0 (tarea 0.4). Mide qué latencia puede entregar realmente **WASAPI en modo compartido** con el hardware de esta máquina (Fifine K688 + dispositivo de salida), para fijar un presupuesto de latencia realista. Además incluye dos comandos de investigación: `mute-watch` (cómo se ve en el PC el botón táctil de silencio del micrófono) y `cable-loop` (retardo interno de un cable virtual).
+Prototipo de investigación de la Fase 0 (tarea 0.4). Mide qué latencia puede entregar realmente **WASAPI en modo compartido** con el hardware de esta máquina (Fifine K688 + dispositivo de salida), para fijar un presupuesto de latencia realista. Además incluye comandos de investigación: `mute-watch` (cómo se ve en el PC el botón táctil de silencio del micrófono), `cable-loop` (retardo interno de un cable virtual) y `exclusive-formats` (formatos que acepta un cable virtual en modo exclusivo).
 
-- Solo modo compartido, orientado a eventos. **Nunca abre un dispositivo en modo exclusivo**, así que el micrófono sigue disponible para otras aplicaciones.
+- Modo compartido, orientado a eventos, salvo la opción `--exclusive-render` (ver más abajo): el flujo de **salida** puede abrirse en modo exclusivo **solo si el dispositivo es un cable virtual (`CABLE`)**. La **captura** (el micrófono o `CABLE Output`) es siempre compartida y no existe ninguna opción para abrirla en exclusivo, así que el micrófono sigue disponible para otras aplicaciones.
 - Los hilos de audio no reservan memoria, no usan locks, no imprimen y se registran en MMCSS como "Pro Audio". Las estadísticas se publican con atómicos (o colas SPSC preasignadas) y solo imprime el hilo principal.
 - **Nunca cambia ningún ajuste del dispositivo**: no hay `SetMute`, `SetMasterVolume*` ni cambios de dispositivo predeterminado.
 
@@ -12,7 +12,9 @@ Prototipo de investigación de la Fase 0 (tarea 0.4). Mide qué latencia puede e
 
 `cable-loop` reproduce clics, y por seguridad **se niega a ejecutarse** si el nombre del dispositivo de salida no contiene `CABLE` (salvo que se pase `--allow-any-render`).
 
-`devices` y `mute-watch` son de solo lectura y no emiten ningún sonido.
+`devices`, `mute-watch` y `exclusive-formats` son de solo lectura y no emiten ningún sonido.
+
+> **`--exclusive-render` solo se acepta con un dispositivo de salida cuyo nombre contenga `CABLE`** (sin distinguir mayúsculas). Con cualquier otro dispositivo el programa termina con un error antes de abrir ningún flujo, y **no hay opción para saltarse la comprobación** (`--allow-any-render` no la afecta). El modo exclusivo expulsa a los demás clientes del dispositivo; ver «Efectos sobre otras aplicaciones».
 
 ## Uso
 
@@ -34,6 +36,15 @@ cargo run -p fs-latency-probe -- mute-watch --capture "fifine" --seconds 30
 # Retardo interno de VB-Cable (inaudible: todo queda dentro del cable)
 cargo run -p fs-latency-probe -- cable-loop --render "CABLE Input" --capture "CABLE Output"
 cargo run -p fs-latency-probe -- cable-loop --render "CABLE Input" --capture "CABLE Output" --low-latency
+
+# Lo mismo con la salida en modo exclusivo (solo cables virtuales)
+cargo run -p fs-latency-probe -- cable-loop --render "CABLE Input" --capture "CABLE Output" --exclusive-render
+
+# Micrófono -> CABLE Input con la salida en modo exclusivo
+cargo run -p fs-latency-probe -- run --capture "fifine" --render "CABLE Input" --exclusive-render --seconds 20
+
+# Formatos que acepta el cable en modo exclusivo (no abre ningún flujo)
+cargo run -p fs-latency-probe -- exclusive-formats --render "CABLE Input"
 ```
 
 Opciones de `run`:
@@ -44,9 +55,29 @@ Opciones de `run`:
 | `--render <texto>` | Subcadena del nombre del dispositivo de salida. Obligatoria. |
 | `--seconds <n>` | Duración, de 1 a 3600 (por defecto 10). |
 | `--low-latency` | Inicializa con `IAudioClient3::InitializeSharedAudioStream` y el periodo mínimo del motor. Sin esta opción usa `Initialize` con el periodo por defecto. |
-| `--render-periods <n>` | Periodos del dispositivo de salida que el bucle de render mantiene en cola (entero ≥ 1, por defecto 1). El render ya no rellena todo el buffer del dispositivo: en cada evento escribe solo `objetivo − padding actual` tramas, con objetivo = `n × periodo` (acotado al tamaño del buffer). El prerrelleno de silencio inicial usa el mismo objetivo. |
+| `--render-periods <n>` | Periodos del dispositivo de salida que el bucle de render mantiene en cola (entero ≥ 1, por defecto 1). El render ya no rellena todo el buffer del dispositivo: en cada evento escribe solo `objetivo − padding actual` tramas, con objetivo = `n × periodo` (acotado al tamaño del buffer). El prerrelleno de silencio inicial usa el mismo objetivo. No se aplica con `--exclusive-render`. |
+| `--exclusive-render` | Abre el flujo de **salida** en `AUDCLNT_SHAREMODE_EXCLUSIVE`, orientado a eventos. Solo para dispositivos `CABLE` (ver «Modo exclusivo»). `--low-latency` sigue aplicándose a la captura. También lo acepta `cable-loop`. |
 
 Si el texto no coincide con ningún dispositivo, o coincide con varios, el programa termina con un error que lista los nombres disponibles. Un nombre idéntico al texto (sin distinguir mayúsculas) gana a los que solo lo contienen.
+
+## Modo exclusivo (`--exclusive-render`, `exclusive-formats`)
+
+Objetivo: comprobar si el audio que enviamos a `CABLE Input` en modo exclusivo, que no pasa por el motor de audio de Windows, sigue llegando a `CABLE Output` pero deja de ser visible para las capturas de bucle por proceso (que interceptan los flujos del modo compartido).
+
+- **Protección**: antes de abrir ningún flujo se comprueba que el dispositivo es de salida y que su nombre contiene `CABLE`. No hay forma de saltársela, y la captura nunca puede abrirse en exclusivo (ni siquiera existe una opción para pedirlo).
+- **Formato**: el modo exclusivo no usa el formato de mezcla compartido. Se consulta `IAudioClient::IsFormatSupported(EXCLUSIVE)` con los candidatos, a la frecuencia interna (la del micrófono; 48 kHz en esta máquina) y el número de canales del cable (estéreo), y se elige el primero aceptado en este orden: 32 bits float, 24 bits en contenedor de 32, 24 bits empaquetado (3 bytes) y 16 bits PCM. Se imprime el veredicto de cada uno. Las tramas internas `f32` se convierten en el bucle de render sin reservar memoria: se limitan a [−1, 1], NaN pasa a silencio y se escalan por 2^(n−1)−1 con redondeo; el PCM de 24 bits en contenedor de 32 va alineado a la izquierda.
+- **Buffer**: se usa el periodo mínimo de `GetDevicePeriod`. En modo exclusivo orientado a eventos el periodo es igual al buffer y en cada evento se escribe el buffer entero. Si el controlador responde `AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED`, se recalcula la duración alineada a partir del tamaño que devuelve el cliente fallido, se crea un cliente nuevo y se reintenta una vez (el informe indica `re-aligned`).
+- **`exclusive-formats --render <texto>`**: solo llama a `IsFormatSupported` (48 kHz, estéreo) y a `GetDevicePeriod`; no abre ningún flujo ni emite sonido. Aplica la misma protección `CABLE`.
+
+### Cómo leer la salida
+
+El informe del flujo de salida muestra `mode: EXCLUSIVE, event-driven (bypasses the Windows audio engine)`, el formato del dispositivo, la tabla de formatos aceptados y rechazados, los periodos por defecto y mínimo, la duración de buffer pedida, el tamaño de buffer y el periodo (igual al buffer). En el resumen de `run` desaparece el «padding objetivo» (aquí se entrega el buffer entero) y la estimación de latencia sustituye el término de padding por el del buffer exclusivo. Esa estimación no incluye ningún retardo del motor de Windows (no existe en este modo), pero el controlador puede retener más de un buffer. En `cable-loop` el «padding por delante» de un clic no es observable en modo exclusivo y se registra como 0, así que A y B coinciden.
+
+### Efectos sobre otras aplicaciones
+
+- Mientras un flujo exclusivo está abierto sobre `CABLE Input`, cualquier cliente compartido nuevo falla con `AUDCLNT_E_DEVICE_IN_USE` (`0x8889000A`), igual que un segundo cliente exclusivo.
+- Abrir el flujo exclusivo con un cliente compartido ya activo en `CABLE Input` **lo expulsa**: el cliente compartido recibe `AUDCLNT_E_DEVICE_INVALIDATED` (`0x88890004`).
+- Los lectores de `CABLE Output` (capturas compartidas) no se ven afectados.
 
 ## Cómo leer la salida de `devices`
 
@@ -93,7 +124,7 @@ El resumen final da: cambios de mute, cambios de volumen, transiciones señal/si
 
 ## Cómo leer la salida de `cable-loop`
 
-`cable-loop --render <texto> --capture <texto> [--seconds <n>] [--low-latency] [--allow-any-render]` (por defecto 10 s) mide el retardo interno de un cable virtual. Uso previsto: `--render "CABLE Input" --capture "CABLE Output"`. Genera un clic por segundo (8 tramas a 0,8 en todos los canales; el primero a los 0,5 s; `--seconds` clics en total) en el flujo de render, captura el otro extremo y detecta la primera muestra con magnitud mayor que 0,25. Escucha 1 s más al final. Se niega a ejecutarse si el dispositivo de render no contiene `CABLE`, salvo con `--allow-any-render`.
+`cable-loop --render <texto> --capture <texto> [--seconds <n>] [--low-latency] [--allow-any-render] [--exclusive-render]` (por defecto 10 s) mide el retardo interno de un cable virtual. Uso previsto: `--render "CABLE Input" --capture "CABLE Output"`. Genera un clic por segundo (8 tramas a 0,8 en todos los canales; el primero a los 0,5 s; `--seconds` clics en total) en el flujo de render, captura el otro extremo y detecta la primera muestra con magnitud mayor que 0,25. Escucha 1 s más al final. Se niega a ejecutarse si el dispositivo de render no contiene `CABLE`, salvo con `--allow-any-render`.
 
 Las dos marcas de tiempo salen de un reloj común, `QueryPerformanceCounter` (unidades de 100 ns):
 
@@ -110,6 +141,8 @@ El resumen da el mínimo, la media y el máximo de A y B, los clics perdidos (si
 
 ## Limitaciones conocidas
 
+- El modo exclusivo solo existe para la salida de un cable virtual. No se ha comprobado qué hace una captura de bucle de **dispositivo** (en vez de por proceso) con un flujo exclusivo.
+
 - No hay compensación de deriva: ante under/overruns solo se inserta silencio o se descartan tramas, y se cuentan.
 - La frecuencia interna es la del micrófono. Si la salida usa otra, se pide conversión al motor (`AUTOCONVERTPCM | SRC_DEFAULT_QUALITY`) en el lado que la necesita. Con `--low-latency` esa conversión puede ser rechazada por `IAudioClient3`; en ese caso pon ambos dispositivos a la misma frecuencia en la configuración de sonido de Windows.
 - La conversión de canales (mono a estéreo o cualquier otra combinación) duplica o promedia canales; no hay mezcla ponderada.
@@ -121,4 +154,4 @@ cargo test -p fs-latency-probe
 cargo clippy -p fs-latency-probe --all-targets -- -D warnings
 ```
 
-Las pruebas cubren la lógica pura (argumentos de todos los comandos, selección por subcadena, conversión de canales, estadísticas, tramas a ms y formatos, aritmética del padding objetivo y del priming, clasificación de ventanas de silencio digital e identidad de canales, generación y detección de clics, emparejamiento y estadísticas de retardo, y la comprobación de que el render es un `CABLE`). Las rutas que abren dispositivos (`run`, `mute-watch`, `cable-loop`) necesitan hardware y se verifican manualmente.
+Las pruebas cubren la lógica pura (argumentos de todos los comandos, selección por subcadena, conversión de canales, estadísticas, tramas a ms y formatos, aritmética del padding objetivo y del priming, clasificación de ventanas de silencio digital e identidad de canales, generación y detección de clics, emparejamiento y estadísticas de retardo, la comprobación de que el render es un `CABLE`, el permiso de modo exclusivo solo para salidas `CABLE`, la construcción de los formatos candidatos, la conversión `f32` a PCM de 16, 24 y 32 bits con recorte y la aritmética de alineación del buffer). Las rutas que abren dispositivos (`run`, `mute-watch`, `cable-loop`, `exclusive-formats`) necesitan hardware y se verifican manualmente.

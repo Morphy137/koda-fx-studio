@@ -1,4 +1,5 @@
-//! Shared-mode stream setup common to the capture and render threads.
+//! Stream setup common to the capture and render threads: shared mode for everything, plus the
+//! opt-in exclusive render stream of a virtual cable.
 //!
 //! Everything here runs before the real-time loop starts, so allocation and errors with
 //! formatted messages are fine.
@@ -11,6 +12,8 @@ use windows::Win32::Media::Audio::{
 };
 
 use crate::error::{Context, ProbeError, Result};
+use crate::exclusive::{ExclusiveRenderPermit, ExclusiveReport};
+use crate::exclusive_stream::open_exclusive_render;
 use crate::flow::Flow;
 use crate::format::StreamFormat;
 use crate::units::hns_to_frames;
@@ -30,6 +33,9 @@ pub struct StreamPlan {
     pub format: StreamFormat,
     pub needs_conversion: bool,
     pub low_latency: bool,
+    /// Present only for a virtual-cable render stream opened in exclusive mode. `format` then
+    /// describes the internal f32 frames and the device format is chosen when opening.
+    pub exclusive: Option<ExclusiveRenderPermit>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +46,8 @@ pub enum PeriodSource {
     RequestedMinimum,
     /// Default device period from `GetDevicePeriod` (fallback).
     DeviceDefault,
+    /// Exclusive event mode: the period is the whole buffer.
+    ExclusiveBuffer,
 }
 
 impl PeriodSource {
@@ -48,6 +56,7 @@ impl PeriodSource {
             PeriodSource::EngineCurrent => "engine period in use",
             PeriodSource::RequestedMinimum => "requested minimum engine period",
             PeriodSource::DeviceDefault => "default device period (fallback)",
+            PeriodSource::ExclusiveBuffer => "exclusive event mode: period = buffer",
         }
     }
 }
@@ -65,6 +74,8 @@ pub struct StreamReport {
     pub period_source: PeriodSource,
     pub stream_latency_hns: i64,
     pub mmcss_registered: bool,
+    /// How the exclusive render stream was opened; `None` for shared-mode streams.
+    pub exclusive: Option<ExclusiveReport>,
 }
 
 pub type ReportSender = Sender<std::result::Result<StreamReport, ProbeError>>;
@@ -111,6 +122,9 @@ fn open_stream(
     enumerator: &windows::Win32::Media::Audio::IMMDeviceEnumerator,
     plan: &StreamPlan,
 ) -> Result<OpenedStream> {
+    if let Some(permit) = &plan.exclusive {
+        return open_exclusive_stream(enumerator, plan, permit);
+    }
     let flow = plan.endpoint.flow;
     let device = open_endpoint(enumerator, &plan.endpoint.id)?;
     let client: IAudioClient = activate(&device)?;
@@ -152,6 +166,50 @@ fn open_stream(
         period_source,
         stream_latency_hns: stream_latency_hns(&client)?,
         mmcss_registered: false,
+        exclusive: None,
+    };
+    Ok(OpenedStream {
+        client,
+        event,
+        report,
+    })
+}
+
+/// Opens the virtual-cable render stream in exclusive mode at the internal rate and channel count.
+fn open_exclusive_stream(
+    enumerator: &windows::Win32::Media::Audio::IMMDeviceEnumerator,
+    plan: &StreamPlan,
+    permit: &ExclusiveRenderPermit,
+) -> Result<OpenedStream> {
+    if !permit.authorises(&plan.endpoint) {
+        return Err(ProbeError::new(format!(
+            "exclusive mode was not authorised for \"{}\"",
+            plan.endpoint.name
+        )));
+    }
+    let device = open_endpoint(enumerator, &plan.endpoint.id)?;
+    let (client, exclusive) = open_exclusive_render(
+        &device,
+        permit,
+        plan.format.sample_rate,
+        plan.format.channels,
+    )?;
+    let event = EventHandle::create()?;
+    set_event_handle(&client, &event)?;
+
+    let buffer_frames = buffer_size_frames(&client)?;
+    let report = StreamReport {
+        flow: plan.endpoint.flow,
+        device_name: plan.endpoint.name.clone(),
+        format: plan.format,
+        needs_conversion: false,
+        low_latency: false,
+        buffer_frames,
+        period_frames: buffer_frames,
+        period_source: PeriodSource::ExclusiveBuffer,
+        stream_latency_hns: stream_latency_hns(&client)?,
+        mmcss_registered: false,
+        exclusive: Some(exclusive),
     };
     Ok(OpenedStream {
         client,

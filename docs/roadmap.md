@@ -41,7 +41,8 @@ flowchart LR
 ### Supuestos de entorno (decididos el 2026-11-10)
 - El K688 va por **USB-C directo al PC**. No hay audífonos en el jack del micrófono: los audífonos están conectados al PC y son la salida principal.
 - **Wave Link se desinstala**; la app lo reemplaza. No se depende de software con la misma función, solo de drivers de VB-Audio.
-- WASAPI en **modo compartido** siempre: el micrófono sigue disponible para otras apps.
+- WASAPI en **modo compartido** para la captura y el monitoreo (el micrófono y los audífonos siguen disponibles para otras apps) y en **modo exclusivo** solo para la salida a `CABLE Input` (decidido el 2026-11-11: es lo que evita que Discord capture la voz al compartir pantalla).
+- El dueño comparte siempre **pantalla completa** en Discord, nunca una ventana: Stream Safe debe funcionar en ese caso.
 
 ### Definición de "terminado" (aplica a todas las fases)
 - `cargo fmt --all --check`, `cargo test --workspace` y `cargo clippy --workspace --all-targets -- -D warnings` sin errores ni advertencias; `npm run check` sin errores.
@@ -59,19 +60,19 @@ flowchart LR
 0.7 y 0.9 primero (preparan el entorno); después 0.1–0.3 (hardware), 0.4–0.6 (audio) y 0.8 (IA).
 
 ### Tareas
-- [ ] **0.1 Descriptores USB:** volcar con `USBTreeView` los descriptores UAC (versión UAC, `bcdDevice`, terminales, Feature Units, rangos de volumen y mute) y el HID report descriptor de `MI_03` y `MI_04` → `docs/protocol-k688.md`. Documentar también `MI_01` y `MI_02`. Revisar la topología: si existe una ruta de monitoreo directo (micrófono → jack) aparecerá aquí como control estándar.
+- [x] **0.1 Descriptores USB:** volcar con `USBTreeView` los descriptores UAC (versión UAC, `bcdDevice`, terminales, Feature Units, rangos de volumen y mute) y el HID report descriptor de `MI_03` y `MI_04` → `docs/protocol-k688.md`. Documentar también `MI_01` y `MI_02`. Revisar la topología: si existe una ruta de monitoreo directo (micrófono → jack) aparecerá aquí como control estándar.
 - [x] **0.2 HID pasivo:** herramienta `tools/hid-monitor` (Rust + `hidapi`, **solo lectura**) que imprime los reportes de entrada. Mapear el mute táctil y las perillas de ganancia y de audífonos. Registrar también si el mute táctil cambia el estado de mute UAC o solo deja la captura en silencio digital.
-- [ ] **0.3 Captura USB:** con Wireshark + USBPcap, capturar el tráfico al usar el mute y las perillas. Confirmar si Fifine tiene alguna utilidad oficial para el K688 (firmware o configuración). Si existe, capturar lo que envía; si no, dejar asentado en el protocolo que el canal vendor queda en solo lectura.
+- [x] **0.3 Captura USB** _(cerrada sin captura el 2026-11-11: no se conoce software oficial para el K688 y no hace falta; el hardware queda en solo lectura y el canal vendor no se escribe)_**:** con Wireshark + USBPcap, capturar el tráfico al usar el mute y las perillas. Confirmar si Fifine tiene alguna utilidad oficial para el K688 (firmware o configuración). Si existe, capturar lo que envía; si no, dejar asentado en el protocolo que el canal vendor queda en solo lectura.
 - [x] **0.4 Prototipo WASAPI** (requiere 0.7): `tools/latency-probe` que captura del K688 y reproduce en VB-Cable, en **modo compartido**. Consultar con `IAudioClient3::GetSharedModeEnginePeriod` el período mínimo real de cada dispositivo (con el driver USB Audio Class 1 de Windows es probable que no baje de 10 ms). Medir la latencia de punta a punta, incluido el buffer interno de VB-Cable, y documentar el método de medición.
 - [x] **0.5 Prototipo de loopback por proceso:** capturar el audio de **un** proceso (por ejemplo, el navegador) y luego excluir uno (Discord).
-- [ ] **0.6 Prueba de Discord (Stream Safe):** con el prototipo de 0.4 reproduciendo tu voz en `CABLE Input` y en tus audífonos, compartir en Discord *pantalla completa* y luego *una ventana*, y anotar en cada caso si quien mira la transmisión oye: (a) las voces de la llamada, (b) tu voz por el monitoreo en la salida principal, (c) tu voz por lo que se reproduce en `CABLE Input`. Repetir con el monitoreo en una salida que no sea la principal. Hacerlo **sin Wave Link** (ya desinstalado).
+- [x] **0.6 Prueba de Discord (Stream Safe):** con el prototipo de 0.4 reproduciendo tu voz en `CABLE Input` y en tus audífonos, compartir en Discord *pantalla completa* y luego *una ventana*, y anotar en cada caso si quien mira la transmisión oye: (a) las voces de la llamada, (b) tu voz por el monitoreo en la salida principal, (c) tu voz por lo que se reproduce en `CABLE Input`. Repetir con el monitoreo en una salida que no sea la principal. Hacerlo **sin Wave Link** (ya desinstalado).
 - [x] **0.7 Instalar VB-Cable** y verificar que Discord lo ve como micrófono. Configurar ambos extremos a 48 kHz. Desinstalar Wave Link.
-- [ ] **0.8 Prototipo de voz IA:** medir RVC en ONNX Runtime con DirectML en la RX 9060 XT (tiempo de inferencia por bloque, uso de GPU con un juego abierto). Es el riesgo principal del proyecto: si no alcanza, se decide aquí el plan alternativo de la Fase 8.
+- [ ] **0.8 Prototipo de voz IA** _(aplazada el 2026-11-11 por decisión del dueño: primero la app funcional y la cadena de voz profesional; se hace al empezar la Fase 8)_**:** medir RVC en ONNX Runtime con DirectML en la RX 9060 XT (tiempo de inferencia por bloque, uso de GPU con un juego abierto). Es el riesgo principal del proyecto: si no alcanza, se decide aquí el plan alternativo de la Fase 8.
 - [ ] **0.9 CI:** workflow de GitHub Actions en `windows-latest` con `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` y `npm run check`, en cada push y pull request hacia `development` y `main`.
 
 > Las herramientas en Rust (`tools/hid-monitor`, `tools/latency-probe`) son crates binarios y se agregan a `members` en el `Cargo.toml` raíz al crearlas.
 
-> **Avance (2026-11-11):** hechas 0.2, 0.4, 0.5 y 0.7. Abiertas: 0.1 (faltan las Feature Units del nodo compuesto en USBTreeView), 0.3, 0.6, 0.8 y 0.9 (workflow escrito, sin ejecutar en GitHub). Quedan además dos comprobaciones cortas: el mute táctil con `latency-probe mute-watch` y el ajuste de latencia de VB-Cable. El detalle está en `docs/research/phase-0.md`.
+> **Cierre (2026-11-11):** Fase 0 terminada salvo la 0.8, aplazada a la Fase 8, y la 0.9, que se marca cuando el CI pase en GitHub. Prioridad acordada: primero la app funcional (Fase 1), la cadena de voz profesional (Fase 2) y la UI (Fase 3); la voz IA va después. El detalle está en `docs/research/phase-0.md`.
 
 ### Entregables
 `docs/protocol-k688.md` completo para lectura, `docs/research/phase-0.md` con mediciones y conclusiones, las herramientas en `tools/` y el workflow de CI.
@@ -87,7 +88,7 @@ Latencia de captura a VB-Cable **medida** y presupuesto de latencia fijado con e
 ### Tareas
 - [ ] **1.1 Enumeración de dispositivos:** `IMMDeviceEnumerator`; listar entradas y salidas, detectar el K688 por `VID_3142&PID_0068` y VB-Cable por nombre o ID.
 - [ ] **1.2 Hot-plug:** `IMMNotificationClient`; reconectar automáticamente si se desconecta el K688 o cambia el dispositivo predeterminado.
-- [ ] **1.3 Captura y render con WASAPI** en **modo compartido** y por eventos, a 48 kHz en `f32` interno; conversión de formato y mono → estéreo. El motor acepta cualquier dispositivo de captura, no solo el K688.
+- [ ] **1.3 Captura y render con WASAPI** por eventos, a 48 kHz en `f32` interno. Captura en **modo compartido** (el K688 llega como 2 canales idénticos: quedarse con uno). Salida a `CABLE Input` en **modo exclusivo**, PCM de 24 bits empaquetado, estéreo, con período de 2 ms; manejar `AUDCLNT_E_DEVICE_IN_USE` y `AUDCLNT_E_DEVICE_INVALIDATED`, y caer a modo compartido con aviso visible si el exclusivo no está disponible. El motor acepta cualquier dispositivo de captura, no solo el K688. Reutilizar lo aprendido en `tools/latency-probe`.
 - [ ] **1.4 Hilo en tiempo real:** MMCSS "Pro Audio", flush de denormales (FTZ/DAZ), sin asignaciones de memoria.
 - [ ] **1.5 Buffers lock-free:** ring buffer SPSC (`rtrb`) entre captura y render; compensación de deriva de reloj entre dispositivos (resampling adaptativo con `rubato`).
 - [ ] **1.6 Grafo de procesamiento:** trait `Processor` con `prepare(sample_rate, max_block)` (aquí se reserva la memoria), `process(&mut self, block: &mut AudioBlock)`, `reset()` y `latency_samples()`. Cadena ordenable, cambios de parámetros por mensajes lock-free (UI → audio) y medidores (audio → UI). La cadena suma la latencia declarada por cada módulo.
@@ -96,7 +97,7 @@ Latencia de captura a VB-Cable **medida** y presupuesto de latencia fijado con e
 - [ ] **1.9 Tests:** pruebas de la cadena con señales sintéticas (sin hardware) y un test manual documentado.
 
 ### Criterio de aceptación
-Hablando por el K688 con la cadena vacía, Discord recibe la voz por "CABLE Output" sin cortes durante 30 minutos y te escuchas por el monitoreo; la latencia cumple el presupuesto fijado en la Fase 0; la reconexión del USB se recupera sola.
+Hablando por el K688 con la cadena vacía, Discord recibe la voz por "CABLE Output" sin cortes durante 30 minutos y te escuchas por el monitoreo; al compartir pantalla completa, la voz **no** se oye por la transmisión; la latencia hasta `CABLE Input` es ≤ 25 ms (presupuesto de la Fase 0: 21 ms medidos, más unos 36 ms dentro de VB-Cable); la reconexión del USB se recupera sola.
 
 ---
 
@@ -177,13 +178,13 @@ Los sonidos se oyen en Discord y en tus audífonos.
 ## Fase 6 — Stream Safe (`crates/routing`)
 **Objetivo:** compartir pantalla con audio sin que nadie se escuche a sí mismo, ni tú.
 
-> El diseño de esta fase depende del resultado de la tarea 0.6. Como los audífonos van al PC, el monitoreo sale por la salida principal y Discord podría capturarlo al compartir pantalla completa. Según lo que se mida, la solución será una de estas: compartir una ventana, silenciar el monitoreo mientras se comparte, o usar la mezcla Stream con un segundo cable.
+> Resultado de la Fase 0: la voz hacia el micrófono virtual queda resuelta desde la Fase 1 con el **modo exclusivo** en `CABLE Input` (Discord no la capta al compartir pantalla completa; confirmado en una llamada real). Lo que queda para esta fase es el **monitoreo**: va a los audífonos en modo compartido y Discord sí lo capta al compartir pantalla completa. El dueño comparte siempre pantalla completa, así que "compartir una ventana" no es una solución.
 
 ### Tareas
 - [ ] **6.1 Loopback por proceso** (`ActivateAudioInterfaceAsync` + `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK`), en modo incluir y en modo excluir árbol de procesos.
 - [ ] **6.2 Lista de apps con audio** (`IAudioSessionManager2`) con icono, nombre y nivel en vivo.
 - [ ] **6.3 Enrutamiento por app:** asignar el dispositivo de salida de cada app (API de política de audio usada por Windows/EarTrumpet). Aislar el código no documentado detrás de un trait, con alternativa manual si falla.
-- [ ] **6.4 Asistente Stream Safe:** detectar la configuración riesgosa (Discord con salida en un dispositivo virtual, monitoreo activo mientras se comparte pantalla completa, o "Escuchar este dispositivo" activo) y ofrecer arreglarla con un clic.
+- [ ] **6.4 Asistente Stream Safe:** detectar la configuración riesgosa (salida al cable en modo compartido, Discord con salida en un dispositivo virtual, monitoreo activo, o "Escuchar este dispositivo" activo) y ofrecer arreglarla con un clic. Incluye, con **prioridad baja**, un **modo transmisión** (botón y atajo global) que silencia el monitoreo y el soundboard local mientras se comparte pantalla; investigar si se puede activar solo al detectar que Discord está transmitiendo. El dueño considera aceptable que el monitoreo se oiga en la transmisión (decisión del 2026-11-11): es una mejora, no un requisito.
 - [ ] **6.5 Mezcla Stream opcional** (para OBS): solo las apps elegidas. Requiere un **segundo cable virtual** (VB-Cable A+B); sin él, la opción aparece deshabilitada con la explicación.
 - [ ] **6.6 Indicador** en la UI: "Stream Safe ✓ / ⚠" con el motivo.
 
@@ -198,7 +199,7 @@ Prueba real con amigos: compartir pantalla con audio de un video o juego, sin ec
 ### Tareas
 - [ ] **7.1 Volumen y mute de captura** por UAC (`IAudioEndpointVolume`), sincronizados con la UI.
 - [ ] **7.2 Lectura HID** de los controles físicos (mute táctil y perillas, si se reportan) → eventos en `core-service`.
-- [ ] **7.3 Mute sincronizado:** el mute táctil también silencia el micrófono virtual. Fuente del estado, en orden de preferencia según la Fase 0: reporte HID, estado de mute UAC o detección de silencio digital en la captura.
+- [ ] **7.3 Mute sincronizado:** el mute táctil también silencia el micrófono virtual. Se detecta por **silencio digital en la captura** (única vía, según la Fase 0: el mute táctil no cambia el estado UAC ni envía reportes HID). La app refleja el mute físico, pero no puede controlarlo.
 - [ ] **7.4 Pantalla Dispositivo:** estado, firmware o serial, ganancia con "zona verde" guiada y pruebas de controles.
 - [ ] **7.5 (Opcional) Jack de audífonos del K688:** ofrecerlo como salida de monitoreo y controlar su volumen. Hoy no se usa: no hay audífonos conectados al micrófono.
 - [ ] **7.6 (Condicional) Escritura en el canal vendor:** encender el LED desde la app u otros comandos, en un modo experto oculto con confirmación explícita. **Solo** si la tarea 0.3 encontró una referencia oficial y los comandos están documentados en `docs/protocol-k688.md`. Si no, se descarta.
@@ -264,3 +265,4 @@ Una semana de uso diario sin fallos.
 | 2026-11-10 | — | Revisión de la documentación: propuesta alineada con los ADRs, sin Wave Link, WASAPI compartido, monitoreo por los audífonos del PC (adelantado a 1.8), hardware en solo lectura, crates `soundboard` y `voice-ai`, CI y prototipo de RVC agregados a la Fase 0 | Empezar la Fase 0 (tareas 0.7 y 0.9, luego 0.1 y 0.2) |
 | 2026-11-10 | 0 | `tools/hid-monitor` (solo lectura) y `tools/latency-probe` (WASAPI compartido), workflow de CI, descriptores HID documentados. Medido: período fijo de 10 ms en modo compartido en todos los dispositivos; fabricante del chip MV-SILICON | Instalar VB-Cable y quitar Wave Link (0.7); mapear mute y perillas con `hid-monitor`; correr `latency-probe run`; volcar descriptores UAC con USBTreeView |
 | 2026-11-11 | 0 | VB-Cable instalado y Wave Link fuera. Medido: mute y perillas no emiten HID; micrófono mono, UAC 1, firmware 1.00; 22,6 ms hasta `CABLE Input` en bajo período; VB-Cable agrega 61–73 ms; loopback por proceso viable (`tools/loopback-probe`). Ramas de documentación y Fase 0 fusionadas a `development` | Rama nueva para cerrar la Fase 0: `mute-watch` tocando el mute, bajar la latencia de VB-Cable y medir, nodo compuesto en USBTreeView (0.1), prueba de Discord (0.6), prototipo RVC (0.8) y primer push para el CI (0.9) |
+| 2026-11-11 | 0 | Mute táctil = silencio digital (sin cambio UAC ni HID). Topología USB documentada (hay monitoreo directo por hardware). Discord capta la salida compartida al cable al compartir pantalla completa; con **modo exclusivo** en `CABLE Input` no la capta (confirmado en llamada real) y el retardo del cable baja a ~36 ms. Regla de modos de WASAPI actualizada en `AGENTS.md` | Fusionar y hacer push (CI, 0.9); decidir 0.8 (RVC); empezar la Fase 1 en `feature/audio-engine` |

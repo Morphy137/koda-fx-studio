@@ -19,8 +19,11 @@ use crate::cable_report::{CableLoopSummary, format_click_line, format_method, fo
 use crate::capture::{self, PacketSink};
 use crate::click::{ClickDetector, ClickGenerator, ClickWrite, pair_clicks};
 use crate::error::{Context, ProbeError, Result};
+use crate::exclusive::is_cable_name;
 use crate::flow::Flow;
-use crate::plan::{build_plan, query_mix_format, select_endpoint};
+use crate::plan::{
+    build_plan, build_render_plan, exclusive_permit_if_requested, query_mix_format, select_endpoint,
+};
 use crate::queue_policy::DEFAULT_RENDER_PERIODS;
 use crate::render::{self, FrameSource};
 use crate::report::format_stream_report;
@@ -29,8 +32,6 @@ use crate::units::frames_to_hns;
 use crate::wasapi::{CapturePacket, ComGuard, QpcClock, create_enumerator};
 use crate::workers::{ReportReceiver, check_fatal, join_threads, receive_report};
 
-/// Substring (case-insensitive) every virtual-cable endpoint name must contain.
-const CABLE_NAME_MARKER: &str = "cable";
 const EVENT_QUEUE_CAPACITY: usize = 4_096;
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
 const TICK_INTERVAL: Duration = Duration::from_secs(1);
@@ -141,7 +142,7 @@ impl FrameSource for ClickSource {
 
 /// Refuses render devices that are not a virtual cable, so clicks never reach real speakers.
 fn ensure_cable_render(name: &str, allow_any_render: bool) -> Result<()> {
-    if allow_any_render || name.to_lowercase().contains(CABLE_NAME_MARKER) {
+    if allow_any_render || is_cable_name(name) {
         return Ok(());
     }
     Err(ProbeError::new(format!(
@@ -179,6 +180,9 @@ pub fn run(options: &CableLoopOptions) -> Result<()> {
 
     let render_endpoint = select_endpoint(&enumerator, Flow::Render, &options.render)?;
     ensure_cable_render(&render_endpoint.name, options.allow_any_render)?;
+    // Exclusive mode ignores --allow-any-render: it is CABLE-only, checked before any stream opens.
+    let exclusive_permit =
+        exclusive_permit_if_requested(&render_endpoint, options.exclusive_render)?;
     let capture_endpoint = select_endpoint(&enumerator, Flow::Capture, &options.capture)?;
     let capture_mix = query_mix_format(&enumerator, &capture_endpoint)?;
     let render_mix = query_mix_format(&enumerator, &render_endpoint)?;
@@ -191,14 +195,15 @@ pub fn run(options: &CableLoopOptions) -> Result<()> {
         sample_rate,
         options.low_latency,
     );
-    let render_plan = build_plan(
+    let render_plan = build_render_plan(
         render_endpoint,
         &render_mix,
         sample_rate,
         options.low_latency,
+        exclusive_permit,
     );
     println!(
-        "Playing {} click(s) into \"{}\" and listening on \"{}\" ({} mode).\n",
+        "Playing {} click(s) into \"{}\" and listening on \"{}\" ({} mode, render stream {}).\n",
         options.seconds,
         render_plan.endpoint.name,
         capture_plan.endpoint.name,
@@ -206,6 +211,11 @@ pub fn run(options: &CableLoopOptions) -> Result<()> {
             "low-latency"
         } else {
             "default-period"
+        },
+        if render_plan.exclusive.is_some() {
+            "EXCLUSIVE, capture stays shared"
+        } else {
+            "shared"
         }
     );
 

@@ -13,12 +13,14 @@ const COMMAND_DEVICES: &str = "devices";
 const COMMAND_RUN: &str = "run";
 const COMMAND_MUTE_WATCH: &str = "mute-watch";
 const COMMAND_CABLE_LOOP: &str = "cable-loop";
+const COMMAND_EXCLUSIVE_FORMATS: &str = "exclusive-formats";
 const OPTION_CAPTURE: &str = "--capture";
 const OPTION_RENDER: &str = "--render";
 const OPTION_SECONDS: &str = "--seconds";
 const OPTION_LOW_LATENCY: &str = "--low-latency";
 const OPTION_RENDER_PERIODS: &str = "--render-periods";
 const OPTION_ALLOW_ANY_RENDER: &str = "--allow-any-render";
+const OPTION_EXCLUSIVE_RENDER: &str = "--exclusive-render";
 
 const RUN_OPTIONS: &[&str] = &[
     OPTION_CAPTURE,
@@ -26,6 +28,7 @@ const RUN_OPTIONS: &[&str] = &[
     OPTION_SECONDS,
     OPTION_LOW_LATENCY,
     OPTION_RENDER_PERIODS,
+    OPTION_EXCLUSIVE_RENDER,
 ];
 const MUTE_WATCH_OPTIONS: &[&str] = &[OPTION_CAPTURE, OPTION_SECONDS];
 const CABLE_LOOP_OPTIONS: &[&str] = &[
@@ -34,7 +37,9 @@ const CABLE_LOOP_OPTIONS: &[&str] = &[
     OPTION_SECONDS,
     OPTION_LOW_LATENCY,
     OPTION_ALLOW_ANY_RENDER,
+    OPTION_EXCLUSIVE_RENDER,
 ];
+const EXCLUSIVE_FORMATS_OPTIONS: &[&str] = &[OPTION_RENDER];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -42,6 +47,7 @@ pub enum Command {
     Run(RunOptions),
     MuteWatch(MuteWatchOptions),
     CableLoop(CableLoopOptions),
+    ExclusiveFormats(ExclusiveFormatsOptions),
     Help,
 }
 
@@ -53,6 +59,8 @@ pub struct RunOptions {
     pub low_latency: bool,
     /// Device periods of audio the render loop keeps queued (at least 1).
     pub render_periods: u32,
+    /// Opens the render stream in exclusive mode (virtual cables only).
+    pub exclusive_render: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +77,13 @@ pub struct CableLoopOptions {
     pub low_latency: bool,
     /// Skips the safety check that the render device is a virtual cable.
     pub allow_any_render: bool,
+    /// Opens the render stream in exclusive mode (virtual cables only, never overridable).
+    pub exclusive_render: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExclusiveFormatsOptions {
+    pub render: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,9 +127,10 @@ pub fn usage() -> String {
          \n\
          USAGE:\n\
          \x20 fs-latency-probe [devices]\n\
-         \x20 fs-latency-probe run --capture <name> --render <name> [--seconds <n>] [--low-latency] [--render-periods <n>]\n\
+         \x20 fs-latency-probe run --capture <name> --render <name> [--seconds <n>] [--low-latency] [--render-periods <n>] [--exclusive-render]\n\
          \x20 fs-latency-probe mute-watch --capture <name> [--seconds <n>]\n\
-         \x20 fs-latency-probe cable-loop --render <name> --capture <name> [--seconds <n>] [--low-latency] [--allow-any-render]\n\
+         \x20 fs-latency-probe cable-loop --render <name> --capture <name> [--seconds <n>] [--low-latency] [--allow-any-render] [--exclusive-render]\n\
+         \x20 fs-latency-probe exclusive-formats --render <name>\n\
          \x20 fs-latency-probe help\n\
          \n\
          COMMANDS:\n\
@@ -122,6 +138,7 @@ pub fn usage() -> String {
          \x20 run          Capture from a microphone and play to a render device in shared mode.\n\
          \x20 mute-watch   Watch how the microphone's touch-mute shows up (endpoint mute/volume and digital silence).\n\
          \x20 cable-loop   Measure the internal delay of a virtual cable with clicks (render -> capture).\n\
+         \x20 exclusive-formats  List the sample formats a virtual cable render device accepts in exclusive mode (silent, opens no stream).\n\
          \n\
          OPTIONS:\n\
          \x20 --capture <name>       Case-insensitive substring of the capture device name.\n\
@@ -130,6 +147,7 @@ pub fn usage() -> String {
          \x20 --low-latency          Use IAudioClient3 with the minimum engine period (run, cable-loop).\n\
          \x20 --render-periods <n>   Device periods of audio kept queued in the render buffer, at least 1 (run, default {DEFAULT_RENDER_PERIODS}).\n\
          \x20 --allow-any-render     cable-loop only: allow a render device whose name does not contain \"CABLE\".\n\
+         \x20 --exclusive-render     Open the render stream in WASAPI exclusive mode (run, cable-loop). Refused unless the render device name contains \"CABLE\"; no override. Capture always stays shared.\n\
          \n\
          WARNING: \"run\" plays the microphone on the chosen output. Use headphones or a\n\
          virtual cable, never speakers, to avoid feedback. \"cable-loop\" plays clicks and refuses\n\
@@ -153,6 +171,9 @@ where
         COMMAND_RUN => parse_run_options(args).map(Command::Run),
         COMMAND_MUTE_WATCH => parse_mute_watch_options(args).map(Command::MuteWatch),
         COMMAND_CABLE_LOOP => parse_cable_loop_options(args).map(Command::CableLoop),
+        COMMAND_EXCLUSIVE_FORMATS => {
+            parse_exclusive_formats_options(args).map(Command::ExclusiveFormats)
+        }
         "help" | "--help" | "-h" => Ok(Command::Help),
         _ => Err(ArgsError::UnknownCommand(command)),
     }
@@ -173,6 +194,7 @@ struct RawOptions {
     seconds: Option<u32>,
     low_latency: bool,
     allow_any_render: bool,
+    exclusive_render: bool,
     render_periods: Option<u32>,
 }
 
@@ -184,6 +206,7 @@ fn parse_run_options(args: impl Iterator<Item = String>) -> Result<RunOptions, A
         seconds: raw.seconds.unwrap_or(DEFAULT_RUN_SECONDS),
         low_latency: raw.low_latency,
         render_periods: raw.render_periods.unwrap_or(DEFAULT_RENDER_PERIODS),
+        exclusive_render: raw.exclusive_render,
     })
 }
 
@@ -207,6 +230,16 @@ fn parse_cable_loop_options(
         seconds: raw.seconds.unwrap_or(DEFAULT_CABLE_LOOP_SECONDS),
         low_latency: raw.low_latency,
         allow_any_render: raw.allow_any_render,
+        exclusive_render: raw.exclusive_render,
+    })
+}
+
+fn parse_exclusive_formats_options(
+    args: impl Iterator<Item = String>,
+) -> Result<ExclusiveFormatsOptions, ArgsError> {
+    let raw = scan_options(args, EXCLUSIVE_FORMATS_OPTIONS)?;
+    Ok(ExclusiveFormatsOptions {
+        render: require(raw.render, OPTION_RENDER)?,
     })
 }
 
@@ -241,6 +274,7 @@ fn scan_options(
             }
             OPTION_LOW_LATENCY if inline_value.is_none() => raw.low_latency = true,
             OPTION_ALLOW_ANY_RENDER if inline_value.is_none() => raw.allow_any_render = true,
+            OPTION_EXCLUSIVE_RENDER if inline_value.is_none() => raw.exclusive_render = true,
             _ => return Err(unrecognised(argument)),
         }
     }
@@ -307,6 +341,7 @@ mod tests {
             seconds: DEFAULT_RUN_SECONDS,
             low_latency: false,
             render_periods: DEFAULT_RENDER_PERIODS,
+            exclusive_render: false,
         }
     }
 
@@ -537,6 +572,7 @@ mod tests {
                 seconds: 20,
                 low_latency: true,
                 allow_any_render: true,
+                exclusive_render: false,
             }))
         );
     }
@@ -551,6 +587,7 @@ mod tests {
                 seconds: DEFAULT_CABLE_LOOP_SECONDS,
                 low_latency: false,
                 allow_any_render: false,
+                exclusive_render: false,
             }))
         );
     }
@@ -580,6 +617,96 @@ mod tests {
                 "2"
             ]),
             Err(ArgsError::UnknownOption("--render-periods".to_owned()))
+        );
+    }
+
+    #[test]
+    fn run_parses_the_exclusive_render_flag() {
+        let command = parse(&[
+            "run",
+            "--capture",
+            "a",
+            "--render",
+            "b",
+            "--exclusive-render",
+        ]);
+        assert_eq!(
+            command,
+            Ok(Command::Run(RunOptions {
+                exclusive_render: true,
+                ..run_options("a", "b")
+            }))
+        );
+    }
+
+    #[test]
+    fn cable_loop_parses_the_exclusive_render_flag() {
+        let command = parse(&[
+            "cable-loop",
+            "--render",
+            "a",
+            "--capture",
+            "b",
+            "--exclusive-render",
+        ]);
+        assert_eq!(
+            command,
+            Ok(Command::CableLoop(CableLoopOptions {
+                render: "a".to_owned(),
+                capture: "b".to_owned(),
+                seconds: DEFAULT_CABLE_LOOP_SECONDS,
+                low_latency: false,
+                allow_any_render: false,
+                exclusive_render: true,
+            }))
+        );
+    }
+
+    #[test]
+    fn the_exclusive_render_flag_takes_no_value_and_is_not_global() {
+        assert_eq!(
+            parse(&["run", "--exclusive-render=yes"]),
+            Err(ArgsError::UnknownOption(
+                "--exclusive-render=yes".to_owned()
+            ))
+        );
+        assert_eq!(
+            parse(&["mute-watch", "--capture", "a", "--exclusive-render"]),
+            Err(ArgsError::UnknownOption("--exclusive-render".to_owned()))
+        );
+        assert_eq!(
+            parse(&["exclusive-formats", "--render", "a", "--exclusive-render"]),
+            Err(ArgsError::UnknownOption("--exclusive-render".to_owned()))
+        );
+    }
+
+    #[test]
+    fn there_is_no_exclusive_capture_option() {
+        for command in ["run", "cable-loop", "mute-watch", "exclusive-formats"] {
+            for option in ["--exclusive-capture", "--exclusive"] {
+                assert_eq!(
+                    parse(&[command, option]),
+                    Err(ArgsError::UnknownOption(option.to_owned()))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn exclusive_formats_needs_only_a_render_device() {
+        assert_eq!(
+            parse(&["exclusive-formats", "--render", "CABLE Input"]),
+            Ok(Command::ExclusiveFormats(ExclusiveFormatsOptions {
+                render: "CABLE Input".to_owned(),
+            }))
+        );
+        assert_eq!(
+            parse(&["exclusive-formats"]),
+            Err(ArgsError::MissingRequired("--render"))
+        );
+        assert_eq!(
+            parse(&["exclusive-formats", "--render", "a", "--capture", "b"]),
+            Err(ArgsError::UnknownOption("--capture".to_owned()))
         );
     }
 }
