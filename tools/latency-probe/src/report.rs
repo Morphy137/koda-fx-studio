@@ -2,6 +2,7 @@
 //!
 //! All functions are pure (they only build strings) so they can be unit-tested.
 
+use crate::exclusive::{ExclusiveReport, format_probe_lines};
 use crate::queue_policy::target_padding_frames;
 use crate::stats::{LatencyEstimate, StatsSnapshot, linear_slope};
 use crate::stream::StreamReport;
@@ -50,28 +51,84 @@ pub fn sub_10ms_verdict(minimum_period_frames: u32, sample_rate: u32) -> String 
     }
 }
 
-pub fn format_stream_report(report: &StreamReport) -> String {
-    let sample_rate = report.format.sample_rate;
-    let mode = if report.low_latency {
+fn mode_label(report: &StreamReport) -> &'static str {
+    if report.exclusive.is_some() {
+        "EXCLUSIVE, event-driven (bypasses the Windows audio engine)"
+    } else if report.low_latency {
         "shared, event-driven, IAudioClient3 low-latency"
     } else {
         "shared, event-driven, regular Initialize"
-    };
-    let conversion = if report.needs_conversion {
+    }
+}
+
+fn format_label(report: &StreamReport) -> String {
+    match &report.exclusive {
+        Some(exclusive) => format!(
+            "{} (device format; internal f32 frames are converted in the render loop)",
+            exclusive
+                .sample_format
+                .describe(report.format.sample_rate, report.format.channels)
+        ),
+        None => report.format.describe(),
+    }
+}
+
+fn conversion_label(report: &StreamReport) -> &'static str {
+    if report.exclusive.is_some() {
+        "none (exclusive mode has no engine, so no sample-rate conversion either)"
+    } else if report.needs_conversion {
         "yes (AUTOCONVERTPCM | SRC_DEFAULT_QUALITY)"
     } else {
         "no"
+    }
+}
+
+/// Extra lines of an exclusive stream: the format probe, the device periods and the buffer request.
+fn exclusive_lines(report: &StreamReport, exclusive: &ExclusiveReport) -> Vec<String> {
+    let mut lines = vec!["  exclusive format probe (IsFormatSupported):".to_owned()];
+    lines.extend(
+        format_probe_lines(
+            &exclusive.probes,
+            report.format.sample_rate,
+            report.format.channels,
+        )
+        .into_iter()
+        .map(|line| format!("  {line}")),
+    );
+    lines.push(format!(
+        "  device period:      default {} | minimum {}",
+        format_hns_as_ms(exclusive.device_default_period_hns),
+        format_hns_as_ms(exclusive.device_minimum_period_hns)
+    ));
+    let alignment = if exclusive.realigned {
+        " (re-aligned and retried after AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED)"
+    } else {
+        ""
     };
+    lines.push(format!(
+        "  requested buffer:   {}{alignment}",
+        format_hns_as_ms(exclusive.requested_duration_hns)
+    ));
+    lines
+}
+
+pub fn format_stream_report(report: &StreamReport) -> String {
+    let sample_rate = report.format.sample_rate;
     let mmcss = if report.mmcss_registered {
         "registered (Pro Audio)"
     } else {
         "NOT registered (AvSetMmThreadCharacteristicsW failed)"
     };
-    [
+    let mut lines = vec![
         format!("{} stream: {}", report.flow.label(), report.device_name),
-        format!("  mode:               {mode}"),
-        format!("  stream format:      {}", report.format.describe()),
-        format!("  engine conversion:  {conversion}"),
+        format!("  mode:               {}", mode_label(report)),
+        format!("  stream format:      {}", format_label(report)),
+        format!("  engine conversion:  {}", conversion_label(report)),
+    ];
+    if let Some(exclusive) = &report.exclusive {
+        lines.extend(exclusive_lines(report, exclusive));
+    }
+    lines.extend([
         format!(
             "  buffer size:        {}",
             format_frames(report.buffer_frames, sample_rate)
@@ -86,8 +143,8 @@ pub fn format_stream_report(report: &StreamReport) -> String {
             format_hns_as_ms(report.stream_latency_hns)
         ),
         format!("  MMCSS:              {mmcss}"),
-    ]
-    .join("\n")
+    ]);
+    lines.join("\n")
 }
 
 /// One line printed every second while the probe runs.
@@ -219,16 +276,30 @@ fn latency_lines(summary: &RunSummary<'_>, sample_rate: u32) -> Vec<String> {
         summary.render_periods,
         summary.render.buffer_frames,
     );
-    lines.push(format!(
-        "render padding target: {} device period(s) x {} fr = {} (device buffer {})",
-        summary.render_periods,
-        summary.render.period_frames,
-        format_frames(render_target, sample_rate),
-        format_frames(summary.render.buffer_frames, sample_rate),
-    ));
-    if let Some(queue) = snapshot.average_render_queue_frames() {
+    let exclusive_render = summary.render.exclusive.is_some();
+    if exclusive_render {
         lines.push(format!(
-            "render buffer padding after each write (avg): {}",
+            "render stream is EXCLUSIVE: the whole device buffer ({}) is written on every event; \
+             --render-periods does not apply",
+            format_frames(summary.render.buffer_frames, sample_rate),
+        ));
+    } else {
+        lines.push(format!(
+            "render padding target: {} device period(s) x {} fr = {} (device buffer {})",
+            summary.render_periods,
+            summary.render.period_frames,
+            format_frames(render_target, sample_rate),
+            format_frames(summary.render.buffer_frames, sample_rate),
+        ));
+    }
+    if let Some(queue) = snapshot.average_render_queue_frames() {
+        let label = if exclusive_render {
+            "render buffer handed over on each write (avg)"
+        } else {
+            "render buffer padding after each write (avg)"
+        };
+        lines.push(format!(
+            "{label}: {}",
             format_average_frames(queue, sample_rate)
         ));
     }
@@ -247,16 +318,24 @@ fn latency_lines(summary: &RunSummary<'_>, sample_rate: u32) -> Vec<String> {
         sample_rate,
     );
     lines.push(format!(
-        "estimated end-to-end latency: {} = capture period ({}) + avg ring fill ({}) + avg render padding ({})",
+        "estimated end-to-end latency: {} = capture period ({}) + avg ring fill ({}) + avg render {} ({})",
         format_milliseconds(estimate.total_ms()),
         format_milliseconds(estimate.capture_period_ms),
         format_milliseconds(estimate.ring_fill_ms),
+        if exclusive_render { "buffer" } else { "padding" },
         format_milliseconds(estimate.render_queue_ms),
     ));
     lines.push(format!("  formula: {}", LatencyEstimate::FORMULA));
     lines.push(
         "  excludes microphone ADC/USB/driver delay and render endpoint/DAC delay".to_owned(),
     );
+    if exclusive_render {
+        lines.push(
+            "  exclusive render: the Windows audio engine adds no delay on this side, but the \
+             driver may hold more than the one buffer counted here"
+                .to_owned(),
+        );
+    }
     lines.push(format!(
         "GetStreamLatency (engine-reported, informational): capture {} + render {} = {}",
         format_hns_as_ms(summary.capture.stream_latency_hns),
@@ -269,6 +348,7 @@ fn latency_lines(summary: &RunSummary<'_>, sample_rate: u32) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exclusive::{ExclusiveSampleFormat, probe_candidates};
     use crate::flow::Flow;
     use crate::format::StreamFormat;
     use crate::stats::SharedStats;
@@ -289,6 +369,7 @@ mod tests {
             period_source: PeriodSource::EngineCurrent,
             stream_latency_hns: HNS_PER_10_MS,
             mmcss_registered: true,
+            exclusive: None,
         }
     }
 
@@ -357,6 +438,70 @@ mod tests {
         assert!(text.contains("render padding target: 2 device period(s) x 480 fr = 960 fr"));
         assert!(text.contains("unavailable"));
         assert!(text.contains("not enough full seconds"));
+    }
+
+    fn exclusive_render_report() -> StreamReport {
+        let probes =
+            probe_candidates::<()>(|format| Ok(format == ExclusiveSampleFormat::Pcm24In32))
+                .unwrap();
+        StreamReport {
+            exclusive: Some(ExclusiveReport {
+                sample_format: ExclusiveSampleFormat::Pcm24In32,
+                probes,
+                device_default_period_hns: 100_000,
+                device_minimum_period_hns: 30_000,
+                requested_duration_hns: 30_000,
+                realigned: true,
+            }),
+            buffer_frames: 144,
+            period_frames: 144,
+            period_source: PeriodSource::ExclusiveBuffer,
+            ..report(Flow::Render)
+        }
+    }
+
+    #[test]
+    fn exclusive_stream_report_states_mode_format_and_buffer() {
+        let text = format_stream_report(&exclusive_render_report());
+        assert!(text.contains("mode:               EXCLUSIVE, event-driven"));
+        assert!(text.contains("48000 Hz, 1 ch, 24-bit PCM in 32-bit container (device format"));
+        assert!(text.contains("engine conversion:  none (exclusive mode"));
+        assert!(text.contains("32-bit float") && text.contains("rejected"));
+        assert!(text.contains("device period:      default 10.000 ms | minimum 3.000 ms"));
+        assert!(text.contains("requested buffer:   3.000 ms (re-aligned"));
+        assert!(text.contains("buffer size:        144 fr (3.000 ms)"));
+        assert!(text.contains("exclusive event mode: period = buffer"));
+    }
+
+    #[test]
+    fn shared_stream_report_has_no_exclusive_lines() {
+        let text = format_stream_report(&report(Flow::Render));
+        assert!(text.contains("shared, event-driven, regular Initialize"));
+        assert!(!text.contains("EXCLUSIVE"));
+        assert!(!text.contains("exclusive format probe"));
+    }
+
+    #[test]
+    fn exclusive_summary_adapts_the_latency_text() {
+        let stats = SharedStats::default();
+        stats.record_fill(480);
+        stats.record_render_queue(144);
+        let capture = report(Flow::Capture);
+        let render = exclusive_render_report();
+        let per_second = [480.0, 480.0, 480.0];
+        let summary = RunSummary {
+            capture: &capture,
+            render: &render,
+            snapshot: stats.snapshot(),
+            per_second_fill: &per_second,
+            elapsed_seconds: 3.0,
+            render_periods: 1,
+        };
+        let text = format_run_summary(&summary);
+        assert!(text.contains("render stream is EXCLUSIVE: the whole device buffer (144 fr"));
+        assert!(!text.contains("render padding target"));
+        assert!(text.contains("avg render buffer (3.000 ms)"));
+        assert!(text.contains("exclusive render: the Windows audio engine adds no delay"));
     }
 
     #[test]

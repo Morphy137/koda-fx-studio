@@ -65,7 +65,7 @@ flowchart LR
 - Un indicador te avisará si la configuración actual puede producir eco.
 
 > [!WARNING]
-> **Riesgo abierto (se valida en la Fase 0, tarea 0.6).** Nuestra app reproduce audio en dos sitios: en `CABLE Input` (el micrófono virtual) y en tus audífonos (el monitoreo de tu voz). Los audífonos están conectados al PC, así que el monitoreo sale por la **salida principal**. Si Discord, al compartir pantalla completa, captura todo lo que suena en el sistema salvo su propio proceso, capturaría también lo que reproduce nuestra app y **tu voz saldría duplicada** en la transmisión. Hay que medirlo antes de diseñar la Fase 6. Mitigaciones posibles: compartir una ventana en vez de la pantalla, apagar el monitoreo al compartir, o usar la mezcla Stream con el segundo cable.
+> **Resuelto en parte (Fase 0, 2026-11-11).** El riesgo era real: Discord capta lo que la app reproduce en modo compartido. La salida a `CABLE Input` se hará en **modo exclusivo**, que Discord no capta (confirmado en una llamada). Queda el monitoreo, que se silenciará con un "modo transmisión". Planteamiento original: nuestra app reproduce audio en dos sitios: en `CABLE Input` (el micrófono virtual) y en tus audífonos (el monitoreo de tu voz). Los audífonos están conectados al PC, así que el monitoreo sale por la **salida principal**. Si Discord, al compartir pantalla completa, captura todo lo que suena en el sistema salvo su propio proceso, capturaría también lo que reproduce nuestra app y **tu voz saldría duplicada** en la transmisión. Hay que medirlo antes de diseñar la Fase 6. Mitigaciones posibles: compartir una ventana en vez de la pantalla, apagar el monitoreo al compartir, o usar la mezcla Stream con el segundo cable.
 
 ---
 
@@ -165,7 +165,7 @@ flowchart TD
 | Persistencia | JSON en `%APPDATA%/FifineStudio` | Presets y perfiles |
 | Instalador | NSIS (Tauri bundler) | No instala drivers: VB-Cable se instala aparte, guiado por el asistente |
 
-**Objetivo de latencia (provisional):** el presupuesto real se fija con las mediciones de la Fase 0. Estimación inicial en modo compartido: 10 ms de captura + 10 ms de render + el buffer interno de VB-Cable, es decir, **30–40 ms** con la cadena básica; RNNoise suma 10 ms y el pitch shift suma lo suyo. La meta anterior de "menos de 20 ms" no es alcanzable en modo compartido con un micrófono USB Audio Class 1.
+**Objetivo de latencia (medido en la Fase 0):** unos **21 ms** del micrófono a `CABLE Input` con la cadena vacía (10 ms de captura en modo compartido, la cola intermedia y 2 ms de salida en modo exclusivo), más unos **36 ms** dentro de VB-Cable: alrededor de **57 ms** hasta la app que escucha. RNNoise suma 10 ms y el pitch shift suma lo suyo. La meta original de "menos de 20 ms de punta a punta" no es alcanzable: la captura de un micrófono USB Audio Class 1 en modo compartido no baja de 10 ms y VB-Cable agrega su propio retardo.
 
 ---
 
@@ -262,8 +262,16 @@ Crates previstos que se crean cuando llegue su fase: `crates/soundboard` (decodi
 ### Decisiones del 2026-11-10 (revisión de la documentación)
 
 8. **Sin Wave Link:** la app lo reemplaza y se desinstala. No se depende de ningún software con la misma función; solo de drivers de audio virtual de VB-Audio.
-9. **WASAPI en modo compartido:** el micrófono debe seguir disponible para otras apps.
+9. **WASAPI en modo compartido:** el micrófono debe seguir disponible para otras apps. *(Matizado el 2026-11-11, ver decisión 14.)*
 10. **Conexión:** el K688 va por USB-C al PC. No hay audífonos en el jack del micrófono, así que el monitoreo sale por los audífonos del PC.
 11. **Hardware en solo lectura:** el canal privado no se escribe salvo que aparezca una referencia oficial.
 12. **Alcance de la 1.0:** el mezclador por app, el host VST3/CLAP y el overlay pasan al backlog.
 13. **CI:** GitHub Actions desde la Fase 0.
+
+### Decisiones del 2026-11-11 (resultados de la Fase 0)
+
+14. **Modos de WASAPI:** captura y monitoreo en modo compartido; salida a `CABLE Input` en **modo exclusivo**. Medido: en modo compartido, Discord capta esa salida al compartir pantalla completa y duplica la voz; en modo exclusivo no la capta, y el retardo del cable baja de unos 60–90 ms a unos 36 ms.
+15. **Pantalla completa:** el dueño comparte siempre el escritorio completo. Stream Safe no puede depender de compartir una ventana.
+16. **Monitoreo al transmitir:** el monitoreo en los audífonos sí lo capta Discord. Se resuelve con un "modo transmisión" que lo silencia (Fase 6).
+17. **Presupuesto de latencia:** unos 21 ms del micrófono a `CABLE Input` y unos 36 ms dentro de VB-Cable; alrededor de 57 ms hasta Discord con la cadena vacía.
+18. **Mute táctil:** se detecta por silencio digital en la captura; la app lo refleja, no lo controla.

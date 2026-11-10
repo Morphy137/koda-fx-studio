@@ -6,12 +6,12 @@
 
 | Tarea | Estado | Notas |
 |---|---|---|
-| 0.1 Descriptores USB | Parcial | Descriptores HID volcados; confirmado UAC 1, captura mono y firmware 1.00. Faltan las Feature Units (nodo compuesto en `USBTreeView`). |
+| 0.1 Descriptores USB | Hecho | Descriptores HID y UAC documentados: UAC 1.0, captura mono, firmware 1.00, monitoreo directo por hardware. |
 | 0.2 HID pasivo | Hecho | El mute y las perillas no emiten reportes HID. Falta ver cómo se manifiesta el mute (UAC o silencio). |
 | 0.3 Captura USB | Pendiente | Pista nueva: el chip es de MV-SILICON. |
 | 0.4 Prototipo WASAPI | Hecho | 22,6 ms hasta `CABLE Input`; VB-Cable agrega 61–73 ms. Falta probar su ajuste de latencia. |
 | 0.5 Loopback por proceso | Hecho | Viable en los modos incluir y excluir. |
-| 0.6 Prueba de Discord | Pendiente | Requiere 0.7 y la medición de 0.4. |
+| 0.6 Prueba de Discord | Hecho | Discord capta la salida compartida al cable; con modo exclusivo no. Queda el monitoreo (Fase 6). |
 | 0.7 VB-Cable | Hecho | Instalado a 48 kHz; Wave Link desinstalado. |
 | 0.8 Prototipo de voz IA | Pendiente | — |
 | 0.9 CI | Parcial | Workflow creado. Falta verlo pasar en GitHub. |
@@ -85,7 +85,18 @@ El prototipo ahora mantiene en el render solo un período de audio en cola (`--r
 
 ### Mute táctil
 
-`latency-probe mute-watch` ya permite comprobar cómo se manifiesta el mute: vigila el estado de mute y el volumen del endpoint (solo lectura) y detecta el silencio digital en la captura. Estado inicial observado: mute desactivado, volumen al 95 %. **Pendiente:** ejecutarlo mientras el dueño toca el mute.
+**Medido** con `latency-probe mute-watch` mientras el dueño tocaba el botón: cada toque deja la captura en **silencio digital** (ceros exactos) y el estado de mute del endpoint **no cambia**. El firmware silencia la señal sin avisar al PC.
+
+- La tarea 7.3 debe detectar el mute por silencio digital. Es la única vía.
+- La app puede reflejar el mute físico, pero no controlarlo ni encender el LED.
+
+### Topología de audio del K688
+
+**Medido** con el volcado de USBTreeView (detalle en `docs/protocol-k688.md`):
+
+- USB 1.1 Full-Speed, USB Audio Class 1.0, captura mono.
+- Hay una ruta de **monitoreo directo por hardware** (micrófono → jack) con mute y volumen estándar. Si algún día se conectan audífonos al micrófono, daría monitoreo sin latencia, pero de la voz **sin procesar**.
+- La interfaz del canal vendor no tiene endpoint de interrupción: solo responde a peticiones. Es un canal de petición y respuesta para una herramienta de PC.
 
 ## HID (2026-11-10)
 
@@ -126,9 +137,73 @@ Cosas a tener en cuenta en la Fase 6:
 - Cada vez que el proceso capturado abre un flujo de audio nuevo faltan unos 20 ms de reloj, sin ninguna marca de discontinuidad. Esos huecos se detectan con las marcas de tiempo QPC, no con la posición del dispositivo.
 - En el crate `windows` 0.62, `PROPVARIANT` libera su contenido al destruirse. Como el blob de activación es prestado, hay que envolverlo en `ManuallyDrop` o se corrompe la memoria.
 
+### La captura por proceso no depende del dispositivo de salida (2026-11-11)
+
+**Medido:** con `latency-probe` enviando el micrófono **solo** a `CABLE Input` (que no es la salida principal), una captura en modo incluir sobre ese proceso recogió la voz (pico de −15,3 dBFS). El control, un proceso sin audio, dio silencio total (−120 dBFS). Los paquetes llegaron de a 128 muestras, el período de `CABLE Input`.
+
+Conclusión: **el loopback por proceso recoge el audio de un proceso sea cual sea el dispositivo al que lo envía.** Esto tiene dos caras:
+
+- **A favor:** la mezcla Stream podrá capturar apps aunque suenen en dispositivos distintos.
+- **En contra (riesgo de Stream Safe confirmado a nivel de mecanismo):** cualquier programa que capture "todo el sistema menos yo" con esta API recogerá también lo que nuestra app envía a `CABLE Input` y al monitoreo, es decir, **la voz del usuario duplicada**. Mover el monitoreo a otra salida no lo evita.
+
+### Prueba real en Discord (2026-11-11)
+
+**Medido** por el dueño en una llamada: con `latency-probe` enviando el micrófono a `CABLE Input` y el usuario **silenciado en Discord**, al compartir **pantalla completa** con audio los demás **oyen su voz a través de la transmisión**.
+
+Conclusión: **Discord, al compartir pantalla completa, captura lo que nuestra app reproduce en `CABLE Input`.** El riesgo de Stream Safe queda confirmado en la práctica: tal como está, la voz del usuario llegaría dos veces (por el micrófono virtual y por el audio de la transmisión).
+
+Vías de solución, por orden de preferencia:
+
+1. **Enviar la voz al cable sin pasar por el motor de audio de Windows.** La captura por proceso se alimenta de los flujos en modo compartido. Un flujo en **modo exclusivo** hacia `CABLE Input` no pasa por ese motor, así que no debería ser capturable. `CABLE Input` es de uso exclusivo de la app, de modo que no afecta la regla de mantener el micrófono compartido. **Hipótesis, por comprobar** con `latency-probe` y `loopback-probe`.
+2. **Compartir una ventana** en vez de la pantalla. Lo esperable es que Discord capture solo esa app. **Sin verificar.**
+3. **Silenciar el monitoreo mientras se comparte pantalla completa.** El monitoreo va a los audífonos en modo compartido y no hay forma de ocultarlo; la vía 1 no lo cubre.
+
+### Experimento: modo exclusivo hacia `CABLE Input` (2026-11-11)
+
+**Medido** con `latency-probe --exclusive-render` (solo permitido en dispositivos cuyo nombre contiene "CABLE") y `loopback-probe`.
+
+| Comprobación | Modo compartido | Modo exclusivo |
+|---|---|---|
+| ¿Llega el audio a `CABLE Output`? | Sí | **Sí** (10 de 10 clics; señal del micrófono visible) |
+| Captura por proceso, modo incluir sobre nuestro PID | Se oye (pico −46 dBFS) | **Silencio total** (−120 dBFS) |
+| Captura "todo menos Discord" (modo excluir) | Se oye (pico −16,6 dBFS) | **Silencio total** (−120 dBFS) |
+| Retardo `CABLE Input` → `CABLE Output` | 58–82 ms | **32–38 ms** |
+| Latencia estimada micrófono → `CABLE Input` | 22,6 ms | **20,9 ms**, sin cortes |
+
+**Hipótesis confirmada para la captura por proceso:** en modo exclusivo la voz sigue llegando al micrófono virtual, pero la captura por proceso no la ve. Además el retardo del cable baja unos 25–45 ms, porque el buffer exclusivo es de 96 muestras (2 ms).
+
+Datos para la Fase 1:
+
+- **Formatos exclusivos que acepta `CABLE Input`** (48 kHz estéreo): PCM de 24 bits empaquetado (3 bytes) y PCM de 16 bits. Rechaza float de 32 bits y 24 bits en contenedor de 32. El motor debe convertir de `f32` a PCM de 24 bits al escribir.
+- Período mínimo de 2 ms; no hizo falta realinear el tamaño del buffer.
+- **La app pasa a ser dueña única de `CABLE Input`:** al abrirlo en exclusivo, cualquier otra app que estuviera reproduciendo ahí pierde su flujo (`AUDCLNT_E_DEVICE_INVALIDATED`), y las nuevas reciben `AUDCLNT_E_DEVICE_IN_USE`. Quien lee de `CABLE Output` (Discord) no se ve afectado. El motor debe manejar esos dos errores.
+- Depende de que el ajuste de Windows "Permitir que las aplicaciones tomen el control exclusivo" esté activo en `CABLE Input` (lo está por defecto).
+
+**Confirmado en Discord (2026-11-11):** el dueño repitió la prueba de la llamada con `--exclusive-render`, silenciado en Discord y compartiendo pantalla completa: **no se le oye por la transmisión**. Decisión: salida a `CABLE Input` en modo exclusivo (regla actualizada en `AGENTS.md`).
+
+El dueño comparte siempre pantalla completa, así que compartir una ventana queda descartado como solución. Indica además que antes (con Wave Link) el eco también aparecía al compartir ventanas; no se ha vuelto a probar sin Wave Link.
+
+### VB-Cable con *Max Latency* en `3x 512` (2026-11-11)
+
+**Medido** con `cable-loop`, 8 clics por modo, tras cambiar el ajuste (sin reiniciar el equipo):
+
+| Modo de render | Retardo medio |
+|---|---|
+| Compartido, normal | 90,9 ms |
+| Compartido, bajo período | 60,8 ms |
+| **Exclusivo** | **36,2 ms** |
+
+El ajuste no produjo una mejora medible frente al valor por defecto. La mejora real viene del modo exclusivo. Total estimado hasta Discord: unos 21 ms + 36 ms ≈ **57 ms**.
+
 **Sin verificar:**
 
-- **Si la captura depende del dispositivo de salida al que reproduce el proceso.** Todas las sesiones estaban en la salida principal. Es justo la duda de la tarea 0.6 (qué capta Discord de lo que nuestra app envía a `CABLE Input`) y sigue abierta.
+- Si una captura de loopback **del dispositivo** `CABLE Input` (no por proceso) ve el flujo exclusivo.
+- Las cifras de retardo del cable varían entre ejecuciones (el modo compartido dio entre 58 y 82 ms en la misma sesión).
+
+La captura del K688 y el monitoreo siguen en modo compartido.
+
+**Sin verificar además:**
+
 - Si incluir un proceso raíz capta el audio de sus procesos hijos (navegadores).
 - Capturas largas y deriva de reloj.
 

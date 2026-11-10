@@ -1,17 +1,20 @@
 //! Thin safe wrappers around the COM / WASAPI calls used by the probe.
 //!
-//! Every `unsafe` block is as small as possible and justified by a `SAFETY` comment. The
-//! wrappers never open a device in exclusive mode: only shared-mode initialisation is exposed.
+//! Every `unsafe` block is as small as possible and justified by a `SAFETY` comment. Shared mode
+//! is the only mode available to capture streams. Exclusive mode exists for one purpose, the
+//! opt-in render stream of a virtual cable, and every wrapper that touches it demands an
+//! [`ExclusiveRenderPermit`], which can only be obtained for a CABLE render endpoint.
 
 use std::ffi::c_void;
 use std::ptr;
 
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, S_FALSE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY, AUDCLNT_BUFFERFLAGS_SILENT,
-    AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR, AUDCLNT_SHAREMODE_SHARED, DEVICE_STATE_ACTIVE, EDataFlow,
+    AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR, AUDCLNT_E_UNSUPPORTED_FORMAT, AUDCLNT_SHAREMODE_EXCLUSIVE,
+    AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, DEVICE_STATE_ACTIVE, EDataFlow,
     IAudioCaptureClient, IAudioClient, IAudioClient3, IAudioRenderClient, IMMDevice,
     IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, eCapture, eRender,
 };
@@ -27,6 +30,7 @@ use windows::Win32::System::Threading::{
 use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, w};
 
 use crate::error::{Context, ProbeError, Result};
+use crate::exclusive::ExclusiveRenderPermit;
 use crate::flow::Flow;
 use crate::format::{StreamFormat, read_waveformat};
 use crate::units::ticks_to_hns;
@@ -346,6 +350,54 @@ pub fn initialize_shared_low_latency(
     Ok(periods.minimum_frames)
 }
 
+// ---------------------------------------------------------------------------------------------
+// Exclusive-mode render (virtual cable only, guarded by an ExclusiveRenderPermit)
+// ---------------------------------------------------------------------------------------------
+
+/// Asks the device whether it accepts `format` in exclusive mode. Unsupported formats (including
+/// the `S_FALSE` "closest match" answer) give `Ok(false)`; any other failure is an error.
+pub fn is_exclusive_format_supported(
+    client: &IAudioClient,
+    _permit: &ExclusiveRenderPermit,
+    format: &WAVEFORMATEXTENSIBLE,
+) -> Result<bool> {
+    // SAFETY: `format` is a valid, fully initialised structure that outlives the call; exclusive
+    // mode requires no closest-match out-pointer, so none is passed.
+    let result = unsafe {
+        client.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, as_waveformatex(format), None)
+    };
+    if result == AUDCLNT_E_UNSUPPORTED_FORMAT || result == S_FALSE {
+        return Ok(false);
+    }
+    result
+        .ok()
+        .context("IAudioClient::IsFormatSupported (exclusive)")?;
+    Ok(true)
+}
+
+/// Event-driven exclusive initialisation. In exclusive event mode the periodicity must equal
+/// the buffer duration. The raw error is returned so callers can react to
+/// `AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED`.
+pub fn initialize_exclusive_render(
+    client: &IAudioClient,
+    _permit: &ExclusiveRenderPermit,
+    buffer_duration_hns: i64,
+    format: &WAVEFORMATEXTENSIBLE,
+) -> windows::core::Result<()> {
+    // SAFETY: `format` is a valid, fully initialised structure that outlives the call. The
+    // permit proves the client was activated on a virtual-cable render endpoint.
+    unsafe {
+        client.Initialize(
+            AUDCLNT_SHAREMODE_EXCLUSIVE,
+            AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+            buffer_duration_hns,
+            buffer_duration_hns,
+            as_waveformatex(format),
+            None,
+        )
+    }
+}
+
 pub fn set_event_handle(client: &IAudioClient, event: &EventHandle) -> Result<()> {
     // SAFETY: the event handle is valid and outlives the client in every caller.
     unsafe { client.SetEventHandle(event.handle()) }.context("IAudioClient::SetEventHandle")
@@ -549,7 +601,7 @@ impl Drop for CapturePacket<'_> {
 /// A mapped render buffer, released (with its flags) back to WASAPI on drop.
 pub struct RenderPacket<'a> {
     client: &'a IAudioRenderClient,
-    data: *mut f32,
+    data: *mut u8,
     frames: u32,
     flags: u32,
 }
@@ -560,7 +612,7 @@ impl<'a> RenderPacket<'a> {
         let data = unsafe { client.GetBuffer(frames) }?;
         Ok(Self {
             client,
-            data: data.cast::<f32>(),
+            data,
             frames,
             flags: 0,
         })
@@ -575,7 +627,16 @@ impl<'a> RenderPacket<'a> {
     pub fn samples_mut(&mut self, channels: usize) -> &mut [f32] {
         // SAFETY: WASAPI hands out `frames * channels` f32 samples (32-bit float stream with
         // `channels` channels), exclusively ours until ReleaseBuffer in `Drop`.
-        unsafe { std::slice::from_raw_parts_mut(self.data, self.frames as usize * channels) }
+        unsafe {
+            std::slice::from_raw_parts_mut(self.data.cast::<f32>(), self.frames as usize * channels)
+        }
+    }
+
+    /// Writable raw bytes of the packet, for exclusive streams whose sample format is not f32.
+    pub fn bytes_mut(&mut self, bytes_per_frame: usize) -> &mut [u8] {
+        // SAFETY: WASAPI hands out `frames * nBlockAlign` bytes, exclusively ours until
+        // ReleaseBuffer in `Drop`; callers pass the stream's `nBlockAlign` as `bytes_per_frame`.
+        unsafe { std::slice::from_raw_parts_mut(self.data, self.frames as usize * bytes_per_frame) }
     }
 }
 

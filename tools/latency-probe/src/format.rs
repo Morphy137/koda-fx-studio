@@ -65,27 +65,50 @@ impl StreamFormat {
 
     /// Builds the WAVEFORMATEXTENSIBLE passed to WASAPI for this format.
     pub fn to_waveformat_extensible(self) -> WAVEFORMATEXTENSIBLE {
-        let bytes_per_frame = self.channels * (self.bits_per_sample / BITS_PER_BYTE);
-        let sub_format = match self.kind {
-            SampleKind::Float => SUBTYPE_IEEE_FLOAT,
-            SampleKind::Pcm | SampleKind::Other(_) => SUBTYPE_PCM,
-        };
-        WAVEFORMATEXTENSIBLE {
-            Format: WAVEFORMATEX {
-                wFormatTag: WAVE_FORMAT_EXTENSIBLE_TAG,
-                nChannels: self.channels,
-                nSamplesPerSec: self.sample_rate,
-                nAvgBytesPerSec: self.sample_rate * u32::from(bytes_per_frame),
-                nBlockAlign: bytes_per_frame,
-                wBitsPerSample: self.bits_per_sample,
-                cbSize: EXTENSIBLE_EXTRA_BYTES,
-            },
-            Samples: WAVEFORMATEXTENSIBLE_0 {
-                wValidBitsPerSample: self.bits_per_sample,
-            },
-            dwChannelMask: self.channel_mask,
-            SubFormat: sub_format,
-        }
+        extensible_waveformat(&ExtensibleLayout {
+            sample_rate: self.sample_rate,
+            channels: self.channels,
+            channel_mask: self.channel_mask,
+            container_bits: self.bits_per_sample,
+            valid_bits: self.bits_per_sample,
+            kind: self.kind,
+        })
+    }
+}
+
+/// Everything a WAVEFORMATEXTENSIBLE describes; `valid_bits` may be smaller than the container
+/// (for example 24 valid bits in a 32-bit container).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtensibleLayout {
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub channel_mask: u32,
+    pub container_bits: u16,
+    pub valid_bits: u16,
+    pub kind: SampleKind,
+}
+
+pub fn extensible_waveformat(layout: &ExtensibleLayout) -> WAVEFORMATEXTENSIBLE {
+    let bytes_per_frame = layout.channels * (layout.container_bits / BITS_PER_BYTE);
+    let sub_format = match layout.kind {
+        SampleKind::Float => SUBTYPE_IEEE_FLOAT,
+        SampleKind::Pcm | SampleKind::Other(_) => SUBTYPE_PCM,
+    };
+    WAVEFORMATEXTENSIBLE {
+        Format: WAVEFORMATEX {
+            wFormatTag: WAVE_FORMAT_EXTENSIBLE_TAG,
+            nChannels: layout.channels,
+            nSamplesPerSec: layout.sample_rate,
+            nAvgBytesPerSec: layout.sample_rate * u32::from(bytes_per_frame),
+            nBlockAlign: bytes_per_frame,
+            wBitsPerSample: layout.container_bits,
+            cbSize: EXTENSIBLE_EXTRA_BYTES,
+        },
+        Samples: WAVEFORMATEXTENSIBLE_0 {
+            wValidBitsPerSample: layout.valid_bits,
+        },
+        dwChannelMask: layout.channel_mask,
+        SubFormat: sub_format,
     }
 }
 

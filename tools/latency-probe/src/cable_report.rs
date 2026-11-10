@@ -150,6 +150,7 @@ mod tests {
             period_source: PeriodSource::EngineCurrent,
             stream_latency_hns: 0,
             mmcss_registered: true,
+            exclusive: None,
         }
     }
 
