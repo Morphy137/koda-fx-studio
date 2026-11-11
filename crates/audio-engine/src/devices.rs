@@ -8,6 +8,8 @@ const K688_NAME_MARKER: &str = "fifine";
 const CABLE_INPUT_NAME_MARKER: &str = "cable input";
 /// Case-insensitive marker of the 16-channel VB-Cable endpoint, never used.
 const CABLE_16_CHANNEL_MARKER: &str = "16ch";
+/// Case-insensitive markers of VB-Audio virtual cable endpoints of any flow.
+const VIRTUAL_CABLE_VENDOR_MARKERS: [&str; 2] = ["vb-audio", "cable output"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,11 +58,28 @@ fn of_flow(devices: &[DeviceInfo], flow: DeviceFlow) -> impl Iterator<Item = &De
     devices.iter().filter(move |device| device.flow == flow)
 }
 
-/// The K688 if present, otherwise the default capture endpoint.
+/// Whether a capture endpoint is the recording side of a VB-Audio virtual cable.
+///
+/// Such an endpoint carries whatever is rendered to the cable, i.e. the
+/// engine's own output: capturing from it would feed the engine back into
+/// itself.
+fn is_virtual_cable_capture(device: &DeviceInfo) -> bool {
+    device.flow == DeviceFlow::Capture
+        && VIRTUAL_CABLE_VENDOR_MARKERS
+            .iter()
+            .any(|marker| contains_ignore_case(&device.name, marker))
+}
+
+/// The K688 if present, otherwise the default capture endpoint, unless that
+/// default is a virtual cable (never picked automatically, see
+/// [`is_virtual_cable_capture`]).
 pub fn default_capture_device(devices: &[DeviceInfo]) -> Option<&DeviceInfo> {
     of_flow(devices, DeviceFlow::Capture)
         .find(|device| device.kind == DeviceKind::K688)
-        .or_else(|| of_flow(devices, DeviceFlow::Capture).find(|device| device.is_default))
+        .or_else(|| {
+            of_flow(devices, DeviceFlow::Capture)
+                .find(|device| device.is_default && !is_virtual_cable_capture(device))
+        })
 }
 
 /// The two-channel "CABLE Input" endpoint.
@@ -196,6 +215,25 @@ mod tests {
             .filter(|device| device.kind != DeviceKind::K688)
             .collect();
         assert_eq!(default_capture_device(&devices).unwrap().id, "cap-web");
+    }
+
+    #[test]
+    fn capture_never_falls_back_to_the_virtual_cable_output() {
+        let devices = vec![
+            device(
+                "cap-cable",
+                "CABLE Output (VB-Audio Virtual Cable)",
+                DeviceFlow::Capture,
+                true,
+            ),
+            device(
+                "ren-cable",
+                "CABLE Input (VB-Audio Virtual Cable)",
+                DeviceFlow::Render,
+                false,
+            ),
+        ];
+        assert_eq!(default_capture_device(&devices), None);
     }
 
     #[test]
