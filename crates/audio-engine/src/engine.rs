@@ -1,0 +1,182 @@
+//! The engine: starts the supervisor, exposes runtime controls and a status snapshot.
+
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use fs_dsp::processor::Processor;
+
+use crate::config::EngineConfig;
+use crate::device_scan::list_devices;
+use crate::devices::DeviceInfo;
+use crate::error::{EngineError, Result};
+use crate::events::EngineEvent;
+use crate::plan::plan_devices;
+use crate::published::{Published, status_snapshot};
+use crate::shared::SharedState;
+use crate::status::{EngineState, EngineStatus, MonitorUnavailableReason, StreamRole};
+use crate::supervisor::{self, SupervisorArgs, Wake};
+
+/// How long `Engine::start` waits for the first start attempt to be over.
+const FIRST_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// A running audio engine. Dropping it stops every stream cleanly.
+pub struct Engine {
+    shared: Arc<SharedState>,
+    published: Arc<Published>,
+    wake: Sender<Wake>,
+    events: Receiver<EngineEvent>,
+    supervisor: Option<JoinHandle<()>>,
+}
+
+impl Engine {
+    /// Starts the supervisor, which opens the devices and keeps the audio running.
+    ///
+    /// Returns an error when the configuration is invalid (a non-finite gain, or an explicit
+    /// monitor device that is the cable) or when the system cannot be queried. A configuration
+    /// that is valid but whose device is merely absent right now (microphone unplugged, cable
+    /// driver not present, a named device missing) is **not** an error: the engine starts in
+    /// [`EngineState::Reconnecting`] and starts the audio by itself as soon as the devices are
+    /// there. Likewise, once running, a lost or changed device never ends the engine: it
+    /// reconnects, keeping `processor` (and its parameters) for every new session.
+    pub fn start(config: EngineConfig, processor: Box<dyn Processor>) -> Result<Self> {
+        config.validate()?;
+        reject_explicit_monitor_on_cable(&config, &list_devices()?)?;
+
+        let shared = Arc::new(SharedState::new(
+            config.monitor_enabled,
+            config.monitor_gain_db,
+        ));
+        let published = Arc::new(Published::default());
+        let (event_sender, events) = mpsc::channel();
+        let (wake_sender, wake_receiver) = mpsc::channel();
+        let (ready_sender, ready) = mpsc::channel();
+
+        let supervisor = supervisor::spawn(SupervisorArgs {
+            config,
+            processor,
+            shared: Arc::clone(&shared),
+            published: Arc::clone(&published),
+            events: event_sender,
+            wake_sender: wake_sender.clone(),
+            wake_receiver,
+            ready: ready_sender,
+        })?;
+        let engine = Self {
+            shared,
+            published,
+            wake: wake_sender,
+            events,
+            supervisor: Some(supervisor),
+        };
+        match ready.recv_timeout(FIRST_ATTEMPT_TIMEOUT) {
+            Ok(Ok(())) => Ok(engine),
+            Ok(Err(error)) => Err(error),
+            Err(RecvTimeoutError::Timeout) => Err(EngineError::SetupTimeout {
+                role: StreamRole::Capture,
+            }),
+            Err(RecvTimeoutError::Disconnected) => Err(EngineError::ThreadEnded {
+                role: StreamRole::Capture,
+            }),
+        }
+    }
+
+    /// Turns monitoring on or off without clicks. The wish is remembered while there is no
+    /// monitor device and applied when one appears.
+    pub fn set_monitor_enabled(&self, enabled: bool) {
+        self.shared.set_monitor_enabled(enabled);
+        let _ = self.wake.send(Wake::MonitorToggled);
+    }
+
+    /// Sets the monitor gain, clamped to the accepted range.
+    pub fn set_monitor_gain_db(&self, gain_db: f32) {
+        self.shared.set_monitor_gain_db(gain_db);
+    }
+
+    /// Events from the supervisor; poll with `try_recv` or `recv_timeout`.
+    pub fn events(&self) -> &Receiver<EngineEvent> {
+        &self.events
+    }
+
+    /// The lifecycle state alone (an atomic read; unlike `status`, it resets nothing).
+    pub fn state(&self) -> EngineState {
+        self.shared.engine_state()
+    }
+
+    /// Snapshot of the engine. Levels cover the time since the previous call.
+    pub fn status(&self) -> EngineStatus {
+        status_snapshot(&self.shared, &self.published.snapshot())
+    }
+
+    /// Stops every stream and waits for the threads to finish.
+    pub fn stop(self) {
+        drop(self);
+    }
+
+    fn shutdown(&mut self) {
+        let _ = self.wake.send(Wake::Stop);
+        if let Some(handle) = self.supervisor.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+/// An explicitly chosen monitor device that is the cable can never work: refuse it up front.
+/// (When the choice is automatic, or the device is absent, the monitor is merely unavailable.)
+fn reject_explicit_monitor_on_cable(config: &EngineConfig, devices: &[DeviceInfo]) -> Result<()> {
+    let explicit = config.monitor_device_id.is_some();
+    let on_cable = matches!(
+        plan_devices(config, devices).monitor,
+        Err(MonitorUnavailableReason::IsCable)
+    );
+    if explicit && on_cable {
+        return Err(EngineError::MonitorIsCable);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::devices::DeviceFlow;
+    use crate::devices::test_support::owner_machine;
+
+    #[test]
+    fn an_explicit_monitor_that_is_the_cable_is_refused_at_start() {
+        let config = EngineConfig {
+            monitor_device_id: Some("ren-cable".to_owned()),
+            ..EngineConfig::default()
+        };
+        assert!(matches!(
+            reject_explicit_monitor_on_cable(&config, &owner_machine()),
+            Err(EngineError::MonitorIsCable)
+        ));
+    }
+
+    #[test]
+    fn an_automatic_monitor_on_the_cable_is_not_a_start_error() {
+        let mut devices = owner_machine();
+        for entry in &mut devices {
+            if entry.flow == DeviceFlow::Render {
+                entry.is_default = entry.id == "ren-cable";
+            }
+        }
+        assert!(reject_explicit_monitor_on_cable(&EngineConfig::default(), &devices).is_ok());
+    }
+
+    #[test]
+    fn an_absent_explicit_monitor_is_not_a_start_error() {
+        let config = EngineConfig {
+            monitor_device_id: Some("ren-gone".to_owned()),
+            ..EngineConfig::default()
+        };
+        assert!(reject_explicit_monitor_on_cable(&config, &owner_machine()).is_ok());
+    }
+}

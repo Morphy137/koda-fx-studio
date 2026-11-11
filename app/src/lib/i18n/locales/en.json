@@ -2,12 +2,102 @@
   "app": {
     "title": "Fifine Studio",
     "subtitle": "Voice studio for the Fifine K688",
-    "version": "Version {version}",
-    "status": {
-      "scaffold": "Project scaffold ready. Audio engine arrives in Phase 1."
-    }
+    "version": "Version {version}"
   },
   "ui": {
     "language": "Language"
+  },
+  "audio": {
+    "engine": {
+      "title": "Audio engine",
+      "start": "Start",
+      "stop": "Stop",
+      "working": "Working…",
+      "state_label": "State",
+      "failure": "Stream failure: {description}",
+      "state": {
+        "starting": "Starting",
+        "running": "Running",
+        "stopped": "Stopped",
+        "failed": "Failed",
+        "reconnecting": "Reconnecting",
+        "unknown": "Unknown state"
+      }
+    },
+    "devices": {
+      "title": "Devices",
+      "microphone": "Microphone",
+      "cable": "Virtual cable",
+      "monitor": "Monitoring output",
+      "automatic": "Automatic",
+      "default_suffix": "(default)",
+      "refresh": "Refresh devices"
+    },
+    "levels": {
+      "title": "Levels",
+      "input": "Input",
+      "output": "Output",
+      "peak": "Peak",
+      "rms": "RMS",
+      "db": "{value} dB"
+    },
+    "mic": {
+      "muted": "Microphone muted on the device"
+    },
+    "cable": {
+      "mode_label": "Cable mode",
+      "mode": {
+        "exclusive": "Exclusive",
+        "shared": "Shared",
+        "shared_fallback": "Shared (fallback)",
+        "unknown": "Unknown"
+      }
+    },
+    "controls": {
+      "title": "Controls"
+    },
+    "input_gain": {
+      "label": "Input gain"
+    },
+    "monitor": {
+      "enabled": "Monitor my voice",
+      "volume": "Monitoring volume",
+      "hint": "Monitoring plays your voice to the monitoring output. Use headphones."
+    },
+    "diagnostics": {
+      "title": "Diagnostics",
+      "latency_cable": "Estimated latency (cable)",
+      "latency_monitor": "Estimated latency (monitoring)",
+      "underruns_cable": "Underruns (cable)",
+      "underruns_monitor": "Underruns (monitoring)",
+      "discontinuities": "Capture discontinuities",
+      "events": "Recent events",
+      "ms": "{value} ms",
+      "unavailable": "—"
+    },
+    "warning": {
+      "shared_cable": "The virtual cable is not in exclusive mode. Screen sharing may duplicate your voice."
+    },
+    "event": {
+      "cable_fell_back_to_shared": "The cable fell back to shared mode.",
+      "stream_error": "An audio stream failed.",
+      "device_lost": "An audio device was disconnected.",
+      "hardware_mute_changed": "The microphone mute state changed.",
+      "unknown": "Engine event: {type}"
+    },
+    "error": {
+      "dismiss": "Dismiss",
+      "generic": "Audio error: {message}",
+      "invalid_config": "The audio configuration is not valid.",
+      "no_capture_device": "No microphone was found.",
+      "no_cable_device": "The virtual cable (CABLE Input) was not found. Is VB-Cable installed?",
+      "no_monitor_device": "No output device is available for monitoring.",
+      "device_not_found": "The selected device is no longer available. Refresh the device list.",
+      "monitor_is_cable": "The monitoring output cannot be the virtual cable.",
+      "no_exclusive_format": "The device rejected every exclusive-mode format.",
+      "setup_timeout": "The audio device took too long to start.",
+      "engine_failed": "The audio engine could not start: {message}",
+      "chain_failed": "The audio processing chain failed: {message}"
+    }
   }
 }
