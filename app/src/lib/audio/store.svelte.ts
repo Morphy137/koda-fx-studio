@@ -1,6 +1,8 @@
 // Svelte 5 runes store for the audio panel: backend state, local control values, errors.
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { audioApi, onEngineEvent, onSnapshot, toServiceError } from "./api";
+import { audioApi, onEngineEvent, onParams, onSnapshot, toServiceError } from "./api";
+import { ChainStore } from "./chain.svelte";
+import { createThrottle, SLIDER_SEND_INTERVAL_MS } from "./throttle";
 import {
   DEFAULT_AUDIO_SETTINGS,
   type AudioDevice,
@@ -10,37 +12,8 @@ import {
   type ServiceError,
 } from "./types";
 
-/** Minimum time between two backend calls triggered by dragging a slider. */
-const SLIDER_SEND_INTERVAL_MS = 50;
 /** Number of recent engine events kept for display. */
 const MAX_RECENT_EVENTS = 5;
-
-/** Calls `send` at most once per interval while always delivering the latest value. */
-function createThrottle(send: (value: number) => Promise<unknown>, intervalMs: number) {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let pending: number | null = null;
-
-  function release() {
-    timer = null;
-    if (pending === null) return;
-    const value = pending;
-    pending = null;
-    dispatch(value);
-  }
-
-  function dispatch(value: number) {
-    void send(value);
-    timer = setTimeout(release, intervalMs);
-  }
-
-  return (value: number) => {
-    if (timer === null) {
-      dispatch(value);
-      return;
-    }
-    pending = value;
-  };
-}
 
 type DeviceSelection = "capture_device_id" | "cable_device_id" | "monitor_device_id";
 
@@ -52,17 +25,15 @@ export class AudioStore {
   error = $state<ServiceError | null>(null);
   busy = $state(false);
   recentEvents = $state<AudioEvent[]>([]);
+  /** The voice chain: parameters, presets and the equaliser curve. */
+  chain = new ChainStore((action) => this.#guard(action));
 
   #unlisteners: UnlistenFn[] = [];
   #disposed = false;
   #settingsSeeded = false;
 
-  #sendInputGain = createThrottle(
-    (value) => this.#guard(() => audioApi.setInputGainDb(value)),
-    SLIDER_SEND_INTERVAL_MS,
-  );
   #sendMonitorGain = createThrottle(
-    (value) => this.#guard(() => audioApi.setMonitorGainDb(value)),
+    (value: number) => this.#guard(() => audioApi.setMonitorGainDb(value)),
     SLIDER_SEND_INTERVAL_MS,
   );
 
@@ -73,7 +44,7 @@ export class AudioStore {
   /** Subscribes to backend events and loads the initial state. */
   async init(): Promise<void> {
     await this.#subscribe();
-    await Promise.all([this.refreshDevices(), this.#loadSnapshot()]);
+    await Promise.all([this.refreshDevices(), this.#loadSnapshot(), this.chain.init()]);
   }
 
   /** Unsubscribes every backend listener. */
@@ -100,7 +71,9 @@ export class AudioStore {
     this.settings = { ...this.settings, [field]: deviceId };
     await this.#runBusy(async () => {
       try {
-        await audioApi.applySettings(this.settings);
+        // The backend owns the voice chain; send it the latest known settings, not a stale copy.
+        const latest = this.snapshot?.settings ?? this.settings;
+        await audioApi.applySettings({ ...latest, [field]: deviceId });
       } catch (error) {
         await this.#loadSnapshot();
         this.#seedSettingsFromBackend();
@@ -119,11 +92,6 @@ export class AudioStore {
     this.#sendMonitorGain(gainDb);
   }
 
-  setInputGainDb(gainDb: number): void {
-    this.settings = { ...this.settings, input_gain_db: gainDb };
-    this.#sendInputGain(gainDb);
-  }
-
   dismissError(): void {
     this.error = null;
   }
@@ -132,6 +100,7 @@ export class AudioStore {
     const listeners = await Promise.all([
       onSnapshot((snapshot) => this.#acceptSnapshot(snapshot)),
       onEngineEvent((event) => this.#recordEvent(event)),
+      onParams((values) => this.chain.acceptValues(values)),
     ]);
     if (this.#disposed) {
       listeners.forEach((unlisten) => unlisten());
@@ -171,13 +140,15 @@ export class AudioStore {
     }
   }
 
-  /** Runs a backend call and records its failure instead of throwing. */
-  async #guard(action: () => Promise<unknown>): Promise<void> {
+  /** Runs a backend call and records its failure instead of throwing; true on success. */
+  async #guard(action: () => Promise<unknown>): Promise<boolean> {
     try {
       await action();
       this.error = null;
+      return true;
     } catch (error) {
       this.error = toServiceError(error);
+      return false;
     }
   }
 }

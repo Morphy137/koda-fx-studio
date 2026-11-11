@@ -1,5 +1,6 @@
 // Localised labels for open-ended backend values, with graceful fallbacks.
 import { t } from "$lib/i18n/index.svelte";
+import { formatNumber, type ParamDescriptor } from "./params";
 import type { AudioEvent, ServiceError } from "./types";
 
 /** Translates `key`, or `fallbackKey` when `key` has no translation. */
@@ -24,4 +25,51 @@ export function errorLabel(error: ServiceError): string {
 
 export function eventLabel(event: AudioEvent): string {
   return translateOr(`audio.event.${event.type}`, "audio.event.unknown", { type: event.type });
+}
+
+/** Translates the first key that has a translation, else returns `fallback`. */
+function translateFirst(keys: string[], fallback: string): string {
+  for (const key of keys) {
+    const text = t(key);
+    if (text !== key) return text;
+  }
+  return fallback;
+}
+
+export function moduleLabel(moduleId: string): string {
+  return translateFirst([`audio.module.${moduleId}`], moduleId);
+}
+
+/** Label of a parameter: its own key, then the module-wide key (equaliser bands), then its id. */
+export function paramLabel(descriptor: ParamDescriptor): string {
+  return translateFirst(
+    [`audio.param.${descriptor.id}`, `audio.param.${descriptor.module}.${descriptor.name}`],
+    descriptor.id,
+  );
+}
+
+export function optionLabel(descriptor: ParamDescriptor, option: string): string {
+  return translateFirst(
+    [`audio.option.${descriptor.module}.${descriptor.name}.${option}`],
+    option,
+  );
+}
+
+export function presetLabel(presetId: string): string {
+  return translateFirst([`audio.preset.${presetId}`], presetId);
+}
+
+/** Short description of a preset, or null when it has none. */
+export function presetHint(presetId: string): string | null {
+  const key = `audio.preset_hint.${presetId}`;
+  const text = t(key);
+  return text === key ? null : text;
+}
+
+/** A float value with its unit, e.g. "-18.0 dB" or "3.0:1". */
+export function formatParamValue(descriptor: ParamDescriptor, value: number): string {
+  const number = formatNumber(descriptor, value);
+  const key = `audio.unit.${descriptor.unit}`;
+  const text = t(key, { value: number });
+  return text === key ? t("audio.unit.none", { value: number }) : text;
 }

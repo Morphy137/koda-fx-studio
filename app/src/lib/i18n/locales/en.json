@@ -56,9 +56,6 @@
     "controls": {
       "title": "Controls"
     },
-    "input_gain": {
-      "label": "Input gain"
-    },
     "monitor": {
       "enabled": "Monitor my voice",
       "volume": "Monitoring volume",
@@ -97,7 +94,169 @@
       "no_exclusive_format": "The device rejected every exclusive-mode format.",
       "setup_timeout": "The audio device took too long to start.",
       "engine_failed": "The audio engine could not start: {message}",
-      "chain_failed": "The audio processing chain failed: {message}"
+      "chain_failed": "The audio processing chain failed: {message}",
+      "unknown_param": "Unknown control: {message}",
+      "invalid_param_value": "That value is not valid: {message}",
+      "unknown_preset": "That preset does not exist.",
+      "not_running": "Start the audio engine first.",
+      "gate_disabled": "Switch the noise gate on first."
+    },
+    "chain": {
+      "title": "Voice chain",
+      "loading": "Loading controls…",
+      "preset": "Preset",
+      "preset_custom": "Custom",
+      "latency": "Chain latency",
+      "latency_value": "{ms} ms ({frames} frames)",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "on": "On",
+      "module_on": "Enable {module}"
+    },
+    "module": {
+      "input_gain": "Input gain",
+      "denoise": "Noise suppression",
+      "gate": "Noise gate",
+      "eq": "Equalizer",
+      "compressor": "Compressor",
+      "deesser": "De-esser",
+      "saturation": "Saturation",
+      "limiter": "Limiter",
+      "output_gain": "Output gain"
+    },
+    "preset": {
+      "natural": "Natural",
+      "podcast": "Podcast",
+      "radio": "Radio",
+      "gaming": "Gaming",
+      "warm": "Warm"
+    },
+    "preset_hint": {
+      "natural": "Transparent: rumble removed, light noise reduction, gentle compression.",
+      "podcast": "Clear and controlled: less boxiness, more presence, firmer compression.",
+      "radio": "Broadcast voice: warm low end, strong presence, heavy compression, light saturation.",
+      "gaming": "For noisy desks: strong noise reduction and a tight gate.",
+      "warm": "Rounder and softer: low-end warmth, calmer highs, light saturation."
+    },
+    "param": {
+      "input_gain": {
+        "gain_db": "Input gain"
+      },
+      "denoise": {
+        "mix": "Mix",
+        "attenuation_limit_db": "Max noise reduction"
+      },
+      "gate": {
+        "threshold_db": "Threshold",
+        "hysteresis_db": "Hysteresis",
+        "ratio": "Ratio",
+        "range_db": "Range",
+        "attack_ms": "Attack",
+        "hold_ms": "Hold",
+        "release_ms": "Release"
+      },
+      "eq": {
+        "enabled": "On",
+        "kind": "Type",
+        "frequency_hz": "Frequency",
+        "gain_db": "Gain",
+        "q": "Q"
+      },
+      "compressor": {
+        "threshold_db": "Threshold",
+        "ratio": "Ratio",
+        "knee_db": "Knee",
+        "attack_ms": "Attack",
+        "release_ms": "Release",
+        "makeup_db": "Makeup gain",
+        "auto_makeup": "Automatic makeup gain",
+        "mix": "Mix"
+      },
+      "deesser": {
+        "frequency_hz": "Frequency",
+        "threshold_db": "Threshold",
+        "ratio": "Ratio",
+        "range_db": "Range",
+        "attack_ms": "Attack",
+        "release_ms": "Release",
+        "listen": "Listen to the sibilance band"
+      },
+      "saturation": {
+        "drive_db": "Drive",
+        "mix": "Mix",
+        "output_db": "Output trim",
+        "character": "Character"
+      },
+      "limiter": {
+        "ceiling_db": "Ceiling",
+        "release_ms": "Release"
+      },
+      "output_gain": {
+        "gain_db": "Output gain"
+      }
+    },
+    "option": {
+      "eq": {
+        "kind": {
+          "low_pass": "Low-pass",
+          "high_pass": "High-pass",
+          "band_pass": "Band-pass",
+          "notch": "Notch",
+          "peaking": "Bell",
+          "low_shelf": "Low shelf",
+          "high_shelf": "High shelf"
+        }
+      },
+      "saturation": {
+        "character": {
+          "symmetric": "Symmetric",
+          "asymmetric": "Asymmetric"
+        }
+      }
+    },
+    "unit": {
+      "db": "{value} dB",
+      "ms": "{value} ms",
+      "hz": "{value} Hz",
+      "ratio": "{value}:1",
+      "percent": "{value} %",
+      "none": "{value}"
+    },
+    "meter": {
+      "gain_reduction": "Gain reduction",
+      "gate_open": "Open",
+      "gate_closed": "Closed",
+      "voice": "Voice activity",
+      "denoise_inactive": "Inactive (needs 48 kHz)"
+    },
+    "loudness": {
+      "title": "Output loudness",
+      "short_term": "Short-term",
+      "momentary": "Momentary",
+      "value": "{value} LUFS",
+      "idle": "—",
+      "hint": "Guidance: around −16 LUFS short-term is a common reference for streaming and voice chat."
+    },
+    "gate": {
+      "learn_start": "Learn silence",
+      "learn_finish": "Finish learning",
+      "learn_hint": "Stay quiet for a few seconds after pressing Learn silence, then press Finish learning.",
+      "learn_running": "Listening… stay quiet, then press Finish learning.",
+      "learn_unavailable": "Start the engine and switch the gate on to learn the room noise.",
+      "learned_floor": "Learned noise floor: {value} dB"
+    },
+    "eq": {
+      "band_heading": "Band",
+      "band": "Band {n}",
+      "curve_label": "Equalizer response, 20 Hz to 20 kHz, plus and minus 24 dB",
+      "curve_off": "Equalizer response (the equalizer is switched off)",
+      "col": {
+        "enabled": "On",
+        "kind": "Type",
+        "frequency": "Frequency",
+        "gain": "Gain",
+        "q": "Q"
+      }
     }
   }
 }

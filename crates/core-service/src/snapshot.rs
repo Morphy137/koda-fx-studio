@@ -3,6 +3,7 @@
 use fs_audio_engine::{DeviceInfo, EngineEvent, EngineStatus};
 use serde::Serialize;
 
+use crate::meters::ChainMeters;
 use crate::settings::AudioSettings;
 
 /// An audio endpoint, as listed to the UI.
@@ -18,5 +19,8 @@ pub struct AudioSnapshot {
     pub running: bool,
     /// Engine status; `None` when no engine exists.
     pub engine: Option<EngineStatus>,
+    /// The device and monitor settings; the chain values are omitted (see `param_values`).
     pub settings: AudioSettings,
+    /// Voice chain meters; `None` when no engine exists.
+    pub meters: Option<ChainMeters>,
 }
