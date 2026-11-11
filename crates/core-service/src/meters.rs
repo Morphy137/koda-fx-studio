@@ -1,0 +1,104 @@
+//! Metering of the voice chain, read from the lock-free handles the processors publish to.
+//!
+//! Reading is a handful of relaxed atomic loads, cheap enough for the ~30 Hz publisher.
+
+use fs_audio_engine::ENGINE_SAMPLE_RATE;
+use fs_dsp::compressor::CompressorParams;
+use fs_dsp::denoise::DenoiserParams;
+use fs_dsp::gate::NoiseGateParams;
+use fs_dsp::limiter::LimiterParams;
+use serde::Serialize;
+
+const MILLISECONDS_PER_SECOND: f32 = 1_000.0;
+
+/// Gain reduction of a dynamics processor, in positive dB (0 = idle).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct GainReductionMeter {
+    pub gain_reduction_db: f32,
+}
+
+/// State of the noise gate.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct GateMeter {
+    /// Attenuation currently applied, positive dB (0 = fully open).
+    pub gain_reduction_db: f32,
+    pub open: bool,
+    /// Detector level in dBFS.
+    pub level_db: f32,
+    /// Noise floor of the last "learn silence" run, in dBFS.
+    pub learned_floor_db: Option<f32>,
+    /// True between the start and the end of a learning run.
+    pub learning: bool,
+}
+
+/// State of the noise suppressor.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct DenoiseMeter {
+    /// Probability (`0..=1`) that the current frame holds a voice.
+    pub voice_probability: f32,
+    /// False while the suppressor is a plain pass-through (unsupported sample rate).
+    pub active: bool,
+}
+
+/// Everything the UI shows about the chain besides the engine levels.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ChainMeters {
+    pub gate: GateMeter,
+    pub compressor: GainReductionMeter,
+    pub limiter: GainReductionMeter,
+    pub denoise: DenoiseMeter,
+    /// Total latency of the enabled modules.
+    pub latency_frames: usize,
+    pub latency_ms: f32,
+}
+
+/// The processors' status handles.
+pub(crate) struct MeterSources {
+    pub(crate) gate: NoiseGateParams,
+    pub(crate) denoiser: DenoiserParams,
+    pub(crate) compressor: CompressorParams,
+    pub(crate) limiter: LimiterParams,
+}
+
+impl MeterSources {
+    pub(crate) fn read(&self, latency_frames: usize) -> ChainMeters {
+        ChainMeters {
+            gate: GateMeter {
+                gain_reduction_db: self.gate.gain_reduction_db(),
+                open: self.gate.is_open(),
+                level_db: self.gate.level_db(),
+                learned_floor_db: self.gate.learned_floor_db(),
+                learning: self.gate.learn.get(),
+            },
+            compressor: GainReductionMeter {
+                gain_reduction_db: self.compressor.gain_reduction_db(),
+            },
+            limiter: GainReductionMeter {
+                gain_reduction_db: self.limiter.gain_reduction_db(),
+            },
+            denoise: DenoiseMeter {
+                voice_probability: self.denoiser.voice_probability(),
+                active: self.denoiser.is_active(),
+            },
+            latency_frames,
+            latency_ms: frames_to_ms(latency_frames),
+        }
+    }
+}
+
+/// Converts frames at the engine sample rate to milliseconds.
+pub fn frames_to_ms(frames: usize) -> f32 {
+    frames as f32 * MILLISECONDS_PER_SECOND / ENGINE_SAMPLE_RATE as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frames_convert_at_the_engine_rate() {
+        let one_second = ENGINE_SAMPLE_RATE as usize;
+        assert!((frames_to_ms(one_second) - MILLISECONDS_PER_SECOND).abs() < 1e-3);
+        assert_eq!(frames_to_ms(0), 0.0);
+    }
+}

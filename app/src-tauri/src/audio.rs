@@ -1,16 +1,23 @@
 //! Tauri commands and the background publisher for the audio service.
 
+use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use fs_core_service::{AudioDevice, AudioService, AudioSettings, AudioSnapshot, ServiceError};
+use fs_core_service::{
+    AudioDevice, AudioService, AudioSettings, AudioSnapshot, ParamDescriptor, ParamValue,
+    ParamValues, ServiceError,
+};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Event carrying an `AudioSnapshot`.
 const SNAPSHOT_EVENT: &str = "audio://snapshot";
 /// Event carrying one engine event.
 const ENGINE_EVENT: &str = "audio://event";
+/// Event carrying `ParamValues`, emitted when parameters changed by something other than the
+/// UI's own `audio_set_param` call (a preset, the end of gate learning).
+const PARAMS_EVENT: &str = "audio://params";
 /// Snapshot period while the engine runs (about 30 Hz).
 const RUNNING_PUBLISH_INTERVAL: Duration = Duration::from_millis(33);
 /// Snapshot period while the engine is stopped (2 Hz heartbeat).
@@ -35,12 +42,18 @@ pub fn spawn_publisher(app: AppHandle) {
 fn publish_forever(app: &AppHandle) {
     let service = app.state::<Mutex<AudioService>>();
     loop {
-        let (snapshot, events) = {
+        let (snapshot, events, changed_params) = {
             let mut guard = lock(&service);
-            (guard.snapshot(), guard.drain_events())
+            let snapshot = guard.snapshot();
+            let events = guard.drain_events();
+            let changed_params = guard.take_params_changed().then(|| guard.param_values());
+            (snapshot, events, changed_params)
         };
         for event in &events {
             let _ = app.emit(ENGINE_EVENT, event);
+        }
+        if let Some(values) = &changed_params {
+            let _ = app.emit(PARAMS_EVENT, values);
         }
         let interval = if snapshot.running {
             RUNNING_PUBLISH_INTERVAL
@@ -112,6 +125,74 @@ pub async fn audio_set_input_gain_db(
     gain_db: f32,
 ) -> Result<AudioSettings, ServiceError> {
     let mut guard = lock(&service);
-    guard.set_input_gain_db(gain_db);
+    guard.set_input_gain_db(gain_db)?;
     Ok(guard.settings())
+}
+
+#[tauri::command]
+pub async fn audio_describe_params(
+    service: ServiceState<'_>,
+) -> Result<Vec<ParamDescriptor>, ServiceError> {
+    Ok(lock(&service).describe_params())
+}
+
+#[tauri::command]
+pub async fn audio_param_values(service: ServiceState<'_>) -> Result<ParamValues, ServiceError> {
+    Ok(lock(&service).param_values())
+}
+
+/// Returns the value that was stored (clamped).
+#[tauri::command]
+pub async fn audio_set_param(
+    service: ServiceState<'_>,
+    id: String,
+    value: ParamValue,
+) -> Result<ParamValue, ServiceError> {
+    lock(&service).set_param(&id, value)
+}
+
+#[tauri::command]
+pub async fn audio_set_params(
+    service: ServiceState<'_>,
+    changes: BTreeMap<String, ParamValue>,
+) -> Result<ParamValues, ServiceError> {
+    lock(&service).set_params(&changes)
+}
+
+#[tauri::command]
+pub async fn audio_list_presets(
+    service: ServiceState<'_>,
+) -> Result<Vec<&'static str>, ServiceError> {
+    Ok(lock(&service).list_presets())
+}
+
+#[tauri::command]
+pub async fn audio_apply_preset(
+    service: ServiceState<'_>,
+    id: String,
+) -> Result<ParamValues, ServiceError> {
+    lock(&service).apply_preset(&id)
+}
+
+/// Starts (`learning = true`) or finishes (`false`) the noise gate's "learn silence" run.
+#[tauri::command]
+pub async fn audio_gate_learn(
+    service: ServiceState<'_>,
+    learning: bool,
+) -> Result<(), ServiceError> {
+    let mut guard = lock(&service);
+    if learning {
+        guard.start_gate_learning()
+    } else {
+        guard.finish_gate_learning()
+    }
+}
+
+/// The equaliser's response in dB at each requested frequency (hertz).
+#[tauri::command]
+pub async fn audio_eq_response(
+    service: ServiceState<'_>,
+    frequencies: Vec<f32>,
+) -> Result<Vec<f32>, ServiceError> {
+    Ok(lock(&service).eq_response(&frequencies))
 }

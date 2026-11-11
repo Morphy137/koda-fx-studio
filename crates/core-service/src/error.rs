@@ -16,6 +16,16 @@ pub enum ServiceError {
     Engine(#[from] EngineError),
     #[error("processor chain error: {0}")]
     Chain(#[from] ChainError),
+    #[error("unknown parameter `{0}`")]
+    UnknownParam(String),
+    #[error("invalid value for parameter `{id}`: {reason}")]
+    InvalidParamValue { id: String, reason: &'static str },
+    #[error("unknown preset `{0}`")]
+    UnknownPreset(String),
+    #[error("the audio engine is not running")]
+    NotRunning,
+    #[error("the noise gate is switched off")]
+    GateDisabled,
 }
 
 impl ServiceError {
@@ -24,6 +34,11 @@ impl ServiceError {
         match self {
             Self::Engine(error) => engine_error_code(error),
             Self::Chain(_) => "audio.chain_failed",
+            Self::UnknownParam(_) => "audio.unknown_param",
+            Self::InvalidParamValue { .. } => "audio.invalid_param_value",
+            Self::UnknownPreset(_) => "audio.unknown_preset",
+            Self::NotRunning => "audio.not_running",
+            Self::GateDisabled => "audio.gate_disabled",
         }
     }
 }
@@ -75,5 +90,32 @@ mod tests {
     fn chain_errors_have_their_own_code() {
         let error = ServiceError::from(ChainError::QueueFull);
         assert_eq!(error.code(), "audio.chain_failed");
+    }
+
+    #[test]
+    fn parameter_and_preset_errors_have_stable_codes() {
+        let cases = [
+            (
+                ServiceError::UnknownParam("a.b".to_owned()),
+                "audio.unknown_param",
+            ),
+            (
+                ServiceError::InvalidParamValue {
+                    id: "a.b".to_owned(),
+                    reason: "wrong type",
+                },
+                "audio.invalid_param_value",
+            ),
+            (
+                ServiceError::UnknownPreset("x".to_owned()),
+                "audio.unknown_preset",
+            ),
+            (ServiceError::NotRunning, "audio.not_running"),
+            (ServiceError::GateDisabled, "audio.gate_disabled"),
+        ];
+        for (error, code) in cases {
+            assert_eq!(error.code(), code);
+            assert!(!error.to_string().is_empty());
+        }
     }
 }

@@ -4,6 +4,11 @@ use fs_audio_engine::{EngineConfig, MAX_MONITOR_GAIN_DB, MIN_MONITOR_GAIN_DB};
 use fs_dsp::gain::GAIN_MAX_DB;
 use serde::{Deserialize, Serialize};
 
+use crate::modules::INPUT_GAIN_PARAM_ID;
+use crate::params::ParamValue;
+use crate::presets::{self, DEFAULT_PRESET_ID};
+use crate::registry::{ParamMap, registry};
+
 /// Lowest input gain offered to the user.
 pub const MIN_INPUT_GAIN_DB: f32 = -24.0;
 /// Highest input gain offered to the user.
@@ -28,6 +33,11 @@ pub fn clamp_monitor_gain_db(gain_db: f32) -> f32 {
 }
 
 /// Audio settings. `None` device ids mean automatic choice.
+///
+/// The voice chain lives in `chain`: a map from parameter id (see the registry) to value, the
+/// single source of truth for every module setting. `input_gain_db` mirrors
+/// `chain["input_gain.gain_db"]` for compatibility with older callers and is re-derived by
+/// [`AudioSettings::sanitized`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
@@ -37,6 +47,10 @@ pub struct AudioSettings {
     pub monitor_enabled: bool,
     pub monitor_gain_db: f32,
     pub input_gain_db: f32,
+    /// Parameter values of the voice chain; empty when a snapshot omits them.
+    pub chain: ParamMap,
+    /// The factory preset the chain still matches, cleared by any manual change.
+    pub preset: Option<String>,
 }
 
 impl Default for AudioSettings {
@@ -48,16 +62,38 @@ impl Default for AudioSettings {
             monitor_enabled: false,
             monitor_gain_db: UNITY_GAIN_DB,
             input_gain_db: UNITY_GAIN_DB,
+            chain: presets::initial_values(),
+            preset: Some(DEFAULT_PRESET_ID.to_owned()),
         }
     }
 }
 
 impl AudioSettings {
-    /// A copy with every gain inside its accepted range.
+    /// A copy that is valid: gains inside their ranges, the chain complete (unknown ids dropped,
+    /// missing or malformed values at their defaults, floats clamped), the input gain mirror in
+    /// sync with the chain and an unknown preset forgotten.
     pub fn sanitized(&self) -> Self {
+        let chain = registry().sanitize(&self.chain);
+        let input_gain_db = chain
+            .get(INPUT_GAIN_PARAM_ID)
+            .and_then(ParamValue::as_float)
+            .unwrap_or(UNITY_GAIN_DB);
         Self {
             monitor_gain_db: clamp_monitor_gain_db(self.monitor_gain_db),
-            input_gain_db: clamp_input_gain_db(self.input_gain_db),
+            input_gain_db,
+            chain,
+            preset: self
+                .preset
+                .clone()
+                .filter(|preset| presets::is_preset(preset)),
+            ..self.clone()
+        }
+    }
+
+    /// A copy without the chain values, which are large and fetched through the parameter API.
+    pub fn without_chain(&self) -> Self {
+        Self {
+            chain: ParamMap::new(),
             ..self.clone()
         }
     }
@@ -115,6 +151,96 @@ mod tests {
         let restored: AudioSettings = serde_json::from_str(r#"{"input_gain_db": 2.0}"#).unwrap();
         assert_eq!(restored.input_gain_db, 2.0);
         assert!(!restored.monitor_enabled);
+        assert_eq!(restored.chain, AudioSettings::default().chain);
+        assert_eq!(restored.preset.as_deref(), Some(DEFAULT_PRESET_ID));
+    }
+
+    #[test]
+    fn a_fresh_installation_starts_on_the_natural_preset() {
+        let settings = AudioSettings::default();
+        assert_eq!(settings.preset.as_deref(), Some("natural"));
+        assert_eq!(settings.chain, settings.sanitized().chain);
+        assert_eq!(settings.chain["limiter.enabled"], ParamValue::Bool(true));
+        assert_eq!(
+            settings.chain["saturation.enabled"],
+            ParamValue::Bool(false)
+        );
+    }
+
+    #[test]
+    fn the_chain_round_trips_through_json() {
+        let mut settings = AudioSettings::default();
+        settings
+            .chain
+            .insert("gate.threshold_db".to_owned(), ParamValue::Float(-52.5));
+        settings.chain.insert(
+            "saturation.character".to_owned(),
+            ParamValue::Choice("asymmetric".to_owned()),
+        );
+        settings
+            .chain
+            .insert("gate.enabled".to_owned(), ParamValue::Bool(true));
+        settings.preset = None;
+        let json = serde_json::to_string(&settings).unwrap();
+        let restored: AudioSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, settings);
+        assert_eq!(restored.sanitized().chain, settings.chain);
+    }
+
+    #[test]
+    fn loading_ignores_unknown_ids_fills_missing_ones_and_clamps() {
+        let json = r#"{
+            "chain": {
+                "gate.threshold_db": -500.0,
+                "compressor.ratio": 4.0,
+                "saturation.character": "fuzz",
+                "limiter.enabled": "yes",
+                "obsolete.thing": 1.0
+            },
+            "preset": "does_not_exist"
+        }"#;
+        let loaded: AudioSettings = serde_json::from_str(json).unwrap();
+        let clean = loaded.sanitized();
+        let defaults = registry().defaults();
+        assert!(!clean.chain.contains_key("obsolete.thing"));
+        assert_eq!(clean.chain.len(), defaults.len());
+        assert_eq!(clean.chain["compressor.ratio"], ParamValue::Float(4.0));
+        let threshold = registry()
+            .descriptors()
+            .iter()
+            .find(|descriptor| descriptor.id == "gate.threshold_db")
+            .unwrap();
+        assert_eq!(
+            clean.chain["gate.threshold_db"],
+            ParamValue::Float(threshold.min)
+        );
+        assert_eq!(
+            clean.chain["saturation.character"],
+            defaults["saturation.character"]
+        );
+        assert_eq!(clean.chain["limiter.enabled"], defaults["limiter.enabled"]);
+        assert_eq!(clean.chain["gate.hold_ms"], defaults["gate.hold_ms"]);
+        assert_eq!(clean.preset, None);
+    }
+
+    #[test]
+    fn the_input_gain_mirror_follows_the_chain() {
+        let mut settings = AudioSettings::default();
+        settings
+            .chain
+            .insert(INPUT_GAIN_PARAM_ID.to_owned(), ParamValue::Float(6.0));
+        assert_eq!(settings.sanitized().input_gain_db, 6.0);
+        settings
+            .chain
+            .insert(INPUT_GAIN_PARAM_ID.to_owned(), ParamValue::Float(600.0));
+        assert_eq!(settings.sanitized().input_gain_db, MAX_INPUT_GAIN_DB);
+    }
+
+    #[test]
+    fn snapshots_can_omit_the_chain() {
+        let slim = AudioSettings::default().without_chain();
+        assert!(slim.chain.is_empty());
+        assert_eq!(slim.preset.as_deref(), Some("natural"));
     }
 
     #[test]
@@ -124,6 +250,7 @@ mod tests {
             monitor_enabled: true,
             monitor_gain_db: -10.0,
             input_gain_db: 6.0,
+            preset: None,
             ..base.clone()
         };
         assert!(!base.requires_restart(&live_changes));
@@ -159,12 +286,10 @@ mod tests {
     fn sanitized_settings_are_in_range() {
         let wild = AudioSettings {
             monitor_gain_db: 99.0,
-            input_gain_db: -99.0,
             ..AudioSettings::default()
         };
         let clean = wild.sanitized();
         assert_eq!(clean.monitor_gain_db, MAX_MONITOR_GAIN_DB);
-        assert_eq!(clean.input_gain_db, MIN_INPUT_GAIN_DB);
     }
 
     #[test]

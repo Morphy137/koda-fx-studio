@@ -1,0 +1,404 @@
+//! The voice chain's modules: their order, ids, and how each one is wired to the parameter table.
+//!
+//! **Adding a processor** takes three edits in this file: a [`ModuleInfo`] constant (stable
+//! [`ProcessorId`] and string id), one `fn` that builds the processor and registers its parameters
+//! (copy any of the functions below), and one line in [`assemble`] at the position the module
+//! should have in the chain. Parameter ids, descriptors, defaults, ranges and the preset resolver
+//! pick it up from there.
+
+use std::collections::BTreeMap;
+
+use fs_dsp::biquad::BiquadFilterKind;
+use fs_dsp::chain::ProcessorId;
+use fs_dsp::compressor::{Compressor, CompressorParams};
+use fs_dsp::denoise::{Denoiser, DenoiserParams};
+use fs_dsp::eq::{EQ_BAND_COUNT, EqBandSettings, ParametricEq};
+use fs_dsp::gain::{GAIN_MAX_DB, GainProcessor};
+use fs_dsp::gate::{NoiseGate, NoiseGateParams};
+use fs_dsp::limiter::{Limiter, LimiterParams};
+use fs_dsp::processor::Processor;
+use fs_dsp::saturation::{Character, Saturator};
+
+use crate::meters::MeterSources;
+use crate::params::{ParamDescriptor, ParamTableBuilder, ParamTarget, ParamUnit, ParamValue};
+use crate::settings::MIN_INPUT_GAIN_DB;
+
+/// Identity of a module in the chain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModuleInfo {
+    /// Stable string id, also the prefix of the module's parameter ids.
+    pub id: &'static str,
+    /// Stable id of the processor inside the chain.
+    pub processor_id: ProcessorId,
+    /// Whether the module has an on/off switch (`<id>.enabled`). The gain stages do not.
+    pub can_be_disabled: bool,
+}
+
+const fn module(id: &'static str, processor_id: u32, can_be_disabled: bool) -> ModuleInfo {
+    ModuleInfo {
+        id,
+        processor_id: ProcessorId(processor_id),
+        can_be_disabled,
+    }
+}
+
+pub const INPUT_GAIN: ModuleInfo = module("input_gain", 1, false);
+pub const DENOISE: ModuleInfo = module("denoise", 2, true);
+pub const GATE: ModuleInfo = module("gate", 3, true);
+pub const EQ: ModuleInfo = module("eq", 4, true);
+pub const COMPRESSOR: ModuleInfo = module("compressor", 5, true);
+pub const SATURATION: ModuleInfo = module("saturation", 6, true);
+pub const LIMITER: ModuleInfo = module("limiter", 7, true);
+pub const OUTPUT_GAIN: ModuleInfo = module("output_gain", 8, false);
+
+/// The modules in chain order.
+pub const MODULES: [ModuleInfo; 8] = [
+    INPUT_GAIN,
+    DENOISE,
+    GATE,
+    EQ,
+    COMPRESSOR,
+    SATURATION,
+    LIMITER,
+    OUTPUT_GAIN,
+];
+
+/// Identifier of the input gain stage.
+pub const INPUT_GAIN_ID: ProcessorId = INPUT_GAIN.processor_id;
+
+/// Id of the input gain parameter.
+pub const INPUT_GAIN_PARAM_ID: &str = "input_gain.gain_db";
+/// Id of the noise gate threshold, which "learn silence" overwrites on the audio thread.
+pub const GATE_THRESHOLD_PARAM_ID: &str = "gate.threshold_db";
+
+/// Lowest gain the UI offers on the gain stages (the DSP handle reaches down to silence).
+const GAIN_UI_MIN_DB: f32 = MIN_INPUT_GAIN_DB;
+const GAIN_STAGE_START_DB: f32 = 0.0;
+
+/// Option ids of the equaliser band kinds, parallel to [`BiquadFilterKind::ALL`].
+pub const EQ_KIND_IDS: [&str; 7] = [
+    "low_pass",
+    "high_pass",
+    "band_pass",
+    "notch",
+    "peaking",
+    "low_shelf",
+    "high_shelf",
+];
+
+/// Option ids of the saturation characters, parallel to [`SATURATION_CHARACTERS`].
+const SATURATION_CHARACTER_IDS: [&str; 2] = ["symmetric", "asymmetric"];
+const SATURATION_CHARACTERS: [Character; 2] = [Character::Symmetric, Character::Asymmetric];
+
+/// Everything [`assemble`] produces, index-aligned: `descriptors[i]` describes `targets[i]`.
+pub(crate) struct Assembly {
+    /// Processors in chain order.
+    pub(crate) processors: Vec<(ProcessorId, Box<dyn Processor>)>,
+    pub(crate) descriptors: Vec<ParamDescriptor>,
+    pub(crate) targets: Vec<ParamTarget>,
+    pub(crate) meters: MeterSources,
+}
+
+/// Builds fresh processors with their DSP defaults, and the parameter table that controls them.
+pub(crate) fn assemble() -> Assembly {
+    let mut assembler = Assembler::new();
+    assembler.input_gain();
+    let denoiser = assembler.denoise();
+    let gate = assembler.gate();
+    assembler.eq();
+    let compressor = assembler.compressor();
+    assembler.saturation();
+    let limiter = assembler.limiter();
+    assembler.output_gain();
+    let (descriptors, targets) = assembler.table.finish();
+    Assembly {
+        processors: assembler.processors,
+        descriptors,
+        targets,
+        meters: MeterSources {
+            gate,
+            denoiser,
+            compressor,
+            limiter,
+        },
+    }
+}
+
+struct Assembler {
+    table: ParamTableBuilder,
+    processors: Vec<(ProcessorId, Box<dyn Processor>)>,
+    current: ProcessorId,
+}
+
+impl Assembler {
+    fn new() -> Self {
+        Self {
+            table: ParamTableBuilder::new(),
+            processors: Vec::new(),
+            current: ProcessorId(0),
+        }
+    }
+
+    /// Opens a module: its on/off switch (if any) is its first parameter.
+    fn begin(&mut self, info: &ModuleInfo) {
+        self.table.module(info.id);
+        self.current = info.processor_id;
+        if info.can_be_disabled {
+            self.table.enabled(info.processor_id);
+        }
+    }
+
+    fn push(&mut self, processor: impl Processor + 'static) {
+        self.processors.push((self.current, Box::new(processor)));
+    }
+
+    fn input_gain(&mut self) {
+        self.begin(&INPUT_GAIN);
+        let processor = GainProcessor::new(GAIN_STAGE_START_DB);
+        self.gain_param(&processor);
+        self.push(processor);
+    }
+
+    fn output_gain(&mut self) {
+        self.begin(&OUTPUT_GAIN);
+        let processor = GainProcessor::new(GAIN_STAGE_START_DB);
+        self.gain_param(&processor);
+        self.push(processor);
+    }
+
+    fn gain_param(&mut self, processor: &GainProcessor) {
+        self.table.float_limited(
+            "gain_db",
+            ParamUnit::Db,
+            &processor.gain_param(),
+            GAIN_UI_MIN_DB,
+            GAIN_MAX_DB,
+        );
+    }
+
+    fn denoise(&mut self) -> DenoiserParams {
+        self.begin(&DENOISE);
+        let processor = Denoiser::new();
+        let params = processor.params();
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.table.float(
+            "attenuation_limit_db",
+            ParamUnit::Db,
+            &params.attenuation_limit_db,
+        );
+        self.push(processor);
+        params
+    }
+
+    fn gate(&mut self) -> NoiseGateParams {
+        self.begin(&GATE);
+        let processor = NoiseGate::new();
+        let params = processor.params();
+        self.table
+            .float("threshold_db", ParamUnit::Db, &params.threshold_db);
+        self.table
+            .float("hysteresis_db", ParamUnit::Db, &params.hysteresis_db);
+        self.table.float("ratio", ParamUnit::Ratio, &params.ratio);
+        self.table
+            .float("range_db", ParamUnit::Db, &params.range_db);
+        self.table
+            .float("attack_ms", ParamUnit::Ms, &params.attack_ms);
+        self.table.float("hold_ms", ParamUnit::Ms, &params.hold_ms);
+        self.table
+            .float("release_ms", ParamUnit::Ms, &params.release_ms);
+        self.push(processor);
+        params
+    }
+
+    fn eq(&mut self) {
+        self.begin(&EQ);
+        let processor = ParametricEq::new();
+        for (index, band) in processor.params().iter().enumerate() {
+            self.table.group(Some(eq_band_group(index)));
+            self.table.boolean("enabled", &band.enabled);
+            let (kind_get, kind_set) = (band.kind.clone(), band.kind.clone());
+            self.table.choice(
+                "kind",
+                &EQ_KIND_IDS,
+                move || kind_index(kind_get.get()),
+                move |option| {
+                    if let Some(kind) = BiquadFilterKind::ALL.get(option) {
+                        kind_set.set(*kind);
+                    }
+                },
+            );
+            self.table
+                .float("frequency_hz", ParamUnit::Hz, &band.frequency_hz);
+            self.table.float("gain_db", ParamUnit::Db, &band.gain_db);
+            self.table.float("q", ParamUnit::Unitless, &band.q);
+        }
+        self.table.group(None);
+        self.push(processor);
+    }
+
+    fn compressor(&mut self) -> CompressorParams {
+        self.begin(&COMPRESSOR);
+        let processor = Compressor::new();
+        let params = processor.params();
+        self.table
+            .float("threshold_db", ParamUnit::Db, &params.threshold_db);
+        self.table.float("ratio", ParamUnit::Ratio, &params.ratio);
+        self.table.float("knee_db", ParamUnit::Db, &params.knee_db);
+        self.table
+            .float("attack_ms", ParamUnit::Ms, &params.attack_ms);
+        self.table
+            .float("release_ms", ParamUnit::Ms, &params.release_ms);
+        self.table
+            .float("makeup_db", ParamUnit::Db, &params.makeup_db);
+        self.table.boolean("auto_makeup", &params.auto_makeup);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+        params
+    }
+
+    fn saturation(&mut self) {
+        self.begin(&SATURATION);
+        let processor = Saturator::new();
+        let params = processor.params();
+        self.table
+            .float("drive_db", ParamUnit::Db, &params.drive_db);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.table
+            .float("output_db", ParamUnit::Db, &params.output_db);
+        let (character_get, character_set) = (params.character.clone(), params.character.clone());
+        self.table.choice(
+            "character",
+            &SATURATION_CHARACTER_IDS,
+            move || {
+                SATURATION_CHARACTERS
+                    .iter()
+                    .position(|character| *character == character_get.get())
+                    .unwrap_or_default()
+            },
+            move |option| {
+                if let Some(character) = SATURATION_CHARACTERS.get(option) {
+                    character_set.set(*character);
+                }
+            },
+        );
+        self.push(processor);
+    }
+
+    fn limiter(&mut self) -> LimiterParams {
+        self.begin(&LIMITER);
+        let processor = Limiter::new();
+        let params = processor.params();
+        self.table
+            .float("ceiling_db", ParamUnit::Db, &params.ceiling_db);
+        self.table
+            .float("release_ms", ParamUnit::Ms, &params.release_ms);
+        self.push(processor);
+        params
+    }
+}
+
+fn kind_index(kind: BiquadFilterKind) -> usize {
+    BiquadFilterKind::ALL
+        .iter()
+        .position(|candidate| *candidate == kind)
+        .unwrap_or_default()
+}
+
+/// Group id of the equaliser band with the 0-based `index` (`band1` ... `band8`).
+fn eq_band_group(index: usize) -> String {
+    format!("band{}", index + 1)
+}
+
+/// Id of one parameter of an equaliser band (`eq.band3.gain_db`).
+pub fn eq_param_id(index: usize, name: &str) -> String {
+    format!("{}.{}.{name}", EQ.id, eq_band_group(index))
+}
+
+/// The equaliser bands described by `values` (a complete, sanitised parameter map), for drawing
+/// the response curve. Anything missing or malformed reads as the DSP default.
+pub(crate) fn eq_band_settings(
+    values: &BTreeMap<String, ParamValue>,
+) -> [EqBandSettings; EQ_BAND_COUNT] {
+    let defaults = ParametricEq::new().settings();
+    std::array::from_fn(|index| {
+        let default = defaults[index];
+        let float = |name: &str, fallback: f32| {
+            values
+                .get(&eq_param_id(index, name))
+                .and_then(ParamValue::as_float)
+                .unwrap_or(fallback)
+        };
+        let kind = values
+            .get(&eq_param_id(index, "kind"))
+            .and_then(ParamValue::as_choice)
+            .and_then(|id| EQ_KIND_IDS.iter().position(|candidate| *candidate == id))
+            .and_then(|position| BiquadFilterKind::ALL.get(position).copied())
+            .unwrap_or(default.kind);
+        EqBandSettings {
+            enabled: values
+                .get(&eq_param_id(index, "enabled"))
+                .and_then(ParamValue::as_bool)
+                .unwrap_or(default.enabled),
+            kind,
+            frequency_hz: float("frequency_hz", default.frequency_hz),
+            gain_db: float("gain_db", default.gain_db),
+            q: float("q", default.q),
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn processors_are_assembled_in_module_order() {
+        let assembly = assemble();
+        let ids: Vec<ProcessorId> = assembly.processors.iter().map(|(id, _)| *id).collect();
+        let expected: Vec<ProcessorId> = MODULES.iter().map(|info| info.processor_id).collect();
+        assert_eq!(ids, expected);
+    }
+
+    #[test]
+    fn module_ids_and_processor_ids_are_unique() {
+        for (index, info) in MODULES.iter().enumerate() {
+            for other in &MODULES[index + 1..] {
+                assert_ne!(info.id, other.id);
+                assert_ne!(info.processor_id, other.processor_id);
+            }
+        }
+    }
+
+    #[test]
+    fn eq_kind_ids_follow_the_dsp_kinds() {
+        assert_eq!(EQ_KIND_IDS.len(), BiquadFilterKind::ALL.len());
+        for (id, kind) in EQ_KIND_IDS.iter().zip(BiquadFilterKind::ALL) {
+            assert_eq!(*id, to_snake_case(&format!("{kind:?}")));
+        }
+    }
+
+    #[test]
+    fn saturation_character_ids_follow_the_dsp_characters() {
+        assert_eq!(SATURATION_CHARACTER_IDS.len(), SATURATION_CHARACTERS.len());
+        for (id, character) in SATURATION_CHARACTER_IDS.iter().zip(SATURATION_CHARACTERS) {
+            assert_eq!(*id, to_snake_case(&format!("{character:?}")));
+        }
+    }
+
+    fn to_snake_case(name: &str) -> String {
+        let mut snake = String::new();
+        for (index, character) in name.chars().enumerate() {
+            if character.is_uppercase() && index > 0 {
+                snake.push('_');
+            }
+            snake.extend(character.to_lowercase());
+        }
+        snake
+    }
+
+    #[test]
+    fn eq_settings_default_to_the_dsp_defaults_for_an_empty_map() {
+        let bands = eq_band_settings(&BTreeMap::new());
+        assert_eq!(bands, ParametricEq::new().settings());
+    }
+}

@@ -2,14 +2,24 @@
 
 mod chain;
 mod error;
+mod meters;
+mod modules;
+mod params;
+mod presets;
+mod registry;
 mod service;
 mod settings;
 mod snapshot;
 
 use serde::Serialize;
 
-pub use chain::{ChainHandles, INPUT_GAIN_ID, build_default_chain};
+pub use chain::{ChainHandles, build_default_chain};
 pub use error::ServiceError;
+pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
+pub use modules::{INPUT_GAIN_ID, INPUT_GAIN_PARAM_ID, MODULES, ModuleInfo, eq_param_id};
+pub use params::{ParamDescriptor, ParamKind, ParamUnit, ParamValue, ParamValues};
+pub use presets::{DEFAULT_PRESET_ID, list_presets};
+pub use registry::ParamMap;
 pub use service::AudioService;
 pub use settings::{
     AudioSettings, MAX_INPUT_GAIN_DB, MIN_INPUT_GAIN_DB, clamp_input_gain_db, clamp_monitor_gain_db,

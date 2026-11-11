@@ -56,9 +56,6 @@
     "controls": {
       "title": "Controles"
     },
-    "input_gain": {
-      "label": "Ganancia de entrada"
-    },
     "monitor": {
       "enabled": "Escuchar mi voz",
       "volume": "Volumen de monitorización",
@@ -97,7 +94,151 @@
       "no_exclusive_format": "El dispositivo rechazó todos los formatos de modo exclusivo.",
       "setup_timeout": "El dispositivo de audio tardó demasiado en iniciarse.",
       "engine_failed": "No se pudo iniciar el motor de audio: {message}",
-      "chain_failed": "Falló la cadena de procesamiento de audio: {message}"
+      "chain_failed": "Falló la cadena de procesamiento de audio: {message}",
+      "unknown_param": "Control desconocido: {message}",
+      "invalid_param_value": "Ese valor no es válido: {message}",
+      "unknown_preset": "Ese preajuste no existe.",
+      "not_running": "Inicia primero el motor de audio.",
+      "gate_disabled": "Activa primero la puerta de ruido."
+    },
+    "chain": {
+      "title": "Cadena de voz",
+      "loading": "Cargando controles…",
+      "preset": "Preajuste",
+      "preset_custom": "Personalizado",
+      "latency": "Latencia de la cadena",
+      "latency_value": "{ms} ms ({frames} muestras)",
+      "expand": "Expandir",
+      "collapse": "Contraer",
+      "on": "Activo",
+      "module_on": "Activar {module}"
+    },
+    "module": {
+      "input_gain": "Ganancia de entrada",
+      "denoise": "Supresión de ruido",
+      "gate": "Puerta de ruido",
+      "eq": "Ecualizador",
+      "compressor": "Compresor",
+      "saturation": "Saturación",
+      "limiter": "Limitador",
+      "output_gain": "Ganancia de salida"
+    },
+    "preset": {
+      "natural": "Natural",
+      "podcast": "Pódcast",
+      "radio": "Radio",
+      "gaming": "Gaming",
+      "warm": "Cálido"
+    },
+    "preset_hint": {
+      "natural": "Transparente: sin rumble, reducción de ruido ligera y compresión suave.",
+      "podcast": "Claro y controlado: menos caja, más presencia y compresión más firme.",
+      "radio": "Voz de locutor: graves cálidos, mucha presencia, compresión fuerte y saturación ligera.",
+      "gaming": "Para escritorios ruidosos: reducción de ruido fuerte y puerta ajustada.",
+      "warm": "Más redondo y suave: calidez en graves, agudos más calmados y saturación ligera."
+    },
+    "param": {
+      "input_gain": {
+        "gain_db": "Ganancia de entrada"
+      },
+      "denoise": {
+        "mix": "Mezcla",
+        "attenuation_limit_db": "Reducción máxima de ruido"
+      },
+      "gate": {
+        "threshold_db": "Umbral",
+        "hysteresis_db": "Histéresis",
+        "ratio": "Relación",
+        "range_db": "Rango",
+        "attack_ms": "Ataque",
+        "hold_ms": "Retención",
+        "release_ms": "Liberación"
+      },
+      "eq": {
+        "enabled": "Activa",
+        "kind": "Tipo",
+        "frequency_hz": "Frecuencia",
+        "gain_db": "Ganancia",
+        "q": "Q"
+      },
+      "compressor": {
+        "threshold_db": "Umbral",
+        "ratio": "Relación",
+        "knee_db": "Rodilla",
+        "attack_ms": "Ataque",
+        "release_ms": "Liberación",
+        "makeup_db": "Ganancia de compensación",
+        "auto_makeup": "Compensación automática",
+        "mix": "Mezcla"
+      },
+      "saturation": {
+        "drive_db": "Empuje",
+        "mix": "Mezcla",
+        "output_db": "Ajuste de salida",
+        "character": "Carácter"
+      },
+      "limiter": {
+        "ceiling_db": "Techo",
+        "release_ms": "Liberación"
+      },
+      "output_gain": {
+        "gain_db": "Ganancia de salida"
+      }
+    },
+    "option": {
+      "eq": {
+        "kind": {
+          "low_pass": "Paso bajo",
+          "high_pass": "Paso alto",
+          "band_pass": "Paso banda",
+          "notch": "Muesca",
+          "peaking": "Campana",
+          "low_shelf": "Estante grave",
+          "high_shelf": "Estante agudo"
+        }
+      },
+      "saturation": {
+        "character": {
+          "symmetric": "Simétrico",
+          "asymmetric": "Asimétrico"
+        }
+      }
+    },
+    "unit": {
+      "db": "{value} dB",
+      "ms": "{value} ms",
+      "hz": "{value} Hz",
+      "ratio": "{value}:1",
+      "percent": "{value} %",
+      "none": "{value}"
+    },
+    "meter": {
+      "gain_reduction": "Reducción de ganancia",
+      "gate_open": "Abierta",
+      "gate_closed": "Cerrada",
+      "voice": "Actividad de voz",
+      "denoise_inactive": "Inactiva (requiere 48 kHz)"
+    },
+    "gate": {
+      "learn_start": "Aprender silencio",
+      "learn_finish": "Terminar aprendizaje",
+      "learn_hint": "Permanece en silencio unos segundos tras pulsar Aprender silencio y luego pulsa Terminar aprendizaje.",
+      "learn_running": "Escuchando… permanece en silencio y luego pulsa Terminar aprendizaje.",
+      "learn_unavailable": "Inicia el motor y activa la puerta para aprender el ruido de la sala.",
+      "learned_floor": "Nivel de ruido aprendido: {value} dB"
+    },
+    "eq": {
+      "band_heading": "Banda",
+      "band": "Banda {n}",
+      "curve_label": "Respuesta del ecualizador, de 20 Hz a 20 kHz, más y menos 24 dB",
+      "curve_off": "Respuesta del ecualizador (el ecualizador está desactivado)",
+      "col": {
+        "enabled": "Activa",
+        "kind": "Tipo",
+        "frequency": "Frecuencia",
+        "gain": "Ganancia",
+        "q": "Q"
+      }
     }
   }
 }

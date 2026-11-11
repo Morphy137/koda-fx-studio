@@ -4,25 +4,51 @@
 //! fixed frames of [`FRAME_SIZE`] samples (10 ms at 48 kHz) of 16-bit-scaled
 //! floats; this module hides both constraints:
 //!
-//! * **Any block size.** Samples are collected into a frame one by one, so
-//!   blocks of 1, 7, 480 or 512 frames behave identically (bit for bit).
+//! * **Any block size.** Either whole frames are processed directly
+//!   (frame-aligned mode) or samples are collected into a frame one by one
+//!   (FIFO mode); see below.
 //! * **Normal float scale.** Input is multiplied by 32768 before RNNoise and the
 //!   result divided again, so the processor works on the usual `-1.0..1.0` range.
 //!
-//! # Latency
+//! # Latency modes
 //!
-//! [`LATENCY_FRAMES`] = 960 frames (20 ms at 48 kHz), fixed and independent of
-//! the block size: 480 frames to collect a full frame, plus RNNoise's own
-//! 480-frame look-back (its 50 % overlapped analysis window means the output of
-//! frame *k* belongs to input frame *k - 1*). The dry path is delayed by the same
-//! amount, so dry/wet blends are phase aligned. The very first RNNoise output
-//! (which the library documents as containing fade-in artifacts and which
-//! corresponds to audio before the stream started) is replaced by silence.
+//! The mode is chosen once, in [`Processor::prepare`], from
+//! [`ProcessSpec::max_block_frames`]:
+//!
+//! * **Frame-aligned** (`max_block_frames` is a non-zero multiple of
+//!   [`FRAME_SIZE`], e.g. the engine's 480-frame blocks): every `process` call
+//!   is expected to carry a whole number of frames, which are fed to RNNoise
+//!   directly with no input FIFO. Latency is [`ALIGNED_LATENCY_FRAMES`] = 480
+//!   frames (10 ms at 48 kHz): only RNNoise's own look-back (its 50 % overlapped
+//!   analysis window means the output of frame *k* belongs to input frame
+//!   *k - 1*).
+//! * **FIFO** (any other `max_block_frames`): samples are collected into a frame
+//!   one by one, so blocks of 1, 7, 480 or 512 frames behave identically (bit for
+//!   bit). Latency is [`LATENCY_FRAMES`] = 960 frames (20 ms), independent of the
+//!   block size: 480 frames to collect a frame plus the 480-frame look-back.
+//!
+//! [`Denoiser::latency_frames`] reports the active value. The dry path is delayed
+//! by the same amount in both modes, so dry/wet blends are phase aligned. The very
+//! first RNNoise output (which the library documents as containing fade-in
+//! artifacts and which corresponds to audio before the stream started) is
+//! replaced by silence.
+//!
+//! ## Unexpected block size in frame-aligned mode
+//!
+//! If a block whose length is not a multiple of [`FRAME_SIZE`] arrives anyway,
+//! `process` neither panics nor changes the latency: that one block is passed
+//! through as the delay-matched dry signal (so the stream stays continuous and
+//! on time, just not denoised), the network is not run for it, its next output
+//! frame is replaced by silence (the network missed audio, so that frame would
+//! be garbage), and [`Denoiser::unaligned_block_count`] is incremented. Normal
+//! operation resumes with the next whole-frame block. The mode itself only
+//! changes at the next `prepare`, which should then be given a
+//! `max_block_frames` that is not a multiple of [`FRAME_SIZE`].
 //!
 //! # Sample rate
 //!
 //! RNNoise is trained for 48 kHz. At any other rate the processor becomes a
-//! delay-matched, bit-exact pass-through (same [`LATENCY_FRAMES`]) and
+//! delay-matched, bit-exact pass-through (same latency as the active mode) and
 //! [`DenoiserParams::is_active`] returns `false`. No resampling is attempted.
 //!
 //! # Real-time behaviour of the underlying library
@@ -58,8 +84,14 @@ use std::sync::Arc;
 /// Samples per RNNoise frame (10 ms at 48 kHz).
 pub const FRAME_SIZE: usize = DenoiseState::FRAME_SIZE;
 
-/// Total delay of the processor in frames, see the [module documentation](self).
+/// Total delay in frames of the FIFO mode (any block size), the processor's
+/// worst case: see the [module documentation](self). The frame-aligned mode
+/// reports [`ALIGNED_LATENCY_FRAMES`] instead; use [`Denoiser::latency_frames`]
+/// for the active value.
 pub const LATENCY_FRAMES: usize = 2 * FRAME_SIZE;
+
+/// Total delay in frames of the frame-aligned mode (RNNoise's look-back only).
+pub const ALIGNED_LATENCY_FRAMES: usize = FRAME_SIZE;
 
 /// The only sample rate at which the network runs, in hertz.
 pub const SUPPORTED_SAMPLE_RATE_HZ: f32 = 48_000.0;
@@ -126,7 +158,7 @@ impl DenoiserParams {
     }
 }
 
-/// Fixed delay of [`LATENCY_FRAMES`] samples for the dry path.
+/// Fixed delay (at most [`LATENCY_FRAMES`] samples) for the dry path.
 #[derive(Debug, Clone)]
 struct DelayLine {
     samples: Vec<f32>,
@@ -134,9 +166,11 @@ struct DelayLine {
 }
 
 impl DelayLine {
-    fn new() -> Self {
+    /// Allocates a line that delays by `delay_frames` samples, clamped to
+    /// `1..=`[`LATENCY_FRAMES`].
+    fn new(delay_frames: usize) -> Self {
         Self {
-            samples: vec![0.0; LATENCY_FRAMES],
+            samples: vec![0.0; delay_frames.clamp(1, LATENCY_FRAMES)],
             position: 0,
         }
     }
@@ -146,7 +180,7 @@ impl DelayLine {
         self.position = 0;
     }
 
-    /// Pushes `input` and returns the sample pushed [`LATENCY_FRAMES`] calls ago.
+    /// Pushes `input` and returns the sample pushed one delay length ago.
     #[inline]
     fn process(&mut self, input: f32) -> f32 {
         let Some(slot) = self.samples.get_mut(self.position) else {
@@ -182,7 +216,7 @@ struct ChannelState {
 }
 
 impl ChannelState {
-    fn new(network_enabled: bool) -> Self {
+    fn new(network_enabled: bool, latency_frames: usize) -> Self {
         let build_network = || DenoiseState::new();
         let (network, spare_networks) = if network_enabled {
             (
@@ -201,7 +235,7 @@ impl ChannelState {
             fill: 0,
             discard_first_output: true,
             last_voice_probability: 0.0,
-            dry_delay: DelayLine::new(),
+            dry_delay: DelayLine::new(latency_frames),
         }
     }
 
@@ -228,7 +262,7 @@ impl ChannelState {
         self.retired_networks.push(used);
     }
 
-    /// Delays `samples` by [`LATENCY_FRAMES`] without touching them otherwise.
+    /// Delays `samples` by the active latency without touching them otherwise.
     fn delay_only(&mut self, samples: &mut [f32]) {
         for sample in samples.iter_mut() {
             *sample = self.dry_delay.process(*sample);
@@ -252,6 +286,41 @@ impl ChannelState {
             let dry_share = dry_weight.next();
             *sample = dry * dry_share + wet * (1.0 - dry_share);
         }
+        self.last_voice_probability
+    }
+
+    /// Frame-aligned mode: denoises whole frames directly, blending with the
+    /// delayed dry signal. `samples.len()` must be a multiple of [`FRAME_SIZE`]
+    /// (a trailing partial frame would be left untouched).
+    fn denoise_aligned(&mut self, samples: &mut [f32], dry_weight: &mut SmoothedValue) -> f32 {
+        let mut dry_frame = [0.0_f32; FRAME_SIZE];
+        for frame in samples.as_chunks_mut::<FRAME_SIZE>().0 {
+            for ((sample, dry), slot) in frame
+                .iter()
+                .zip(dry_frame.iter_mut())
+                .zip(self.input_frame.iter_mut())
+            {
+                *dry = self.dry_delay.process(*sample);
+                *slot = finite_or_zero(*sample) * PCM16_FULL_SCALE;
+            }
+            self.run_network();
+            for ((sample, dry), wet) in frame
+                .iter_mut()
+                .zip(dry_frame.iter())
+                .zip(self.output_frame.iter())
+            {
+                let dry_share = dry_weight.next();
+                *sample = dry * dry_share + wet * (1.0 - dry_share);
+            }
+        }
+        self.last_voice_probability
+    }
+
+    /// Frame-aligned mode, block of unexpected length: delay-matched dry
+    /// audio only, and the next network output is discarded.
+    fn bridge_unaligned_block(&mut self, samples: &mut [f32]) -> f32 {
+        self.delay_only(samples);
+        self.discard_first_output = true;
         self.last_voice_probability
     }
 
@@ -313,6 +382,9 @@ pub struct Denoiser {
     /// attenuation floor applied.
     dry_weight: SmoothedValue,
     network_active: bool,
+    frame_aligned: bool,
+    latency_frames: usize,
+    unaligned_blocks: u32,
 }
 
 impl Denoiser {
@@ -326,6 +398,9 @@ impl Denoiser {
             channels: Vec::new(),
             dry_weight,
             network_active: false,
+            frame_aligned: false,
+            latency_frames: LATENCY_FRAMES,
+            unaligned_blocks: 0,
         }
     }
 
@@ -337,6 +412,19 @@ impl Denoiser {
     /// Whether the network is running (48 kHz and prepared).
     pub fn is_active(&self) -> bool {
         self.network_active
+    }
+
+    /// Whether the processor runs in frame-aligned mode (latency
+    /// [`ALIGNED_LATENCY_FRAMES`]); decided by the last `prepare`.
+    pub fn is_frame_aligned(&self) -> bool {
+        self.frame_aligned
+    }
+
+    /// Number of blocks since the last `prepare` that broke the frame-aligned
+    /// assumption and were bridged with dry audio. Always 0 in FIFO mode.
+    /// Saturates at `u32::MAX`.
+    pub fn unaligned_block_count(&self) -> u32 {
+        self.unaligned_blocks
     }
 
     fn target_dry_weight(params: &DenoiserParams) -> f32 {
@@ -359,9 +447,17 @@ impl Processor for Denoiser {
     fn prepare(&mut self, spec: &ProcessSpec) {
         self.network_active =
             (spec.sample_rate - SUPPORTED_SAMPLE_RATE_HZ).abs() <= SAMPLE_RATE_TOLERANCE_HZ;
+        self.frame_aligned =
+            spec.max_block_frames >= FRAME_SIZE && spec.max_block_frames.is_multiple_of(FRAME_SIZE);
+        self.latency_frames = if self.frame_aligned {
+            ALIGNED_LATENCY_FRAMES
+        } else {
+            LATENCY_FRAMES
+        };
+        self.unaligned_blocks = 0;
         let channel_count = spec.channels.clamp(1, MAX_CHANNELS);
         self.channels = (0..channel_count)
-            .map(|_| ChannelState::new(self.network_active))
+            .map(|_| ChannelState::new(self.network_active, self.latency_frames))
             .collect();
         if self.network_active {
             warm_up_current_thread();
@@ -387,10 +483,21 @@ impl Processor for Denoiser {
         }
         self.dry_weight
             .set_target(Self::target_dry_weight(&self.params));
+        let unaligned = self.frame_aligned && !frames.is_multiple_of(FRAME_SIZE);
+        if unaligned {
+            self.unaligned_blocks = self.unaligned_blocks.saturating_add(1);
+        }
         let mut voice_probability = 0.0_f32;
         for (index, channel) in self.channels.iter_mut().enumerate().take(channel_count) {
             let mut ramp = self.dry_weight;
-            let probability = channel.denoise(buffer.channel_mut(index), &mut ramp);
+            let samples = buffer.channel_mut(index);
+            let probability = if unaligned {
+                channel.bridge_unaligned_block(samples)
+            } else if self.frame_aligned {
+                channel.denoise_aligned(samples, &mut ramp)
+            } else {
+                channel.denoise(samples, &mut ramp)
+            };
             voice_probability = voice_probability.max(probability);
         }
         self.dry_weight.skip(frames);
@@ -404,7 +511,7 @@ impl Processor for Denoiser {
     }
 
     fn latency_frames(&self) -> usize {
-        LATENCY_FRAMES
+        self.latency_frames
     }
 }
 
@@ -421,6 +528,15 @@ mod tests {
         max_block_frames: MAX_FRAMES,
         channels: 1,
     };
+    /// Maximum block sizes that select the frame-aligned mode.
+    const ALIGNED_BLOCK_SIZES: [usize; 3] = [FRAME_SIZE, 2 * FRAME_SIZE, 4 * FRAME_SIZE];
+
+    fn aligned_spec(max_block_frames: usize) -> ProcessSpec {
+        ProcessSpec {
+            max_block_frames,
+            ..SPEC
+        }
+    }
 
     /// Small deterministic xorshift generator, uniform in `-1.0..1.0`.
     struct Noise(u32);
@@ -525,7 +641,7 @@ mod tests {
 
     /// Runs mono `input` through `processor` in blocks of `block_size` frames.
     fn run(processor: &mut Denoiser, input: &[f32], block_size: usize) -> Vec<f32> {
-        let mut buffer = AudioBuffer::new(1, MAX_FRAMES);
+        let mut buffer = AudioBuffer::new(1, MAX_FRAMES.max(block_size));
         let mut output = Vec::with_capacity(input.len());
         for chunk in input.chunks(block_size) {
             buffer.set_frames(chunk.len());
@@ -550,6 +666,194 @@ mod tests {
         assert_eq!(FRAME_SIZE, 480);
         assert_eq!(LATENCY_FRAMES, 960);
         assert_eq!(prepared(&SPEC).latency_frames(), LATENCY_FRAMES);
+    }
+
+    #[test]
+    fn aligned_block_sizes_select_the_one_frame_latency() {
+        assert_eq!(ALIGNED_LATENCY_FRAMES, 480);
+        for max_block_frames in ALIGNED_BLOCK_SIZES {
+            let denoiser = prepared(&aligned_spec(max_block_frames));
+            assert!(denoiser.is_frame_aligned(), "{max_block_frames}");
+            assert_eq!(denoiser.latency_frames(), ALIGNED_LATENCY_FRAMES);
+        }
+    }
+
+    #[test]
+    fn other_block_sizes_keep_the_fifo_latency() {
+        for max_block_frames in [0, 1, 7, 64, 479, 481, 512, 1_000] {
+            let denoiser = prepared(&aligned_spec(max_block_frames));
+            assert!(!denoiser.is_frame_aligned(), "{max_block_frames}");
+            assert_eq!(denoiser.latency_frames(), LATENCY_FRAMES);
+        }
+    }
+
+    #[test]
+    fn aligned_dry_impulse_comes_out_exactly_480_frames_later() {
+        for max_block_frames in [FRAME_SIZE, 2 * FRAME_SIZE] {
+            let mut denoiser = Denoiser::new();
+            denoiser.params().mix.set(0.0);
+            denoiser.prepare(&aligned_spec(max_block_frames));
+            let mut input = vec![0.0_f32; 6 * FRAME_SIZE];
+            input[0] = 1.0;
+            input[100] = -0.25;
+            input[FRAME_SIZE + 7] = 0.5;
+            let output = run(&mut denoiser, &input, max_block_frames);
+            for (index, sample) in output.iter().enumerate() {
+                let expected = match index.checked_sub(ALIGNED_LATENCY_FRAMES) {
+                    Some(0) => 1.0,
+                    Some(100) => -0.25,
+                    Some(offset) if offset == FRAME_SIZE + 7 => 0.5,
+                    _ => 0.0,
+                };
+                assert_eq!(
+                    sample.to_bits(),
+                    f32::to_bits(expected),
+                    "max block {max_block_frames}, frame {index}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn aligned_wet_path_is_the_fifo_wet_path_one_frame_earlier() {
+        let input = voiced_signal(0.1, SECOND);
+        let fifo = run(&mut prepared(&SPEC), &input, FRAME_SIZE);
+        for max_block_frames in ALIGNED_BLOCK_SIZES {
+            let aligned = run(
+                &mut prepared(&aligned_spec(max_block_frames)),
+                &input,
+                max_block_frames,
+            );
+            let worst = aligned
+                .iter()
+                .zip(&fifo[FRAME_SIZE..])
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0_f32, f32::max);
+            assert!(worst < 1e-6, "max block {max_block_frames}: {worst}");
+        }
+    }
+
+    #[test]
+    fn aligned_wet_path_is_aligned_with_the_declared_latency() {
+        let input = voiced_signal(0.1, 2 * SECOND);
+        let mut denoiser = prepared(&aligned_spec(FRAME_SIZE));
+        let output = run(&mut denoiser, &input, FRAME_SIZE);
+        let best_lag = (ALIGNED_LATENCY_FRAMES - 64..ALIGNED_LATENCY_FRAMES + 64)
+            .max_by(|a, b| {
+                correlation_at(&input, &output, *a).total_cmp(&correlation_at(&input, &output, *b))
+            })
+            .expect("range is not empty");
+        assert_eq!(best_lag, ALIGNED_LATENCY_FRAMES);
+    }
+
+    #[test]
+    fn aligned_mode_still_attenuates_noise() {
+        let noise = pink_noise(NOISE_RMS, 3 * SECOND);
+        let output = run(&mut prepared(&aligned_spec(FRAME_SIZE)), &noise, FRAME_SIZE);
+        let reduction = to_db(
+            rms(&output[SECOND + ALIGNED_LATENCY_FRAMES..])
+                / rms(&noise[SECOND..noise.len() - ALIGNED_LATENCY_FRAMES]),
+        );
+        assert!(reduction < -15.0, "pink noise changed by {reduction} dB");
+    }
+
+    #[test]
+    fn unexpected_block_in_aligned_mode_bridges_with_delayed_dry_audio() {
+        let mut denoiser = Denoiser::new();
+        denoiser.params().mix.set(0.0);
+        denoiser.prepare(&aligned_spec(2 * FRAME_SIZE));
+        let lengths = [FRAME_SIZE, 100, 3, 2 * FRAME_SIZE, 377, FRAME_SIZE];
+        let input = voiced_signal(0.2, lengths.iter().sum());
+        let mut output = Vec::new();
+        let mut buffer = AudioBuffer::new(1, 2 * FRAME_SIZE);
+        let mut start = 0;
+        for length in lengths {
+            buffer.set_frames(length);
+            buffer
+                .channel_mut(0)
+                .copy_from_slice(&input[start..start + length]);
+            denoiser.process(&mut buffer);
+            output.extend_from_slice(buffer.channel(0));
+            start += length;
+        }
+        assert_eq!(denoiser.unaligned_block_count(), 3);
+        assert_eq!(denoiser.latency_frames(), ALIGNED_LATENCY_FRAMES);
+        for (index, sample) in output.iter().enumerate() {
+            let expected = index
+                .checked_sub(ALIGNED_LATENCY_FRAMES)
+                .map_or(0.0, |source| input[source]);
+            assert_eq!(sample.to_bits(), expected.to_bits(), "frame {index}");
+        }
+    }
+
+    #[test]
+    fn aligned_mode_recovers_after_an_unexpected_block() {
+        let noise = pink_noise(NOISE_RMS, 3 * SECOND);
+        let mut denoiser = prepared(&aligned_spec(FRAME_SIZE));
+        let mut output = run(&mut denoiser, &noise[..SECOND], FRAME_SIZE);
+        output.extend(run(&mut denoiser, &noise[SECOND..SECOND + 100], 100));
+        let tail = &noise[SECOND + 100..];
+        let whole_frames = tail.len() / FRAME_SIZE * FRAME_SIZE;
+        output.extend(run(&mut denoiser, &tail[..whole_frames], FRAME_SIZE));
+        assert_eq!(denoiser.unaligned_block_count(), 1);
+        assert!(output.iter().all(|sample| sample.is_finite()));
+        let reduction =
+            to_db(rms(&output[2 * SECOND..]) / rms(&noise[2 * SECOND - ALIGNED_LATENCY_FRAMES..]));
+        assert!(reduction < -15.0, "noise changed by {reduction} dB");
+    }
+
+    #[test]
+    fn prepare_resets_the_unaligned_block_count_and_mode() {
+        let mut denoiser = prepared(&aligned_spec(FRAME_SIZE));
+        run(&mut denoiser, &[0.1; 100], 100);
+        assert_eq!(denoiser.unaligned_block_count(), 1);
+        denoiser.prepare(&SPEC);
+        assert_eq!(denoiser.unaligned_block_count(), 0);
+        assert!(!denoiser.is_frame_aligned());
+        assert_eq!(denoiser.latency_frames(), LATENCY_FRAMES);
+        run(&mut denoiser, &[0.1; 100], 100);
+        assert_eq!(denoiser.unaligned_block_count(), 0);
+    }
+
+    #[test]
+    fn aligned_passthrough_at_other_sample_rates_has_the_aligned_latency() {
+        let spec = ProcessSpec {
+            sample_rate: 44_100.0,
+            ..aligned_spec(FRAME_SIZE)
+        };
+        let mut denoiser = prepared(&spec);
+        let input = voiced_signal(0.2, 4 * FRAME_SIZE);
+        let output = run(&mut denoiser, &input, 100);
+        assert_eq!(denoiser.latency_frames(), ALIGNED_LATENCY_FRAMES);
+        for (index, sample) in output.iter().enumerate() {
+            let expected = index
+                .checked_sub(ALIGNED_LATENCY_FRAMES)
+                .map_or(0.0, |source| input[source]);
+            assert_eq!(sample.to_bits(), expected.to_bits(), "frame {index}");
+        }
+    }
+
+    #[test]
+    fn aligned_stereo_channels_are_independent_and_reset_works() {
+        let spec = ProcessSpec {
+            channels: 2,
+            ..aligned_spec(FRAME_SIZE)
+        };
+        let mut denoiser = prepared(&spec);
+        let voiced = voiced_signal(0.1, SECOND / 2);
+        let mut buffer = AudioBuffer::new(2, FRAME_SIZE);
+        let mut right_energy = 0.0_f32;
+        for chunk in voiced.as_chunks::<FRAME_SIZE>().0 {
+            buffer.channel_mut(0).copy_from_slice(chunk);
+            buffer.channel_mut(1).fill(0.0);
+            denoiser.process(&mut buffer);
+            right_energy += buffer.channel(1).iter().map(|s| s.abs()).sum::<f32>();
+        }
+        assert_eq!(right_energy, 0.0);
+        denoiser.reset();
+        buffer.channel_mut(0).fill(0.0);
+        denoiser.process(&mut buffer);
+        assert!(buffer.channel(0).iter().all(|sample| *sample == 0.0));
     }
 
     #[test]

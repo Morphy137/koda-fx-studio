@@ -25,6 +25,8 @@ export interface AudioSettings {
   monitor_enabled: boolean;
   monitor_gain_db: number;
   input_gain_db: number;
+  /** Id of the factory preset the chain still matches; null once edited by hand. */
+  preset: string | null;
 }
 
 export interface StreamInfo {
@@ -86,10 +88,38 @@ export interface EngineStatus {
   latency: LatencyEstimate;
 }
 
+/** Gain reduction of a dynamics processor, positive dB (0 = idle). */
+export interface GainReductionMeter {
+  gain_reduction_db: number;
+}
+
+export interface GateMeter extends GainReductionMeter {
+  open: boolean;
+  level_db: number;
+  learned_floor_db: number | null;
+  learning: boolean;
+}
+
+export interface DenoiseMeter {
+  voice_probability: number;
+  active: boolean;
+}
+
+/** Voice chain meters; sent only while the engine runs. */
+export interface ChainMeters {
+  gate: GateMeter;
+  compressor: GainReductionMeter;
+  limiter: GainReductionMeter;
+  denoise: DenoiseMeter;
+  latency_frames: number;
+  latency_ms: number;
+}
+
 export interface AudioSnapshot {
   running: boolean;
   engine: EngineStatus | null;
   settings: AudioSettings;
+  meters: ChainMeters | null;
 }
 
 /** An engine event: tagged by `type`, with variant-specific extra fields. */
@@ -111,4 +141,5 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   monitor_enabled: false,
   monitor_gain_db: 0,
   input_gain_db: 0,
+  preset: null,
 };

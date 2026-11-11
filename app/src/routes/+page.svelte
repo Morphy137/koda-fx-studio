@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import { LOCALES, getLocale, setLocale, t, type Locale } from "$lib/i18n/index.svelte";
+  import ChainPanel from "$lib/audio/ChainPanel.svelte";
   import MeterBar from "$lib/audio/MeterBar.svelte";
   import { formatMilliseconds } from "$lib/audio/format";
   import { cableModeLabel, engineStateLabel, errorLabel, eventLabel } from "$lib/audio/labels";
@@ -12,8 +13,6 @@
     version: string;
   }
 
-  const INPUT_GAIN_MIN_DB = -24;
-  const INPUT_GAIN_MAX_DB = 24;
   const MONITOR_GAIN_MIN_DB = -60;
   const MONITOR_GAIN_MAX_DB = 12;
   const GAIN_STEP_DB = 0.5;
@@ -157,22 +156,11 @@
     </p>
   </section>
 
+  <ChainPanel {audio} />
+
   <section class="card" aria-labelledby="controls-heading">
     <h2 id="controls-heading">{t("audio.controls.title")}</h2>
     <div class="grid">
-      <label for="input-gain">
-        {t("audio.input_gain.label")}: {t("audio.levels.db", { value: audio.settings.input_gain_db.toFixed(1) })}
-      </label>
-      <input
-        id="input-gain"
-        type="range"
-        min={INPUT_GAIN_MIN_DB}
-        max={INPUT_GAIN_MAX_DB}
-        step={GAIN_STEP_DB}
-        value={audio.settings.input_gain_db}
-        oninput={(event) => audio.setInputGainDb(sliderValue(event))}
-      />
-
       <label for="monitor-enabled">{t("audio.monitor.enabled")}</label>
       <input
         id="monitor-enabled"
@@ -253,7 +241,7 @@
   }
 
   .shell {
-    max-width: 46rem;
+    max-width: 56rem;
     margin: 0 auto;
     padding: 1.5rem 1rem 2rem;
     display: flex;

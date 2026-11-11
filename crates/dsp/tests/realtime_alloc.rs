@@ -140,6 +140,56 @@ fn denoiser_does_not_allocate_after_warm_up() {
     }
 }
 
+const ALIGNED_MAX_FRAMES: usize = 960;
+const ALIGNED_BLOCK_SIZES: [usize; 5] = [480, 960, 480, 480, 960];
+/// Whole frames mixed with block sizes that break the frame-aligned assumption.
+const MIXED_BLOCK_SIZES: [usize; 6] = [480, 100, 960, 1, 480, 479];
+
+fn aligned_spec(channels: usize) -> ProcessSpec {
+    ProcessSpec {
+        max_block_frames: ALIGNED_MAX_FRAMES,
+        ..spec(channels)
+    }
+}
+
+fn drive_with(processor: &mut dyn Processor, buffer: &mut AudioBuffer, block_sizes: &[usize]) {
+    for round in 0..ROUNDS {
+        for (index, block_size) in block_sizes.iter().enumerate() {
+            buffer.set_frames(*block_size);
+            fill_with_signal(buffer, round + index);
+            processor.process(buffer);
+        }
+    }
+}
+
+#[test]
+fn frame_aligned_denoiser_does_not_allocate_after_warm_up() {
+    for channels in [1, 2] {
+        let mut denoiser = Denoiser::new();
+        denoiser.prepare(&aligned_spec(channels));
+        assert!(denoiser.is_frame_aligned());
+        assert_eq!(denoiser.latency_frames(), denoise::ALIGNED_LATENCY_FRAMES);
+        let mut buffer = AudioBuffer::new(channels, ALIGNED_MAX_FRAMES);
+        let activity = count_allocations(|| {
+            drive_with(&mut denoiser, &mut buffer, &ALIGNED_BLOCK_SIZES);
+            denoiser.reset();
+            drive_with(&mut denoiser, &mut buffer, &ALIGNED_BLOCK_SIZES);
+        });
+        assert_eq!(activity, HeapActivity::NONE, "{channels} channel(s)");
+        assert_eq!(denoiser.unaligned_block_count(), 0);
+    }
+}
+
+#[test]
+fn frame_aligned_denoiser_does_not_allocate_on_unexpected_block_sizes() {
+    let mut denoiser = Denoiser::new();
+    denoiser.prepare(&aligned_spec(1));
+    let mut buffer = AudioBuffer::new(1, ALIGNED_MAX_FRAMES);
+    let activity = count_allocations(|| drive_with(&mut denoiser, &mut buffer, &MIXED_BLOCK_SIZES));
+    assert_eq!(activity, HeapActivity::NONE);
+    assert_eq!(denoiser.unaligned_block_count() as usize, 3 * ROUNDS);
+}
+
 #[test]
 fn denoiser_reset_and_parameter_changes_do_not_allocate() {
     let mut denoiser = Denoiser::new();

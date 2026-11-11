@@ -30,6 +30,14 @@ pub fn run() {
             audio::audio_set_monitor_enabled,
             audio::audio_set_monitor_gain_db,
             audio::audio_set_input_gain_db,
+            audio::audio_describe_params,
+            audio::audio_param_values,
+            audio::audio_set_param,
+            audio::audio_set_params,
+            audio::audio_list_presets,
+            audio::audio_apply_preset,
+            audio::audio_gate_learn,
+            audio::audio_eq_response,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
