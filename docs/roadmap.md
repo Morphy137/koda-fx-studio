@@ -135,6 +135,8 @@ Cadena completa < 3 % de CPU a 48 kHz; un A/B a ciegas suena claramente mejor qu
 ## Fase 3 — UI base premium (`app/`)
 **Objetivo:** la app se ve y se siente de marca.
 
+> **Requisitos de diseño del dueño (2026-11-11):** interfaz muy personalizada y **visual**, para configurar todo sin leer. Poco texto y pantalla despejada: perillas, faders, curvas y medidores en vez de listas de opciones y párrafos; iconos con tooltip en lugar de etiquetas largas; los ajustes avanzados, plegados hasta que se pidan. El panel actual de la Fase 1 es solo funcional y se reemplaza aquí. Además: impedir que se abran dos instancias de la app, porque competirían por el cable virtual.
+
 ### Tareas
 - [ ] **3.1 Sistema de diseño:** tokens (colores, tipografía, espacios), tema oscuro y claro, efecto Mica de Windows 11 (`window-vibrancy`), ventana sin bordes con barra de título propia.
 - [ ] **3.2 Componentes:** perilla, fader, toggle, medidor vertical (Canvas a 60 fps), tarjeta de módulo y tooltip.
