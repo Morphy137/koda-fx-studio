@@ -2,12 +2,102 @@
   "app": {
     "title": "Fifine Studio",
     "subtitle": "Estudio de voz para el Fifine K688",
-    "version": "Versión {version}",
-    "status": {
-      "scaffold": "Estructura del proyecto lista. El motor de audio llega en la Fase 1."
-    }
+    "version": "Versión {version}"
   },
   "ui": {
     "language": "Idioma"
+  },
+  "audio": {
+    "engine": {
+      "title": "Motor de audio",
+      "start": "Iniciar",
+      "stop": "Detener",
+      "working": "Trabajando…",
+      "state_label": "Estado",
+      "failure": "Fallo de flujo: {description}",
+      "state": {
+        "starting": "Iniciando",
+        "running": "En ejecución",
+        "stopped": "Detenido",
+        "failed": "Con fallo",
+        "reconnecting": "Reconectando",
+        "unknown": "Estado desconocido"
+      }
+    },
+    "devices": {
+      "title": "Dispositivos",
+      "microphone": "Micrófono",
+      "cable": "Cable virtual",
+      "monitor": "Salida de monitorización",
+      "automatic": "Automático",
+      "default_suffix": "(predeterminado)",
+      "refresh": "Actualizar dispositivos"
+    },
+    "levels": {
+      "title": "Niveles",
+      "input": "Entrada",
+      "output": "Salida",
+      "peak": "Pico",
+      "rms": "RMS",
+      "db": "{value} dB"
+    },
+    "mic": {
+      "muted": "Micrófono silenciado en el dispositivo"
+    },
+    "cable": {
+      "mode_label": "Modo del cable",
+      "mode": {
+        "exclusive": "Exclusivo",
+        "shared": "Compartido",
+        "shared_fallback": "Compartido (alternativo)",
+        "unknown": "Desconocido"
+      }
+    },
+    "controls": {
+      "title": "Controles"
+    },
+    "input_gain": {
+      "label": "Ganancia de entrada"
+    },
+    "monitor": {
+      "enabled": "Escuchar mi voz",
+      "volume": "Volumen de monitorización",
+      "hint": "La monitorización reproduce tu voz en la salida de monitorización. Usa auriculares."
+    },
+    "diagnostics": {
+      "title": "Diagnóstico",
+      "latency_cable": "Latencia estimada (cable)",
+      "latency_monitor": "Latencia estimada (monitorización)",
+      "underruns_cable": "Subdesbordamientos (cable)",
+      "underruns_monitor": "Subdesbordamientos (monitorización)",
+      "discontinuities": "Discontinuidades de captura",
+      "events": "Eventos recientes",
+      "ms": "{value} ms",
+      "unavailable": "—"
+    },
+    "warning": {
+      "shared_cable": "El cable virtual no está en modo exclusivo. Al compartir pantalla tu voz podría duplicarse."
+    },
+    "event": {
+      "cable_fell_back_to_shared": "El cable pasó a modo compartido.",
+      "stream_error": "Falló un flujo de audio.",
+      "device_lost": "Se desconectó un dispositivo de audio.",
+      "hardware_mute_changed": "Cambió el estado de silencio del micrófono.",
+      "unknown": "Evento del motor: {type}"
+    },
+    "error": {
+      "dismiss": "Descartar",
+      "generic": "Error de audio: {message}",
+      "invalid_config": "La configuración de audio no es válida.",
+      "no_capture_device": "No se encontró ningún micrófono.",
+      "no_cable_device": "No se encontró el cable virtual (CABLE Input). ¿Está instalado VB-Cable?",
+      "no_monitor_device": "No hay ningún dispositivo de salida disponible para monitorizar.",
+      "device_not_found": "El dispositivo seleccionado ya no está disponible. Actualiza la lista de dispositivos.",
+      "monitor_is_cable": "La salida de monitorización no puede ser el cable virtual.",
+      "no_exclusive_format": "El dispositivo rechazó todos los formatos de modo exclusivo.",
+      "setup_timeout": "El dispositivo de audio tardó demasiado en iniciarse.",
+      "engine_failed": "No se pudo iniciar el motor de audio: {message}",
+      "chain_failed": "Falló la cadena de procesamiento de audio: {message}"
+    }
   }
 }

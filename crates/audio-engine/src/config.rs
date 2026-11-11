@@ -1,10 +1,8 @@
 //! Engine configuration, its validation and the resolution of automatic device choices.
 
-use crate::devices::{
-    DeviceFlow, DeviceInfo, default_cable_device, default_capture_device, default_monitor_device,
-    find_device,
-};
+use crate::devices::{DeviceFlow, DeviceInfo, default_monitor_device, find_device};
 use crate::error::{EngineError, Result};
+use crate::plan::{resolve_cable, resolve_capture};
 
 /// Lowest accepted monitor gain.
 pub const MIN_MONITOR_GAIN_DB: f32 = -60.0;
@@ -66,16 +64,8 @@ pub struct ResolvedDevices {
 pub fn resolve_devices(config: &EngineConfig, devices: &[DeviceInfo]) -> Result<ResolvedDevices> {
     config.validate()?;
 
-    let capture = match &config.capture_device_id {
-        Some(id) => find_device(devices, DeviceFlow::Capture, id)
-            .ok_or_else(|| EngineError::DeviceNotFound(id.clone()))?,
-        None => default_capture_device(devices).ok_or(EngineError::NoCaptureDevice)?,
-    };
-    let cable = match &config.cable_device_id {
-        Some(id) => find_device(devices, DeviceFlow::Render, id)
-            .ok_or_else(|| EngineError::DeviceNotFound(id.clone()))?,
-        None => default_cable_device(devices).ok_or(EngineError::NoCableDevice)?,
-    };
+    let capture = resolve_capture(config, devices)?;
+    let cable = resolve_cable(config, devices)?;
     let monitor = resolve_monitor(config, devices, cable)?;
 
     Ok(ResolvedDevices {

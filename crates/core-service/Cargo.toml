@@ -8,8 +8,13 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+fs-audio-engine.workspace = true
+fs-dsp.workspace = true
 serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true
-

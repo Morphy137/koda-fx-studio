@@ -1,13 +1,14 @@
-//! The real-time threads (capture, cable, monitor) and the non-real-time watcher.
+//! The real-time threads (capture, cable, monitor).
 //!
 //! Every real-time thread registers with MMCSS "Pro Audio", initialises COM (MTA), flushes
 //! denormals, opens its stream, reports the result, waits at the start gate and then runs its
-//! allocation-free, lock-free loop until the stop flag is set.
+//! allocation-free, lock-free loop until its stop flag is set. Each thread belongs to one
+//! session of the supervisor and hands back what the supervisor must keep for the next one (the
+//! processor, a ring consumer) through its join handle.
 
 pub mod cable;
 pub mod capture;
 pub mod monitor;
-pub mod watcher;
 
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
@@ -17,6 +18,7 @@ use crate::drift::{priming_fill_frames, target_fill_frames};
 use crate::error::{EngineError, Result};
 use crate::format::ENGINE_SAMPLE_RATE;
 use crate::shared::SharedState;
+use crate::signals::StreamSignals;
 use crate::status::{StreamInfo, StreamRole};
 use crate::sys::{ComGuard, MmcssRegistration, flush_denormals};
 
@@ -27,7 +29,7 @@ const START_GATE_POLL: Duration = Duration::from_millis(1);
 /// Generic failure code recorded when a thread ends unexpectedly or a wait fails (E_FAIL).
 pub const E_FAIL_BITS: u32 = 0x8000_4005;
 
-/// What a thread reports to `Engine::start` (and, for the monitor, to `status()` later).
+/// What a thread reports to the supervisor (the monitor also reports each lazy stream open).
 #[derive(Debug)]
 pub enum SetupMessage {
     Opened(StreamInfo),
@@ -36,24 +38,30 @@ pub enum SetupMessage {
 
 pub type SetupSender = Sender<SetupMessage>;
 
+/// A thread that could not set up, with what it must give back to the supervisor.
+pub struct SetupFailure<T> {
+    pub error: EngineError,
+    pub returned: T,
+}
+
 /// Treats any thread exit that nobody asked for as a failure of that stream.
 ///
 /// Runs on drop, so it also fires when the thread unwinds from a panic in a processor.
 pub struct ExitGuard {
-    shared: Arc<SharedState>,
+    signals: Arc<StreamSignals>,
     role: StreamRole,
 }
 
 impl ExitGuard {
-    pub fn new(shared: Arc<SharedState>, role: StreamRole) -> Self {
-        Self { shared, role }
+    pub fn new(signals: Arc<StreamSignals>, role: StreamRole) -> Self {
+        Self { signals, role }
     }
 }
 
 impl Drop for ExitGuard {
     fn drop(&mut self) {
-        if !self.shared.stop_requested() {
-            self.shared.record_fatal(self.role, E_FAIL_BITS);
+        if !self.signals.stop_requested() {
+            self.signals.record_fatal(self.role, E_FAIL_BITS);
         }
     }
 }
@@ -76,13 +84,13 @@ pub fn enter_realtime_thread() -> Result<RealtimeThread> {
     })
 }
 
-/// Blocks (setup phase) until the engine opens the start gate; false if a stop came first.
-pub fn wait_for_start_gate(shared: &SharedState) -> bool {
+/// Blocks (setup phase) until the supervisor opens the start gate; false if a stop came first.
+pub fn wait_for_start_gate(signals: &StreamSignals) -> bool {
     loop {
-        if shared.start_gate_open() {
+        if signals.start_gate_open() {
             return true;
         }
-        if shared.stop_requested() {
+        if signals.stop_requested() {
             return false;
         }
         std::thread::sleep(START_GATE_POLL);

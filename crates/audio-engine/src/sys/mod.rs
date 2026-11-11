@@ -7,9 +7,11 @@
 mod client;
 mod com;
 mod endpoint;
+mod notify;
 mod packet;
 
 pub use client::AudioClient;
 pub use com::{ComGuard, EventHandle, MmcssRegistration, WaitOutcome, flush_denormals};
 pub use endpoint::{create_enumerator, default_endpoint_id, list_endpoints, open_endpoint};
+pub use notify::DeviceNotifications;
 pub use packet::{CapturePacket, RenderPacket, next_packet_frames};

@@ -108,6 +108,11 @@ impl DriftCompensator {
         self.primed = false;
     }
 
+    /// Gives the ring back, with whatever is still queued, so a later stream can reuse it.
+    pub fn into_consumer(self) -> Consumer<f32> {
+        self.consumer
+    }
+
     pub fn is_primed(&self) -> bool {
         self.primed
     }

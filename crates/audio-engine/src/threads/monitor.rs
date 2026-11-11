@@ -13,8 +13,8 @@ use rtrb::Consumer;
 use windows::Win32::Media::Audio::IMMDeviceEnumerator;
 
 use super::{
-    E_FAIL_BITS, EVENT_WAIT_TIMEOUT_MS, ExitGuard, RealtimeThread, SetupMessage, SetupSender,
-    enter_realtime_thread, fill_levels, spawn_error, wait_for_start_gate,
+    E_FAIL_BITS, EVENT_WAIT_TIMEOUT_MS, ExitGuard, RealtimeThread, SetupFailure, SetupMessage,
+    SetupSender, enter_realtime_thread, fill_levels, spawn_error, wait_for_start_gate,
 };
 use crate::devices::DeviceInfo;
 use crate::drift::{DriftCompensator, DriftSettings, MONITOR_FILL_MARGIN_MS};
@@ -23,6 +23,7 @@ use crate::format::ENGINE_SAMPLE_RATE;
 use crate::gain::SmoothedGain;
 use crate::render::{MonoSource, RenderLoop};
 use crate::shared::SharedState;
+use crate::signals::StreamSignals;
 use crate::status::StreamRole;
 use crate::streams::open_monitor;
 use crate::sys::{WaitOutcome, create_enumerator};
@@ -34,25 +35,38 @@ const PLACEHOLDER_FILL_FRAMES: usize = 1;
 
 pub struct MonitorArgs {
     pub shared: Arc<SharedState>,
+    pub signals: Arc<StreamSignals>,
     pub endpoint: DeviceInfo,
     pub ring: Consumer<f32>,
     pub setup: SetupSender,
 }
 
-pub fn spawn(args: MonitorArgs) -> Result<JoinHandle<()>> {
-    thread::Builder::new()
-        .name("fs-monitor".to_owned())
-        .spawn(move || thread_main(args))
-        .map_err(|error| spawn_error(StreamRole::Monitor, &error))
+/// The monitor thread. Joining it returns the ring so the monitor path can restart (on the same
+/// or another device) without touching the capture thread that feeds it.
+pub struct MonitorThread {
+    pub handle: JoinHandle<Consumer<f32>>,
+    pub signals: Arc<StreamSignals>,
 }
 
-fn thread_main(args: MonitorArgs) {
-    let _exit = ExitGuard::new(Arc::clone(&args.shared), StreamRole::Monitor);
+pub fn spawn(args: MonitorArgs) -> Result<MonitorThread> {
+    let signals = Arc::clone(&args.signals);
+    let handle = thread::Builder::new()
+        .name("fs-monitor".to_owned())
+        .spawn(move || thread_main(args))
+        .map_err(|error| spawn_error(StreamRole::Monitor, &error))?;
+    Ok(MonitorThread { handle, signals })
+}
+
+fn thread_main(args: MonitorArgs) -> Consumer<f32> {
+    let _exit = ExitGuard::new(Arc::clone(&args.signals), StreamRole::Monitor);
     let setup = args.setup.clone();
     match MonitorWorker::prepare(args) {
         Ok(worker) => worker.run(),
-        Err(error) => {
-            let _ = setup.send(SetupMessage::Failed { error });
+        Err(failure) => {
+            let _ = setup.send(SetupMessage::Failed {
+                error: failure.error,
+            });
+            failure.returned
         }
     }
 }
@@ -119,15 +133,30 @@ struct MonitorWorker {
     enumerator: IMMDeviceEnumerator,
     setup: SetupSender,
     shared: Arc<SharedState>,
+    signals: Arc<StreamSignals>,
     _realtime: RealtimeThread,
 }
 
 impl MonitorWorker {
     /// Opens the stream right away only if monitoring is already enabled; otherwise the thread
     /// idles without touching the device.
-    fn prepare(args: MonitorArgs) -> Result<Self> {
-        let realtime = enter_realtime_thread()?;
-        let enumerator = create_enumerator()?;
+    fn prepare(args: MonitorArgs) -> std::result::Result<Self, SetupFailure<Consumer<f32>>> {
+        let MonitorArgs {
+            shared,
+            signals,
+            endpoint,
+            ring,
+            setup,
+        } = args;
+        let (realtime, enumerator) = match enter_and_enumerate() {
+            Ok(parts) => parts,
+            Err(error) => {
+                return Err(SetupFailure {
+                    error,
+                    returned: ring,
+                });
+            }
+        };
         let settings = DriftSettings::new(
             ENGINE_SAMPLE_RATE,
             PLACEHOLDER_FILL_FRAMES,
@@ -136,18 +165,27 @@ impl MonitorWorker {
         let mut worker = Self {
             pending: None,
             source: MonitorSource {
-                compensator: DriftCompensator::new(args.ring, settings),
+                compensator: DriftCompensator::new(ring, settings),
                 gain: SmoothedGain::new(),
-                shared: Arc::clone(&args.shared),
+                shared: Arc::clone(&shared),
             },
-            endpoint: args.endpoint,
+            endpoint,
             enumerator,
-            setup: args.setup,
-            shared: args.shared,
+            setup,
+            shared,
+            signals,
             _realtime: realtime,
         };
         if worker.shared.monitor_enabled() {
-            worker.pending = Some(worker.open_stream()?);
+            match worker.open_stream() {
+                Ok(render) => worker.pending = Some(render),
+                Err(error) => {
+                    return Err(SetupFailure {
+                        error,
+                        returned: worker.source.compensator.into_consumer(),
+                    });
+                }
+            }
         }
         Ok(worker)
     }
@@ -162,11 +200,16 @@ impl MonitorWorker {
         Ok(RenderLoop::new(opened))
     }
 
-    fn run(mut self) {
-        if !wait_for_start_gate(&self.shared) {
-            return;
+    /// Runs until stopped and returns the ring.
+    fn run(mut self) -> Consumer<f32> {
+        if wait_for_start_gate(&self.signals) {
+            self.serve_until_stopped();
         }
-        while !self.shared.stop_requested() {
+        self.source.compensator.into_consumer()
+    }
+
+    fn serve_until_stopped(&mut self) {
+        while !self.signals.stop_requested() {
             let render = match self.pending.take() {
                 Some(render) => render,
                 None => match self.open_when_enabled() {
@@ -188,7 +231,7 @@ impl MonitorWorker {
             Ok(render) => Some(render),
             Err(error) => {
                 let hresult = error.hresult().unwrap_or(E_FAIL_BITS);
-                self.shared.record_fatal(StreamRole::Monitor, hresult);
+                self.signals.record_fatal(StreamRole::Monitor, hresult);
                 None
             }
         }
@@ -203,22 +246,22 @@ impl MonitorWorker {
         );
         self.source.compensator.set_fill_levels(target, priming);
         if let Err(error) = render.start() {
-            self.shared
+            self.signals
                 .record_fatal(StreamRole::Monitor, hresult_bits(&error));
             return;
         }
         self.shared.set_monitor_stream_open(true);
 
-        while !self.shared.stop_requested() && !self.source.ready_to_close() {
+        while !self.signals.stop_requested() && !self.source.ready_to_close() {
             match render.wait(EVENT_WAIT_TIMEOUT_MS) {
                 WaitOutcome::Signaled => {
                     if let Err(error) = render.service(&mut self.source) {
-                        self.shared
+                        self.signals
                             .record_fatal(StreamRole::Monitor, hresult_bits(&error));
                     }
                 }
                 WaitOutcome::TimedOut => {}
-                WaitOutcome::Failed => self.shared.record_fatal(StreamRole::Monitor, E_FAIL_BITS),
+                WaitOutcome::Failed => self.signals.record_fatal(StreamRole::Monitor, E_FAIL_BITS),
             }
         }
         render.stop();
@@ -226,4 +269,11 @@ impl MonitorWorker {
         self.shared.set_monitor_stream_open(false);
         self.source.reset_for_close();
     }
+}
+
+/// Real-time registration plus the thread's own enumerator.
+fn enter_and_enumerate() -> Result<(RealtimeThread, IMMDeviceEnumerator)> {
+    let realtime = enter_realtime_thread()?;
+    let enumerator = create_enumerator()?;
+    Ok((realtime, enumerator))
 }

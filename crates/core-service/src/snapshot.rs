@@ -1,0 +1,22 @@
+//! Serialisable views of the audio service for the UI.
+
+use fs_audio_engine::{DeviceInfo, EngineEvent, EngineStatus};
+use serde::Serialize;
+
+use crate::settings::AudioSettings;
+
+/// An audio endpoint, as listed to the UI.
+pub type AudioDevice = DeviceInfo;
+
+/// An event raised by the engine, forwarded as it is.
+pub type AudioEvent = EngineEvent;
+
+/// Everything the UI needs to draw the audio panel.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AudioSnapshot {
+    /// True while an engine exists, including after a stream failure (until `stop`).
+    pub running: bool,
+    /// Engine status; `None` when no engine exists.
+    pub engine: Option<EngineStatus>,
+    pub settings: AudioSettings,
+}

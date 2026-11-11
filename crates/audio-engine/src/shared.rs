@@ -1,17 +1,15 @@
-//! State shared between the control side, the watcher and the real-time threads.
+//! State shared between the control side, the supervisor and the real-time threads.
 //!
-//! Everything here is an atomic: the real-time threads never lock, allocate or wait on it.
+//! Everything here is an atomic: the real-time threads never lock, allocate or wait on it. It
+//! lives as long as the engine and is reused by every session, so counters and meters keep
+//! accumulating across reconnections. Per-thread lifecycle flags are in `signals`.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 
 use crate::config::{clamp_monitor_gain_db, db_to_linear};
 use crate::drift::PullReport;
 use crate::meter::AtomicMeter;
-use crate::status::{EngineState, PathStatus, StreamRole};
-
-const FATAL_NONE: u64 = 0;
-const FATAL_ROLE_SHIFT: u32 = 32;
-const FATAL_HRESULT_MASK: u64 = 0xFFFF_FFFF;
+use crate::status::{EngineState, PathStatus};
 
 /// Counters and gauges of one output path, written by that path's thread.
 #[derive(Debug, Default)]
@@ -66,19 +64,10 @@ impl PathCounters {
     }
 }
 
-/// The failure that stopped the engine: which stream and the HRESULT.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FatalRecord {
-    pub role: StreamRole,
-    pub hresult: u32,
-}
-
 #[derive(Debug)]
 pub struct SharedState {
     state: AtomicU8,
-    stop: AtomicBool,
-    go: AtomicBool,
-    fatal: AtomicU64,
+    reconnections: AtomicU64,
     cable_fallback_hresult: AtomicU32,
 
     monitor_enabled: AtomicBool,
@@ -104,9 +93,7 @@ impl SharedState {
     pub fn new(monitor_enabled: bool, monitor_gain_db: f32) -> Self {
         let state = Self {
             state: AtomicU8::new(EngineState::Starting.code()),
-            stop: AtomicBool::new(false),
-            go: AtomicBool::new(false),
-            fatal: AtomicU64::new(FATAL_NONE),
+            reconnections: AtomicU64::new(0),
             cable_fallback_hresult: AtomicU32::new(0),
             monitor_enabled: AtomicBool::new(monitor_enabled),
             monitor_feed: AtomicBool::new(false),
@@ -133,63 +120,17 @@ impl SharedState {
         EngineState::from_code(self.state.load(Ordering::Relaxed))
     }
 
-    pub fn mark_running(&self) {
-        let _ = self.state.compare_exchange(
-            EngineState::Starting.code(),
-            EngineState::Running.code(),
-            Ordering::Relaxed,
-            Ordering::Relaxed,
-        );
+    /// Publishes the lifecycle state computed by the supervisor.
+    pub fn set_state(&self, state: EngineState) {
+        self.state.store(state.code(), Ordering::Relaxed);
     }
 
-    /// Releases the threads waiting at the start gate.
-    pub fn open_start_gate(&self) {
-        self.go.store(true, Ordering::Release);
+    pub fn set_reconnections(&self, count: u64) {
+        self.reconnections.store(count, Ordering::Relaxed);
     }
 
-    pub fn start_gate_open(&self) -> bool {
-        self.go.load(Ordering::Acquire)
-    }
-
-    /// Asks every thread to stop; a failure state is never overwritten.
-    pub fn request_stop(&self) {
-        let _ = self
-            .state
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |code| {
-                (code != EngineState::Failed.code()).then_some(EngineState::Stopped.code())
-            });
-        self.stop.store(true, Ordering::Release);
-    }
-
-    pub fn stop_requested(&self) -> bool {
-        self.stop.load(Ordering::Acquire)
-    }
-
-    /// Records the first failure, puts the engine in the failed state and stops every thread.
-    /// Later failures are ignored (they are usually consequences of the first).
-    pub fn record_fatal(&self, role: StreamRole, hresult: u32) {
-        let packed = (u64::from(role.code()) << FATAL_ROLE_SHIFT) | u64::from(hresult);
-        let first = self
-            .fatal
-            .compare_exchange(FATAL_NONE, packed, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok();
-        if first {
-            self.state
-                .store(EngineState::Failed.code(), Ordering::Relaxed);
-        }
-        self.stop.store(true, Ordering::Release);
-    }
-
-    pub fn fatal_record(&self) -> Option<FatalRecord> {
-        let packed = self.fatal.load(Ordering::Acquire);
-        if packed == FATAL_NONE {
-            return None;
-        }
-        let role = StreamRole::from_code((packed >> FATAL_ROLE_SHIFT) as u8)?;
-        Some(FatalRecord {
-            role,
-            hresult: (packed & FATAL_HRESULT_MASK) as u32,
-        })
+    pub fn reconnections(&self) -> u64 {
+        self.reconnections.load(Ordering::Relaxed)
     }
 
     /// Notes that the cable could not be opened exclusively; the watcher turns it into an event.
@@ -204,6 +145,11 @@ impl SharedState {
             0 => None,
             hresult => Some(hresult),
         }
+    }
+
+    /// Forgets the recorded fallback; called before a new cable stream is opened.
+    pub fn clear_cable_fallback(&self) {
+        self.cable_fallback_hresult.store(0, Ordering::Release);
     }
 
     // --- monitor controls --------------------------------------------------------------------
@@ -309,41 +255,13 @@ mod tests {
     }
 
     #[test]
-    fn the_first_fatal_error_wins_and_stops_everything() {
+    fn the_state_is_published_by_the_supervisor() {
         let shared = SharedState::new(false, 0.0);
-        shared.record_fatal(StreamRole::Cable, 0x8889_0004);
-        shared.record_fatal(StreamRole::Capture, 0x8000_4005);
-        let record = shared.fatal_record().unwrap();
-        assert_eq!(record.role, StreamRole::Cable);
-        assert_eq!(record.hresult, 0x8889_0004);
-        assert!(shared.stop_requested());
-        assert_eq!(shared.engine_state(), EngineState::Failed);
-    }
-
-    #[test]
-    fn a_user_stop_does_not_hide_a_failure() {
-        let shared = SharedState::new(false, 0.0);
-        shared.record_fatal(StreamRole::Monitor, 1);
-        shared.request_stop();
-        assert_eq!(shared.engine_state(), EngineState::Failed);
-    }
-
-    #[test]
-    fn a_user_stop_marks_the_engine_stopped() {
-        let shared = SharedState::new(false, 0.0);
-        shared.mark_running();
-        assert_eq!(shared.engine_state(), EngineState::Running);
-        shared.request_stop();
-        assert_eq!(shared.engine_state(), EngineState::Stopped);
-        assert!(shared.fatal_record().is_none());
-    }
-
-    #[test]
-    fn mark_running_only_applies_while_starting() {
-        let shared = SharedState::new(false, 0.0);
-        shared.request_stop();
-        shared.mark_running();
-        assert_eq!(shared.engine_state(), EngineState::Stopped);
+        assert_eq!(shared.engine_state(), EngineState::Starting);
+        shared.set_state(EngineState::Reconnecting);
+        assert_eq!(shared.engine_state(), EngineState::Reconnecting);
+        shared.set_reconnections(3);
+        assert_eq!(shared.reconnections(), 3);
     }
 
     #[test]
@@ -391,13 +309,7 @@ mod tests {
         assert_eq!(shared.cable_fallback_hresult(), None);
         shared.record_cable_fallback(0x8889_000A);
         assert_eq!(shared.cable_fallback_hresult(), Some(0x8889_000A));
-    }
-
-    #[test]
-    fn start_gate_opens_once() {
-        let shared = SharedState::new(false, 0.0);
-        assert!(!shared.start_gate_open());
-        shared.open_start_gate();
-        assert!(shared.start_gate_open());
+        shared.clear_cable_fallback();
+        assert_eq!(shared.cable_fallback_hresult(), None);
     }
 }

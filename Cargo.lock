@@ -1046,13 +1046,18 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "windows",
+ "windows-core",
 ]
 
 [[package]]
 name = "fs-core-service"
 version = "0.1.0"
 dependencies = [
+ "fs-audio-engine",
+ "fs-dsp",
  "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -23,6 +23,8 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_Devices_FunctionDiscovery",
 ] }
+# Required by `#[implement]`, whose expansion refers to `::windows_core` (same release as `windows`).
+windows-core = "0.62"
 
 [lints]
 workspace = true

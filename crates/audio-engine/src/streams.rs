@@ -270,6 +270,13 @@ pub fn may_open_exclusive(endpoint: &DeviceInfo) -> bool {
     endpoint.kind == DeviceKind::VirtualCable
 }
 
+/// Whether the cable can be opened exclusively right now. The probe stream is opened and
+/// released immediately, never started: it is used to decide whether restarting a cable that
+/// runs in the shared fallback is worth interrupting it. Nothing is changed when it fails.
+pub fn probe_exclusive_cable(enumerator: &IMMDeviceEnumerator, endpoint: &DeviceInfo) -> bool {
+    may_open_exclusive(endpoint) && open_exclusive_cable(enumerator, endpoint).is_ok()
+}
+
 /// Opens the cable: exclusive when possible, otherwise shared with the failure recorded.
 pub fn open_cable(enumerator: &IMMDeviceEnumerator, endpoint: &DeviceInfo) -> Result<OpenedRender> {
     if !may_open_exclusive(endpoint) {

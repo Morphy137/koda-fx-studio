@@ -24,6 +24,22 @@ pub fn max_block_frames(capture_period_frames: u32) -> usize {
     (capture_period_frames as usize).max(1) * BLOCK_HEADROOM_FACTOR
 }
 
+/// The processing spec for a capture period: mono, 48 kHz, with block headroom.
+pub fn processor_spec(capture_period_frames: u32) -> ProcessSpec {
+    ProcessSpec {
+        sample_rate: ENGINE_SAMPLE_RATE as f32,
+        max_block_frames: max_block_frames(capture_period_frames),
+        channels: 1,
+    }
+}
+
+/// Prepares the processor for a (new) session; allocation is allowed here, off the audio loop.
+pub fn prepare_processor(processor: &mut dyn Processor, capture_period_frames: u32) -> ProcessSpec {
+    let spec = processor_spec(capture_period_frames);
+    processor.prepare(&spec);
+    spec
+}
+
 pub struct CapturePipeline {
     processor: Box<dyn Processor>,
     buffer: AudioBuffer,
@@ -43,13 +59,8 @@ impl CapturePipeline {
         cable: Producer<f32>,
         monitor: Option<Producer<f32>>,
     ) -> Self {
-        let max_block_frames = max_block_frames(capture_period_frames);
-        let spec = ProcessSpec {
-            sample_rate: ENGINE_SAMPLE_RATE as f32,
-            max_block_frames,
-            channels: 1,
-        };
-        processor.prepare(&spec);
+        let spec = prepare_processor(processor.as_mut(), capture_period_frames);
+        let max_block_frames = spec.max_block_frames;
         shared.set_processor_latency_frames(clamp_to_u32(processor.latency_frames()));
         Self {
             buffer: AudioBuffer::for_spec(&spec),
@@ -60,6 +71,11 @@ impl CapturePipeline {
             cable,
             monitor,
         }
+    }
+
+    /// Gives the processor back (it keeps the user's effect chain across sessions).
+    pub fn into_processor(self) -> Box<dyn Processor> {
+        self.processor
     }
 
     #[cfg(test)]

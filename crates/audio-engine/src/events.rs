@@ -1,10 +1,10 @@
-//! Events delivered to the caller through a channel. They are only ever sent by the watcher
+//! Events delivered to the caller through a channel. They are only ever sent by the supervisor
 //! thread, never by an audio thread.
 
 use serde::Serialize;
 
 use crate::error::describe_hresult;
-use crate::status::StreamRole;
+use crate::status::{MonitorUnavailableReason, ReconnectReason, StreamRole};
 
 /// `AUDCLNT_E_DEVICE_INVALIDATED`: the device was unplugged, disabled or taken over.
 pub const DEVICE_INVALIDATED_HRESULT: u32 = 0x8889_0004;
@@ -15,16 +15,29 @@ pub enum EngineEvent {
     /// The cable could not be opened exclusively and runs in shared mode (visible warning:
     /// Discord's full-screen share may duplicate the voice).
     CableFellBackToShared { hresult: u32, reason: String },
-    /// A stream failed; the engine stopped every stream.
+    /// A stream failed. The engine tears the session down and recovers on its own (it then sends
+    /// `Reconnecting`); it only stays failed when the processor is lost.
     StreamError {
         stream: StreamRole,
         hresult: u32,
         description: String,
     },
-    /// A device disappeared (`AUDCLNT_E_DEVICE_INVALIDATED`); the engine stopped every stream.
+    /// A device disappeared (`AUDCLNT_E_DEVICE_INVALIDATED`); the engine recovers on its own.
     DeviceLost { stream: StreamRole, hresult: u32 },
     /// The microphone's hardware mute started or ended.
     HardwareMuteChanged { muted: bool },
+    /// The voice session is down; the engine keeps trying to start a new one.
+    Reconnecting { reason: ReconnectReason },
+    /// A new voice session is running after `Reconnecting`.
+    Reconnected,
+    /// The monitor path cannot play. The voice path keeps running.
+    MonitorUnavailable { reason: MonitorUnavailableReason },
+    /// The monitor path is available again after `MonitorUnavailable`.
+    MonitorRestored,
+    /// The set of audio devices (or a default device) changed: refresh the device list.
+    DevicesChanged,
+    /// The cable is back in exclusive mode after running in the shared fallback.
+    CableRestoredToExclusive,
 }
 
 /// The event describing a fatal stream failure.

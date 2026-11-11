@@ -126,9 +126,12 @@ pub struct LatencyEstimate {
 pub enum EngineState {
     Starting,
     Running,
-    /// A stream failed; every stream was stopped.
+    /// Unrecoverable: the audio processor was lost, so no session can ever start again.
     Failed,
     Stopped,
+    /// A device is missing or a stream failed; the supervisor keeps trying to start a new
+    /// session. See [`EngineStatus::reconnect_reason`].
+    Reconnecting,
 }
 
 impl EngineState {
@@ -138,6 +141,7 @@ impl EngineState {
             EngineState::Running => 1,
             EngineState::Failed => 2,
             EngineState::Stopped => 3,
+            EngineState::Reconnecting => 4,
         }
     }
 
@@ -146,12 +150,86 @@ impl EngineState {
             1 => EngineState::Running,
             2 => EngineState::Failed,
             3 => EngineState::Stopped,
+            4 => EngineState::Reconnecting,
             _ => EngineState::Starting,
         }
     }
 }
 
-/// The error that put the engine into [`EngineState::Failed`].
+/// Why the engine is looking for a new session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ReconnectReason {
+    /// The microphone or the virtual cable is not present (yet).
+    DeviceMissing { detail: String },
+    /// A device was removed, disabled or taken over (`AUDCLNT_E_DEVICE_INVALIDATED`).
+    DeviceLost { stream: StreamRole, hresult: u32 },
+    /// A stream failed for another reason.
+    StreamFailed {
+        stream: StreamRole,
+        hresult: u32,
+        description: String,
+    },
+    /// The devices are present but a stream could not be opened.
+    OpenFailed {
+        hresult: Option<u32>,
+        description: String,
+    },
+    /// A better device is now available (for example the K688 was plugged back in), so the
+    /// session restarts on it.
+    DevicesChanged,
+}
+
+impl fmt::Display for ReconnectReason {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DeviceMissing { detail } => write!(formatter, "device missing: {detail}"),
+            Self::DeviceLost { stream, hresult } => {
+                write!(formatter, "{stream} device lost (HRESULT 0x{hresult:08X})")
+            }
+            Self::StreamFailed {
+                stream,
+                description,
+                ..
+            } => write!(formatter, "{stream} stream failed: {description}"),
+            Self::OpenFailed { description, .. } => {
+                write!(formatter, "cannot open the streams: {description}")
+            }
+            Self::DevicesChanged => formatter.write_str("devices changed"),
+        }
+    }
+}
+
+/// Why the monitoring path cannot play right now. The voice path is not affected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MonitorUnavailableReason {
+    /// There is no render device to monitor on.
+    NoDevice,
+    /// The only candidate is the virtual cable itself, which is never a monitor.
+    IsCable,
+    /// The monitor device failed (unplugged, invalidated, could not be opened).
+    DeviceFailed {
+        hresult: Option<u32>,
+        description: String,
+    },
+}
+
+/// Health of the monitoring path, independent of the voice path.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MonitorAvailability {
+    /// A monitor device is resolved and its path is running (the stream itself only opens while
+    /// monitoring is switched on).
+    Available,
+    /// The monitor path failed and is being restarted with backoff.
+    Recovering,
+    /// No monitor device is available (or the voice path is down); resumes on its own.
+    #[default]
+    Unavailable,
+}
+
+/// The unrecoverable error that put the engine into [`EngineState::Failed`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StreamFailure {
     pub stream: StreamRole,
@@ -182,6 +260,12 @@ pub struct EngineStatus {
     pub capture_discontinuities: u64,
     pub processor_latency_frames: u32,
     pub latency: LatencyEstimate,
+    /// Why the engine is in [`EngineState::Reconnecting`]; `None` otherwise.
+    pub reconnect_reason: Option<ReconnectReason>,
+    /// Number of times a session was successfully restarted after a loss or device change.
+    pub reconnections: u64,
+    /// Health of the monitor path. `monitor_available` is true unless this is `Unavailable`.
+    pub monitor_availability: MonitorAvailability,
 }
 
 #[cfg(test)]
@@ -203,9 +287,27 @@ mod tests {
             EngineState::Running,
             EngineState::Failed,
             EngineState::Stopped,
+            EngineState::Reconnecting,
         ] {
             assert_eq!(EngineState::from_code(state.code()), state);
         }
+    }
+
+    #[test]
+    fn reconnect_reasons_are_readable() {
+        let lost = ReconnectReason::DeviceLost {
+            stream: StreamRole::Capture,
+            hresult: 0x8889_0004,
+        };
+        assert!(lost.to_string().contains("capture"));
+        assert!(lost.to_string().contains("0x88890004"));
+        assert!(
+            ReconnectReason::DeviceMissing {
+                detail: "no capture device".to_owned()
+            }
+            .to_string()
+            .contains("no capture device")
+        );
     }
 
     #[test]

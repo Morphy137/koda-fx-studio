@@ -4,7 +4,12 @@
 //! cargo run -p fs-audio-engine --example passthrough -- --list
 //! cargo run -p fs-audio-engine --example passthrough -- --seconds 60
 //! cargo run -p fs-audio-engine --example passthrough -- --seconds 10 --monitor   # headphones only!
+//! cargo run -p fs-audio-engine --example passthrough -- --seconds 120 --events-only
 //! ```
+//!
+//! The engine recovers from device changes by itself: state transitions (`STATE a -> b`), events
+//! and the reconnection counter are printed. `--events-only` drops the one-line-per-second status
+//! and keeps only transitions and events.
 //!
 //! Monitoring is OFF unless `--monitor` is given: without it the program only feeds the virtual
 //! cable and plays nothing audible. With `--monitor` your own voice is played to the default
@@ -16,7 +21,8 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
 use fs_audio_engine::{
-    Engine, EngineConfig, EngineEvent, EngineStatus, list_devices, pick_default_devices,
+    Engine, EngineConfig, EngineEvent, EngineState, EngineStatus, list_devices,
+    pick_default_devices,
 };
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
 
@@ -39,6 +45,7 @@ struct Options {
     seconds: u64,
     monitor: bool,
     list: bool,
+    events_only: bool,
 }
 
 fn parse_options() -> Result<Options, String> {
@@ -46,6 +53,7 @@ fn parse_options() -> Result<Options, String> {
         seconds: DEFAULT_SECONDS,
         monitor: false,
         list: false,
+        events_only: false,
     };
     let mut args = env::args().skip(1);
     while let Some(argument) = args.next() {
@@ -58,6 +66,7 @@ fn parse_options() -> Result<Options, String> {
             }
             "--monitor" => options.monitor = true,
             "--list" => options.list = true,
+            "--events-only" => options.events_only = true,
             other => return Err(format!("unknown option: {other}")),
         }
     }
@@ -111,7 +120,9 @@ fn print_stream_info(status: &EngineStatus) {
 fn print_status_line(elapsed: u64, status: &EngineStatus) {
     let cable = &status.cable_path;
     println!(
-        "t={elapsed:>3}s in {:>6.1}/{:>6.1} dBFS out {:>6.1}/{:>6.1} dBFS muted={} | cable fill {:>6.1} fr ratio {:.6} under {} ({} fr) over {} fr primed={} | disc {} | latency {}",
+        "t={elapsed:>3}s {:?} reconnections={} in {:>6.1}/{:>6.1} dBFS out {:>6.1}/{:>6.1} dBFS muted={} | cable fill {:>6.1} fr ratio {:.6} under {} ({} fr) over {} fr primed={} | disc {} | latency {}",
+        status.state,
+        status.reconnections,
         to_db(status.input.peak),
         to_db(status.input.rms),
         to_db(status.output.peak),
@@ -131,6 +142,13 @@ fn print_status_line(elapsed: u64, status: &EngineStatus) {
     );
 }
 
+fn print_state_change(previous: EngineState, current: EngineState, elapsed: Duration) {
+    println!(
+        "STATE {previous:?} -> {current:?} at t={:.2}s",
+        elapsed.as_secs_f64()
+    );
+}
+
 fn print_event(event: &EngineEvent) {
     println!("EVENT {event:?}");
 }
@@ -143,6 +161,7 @@ fn print_summary(status: &EngineStatus) {
         .map_or("unknown".to_owned(), |info| format!("{:?}", info.mode));
     println!("--- summary ---");
     println!("state:               {:?}", status.state);
+    println!("reconnections:       {}", status.reconnections);
     println!("cable mode:          {mode}");
     println!("captured frames:     {}", status.captured_frames);
     println!("ring fill (smoothed): {:.1} frames", cable.ring_fill_frames);
@@ -166,6 +185,9 @@ fn print_summary(status: &EngineStatus) {
     if let Some(failure) = &status.failure {
         println!("failure: {failure:?}");
     }
+    if let Some(reason) = &status.reconnect_reason {
+        println!("reconnecting because: {reason}");
+    }
 }
 
 fn run(options: &Options) -> Result<(), fs_audio_engine::EngineError> {
@@ -185,16 +207,24 @@ fn run(options: &Options) -> Result<(), fs_audio_engine::EngineError> {
     let started = Instant::now();
     let deadline = started + Duration::from_secs(options.seconds);
     let mut next_report = started + STATUS_INTERVAL;
+    let mut last_state = engine.state();
     while Instant::now() < deadline {
         match engine.events().recv_timeout(Duration::from_millis(50)) {
             Ok(event) => print_event(&event),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
+        let state = engine.state();
+        if state != last_state {
+            print_state_change(last_state, state, started.elapsed());
+            last_state = state;
+        }
         if Instant::now() >= next_report {
             next_report += STATUS_INTERVAL;
             let status = engine.status();
-            print_status_line(started.elapsed().as_secs(), &status);
+            if !options.events_only {
+                print_status_line(started.elapsed().as_secs(), &status);
+            }
             if status.failure.is_some() {
                 break;
             }
@@ -213,7 +243,9 @@ fn main() -> ExitCode {
     let options = match parse_options() {
         Ok(options) => options,
         Err(message) => {
-            eprintln!("{message}\nusage: passthrough [--seconds <n>] [--monitor] [--list]");
+            eprintln!(
+                "{message}\nusage: passthrough [--seconds <n>] [--monitor] [--events-only] [--list]"
+            );
             return ExitCode::from(2);
         }
     };

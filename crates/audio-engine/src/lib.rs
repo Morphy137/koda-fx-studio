@@ -4,6 +4,9 @@
 //! audio through lock-free rings; a drift compensator reconciles their independent clocks.
 //! The control side talks to them only through atomics and `rtrb` queues.
 //!
+//! A supervisor thread owns the session: when a stream fails or a device is plugged, unplugged
+//! or replaced, it tears the session down and starts a new one (see [`Engine::start`]).
+//!
 //! ```text
 //! microphone --WASAPI shared--> capture thread --ring--> cable thread --exclusive--> CABLE Input
 //!                                      |
@@ -25,11 +28,15 @@ mod gain;
 mod latency;
 mod meter;
 mod pipeline;
+mod plan;
+mod published;
 mod render;
 mod shared;
+mod signals;
 mod silence;
 mod status;
 mod streams;
+mod supervisor;
 mod sys;
 mod threads;
 
@@ -47,6 +54,7 @@ pub use events::{DEVICE_INVALIDATED_HRESULT, EngineEvent};
 pub use format::ENGINE_SAMPLE_RATE;
 pub use silence::HARDWARE_MUTE_MIN_MS;
 pub use status::{
-    EngineState, EngineStatus, LatencyEstimate, LevelReading, PathStatus, SampleFormat,
-    StreamFailure, StreamInfo, StreamMode, StreamRole,
+    EngineState, EngineStatus, LatencyEstimate, LevelReading, MonitorAvailability,
+    MonitorUnavailableReason, PathStatus, ReconnectReason, SampleFormat, StreamFailure, StreamInfo,
+    StreamMode, StreamRole,
 };
