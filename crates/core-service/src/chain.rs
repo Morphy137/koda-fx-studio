@@ -1,7 +1,8 @@
 //! Building the voice chain and the handles that control it while the engine runs.
 //!
-//! The chain is fixed: input gain, denoiser, noise gate, equaliser, compressor, saturator,
-//! limiter, output gain (see [`crate::modules`]). **Every module is always inserted**; "enabled"
+//! The chain is fixed: input gain, denoiser, noise gate, equaliser, compressor, de-esser,
+//! saturator, limiter, output gain (see [`crate::modules`]), then the loudness tap that measures
+//! the output. **Every module is always inserted**; "enabled"
 //! only toggles the chain's click-free bypass flag. Modules are never inserted or removed while
 //! the engine runs, because the denoiser's FFT library allocates lazily once per thread and that
 //! warm-up must happen when the engine prepares the chain on the audio thread.
@@ -127,8 +128,10 @@ fn prime(chain: &mut ProcessorChain) {
 #[cfg(test)]
 mod tests {
     use fs_dsp::chain::ProcessorId;
+    use fs_dsp::loudness::SILENCE_FLOOR_LUFS;
 
     use super::*;
+    use crate::loudness_tap::LOUDNESS_TAP_ID;
     use crate::modules::{INPUT_GAIN_PARAM_ID, MODULES, OUTPUT_GAIN, assemble as assemble_fresh};
 
     const BLOCKS: usize = 40;
@@ -205,9 +208,11 @@ mod tests {
     #[test]
     fn the_chain_contains_every_module_in_order() {
         let (_chain, handles) = build_default_chain(&AudioSettings::default()).unwrap();
-        let expected: Vec<ProcessorId> = MODULES.iter().map(|info| info.processor_id).collect();
+        let mut expected: Vec<ProcessorId> = MODULES.iter().map(|info| info.processor_id).collect();
+        expected.push(LOUDNESS_TAP_ID);
         assert_eq!(handles.controller.ids(), expected);
         assert_eq!(MODULES.last(), Some(&OUTPUT_GAIN));
+        assert_eq!(handles.controller.ids().last(), Some(&LOUDNESS_TAP_ID));
     }
 
     #[test]
@@ -223,7 +228,7 @@ mod tests {
             .collect();
         let (mut chain, mut handles) = build_default_chain(&settings_with(&changes)).unwrap();
         let before: Vec<ProcessorId> = handles.controller.ids().to_vec();
-        assert_eq!(before.len(), MODULES.len());
+        assert_eq!(before.len(), MODULES.len() + 1);
         for info in MODULES.iter().filter(|info| info.can_be_disabled) {
             let enabled = position(&format!("{}.enabled", info.id));
             handles.apply(enabled, &ParamValue::Bool(true)).unwrap();
@@ -322,6 +327,21 @@ mod tests {
         let (last, peak) = run_sine(&mut chain, 0.3);
         assert!(last.iter().all(|sample| sample.is_finite()));
         assert!(peak > TOLERANCE, "the chain passes signal");
+    }
+
+    #[test]
+    fn the_meters_expose_the_deesser_and_the_output_loudness() {
+        let (mut chain, handles) = build_default_chain(&AudioSettings::default()).unwrap();
+        chain.prepare(&spec());
+        let idle = handles.read_meters();
+        assert_eq!(idle.momentary_lufs, SILENCE_FLOOR_LUFS);
+        assert_eq!(idle.short_term_lufs, SILENCE_FLOOR_LUFS);
+        assert_eq!(idle.deesser.gain_reduction_db, 0.0);
+        run_sine(&mut chain, 0.3);
+        let meters = handles.read_meters();
+        assert!(meters.momentary_lufs > SILENCE_FLOOR_LUFS);
+        assert!(meters.short_term_lufs > SILENCE_FLOOR_LUFS);
+        assert!(meters.deesser.gain_reduction_db >= 0.0);
     }
 
     #[test]

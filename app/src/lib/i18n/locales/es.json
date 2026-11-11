@@ -119,6 +119,7 @@
       "gate": "Puerta de ruido",
       "eq": "Ecualizador",
       "compressor": "Compresor",
+      "deesser": "Eliminador de sibilancia",
       "saturation": "Saturación",
       "limiter": "Limitador",
       "output_gain": "Ganancia de salida"
@@ -171,6 +172,15 @@
         "auto_makeup": "Compensación automática",
         "mix": "Mezcla"
       },
+      "deesser": {
+        "frequency_hz": "Frecuencia",
+        "threshold_db": "Umbral",
+        "ratio": "Relación",
+        "range_db": "Rango",
+        "attack_ms": "Ataque",
+        "release_ms": "Liberación",
+        "listen": "Escuchar la banda de sibilancia"
+      },
       "saturation": {
         "drive_db": "Empuje",
         "mix": "Mezcla",
@@ -218,6 +228,14 @@
       "gate_closed": "Cerrada",
       "voice": "Actividad de voz",
       "denoise_inactive": "Inactiva (requiere 48 kHz)"
+    },
+    "loudness": {
+      "title": "Sonoridad de salida",
+      "short_term": "A corto plazo",
+      "momentary": "Instantánea",
+      "value": "{value} LUFS",
+      "idle": "—",
+      "hint": "Orientación: unos −16 LUFS a corto plazo es una referencia habitual para streaming y chat de voz."
     },
     "gate": {
       "learn_start": "Aprender silencio",

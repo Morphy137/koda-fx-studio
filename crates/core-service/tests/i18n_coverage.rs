@@ -17,6 +17,9 @@ const ERROR_KEYS: [&str; 5] = [
     "not_running",
     "gate_disabled",
 ];
+/// Labels of the loudness readout. The loudness tap is a meter of the chain output, deliberately
+/// not a module: it has no `audio.module.*` label and no parameters.
+const LOUDNESS_KEYS: [&str; 6] = ["title", "short_term", "momentary", "value", "idle", "hint"];
 const UNITS: [ParamUnit; 6] = [
     ParamUnit::Db,
     ParamUnit::Ms,
@@ -112,5 +115,27 @@ fn every_parameter_option_module_and_preset_has_a_label() {
         for code in ERROR_KEYS {
             check(format!("audio.error.{code}"));
         }
+    }
+}
+
+#[test]
+fn the_loudness_readout_is_labelled_but_is_not_a_module() {
+    let service = AudioService::new();
+    assert!(MODULES.iter().all(|module| module.id != "loudness"));
+    assert!(
+        service
+            .describe_params()
+            .iter()
+            .all(|descriptor| descriptor.module != "loudness")
+    );
+    for (name, locale) in locales() {
+        for key in LOUDNESS_KEYS {
+            let full = format!("audio.loudness.{key}");
+            assert!(has_key(&locale, &full), "{name}: missing `{full}`");
+        }
+        assert!(
+            !has_key(&locale, "audio.module.loudness"),
+            "{name}: the loudness meter has no module section"
+        );
     }
 }

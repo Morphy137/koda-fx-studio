@@ -119,6 +119,7 @@
       "gate": "Noise gate",
       "eq": "Equalizer",
       "compressor": "Compressor",
+      "deesser": "De-esser",
       "saturation": "Saturation",
       "limiter": "Limiter",
       "output_gain": "Output gain"
@@ -171,6 +172,15 @@
         "auto_makeup": "Automatic makeup gain",
         "mix": "Mix"
       },
+      "deesser": {
+        "frequency_hz": "Frequency",
+        "threshold_db": "Threshold",
+        "ratio": "Ratio",
+        "range_db": "Range",
+        "attack_ms": "Attack",
+        "release_ms": "Release",
+        "listen": "Listen to the sibilance band"
+      },
       "saturation": {
         "drive_db": "Drive",
         "mix": "Mix",
@@ -218,6 +228,14 @@
       "gate_closed": "Closed",
       "voice": "Voice activity",
       "denoise_inactive": "Inactive (needs 48 kHz)"
+    },
+    "loudness": {
+      "title": "Output loudness",
+      "short_term": "Short-term",
+      "momentary": "Momentary",
+      "value": "{value} LUFS",
+      "idle": "—",
+      "hint": "Guidance: around −16 LUFS short-term is a common reference for streaming and voice chat."
     },
     "gate": {
       "learn_start": "Learn silence",

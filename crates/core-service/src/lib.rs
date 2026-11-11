@@ -2,6 +2,7 @@
 
 mod chain;
 mod error;
+mod loudness_tap;
 mod meters;
 mod modules;
 mod params;

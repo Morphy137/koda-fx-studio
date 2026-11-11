@@ -164,6 +164,14 @@ mod tests {
             "compressor.makeup_db",
             "compressor.auto_makeup",
             "compressor.mix",
+            "deesser.enabled",
+            "deesser.frequency_hz",
+            "deesser.threshold_db",
+            "deesser.ratio",
+            "deesser.range_db",
+            "deesser.attack_ms",
+            "deesser.release_ms",
+            "deesser.listen",
             "saturation.enabled",
             "saturation.drive_db",
             "saturation.mix",
@@ -209,6 +217,39 @@ mod tests {
                 ParamTarget::Enabled(_) => assert_eq!(descriptor.kind, ParamKind::Bool),
             }
         }
+    }
+
+    #[test]
+    fn deesser_ranges_equal_the_dsp_handles() {
+        let params = fs_dsp::deesser::DeEsserParams::new();
+        let floats = [
+            ("frequency_hz", &params.frequency_hz),
+            ("threshold_db", &params.threshold_db),
+            ("ratio", &params.ratio),
+            ("range_db", &params.range_db),
+            ("attack_ms", &params.attack_ms),
+            ("release_ms", &params.release_ms),
+        ];
+        for (name, handle) in floats {
+            let id = format!("deesser.{name}");
+            let descriptor = &registry().descriptors()[registry().position(&id).unwrap()];
+            assert_eq!(descriptor.min, handle.min(), "{id}");
+            assert_eq!(descriptor.max, handle.max(), "{id}");
+            assert_eq!(descriptor.default, ParamValue::Float(handle.get()), "{id}");
+        }
+        let listen = &registry().descriptors()[registry().position("deesser.listen").unwrap()];
+        assert_eq!(listen.kind, ParamKind::Bool);
+        assert_eq!(listen.default, ParamValue::Bool(params.listen.get()));
+    }
+
+    #[test]
+    fn the_loudness_tap_registers_no_parameters() {
+        assert!(
+            registry()
+                .descriptors()
+                .iter()
+                .all(|descriptor| !descriptor.id.contains("loudness"))
+        );
     }
 
     #[test]

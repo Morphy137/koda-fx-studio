@@ -6,6 +6,7 @@
   import GateLearn from "./GateLearn.svelte";
   import ModuleSection from "./ModuleSection.svelte";
   import ParamControl from "./ParamControl.svelte";
+  import LoudnessReadout from "./LoudnessReadout.svelte";
   import { formatMilliseconds } from "./format";
   import { moduleLabel, presetHint, presetLabel } from "./labels";
   import type { ModuleView } from "./params";
@@ -23,6 +24,7 @@
   const GATE_MODULE_ID = "gate";
   const DENOISE_MODULE_ID = "denoise";
   const COMPRESSOR_MODULE_ID = "compressor";
+  const DEESSER_MODULE_ID = "deesser";
   const LIMITER_MODULE_ID = "limiter";
   const PERCENT = 100;
 
@@ -79,6 +81,11 @@
         label={t("audio.meter.gain_reduction")}
         reductionDb={meters.compressor.gain_reduction_db}
       />
+    {:else if moduleId === DEESSER_MODULE_ID}
+      <GainReductionBar
+        label={t("audio.meter.gain_reduction")}
+        reductionDb={meters.deesser.gain_reduction_db}
+      />
     {:else if moduleId === LIMITER_MODULE_ID}
       <GainReductionBar
         label={t("audio.meter.gain_reduction")}
@@ -133,6 +140,10 @@
           onchange={(value) => chain.setParam(descriptor, value)}
         />
       {/each}
+      <LoudnessReadout
+        momentaryLufs={audio.running ? (meters?.momentary_lufs ?? null) : null}
+        shortTermLufs={audio.running ? (meters?.short_term_lufs ?? null) : null}
+      />
       <p class="muted latency">
         {t("audio.chain.latency")}: <strong>{latency}</strong>
       </p>

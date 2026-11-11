@@ -8,6 +8,12 @@
 //! (the Fifine K688). They were chosen from typical voice-chain practice, not tuned by ear: expect
 //! to adjust them while listening.
 //!
+//! The de-esser sits after the compressor (compression raises sibilance) and is switched on in the
+//! presets that add compression makeup or presence on top: `podcast`, `radio` (strongest) and
+//! `gaming` (mild, since the 3.8 kHz lift is small and listeners often use small headset drivers).
+//! `natural` stays untouched and `warm` already rolls the highs off. All de-esser values are
+//! untuned starting points; the `listen` switch is meant for finding the right frequency by ear.
+//!
 //! Defaults worth remembering when reading the tables: the equaliser has eight bands, all enabled
 //! and flat: band 1 is an 80 Hz high-pass, bands 2-7 are peaking bells at 150, 350, 800, 1800,
 //! 3800 and 7000 Hz (Q 1) and band 8 is a high shelf at 10 kHz. Only the differences are listed.
@@ -65,6 +71,7 @@ const NATURAL: Preset = Preset {
         ("compressor.attack_ms", Float(15.0)),
         ("compressor.release_ms", Float(150.0)),
         ("compressor.makeup_db", Float(2.0)),
+        ("deesser.enabled", Bool(false)),
         ("saturation.enabled", Bool(false)),
         ("limiter.enabled", Bool(true)),
         ("limiter.ceiling_db", Float(-1.0)),
@@ -94,6 +101,11 @@ const PODCAST: Preset = Preset {
         ("compressor.attack_ms", Float(10.0)),
         ("compressor.release_ms", Float(120.0)),
         ("compressor.makeup_db", Float(4.0)),
+        ("deesser.enabled", Bool(true)),
+        ("deesser.frequency_hz", Float(6_500.0)),
+        ("deesser.threshold_db", Float(-32.0)),
+        ("deesser.ratio", Float(3.0)),
+        ("deesser.range_db", Float(8.0)),
         ("saturation.enabled", Bool(false)),
         ("limiter.enabled", Bool(true)),
         ("limiter.ceiling_db", Float(-1.5)),
@@ -126,6 +138,11 @@ const RADIO: Preset = Preset {
         ("compressor.attack_ms", Float(5.0)),
         ("compressor.release_ms", Float(90.0)),
         ("compressor.makeup_db", Float(8.0)),
+        ("deesser.enabled", Bool(true)),
+        ("deesser.frequency_hz", Float(6_000.0)),
+        ("deesser.threshold_db", Float(-34.0)),
+        ("deesser.ratio", Float(4.0)),
+        ("deesser.range_db", Float(10.0)),
         ("saturation.enabled", Bool(true)),
         ("saturation.drive_db", Float(4.0)),
         ("saturation.mix", Float(0.3)),
@@ -162,6 +179,11 @@ const GAMING: Preset = Preset {
         ("compressor.attack_ms", Float(8.0)),
         ("compressor.release_ms", Float(100.0)),
         ("compressor.makeup_db", Float(3.0)),
+        ("deesser.enabled", Bool(true)),
+        ("deesser.frequency_hz", Float(7_000.0)),
+        ("deesser.threshold_db", Float(-30.0)),
+        ("deesser.ratio", Float(3.0)),
+        ("deesser.range_db", Float(6.0)),
         ("saturation.enabled", Bool(false)),
         ("limiter.enabled", Bool(true)),
         ("limiter.ceiling_db", Float(-1.5)),
@@ -195,6 +217,7 @@ const WARM: Preset = Preset {
         ("compressor.attack_ms", Float(20.0)),
         ("compressor.release_ms", Float(180.0)),
         ("compressor.makeup_db", Float(2.5)),
+        ("deesser.enabled", Bool(false)),
         ("saturation.enabled", Bool(true)),
         ("saturation.drive_db", Float(3.0)),
         ("saturation.mix", Float(0.25)),
@@ -338,6 +361,24 @@ mod tests {
         assert_eq!(values["compressor.ratio"], ParamValue::Float(2.0));
         assert_eq!(values["limiter.ceiling_db"], ParamValue::Float(-1.0));
         assert_eq!(values["saturation.enabled"], ParamValue::Bool(false));
+        assert_eq!(values["deesser.enabled"], ParamValue::Bool(false));
+    }
+
+    #[test]
+    fn the_deesser_is_on_where_compression_and_presence_raise_sibilance() {
+        let on: Vec<_> = all_resolved()
+            .into_iter()
+            .filter(|(_, values)| values["deesser.enabled"] == ParamValue::Bool(true))
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(on, ["podcast", "radio", "gaming"]);
+    }
+
+    #[test]
+    fn presets_never_leave_the_deesser_in_listen_mode() {
+        for (id, values) in all_resolved() {
+            assert_eq!(values["deesser.listen"], ParamValue::Bool(false), "{id}");
+        }
     }
 
     #[test]

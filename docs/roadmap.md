@@ -115,17 +115,26 @@ Hablando por el K688 con la cadena vacía, Discord recibe la voz por "CABLE Outp
 **Objetivo:** voz "de estudio".
 
 ### Tareas
-- [ ] **2.1 Biquads** (RBJ cookbook): HPF, LPF, peak, shelf; suavizado de coeficientes sin "clics".
-- [ ] **2.2 Puerta de ruido / expansor** con histéresis, hold y modo "aprender silencio" (umbral automático).
-- [ ] **2.3 Denoise RNNoise** (`nnnoiseless`, Rust puro) con mezcla dry/wet. Trabaja en tramas fijas de 480 muestras: usar una cola interna preasignada y declarar los 10 ms en `latency_samples()`. Verificar que no asigna memoria al procesar.
-- [ ] **2.4 EQ paramétrico de 8 bandas.**
-- [ ] **2.5 Compresor** feed-forward (knee suave, attack, release, ratio, makeup) y reporte de reducción de ganancia.
-- [ ] **2.6 De-esser** (compresor en 5–9 kHz con sidechain filtrado).
-- [ ] **2.7 Saturación** con oversampling 2×.
-- [ ] **2.8 Limitador look-ahead** (techo de −1 dBFS).
-- [ ] **2.9 Medidores:** pico, RMS y LUFS de corto plazo.
-- [ ] **2.10 Presets de fábrica:** "Natural", "Podcast", "Radio", "Gaming", "Cálida".
+- [x] **2.1 Biquads** (RBJ cookbook): HPF, LPF, peak, shelf; suavizado de coeficientes sin "clics".
+- [x] **2.2 Puerta de ruido / expansor** con histéresis, hold y modo "aprender silencio" (umbral automático).
+- [x] **2.3 Denoise RNNoise** (`nnnoiseless`, Rust puro) con mezcla dry/wet. Trabaja en tramas fijas de 480 muestras: usar una cola interna preasignada y declarar los 10 ms en `latency_samples()`. Verificar que no asigna memoria al procesar.
+- [x] **2.4 EQ paramétrico de 8 bandas.**
+- [x] **2.5 Compresor** feed-forward (knee suave, attack, release, ratio, makeup) y reporte de reducción de ganancia.
+- [x] **2.6 De-esser** (compresor en 5–9 kHz con sidechain filtrado).
+- [x] **2.7 Saturación** con oversampling 2×.
+- [x] **2.8 Limitador look-ahead** (techo de −1 dBFS).
+- [x] **2.9 Medidores:** pico, RMS y LUFS de corto plazo.
+- [x] **2.10 Presets de fábrica:** "Natural", "Podcast", "Radio", "Gaming", "Cálida".
 - [ ] **2.11 Tests:** respuesta en frecuencia, estabilidad (sin NaN ni infinitos), bypass bit a bit y benchmark de CPU (`criterion`).
+
+> **Estado (2026-11-11):** todos los módulos implementados y conectados a la app. Orden de la cadena: ganancia de entrada → reducción de ruido → puerta → EQ → compresor → de-esser → saturación → limitador → ganancia de salida, con un medidor LUFS al final. Cada módulo está siempre insertado y "activar" significa quitar el bypass. La cadena añade 12,5 ms (10 de RNNoise, 2,5 del limitador; 13,15 ms con saturación) y la latencia estimada hasta el cable queda en unos 36,5 ms. Verificado hacia el cable con los cinco presets en caliente: motor en marcha, modo exclusivo, 0 cortes.
+>
+> **Pendiente para cerrar la fase:**
+> 1. **Afinar de oído** los presets y los valores por defecto: son puntos de partida razonados, nadie los ha escuchado. También la prueba A/B del criterio de aceptación.
+> 2. **Abrir la ventana** con la cadena (`npm run tauri dev`): el panel solo se comprobó en un navegador con datos simulados.
+> 3. **CPU de la cadena completa (2.11):** medidos por separado RNNoise (0,43 % de un bloque de 10 ms) y la saturación (0,24 %), en compilación de lanzamiento. Falta la medida del conjunto; no se añadió `criterion`.
+>
+> **Datos a tener en cuenta:** RNNoise apenas reduce el ruido blanco puro a nivel medio (≈1 dB en pruebas sintéticas; sí reduce 27–48 dB el ruido grave y el rosa). La puerta no tiene anticipación y puede recortar el arranque de palabras suaves. El limitador controla picos de muestra, no picos reales entre muestras. El fundido de bypass no compensa la latencia de RNNoise.
 
 ### Criterio de aceptación
 Cadena completa < 3 % de CPU a 48 kHz; un A/B a ciegas suena claramente mejor que la señal cruda.
@@ -280,3 +289,4 @@ Una semana de uso diario sin fallos.
 | 2026-11-11 | 0 | Mute táctil = silencio digital (sin cambio UAC ni HID). Topología USB documentada (hay monitoreo directo por hardware). Discord capta la salida compartida al cable al compartir pantalla completa; con **modo exclusivo** en `CABLE Input` no la capta (confirmado en llamada real) y el retardo del cable baja a ~36 ms. Regla de modos de WASAPI actualizada en `AGENTS.md` | Fusionar y hacer push (CI, 0.9); decidir 0.8 (RVC); empezar la Fase 1 en `feature/audio-engine` |
 | 2026-11-11 | 0 / 1 | Fase 0 cerrada y subida a GitHub; CI en verde (0.9). Voz IA (0.8) aplazada a la Fase 8. Fase 1: contrato `Processor`/`AudioBuffer`, cadena reordenable con bypass sin clics, parámetros, suavizado y medidores en `crates/dsp`; motor WASAPI en `crates/audio-engine` (captura compartida, cable exclusivo, monitoreo, deriva, mute táctil) con ejemplo `passthrough` | Probar el monitoreo con `--monitor`; después 1.2 (reconexión) y 1.7 (`core-service` + Tauri) |
 | 2026-11-11 | 1 | Monitoreo y mute táctil verificados por el dueño. Motor supervisado con reconexión automática y avisos de dispositivos (`IMMNotificationClient`); el monitoreo ya no puede cortar la voz. `AudioService` en `core-service`, comandos y eventos de Tauri, y panel mínimo funcional (en/es). Rama `feature/audio-engine` fusionada a `development` | Pruebas manuales de la Fase 1 (ventana, desenchufar, 30 min en Discord); después la Fase 2 (cadena de voz) en `feature/voice-chain` |
+| 2026-11-11 | 2 | Corregido: el motor ya no elige `CABLE Output` como micrófono automático. Fase 2 implementada en `feature/voice-chain`: biquads, EQ de 8 bandas, puerta con "aprender silencio", compresor, de-esser, saturación con sobremuestreo, limitador, RNNoise (10 ms), medidor LUFS; registro de parámetros, presets de fábrica, medidores y panel generado (en/es) | Probar la app y afinar de oído; repetir las pruebas de reconexión con la app cerrada; fusionar a `development`; después la Fase 3 (UI visual) |

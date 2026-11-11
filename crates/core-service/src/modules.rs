@@ -11,14 +11,17 @@ use std::collections::BTreeMap;
 use fs_dsp::biquad::BiquadFilterKind;
 use fs_dsp::chain::ProcessorId;
 use fs_dsp::compressor::{Compressor, CompressorParams};
+use fs_dsp::deesser::{DeEsser, DeEsserParams};
 use fs_dsp::denoise::{Denoiser, DenoiserParams};
 use fs_dsp::eq::{EQ_BAND_COUNT, EqBandSettings, ParametricEq};
 use fs_dsp::gain::{GAIN_MAX_DB, GainProcessor};
 use fs_dsp::gate::{NoiseGate, NoiseGateParams};
 use fs_dsp::limiter::{Limiter, LimiterParams};
+use fs_dsp::loudness::LoudnessReader;
 use fs_dsp::processor::Processor;
 use fs_dsp::saturation::{Character, Saturator};
 
+use crate::loudness_tap::{LOUDNESS_TAP_ID, LoudnessTap};
 use crate::meters::MeterSources;
 use crate::params::{ParamDescriptor, ParamTableBuilder, ParamTarget, ParamUnit, ParamValue};
 use crate::settings::MIN_INPUT_GAIN_DB;
@@ -48,16 +51,21 @@ pub const GATE: ModuleInfo = module("gate", 3, true);
 pub const EQ: ModuleInfo = module("eq", 4, true);
 pub const COMPRESSOR: ModuleInfo = module("compressor", 5, true);
 pub const SATURATION: ModuleInfo = module("saturation", 6, true);
+/// The de-esser got the next free id: ids are stable and never renumbered, so its chain position
+/// comes from [`MODULES`], not from the id.
+pub const DEESSER: ModuleInfo = module("deesser", 9, true);
 pub const LIMITER: ModuleInfo = module("limiter", 7, true);
 pub const OUTPUT_GAIN: ModuleInfo = module("output_gain", 8, false);
 
-/// The modules in chain order.
-pub const MODULES: [ModuleInfo; 8] = [
+/// The modules in chain order. The loudness tap follows them as the chain's last slot (it is a
+/// meter, not a module: no parameters, no switch; see [`crate::loudness_tap`]).
+pub const MODULES: [ModuleInfo; 9] = [
     INPUT_GAIN,
     DENOISE,
     GATE,
     EQ,
     COMPRESSOR,
+    DEESSER,
     SATURATION,
     LIMITER,
     OUTPUT_GAIN,
@@ -107,9 +115,11 @@ pub(crate) fn assemble() -> Assembly {
     let gate = assembler.gate();
     assembler.eq();
     let compressor = assembler.compressor();
+    let deesser = assembler.deesser();
     assembler.saturation();
     let limiter = assembler.limiter();
     assembler.output_gain();
+    let loudness = assembler.loudness_tap();
     let (descriptors, targets) = assembler.table.finish();
     Assembly {
         processors: assembler.processors,
@@ -119,7 +129,9 @@ pub(crate) fn assemble() -> Assembly {
             gate,
             denoiser,
             compressor,
+            deesser,
             limiter,
+            loudness,
         },
     }
 }
@@ -256,6 +268,26 @@ impl Assembler {
         params
     }
 
+    fn deesser(&mut self) -> DeEsserParams {
+        self.begin(&DEESSER);
+        let processor = DeEsser::new();
+        let params = processor.params();
+        self.table
+            .float("frequency_hz", ParamUnit::Hz, &params.frequency_hz);
+        self.table
+            .float("threshold_db", ParamUnit::Db, &params.threshold_db);
+        self.table.float("ratio", ParamUnit::Ratio, &params.ratio);
+        self.table
+            .float("range_db", ParamUnit::Db, &params.range_db);
+        self.table
+            .float("attack_ms", ParamUnit::Ms, &params.attack_ms);
+        self.table
+            .float("release_ms", ParamUnit::Ms, &params.release_ms);
+        self.table.boolean("listen", &params.listen);
+        self.push(processor);
+        params
+    }
+
     fn saturation(&mut self) {
         self.begin(&SATURATION);
         let processor = Saturator::new();
@@ -282,6 +314,14 @@ impl Assembler {
             },
         );
         self.push(processor);
+    }
+
+    /// Appends the loudness tap: no parameters and no switch, so the table is untouched.
+    fn loudness_tap(&mut self) -> LoudnessReader {
+        let tap = LoudnessTap::new();
+        let reader = tap.reader();
+        self.processors.push((LOUDNESS_TAP_ID, Box::new(tap)));
+        reader
     }
 
     fn limiter(&mut self) -> LimiterParams {
@@ -355,8 +395,57 @@ mod tests {
     fn processors_are_assembled_in_module_order() {
         let assembly = assemble();
         let ids: Vec<ProcessorId> = assembly.processors.iter().map(|(id, _)| *id).collect();
-        let expected: Vec<ProcessorId> = MODULES.iter().map(|info| info.processor_id).collect();
+        let mut expected: Vec<ProcessorId> = MODULES.iter().map(|info| info.processor_id).collect();
+        expected.push(LOUDNESS_TAP_ID);
         assert_eq!(ids, expected);
+    }
+
+    #[test]
+    fn the_deesser_sits_after_the_compressor_and_before_the_saturator() {
+        let position = |info: &ModuleInfo| MODULES.iter().position(|module| module == info);
+        assert_eq!(
+            position(&DEESSER),
+            position(&COMPRESSOR).map(|index| index + 1)
+        );
+        assert_eq!(
+            position(&SATURATION),
+            position(&DEESSER).map(|index| index + 1)
+        );
+    }
+
+    #[test]
+    fn existing_processor_ids_are_stable() {
+        let ids: Vec<u32> = [
+            INPUT_GAIN,
+            DENOISE,
+            GATE,
+            EQ,
+            COMPRESSOR,
+            SATURATION,
+            LIMITER,
+            OUTPUT_GAIN,
+        ]
+        .iter()
+        .map(|info| info.processor_id.0)
+        .collect();
+        assert_eq!(ids, [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(DEESSER.processor_id, ProcessorId(9));
+        assert_eq!(LOUDNESS_TAP_ID, ProcessorId(10));
+    }
+
+    #[test]
+    fn the_loudness_tap_is_the_last_slot_and_not_a_module() {
+        let assembly = assemble();
+        assert_eq!(
+            assembly.processors.last().map(|(id, _)| *id),
+            Some(LOUDNESS_TAP_ID)
+        );
+        assert!(
+            MODULES
+                .iter()
+                .all(|info| info.processor_id != LOUDNESS_TAP_ID)
+        );
+        assert!(assembly.descriptors.iter().all(|d| d.module != "loudness"));
     }
 
     #[test]

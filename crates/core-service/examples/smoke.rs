@@ -128,7 +128,7 @@ fn print_snapshot(label: &str, snapshot: &AudioSnapshot) {
     );
     if let Some(meters) = &snapshot.meters {
         println!(
-            "   chain latency: {} frames = {:.2} ms | gate open={} gr={:.1} dB level={:.1} dB floor={:?} | comp gr={:.2} dB | limiter gr={:.2} dB | voice p={:.2} active={}",
+            "   chain latency: {} frames = {:.2} ms | gate open={} gr={:.1} dB level={:.1} dB floor={:?} | comp gr={:.2} dB | deesser gr={:.2} dB | limiter gr={:.2} dB | voice p={:.2} active={} | loudness momentary={:.1} LUFS short-term={:.1} LUFS",
             meters.latency_frames,
             meters.latency_ms,
             meters.gate.open,
@@ -136,9 +136,12 @@ fn print_snapshot(label: &str, snapshot: &AudioSnapshot) {
             meters.gate.level_db,
             meters.gate.learned_floor_db,
             meters.compressor.gain_reduction_db,
+            meters.deesser.gain_reduction_db,
             meters.limiter.gain_reduction_db,
             meters.denoise.voice_probability,
             meters.denoise.active,
+            meters.momentary_lufs,
+            meters.short_term_lufs,
         );
     }
 }

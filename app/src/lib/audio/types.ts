@@ -109,8 +109,13 @@ export interface DenoiseMeter {
 export interface ChainMeters {
   gate: GateMeter;
   compressor: GainReductionMeter;
+  deesser: GainReductionMeter;
   limiter: GainReductionMeter;
   denoise: DenoiseMeter;
+  /** Momentary (400 ms) loudness of the chain output in LUFS; -70 means silence. */
+  momentary_lufs: number;
+  /** Short-term (3 s) loudness of the chain output in LUFS; -70 means silence. */
+  short_term_lufs: number;
   latency_frames: number;
   latency_ms: number;
 }

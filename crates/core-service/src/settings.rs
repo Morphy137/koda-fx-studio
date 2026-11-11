@@ -188,6 +188,27 @@ mod tests {
     }
 
     #[test]
+    fn settings_saved_before_the_deesser_existed_load_with_its_defaults() {
+        let json = r#"{ "chain": { "compressor.ratio": 4.0, "limiter.enabled": true } }"#;
+        let loaded: AudioSettings = serde_json::from_str(json).unwrap();
+        let clean = loaded.sanitized();
+        let defaults = registry().defaults();
+        for id in [
+            "deesser.enabled",
+            "deesser.frequency_hz",
+            "deesser.threshold_db",
+            "deesser.ratio",
+            "deesser.range_db",
+            "deesser.attack_ms",
+            "deesser.release_ms",
+            "deesser.listen",
+        ] {
+            assert_eq!(clean.chain[id], defaults[id], "{id}");
+        }
+        assert_eq!(clean.chain["compressor.ratio"], ParamValue::Float(4.0));
+    }
+
+    #[test]
     fn loading_ignores_unknown_ids_fills_missing_ones_and_clamps() {
         let json = r#"{
             "chain": {

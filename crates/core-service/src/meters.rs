@@ -4,9 +4,11 @@
 
 use fs_audio_engine::ENGINE_SAMPLE_RATE;
 use fs_dsp::compressor::CompressorParams;
+use fs_dsp::deesser::DeEsserParams;
 use fs_dsp::denoise::DenoiserParams;
 use fs_dsp::gate::NoiseGateParams;
 use fs_dsp::limiter::LimiterParams;
+use fs_dsp::loudness::LoudnessReader;
 use serde::Serialize;
 
 const MILLISECONDS_PER_SECOND: f32 = 1_000.0;
@@ -45,8 +47,13 @@ pub struct DenoiseMeter {
 pub struct ChainMeters {
     pub gate: GateMeter,
     pub compressor: GainReductionMeter,
+    pub deesser: GainReductionMeter,
     pub limiter: GainReductionMeter,
     pub denoise: DenoiseMeter,
+    /// Momentary loudness (400 ms) of the chain output in LUFS; -70 means silence.
+    pub momentary_lufs: f32,
+    /// Short-term loudness (3 s) of the chain output in LUFS; -70 means silence.
+    pub short_term_lufs: f32,
     /// Total latency of the enabled modules.
     pub latency_frames: usize,
     pub latency_ms: f32,
@@ -57,7 +64,9 @@ pub(crate) struct MeterSources {
     pub(crate) gate: NoiseGateParams,
     pub(crate) denoiser: DenoiserParams,
     pub(crate) compressor: CompressorParams,
+    pub(crate) deesser: DeEsserParams,
     pub(crate) limiter: LimiterParams,
+    pub(crate) loudness: LoudnessReader,
 }
 
 impl MeterSources {
@@ -73,6 +82,9 @@ impl MeterSources {
             compressor: GainReductionMeter {
                 gain_reduction_db: self.compressor.gain_reduction_db(),
             },
+            deesser: GainReductionMeter {
+                gain_reduction_db: self.deesser.gain_reduction_db(),
+            },
             limiter: GainReductionMeter {
                 gain_reduction_db: self.limiter.gain_reduction_db(),
             },
@@ -80,6 +92,8 @@ impl MeterSources {
                 voice_probability: self.denoiser.voice_probability(),
                 active: self.denoiser.is_active(),
             },
+            momentary_lufs: self.loudness.momentary_lufs(),
+            short_term_lufs: self.loudness.short_term_lufs(),
             latency_frames,
             latency_ms: frames_to_ms(latency_frames),
         }
