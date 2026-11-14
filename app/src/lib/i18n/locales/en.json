@@ -333,11 +333,13 @@
     }
   },
   "common": {
+    "back": "Back",
     "cancel": "Cancel",
     "close": "Close",
     "copy": "Copy",
     "cut": "Cut",
     "paste": "Paste",
+    "reload": "Reload",
     "dismiss": "Dismiss",
     "notifications": "Notifications",
     "retry": "Try again",

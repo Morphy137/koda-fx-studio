@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The WebView's native context menu never appears in the packaged app: a right click anywhere
-  // that has no menu of its own opens this one. In development the native menu stays so the
-  // inspector remains reachable.
+  // The WebView's native context menu never appears: a right click anywhere that has no menu of
+  // its own opens this one. In development, Shift + right click still opens the native menu so
+  // the inspector remains reachable.
   import { goto } from "$app/navigation";
   import { app, engine } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
@@ -18,7 +18,7 @@
   }
 
   function onContextMenu(event: MouseEvent) {
-    if (import.meta.env.DEV || event.defaultPrevented) return;
+    if (event.defaultPrevented || (import.meta.env.DEV && event.shiftKey)) return;
     event.preventDefault();
     editable = editableTarget(event.target);
     point = { x: event.clientX, y: event.clientY };
@@ -58,6 +58,9 @@
           { kind: "separator" },
         ] satisfies MenuItem[])
       : []),
+    { id: "back", label: t("common.back"), icon: "arrow-left", onselect: () => history.back() },
+    { id: "reload", label: t("common.reload"), icon: "refresh", onselect: () => location.reload() },
+    { kind: "separator" },
     { id: "settings", label: t("nav.settings"), icon: "gear", onselect: () => void goto(SETTINGS_PATH) },
   ]);
 </script>

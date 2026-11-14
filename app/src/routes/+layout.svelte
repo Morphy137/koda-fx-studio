@@ -7,6 +7,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { toast } from "$lib/ui";
   import AppShell from "$lib/shell/AppShell.svelte";
+  import GlobalContextMenu from "$lib/shell/GlobalContextMenu.svelte";
 
   interface Props {
     children: Snippet;
@@ -43,3 +44,5 @@
 {:else}
   <AppShell>{@render children()}</AppShell>
 {/if}
+
+<GlobalContextMenu />

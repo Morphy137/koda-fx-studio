@@ -9,7 +9,6 @@
   import { t } from "$lib/i18n/index.svelte";
   import PresetNameModal from "$lib/screens/presets/PresetNameModal.svelte";
   import { ScrollArea, fade, flyIn, tokenMs } from "$lib/ui";
-  import GlobalContextMenu from "./GlobalContextMenu.svelte";
   import LoadingScreen from "./LoadingScreen.svelte";
   import Sidebar from "./Sidebar.svelte";
   import TitleBar from "./TitleBar.svelte";
@@ -75,7 +74,6 @@
   </main>
 </div>
 
-<GlobalContextMenu />
 <PresetNameModal />
 
 <style>
