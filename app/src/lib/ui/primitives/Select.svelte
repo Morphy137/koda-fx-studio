@@ -314,7 +314,7 @@
     border-radius: var(--r-md);
     background: var(--sunken);
     color: var(--on-sunken);
-    box-shadow: var(--shadow-pop);
+    box-shadow: var(--shadow-pop-sunken);
     overflow-y: auto;
     transform-origin: top center;
   }

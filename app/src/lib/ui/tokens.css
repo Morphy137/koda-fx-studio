@@ -355,6 +355,10 @@
 [data-theme] {
   --shadow-panel: 0 var(--lift-2) 0 var(--shadow-color);
   --shadow-pop: 0 var(--lift-3) 0 var(--shadow-color), 0 18px 40px -12px var(--scrim);
+  /* Same lift for sunken (dark) floating blocks such as menus: the page shadow colour would
+     vanish against the page, so the edge is a deeper shade of the block itself. */
+  --sunken-deep: color-mix(in srgb, var(--sunken) 62%, #000);
+  --shadow-pop-sunken: 0 var(--lift-3) 0 var(--sunken-deep), 0 18px 40px -12px var(--scrim);
   --focus-ring: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent);
 
   --ok: var(--green);
