@@ -267,9 +267,11 @@
     left: calc(var(--inset) + (100% - var(--inset) * 2) * var(--p));
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    margin: -14px 0 0 -14px;
+    width: var(--thumb-size);
+    height: var(--thumb-size);
+    /* The thumb is a face plus its hard shadow: that whole block is centred on the rail. */
+    margin: calc((var(--thumb-size) + var(--lift-2)) / -2) 0 0 calc(var(--thumb-size) / -2);
+    --thumb-size: 28px;
     border-radius: var(--r-sm);
     background: var(--thumb);
     box-shadow: 0 var(--lift-2) 0 var(--thumb-deep);

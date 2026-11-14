@@ -126,7 +126,8 @@
     top: var(--inset);
     left: 0;
     width: var(--ind-w, 0);
-    height: calc(100% - var(--inset) * 2);
+    /* Shorter by its own hard shadow, so face plus shadow sit centred in the list. */
+    height: calc(100% - var(--inset) * 2 - var(--lift-2));
     translate: var(--ind-x, 0) 0;
     border-radius: var(--r-md);
     background: var(--c);
