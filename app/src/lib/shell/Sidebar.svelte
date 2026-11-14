@@ -107,6 +107,11 @@
     list-style: none;
   }
 
+  /* Entries shrink with the rail instead of being held open by their hidden labels. */
+  .list > li {
+    min-width: 0;
+  }
+
   .pinned {
     margin-top: auto;
   }

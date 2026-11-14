@@ -50,11 +50,13 @@
 >
   <span class="indicator" aria-hidden="true"></span>
   <span class="icon"><Icon name={icon} size={ICON_SIZE} /></span>
-  {#if !collapsed}
-    <span class="label display-sm">{label}</span>
-    {#if badge !== undefined}<span class="badge">{badge}</span>{/if}
-  {:else if badge !== undefined}
-    <span class="dot" aria-hidden="true"></span>
+  <span class="label display-sm" aria-hidden={collapsed || undefined}>{label}</span>
+  {#if badge !== undefined}
+    {#if collapsed}
+      <span class="dot" aria-hidden="true"></span>
+    {:else}
+      <span class="badge">{badge}</span>
+    {/if}
   {/if}
 </svelte:element>
 
@@ -65,6 +67,8 @@
     align-items: center;
     gap: var(--s-3);
     width: 100%;
+    /* The hidden label must not hold a collapsed rail open. */
+    min-width: 0;
     min-height: 52px;
     padding: 0 var(--s-4);
     border-radius: var(--r-lg);
@@ -73,9 +77,11 @@
     transition: color var(--dur-2) var(--ease-out);
   }
 
-  .collapsed {
-    justify-content: center;
-    padding: 0;
+  /* Collapsing keeps the same layout, so the icon never moves while the rail's width animates:
+   * the inline padding already centres the icon in the collapsed rail, and the label only fades. */
+  .collapsed .label {
+    opacity: 0;
+    text-overflow: clip;
   }
 
   /* The raised block behind the active entry grows in from the left with a spring. */
@@ -142,7 +148,9 @@
     font-size: var(--fs-lg);
     line-height: 1;
     text-box: trim-both cap alphabetic;
-    transition: transform var(--dur-3) var(--ease-spring);
+    transition:
+      transform var(--dur-3) var(--ease-spring),
+      opacity var(--dur-2) var(--ease-out);
   }
 
   .badge {
