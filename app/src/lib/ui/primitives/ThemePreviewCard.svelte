@@ -55,7 +55,8 @@
     gap: var(--s-2);
     padding: var(--s-2) var(--s-2) var(--s-3);
     border-radius: var(--r-lg);
-    background: var(--surface);
+    /* On a panel the card takes the panel's contrasting tone, so an unselected card stays visible. */
+    background: var(--nested-fill, var(--surface));
     box-shadow: 0 var(--lift-2) 0 var(--shadow-color);
     text-align: center;
     transition:

@@ -66,7 +66,8 @@
 
   .card {
     border-radius: var(--r-lg);
-    background: var(--surface);
+    /* On a panel the card takes the panel's contrasting tone; alone on the page it is a surface. */
+    background: var(--nested-fill, var(--surface));
     box-shadow: var(--shadow-panel);
   }
 

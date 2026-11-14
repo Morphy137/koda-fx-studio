@@ -64,6 +64,8 @@
     --fill: var(--surface);
     --text: var(--ink);
     --edge: var(--shadow-color);
+    /* Fill for cards placed on this panel: one tone away, so their sides stay visible. */
+    --nested-fill: var(--surface-2);
     --pad: var(--s-4);
     position: relative;
     border-radius: var(--r-xl);
@@ -76,6 +78,7 @@
 
   .panel[data-tone="surface-2"] {
     --fill: var(--surface-2);
+    --nested-fill: var(--surface);
   }
 
   .panel[data-tone="sunken"] {
