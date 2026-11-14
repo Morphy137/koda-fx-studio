@@ -173,6 +173,16 @@
     color: var(--on-c);
   }
 
+  /* The selected block sits half its hard shadow higher; its icon and label rise with it so
+   * they stay centred on the coloured face. */
+  .segment > :global(*) {
+    transition: translate var(--dur-2) var(--ease-out);
+  }
+
+  .segment[aria-checked="true"] > :global(*) {
+    translate: 0 calc(var(--lift-1) / -2);
+  }
+
   .segment:disabled {
     color: var(--on-sunken-soft);
     opacity: 0.45;
