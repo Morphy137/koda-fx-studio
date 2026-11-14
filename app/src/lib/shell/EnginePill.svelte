@@ -11,7 +11,7 @@
     icon: IconName | null;
   }
 
-  const ICON_SIZE = 16;
+  const ICON_SIZE = 14;
   const STOPPED = "stopped";
   const VISUALS: Record<string, StateVisual> = {
     running: { hue: "green", icon: "play" },
@@ -46,9 +46,9 @@
   .pill {
     display: inline-flex;
     align-items: center;
-    gap: var(--s-2);
-    height: var(--ctl-sm);
-    padding: 0 var(--s-3);
+    gap: var(--s-1);
+    height: var(--titlebar-pill-height);
+    padding: 0 var(--s-2);
     border-radius: var(--r-pill);
     background: var(--c);
     color: var(--on-c);

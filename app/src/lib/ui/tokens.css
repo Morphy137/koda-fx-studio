@@ -67,6 +67,7 @@
 
   /* ---- Layout ---- */
   --titlebar-height: 40px;
+  --titlebar-pill-height: 22px;
   --sidebar-width: 76px;
   --sidebar-width-open: 208px;
   /* Control heights (all hit targets are at least --ctl-sm). */

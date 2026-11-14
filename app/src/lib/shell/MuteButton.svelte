@@ -15,7 +15,7 @@
 <div class="group">
   {#if engine.hardwareMuted}
     <span class="chip" {@attach tip({ text: t("titlebar.hardware_muted_hint") })}>
-      <Badge hue="warn" icon="microphone-off" size="md">{t("titlebar.hardware_muted")}</Badge>
+      <Badge hue="warn" icon="microphone-off" size="sm">{t("titlebar.hardware_muted")}</Badge>
     </span>
   {/if}
   <Button
@@ -40,7 +40,17 @@
   }
 
   .group :global(.mute-btn) {
+    --height: var(--titlebar-pill-height);
     --lift: var(--lift-1);
+    height: var(--titlebar-pill-height);
+    gap: var(--s-1);
+    padding: 0 var(--s-2);
+    font-size: var(--fs-sm);
+  }
+
+  .group :global(.mute-btn svg) {
+    width: 14px;
+    height: 14px;
   }
 
   .chip {
