@@ -103,7 +103,9 @@
       </Accordion>
       <p class="g-label">Scroll area</p>
       <ScrollArea maxHeight="120px" label="Log" class="g-box">
-        {#each Array.from({ length: 20 }, (_, i) => i) as index}<p>Log line {index + 1}</p>{/each}
+        <div class="g-col">
+          {#each Array.from({ length: 20 }, (_, i) => i) as index}<p>Log line {index + 1}</p>{/each}
+        </div>
       </ScrollArea>
     </div>
 
@@ -145,7 +147,8 @@
     display: grid;
     gap: var(--s-1);
     width: var(--sidebar-width-open);
-    padding: var(--s-2);
+    /* Same inline padding as the app's sidebar, which centres the icons when collapsed. */
+    padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2);
     border-radius: var(--r-xl);
     background: var(--bg);
     transition: width var(--dur-3) var(--ease-out);

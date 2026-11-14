@@ -48,60 +48,96 @@
   });
 </script>
 
-<!-- Focusable only while scrollable and named, so keyboard users can scroll it. -->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<!-- The frame carries the caller's shape (radius, fill, padding) and clips the scrollbar to it;
+     the viewport inside is what scrolls. Edge markers are drawn on the frame, above the content. -->
 <div
-  bind:this={viewport}
-  class={["scroll-area", orientation, moreBefore && "more-before", moreAfter && "more-after", className]}
-  role={scrollable && label ? "region" : undefined}
-  aria-label={scrollable && label ? label : undefined}
-  tabindex={scrollable && label ? 0 : undefined}
+  class={["frame", orientation, moreBefore && "more-before", moreAfter && "more-after", className]}
   style:max-height={maxHeight}
   {style}
-  onscroll={measure}
   {...rest}
 >
-  {@render children()}
+  <!-- Focusable only while scrollable and named, so keyboard users can scroll it. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div
+    bind:this={viewport}
+    class={["scroll-area", orientation]}
+    role={scrollable && label ? "region" : undefined}
+    aria-label={scrollable && label ? label : undefined}
+    tabindex={scrollable && label ? 0 : undefined}
+    onscroll={measure}
+  >
+    {@render children()}
+  </div>
 </div>
 
 <style>
-  .scroll-area {
+  .frame {
     position: relative;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .scroll-area {
+    min-width: 0;
     min-height: 0;
     scrollbar-gutter: stable;
     overscroll-behavior: contain;
   }
 
-  .vertical {
+  .scroll-area.vertical {
     overflow-y: auto;
     overflow-x: hidden;
   }
 
-  .horizontal {
+  .scroll-area.horizontal {
     overflow-x: auto;
     overflow-y: hidden;
   }
 
-  .both {
+  .scroll-area.both {
     overflow: auto;
   }
 
-  /* Flat edge markers show that there is more content in that direction. */
-  .vertical.more-before {
-    box-shadow: inset 0 3px 0 var(--accent);
+  /* Flat edge markers show that there is more content in that direction. They sit on the frame,
+   * inset from its corners, so they stay straight and are never covered by the content. */
+  .frame.vertical::before,
+  .frame.vertical::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--s-4);
+    z-index: 1;
+    height: var(--marker-size);
+    border-radius: var(--r-pill);
+    background: var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-2) var(--ease-out);
+    --marker-size: 3px;
   }
 
-  .vertical.more-after {
-    box-shadow: inset 0 -3px 0 var(--accent);
+  .frame.vertical::before {
+    top: 0;
   }
 
-  .vertical.more-before.more-after {
-    box-shadow:
-      inset 0 3px 0 var(--accent),
-      inset 0 -3px 0 var(--accent);
+  .frame.vertical::after {
+    bottom: 0;
   }
 
+  .frame.more-before::before,
+  .frame.more-after::after {
+    opacity: 1;
+  }
+
+  /* The focus ring is drawn by the frame: the viewport's own ring would be clipped. */
   .scroll-area:focus-visible {
-    border-radius: var(--r-md);
+    outline: none;
+    box-shadow: none;
+  }
+
+  .frame:has(> .scroll-area:focus-visible) {
+    box-shadow: var(--focus-ring);
   }
 </style>
