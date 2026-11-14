@@ -62,9 +62,9 @@
   }
 
   .text {
-    padding-top: 4px;
     font-size: var(--fs-sm);
     line-height: 1;
+    text-box: trim-both cap alphabetic;
   }
 
   .icon {

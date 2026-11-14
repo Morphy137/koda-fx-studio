@@ -53,10 +53,6 @@
     height: 14px;
   }
 
-  .group :global(.mute-btn .label) {
-    padding-top: 4px;
-  }
-
   .chip {
     display: inline-flex;
     align-items: center;

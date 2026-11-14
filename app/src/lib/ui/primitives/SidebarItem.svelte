@@ -133,10 +133,15 @@
   .label {
     flex: 1;
     min-width: 0;
+    /* Leave headroom for uppercase accents so overflow: hidden does not clip them. */
+    padding-top: 0.3em;
+    margin-top: -0.3em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--fs-lg);
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
     transition: transform var(--dur-3) var(--ease-spring);
   }
 

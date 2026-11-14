@@ -121,8 +121,8 @@
   }
 
   .label {
-    /* Display faces sit high in their line box; nudge for optical centring. */
-    padding-top: 1px;
+    /* Display faces include extra descender space; trim to cap/baseline for vertical centring. */
+    text-box: trim-both cap alphabetic;
   }
 
   .solid,

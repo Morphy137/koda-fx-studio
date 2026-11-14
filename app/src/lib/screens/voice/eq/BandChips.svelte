@@ -112,7 +112,9 @@
 
   .number {
     min-width: 1.4ch;
-    padding: 0.25em 0 0;
+    padding: 0;
     border-radius: var(--r-xs);
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
   }
 </style>

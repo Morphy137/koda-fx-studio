@@ -177,7 +177,8 @@
   }
 
   .text {
-    padding-top: 1px;
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
   }
 
   .badge {
