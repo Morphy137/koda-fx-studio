@@ -163,8 +163,8 @@
 
   .info-btn {
     position: absolute;
-    top: calc(var(--s-3) - 2px);
-    right: calc(var(--s-3) + 28px + var(--s-1));
+    top: var(--s-2);
+    right: var(--s-2);
     display: grid;
     place-items: center;
     width: var(--ctl-sm);
@@ -172,9 +172,26 @@
     border-radius: var(--r-pill);
     background: color-mix(in srgb, var(--on-c) 16%, transparent);
     color: var(--on-c);
+    opacity: 0;
+    transform: scale(0.85);
+    pointer-events: none;
     transition:
+      opacity var(--dur-2) var(--ease-out),
       background-color var(--dur-2) var(--ease-out),
       transform var(--dur-3) var(--ease-spring);
+  }
+
+  .active .info-btn {
+    right: calc(var(--s-3) + 28px + var(--s-1));
+  }
+
+  .preset-card:hover .info-btn,
+  .card:focus-visible ~ .info-btn,
+  .info-btn:focus-visible,
+  .info-btn[aria-expanded="true"] {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
   }
 
   .info-btn:hover {
