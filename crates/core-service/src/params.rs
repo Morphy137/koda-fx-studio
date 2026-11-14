@@ -133,11 +133,15 @@ impl ParamDescriptor {
     }
 }
 
-/// The current value of every parameter plus the preset they came from, if still untouched.
+/// The current value of every parameter, the preset they came from (if still untouched) and the
+/// order of the reorderable modules.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ParamValues {
     pub values: BTreeMap<String, ParamValue>,
+    /// A factory id or `user:<slug>`; `None` once anything was changed by hand.
     pub preset: Option<String>,
+    /// The seven reorderable module ids, first to last.
+    pub chain_order: Vec<String>,
 }
 
 /// What a parameter writes to.

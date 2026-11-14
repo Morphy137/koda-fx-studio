@@ -1,5 +1,6 @@
-// Types mirroring the serialised Rust structs of `fs-core-service` and `fs-audio-engine`.
-// Enums are tolerant: unknown variants from a newer backend are plain strings.
+// Types mirroring the serialised Rust structs of `fs-core-service`, `fs-audio-engine` and the
+// Tauri layer. Enums are tolerant: unknown variants from a newer backend are plain strings, and
+// objects may carry fields this UI version does not know about.
 
 /** A string union that still accepts values this UI version does not know about. */
 export type Open<Known extends string> = Known | (string & {});
@@ -7,7 +8,9 @@ export type Open<Known extends string> = Known | (string & {});
 export type DeviceFlow = Open<"capture" | "render">;
 export type DeviceKind = Open<"k688" | "virtual_cable" | "other">;
 export type StreamMode = Open<"exclusive" | "shared" | "shared_fallback">;
-export type EngineState = Open<"starting" | "running" | "failed" | "stopped">;
+export type StreamRole = Open<"capture" | "cable" | "monitor">;
+export type EngineState = Open<"starting" | "running" | "failed" | "stopped" | "reconnecting">;
+export type MonitorAvailability = Open<"available" | "recovering" | "unavailable">;
 
 export interface AudioDevice {
   id: string;
@@ -17,7 +20,7 @@ export interface AudioDevice {
   kind: DeviceKind;
 }
 
-/** `None` device ids (null) mean automatic choice. */
+/** `null` device ids mean automatic choice. The chain values are not part of it. */
 export interface AudioSettings {
   capture_device_id: string | null;
   cable_device_id: string | null;
@@ -25,18 +28,18 @@ export interface AudioSettings {
   monitor_enabled: boolean;
   monitor_gain_db: number;
   input_gain_db: number;
-  /** Id of the factory preset the chain still matches; null once edited by hand. */
+  /** Id of the preset (`natural`, `user:<slug>`, ...) the chain still matches; null once edited. */
   preset: string | null;
 }
 
 export interface StreamInfo {
-  role: string;
+  role: StreamRole;
   device_id: string;
   device_name: string;
   mode: StreamMode;
   sample_rate: number;
   channels: number;
-  sample_format: string;
+  sample_format: Open<"float32" | "pcm24_packed" | "pcm16">;
   period_frames: number;
   buffer_frames: number;
 }
@@ -62,9 +65,15 @@ export interface LatencyEstimate {
 }
 
 export interface StreamFailure {
-  stream: string;
+  stream: StreamRole;
   hresult: number;
   description: string;
+}
+
+/** Why the engine is looking for a new session: tagged by `kind`, other fields vary. */
+export interface ReconnectReason {
+  kind: Open<"device_missing" | "device_lost" | "stream_failed" | "open_failed" | "devices_changed">;
+  [field: string]: unknown;
 }
 
 export interface EngineStatus {
@@ -86,6 +95,9 @@ export interface EngineStatus {
   capture_discontinuities: number;
   processor_latency_frames: number;
   latency: LatencyEstimate;
+  reconnect_reason: ReconnectReason | null;
+  reconnections: number;
+  monitor_availability: MonitorAvailability;
 }
 
 /** Gain reduction of a dynamics processor, positive dB (0 = idle). */
@@ -125,18 +137,106 @@ export interface AudioSnapshot {
   engine: EngineStatus | null;
   settings: AudioSettings;
   meters: ChainMeters | null;
+  /** The software mute (never persisted). */
+  muted: boolean;
+  /** The seven reorderable modules, first to last. */
+  chain_order: string[];
+  /** Whether the backend currently produces visualiser frames. */
+  visualizer: boolean;
 }
 
 /** An engine event: tagged by `type`, with variant-specific extra fields. */
 export interface AudioEvent {
-  type: string;
+  type: Open<
+    | "cable_fell_back_to_shared"
+    | "stream_error"
+    | "device_lost"
+    | "hardware_mute_changed"
+    | "reconnecting"
+    | "reconnected"
+    | "monitor_unavailable"
+    | "monitor_restored"
+    | "devices_changed"
+    | "cable_restored_to_exclusive"
+  >;
   [field: string]: unknown;
 }
 
-/** Error returned by every audio command. */
+/** Error returned by every command. */
 export interface ServiceError {
   code: string;
   message: string;
+}
+
+/* ---------------------------------- Visualiser ---------------------------------- */
+
+export interface VisualLayout {
+  sample_rate: number;
+  fft_size: number;
+  band_count: number;
+  /** `band_count + 1` edges in hertz. */
+  band_edges_hz: number[];
+  floor_db: number;
+  waveform_buckets_per_second: number;
+}
+
+/** Waveform buckets completed since the previous frame (min/max in -1..1, oldest first). */
+export interface WaveformFrame {
+  first_bucket: number;
+  min: number[];
+  max: number[];
+}
+
+export interface TapFrame {
+  /** One level per band in dBFS, already smoothed. */
+  spectrum: number[];
+  waveform: WaveformFrame;
+}
+
+export interface VisualFrame {
+  sample_rate: number;
+  input: TapFrame;
+  output: TapFrame;
+  dropped_samples: { input: number; output: number };
+}
+
+/* ------------------------------ Presets and behaviour ------------------------------ */
+
+export type PresetKind = Open<"factory" | "user">;
+
+export interface PresetEntry {
+  /** A factory id (`natural`) or `user:<slug>`. */
+  id: string;
+  kind: PresetKind;
+  /** Display name of a user preset; null for factory presets (localised from the id). */
+  name: string | null;
+}
+
+export interface BehaviorSettings {
+  start_engine_on_launch: boolean;
+  close_to_tray: boolean;
+  start_minimized: boolean;
+}
+
+export type BehaviorPatch = Partial<BehaviorSettings>;
+
+export interface AppInfo {
+  version: string;
+}
+
+/** Something the user should hear about that did not come from a command. */
+export interface AppNotice {
+  id: number;
+  code: Open<
+    | "settings_recovered"
+    | "settings_newer_version"
+    | "settings_unavailable"
+    | "engine_autostart_failed"
+    | "action_failed"
+  >;
+  backup_path: string | null;
+  reason: string | null;
+  error: ServiceError | null;
 }
 
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
@@ -147,4 +247,10 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   monitor_gain_db: 0,
   input_gain_db: 0,
   preset: null,
+};
+
+export const DEFAULT_BEHAVIOR: BehaviorSettings = {
+  start_engine_on_launch: true,
+  close_to_tray: true,
+  start_minimized: false,
 };

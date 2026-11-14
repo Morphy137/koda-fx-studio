@@ -5,7 +5,42 @@
     "version": "Version {version}"
   },
   "ui": {
-    "language": "Language"
+    "language": "Language",
+    "theme": {
+      "retro-cream": "Retro Cream",
+      "midnight-mod": "Midnight Mod",
+      "mint-soda": "Mint Soda",
+      "sunset-tape": "Sunset Tape",
+      "mono-ink": "Mono Ink"
+    },
+    "accent": {
+      "orange": "Orange",
+      "red": "Red",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple"
+    },
+    "motion": {
+      "system": "System",
+      "full": "Full",
+      "reduced": "Reduced"
+    }
+  },
+  "tray": {
+    "show_window": "Show window",
+    "hide_window": "Hide window",
+    "mute": "Mute microphone",
+    "presets": "Presets",
+    "start_engine": "Start engine",
+    "stop_engine": "Stop engine",
+    "quit": "Quit Fifine Studio",
+    "tooltip": {
+      "app": "Fifine Studio",
+      "engine_running": "Engine running",
+      "engine_stopped": "Engine stopped",
+      "muted": "Muted"
+    }
   },
   "audio": {
     "engine": {
@@ -80,7 +115,13 @@
       "stream_error": "An audio stream failed.",
       "device_lost": "An audio device was disconnected.",
       "hardware_mute_changed": "The microphone mute state changed.",
-      "unknown": "Engine event: {type}"
+      "unknown": "Engine event: {type}",
+      "reconnecting": "The engine is reconnecting.",
+      "reconnected": "The engine reconnected.",
+      "monitor_unavailable": "Monitoring is unavailable.",
+      "monitor_restored": "Monitoring is back.",
+      "devices_changed": "The device list changed.",
+      "cable_restored_to_exclusive": "The cable is exclusive again."
     },
     "error": {
       "dismiss": "Dismiss",
@@ -99,8 +140,27 @@
       "invalid_param_value": "That value is not valid: {message}",
       "unknown_preset": "That preset does not exist.",
       "not_running": "Start the audio engine first.",
-      "gate_disabled": "Switch the noise gate on first."
+      "gate_disabled": "Switch the noise gate on first.",
+      "settings_io": "Your settings could not be read or saved: {message}",
+      "invalid_chain_order": "That module order is not valid: {message}",
+      "invalid_preset_file": "That file is not a valid preset: {message}",
+      "unsupported_preset_version": "That preset was made by a newer version of Fifine Studio.",
+      "preset_file_too_large": "That preset file is too large.",
+      "invalid_preset_name": "Give the preset a name.",
+      "preset_name_conflict": "A preset with that name already exists.",
+      "preset_read_only": "Built-in presets cannot be changed.",
+      "invalid_ui_prefs": "The interface preferences could not be stored.",
+      "backend_unavailable": "The audio engine is not connected."
     },
+    "notice": {
+      "settings_recovered": "Your settings file was damaged. It was set aside as a backup and the defaults were loaded.",
+      "settings_newer_version": "Your settings were saved by a newer version of Fifine Studio. A backup was kept and what could be read was loaded.",
+      "settings_unavailable": "The settings folder is not available, so changes will not be saved.",
+      "engine_autostart_failed": "The audio engine could not start automatically.",
+      "action_failed": "The action from the tray menu could not be completed.",
+      "unknown": "Something needs your attention."
+    },
+    "preset_file_filter": "Fifine Studio preset",
     "chain": {
       "title": "Voice chain",
       "loading": "Loading controls…",
@@ -127,7 +187,7 @@
     "preset": {
       "natural": "Natural",
       "podcast": "Podcast",
-      "radio": "Radio",
+      "radio": "Broadcast",
       "gaming": "Gaming",
       "warm": "Warm"
     },
@@ -257,6 +317,298 @@
         "gain": "Gain",
         "q": "Q"
       }
+    },
+    "stream": {
+      "capture": "Microphone",
+      "cable": "Cable",
+      "monitor": "Monitor"
+    },
+    "reconnect": {
+      "device_missing": "A device is missing.",
+      "device_lost": "A device was lost.",
+      "stream_failed": "A stream failed.",
+      "open_failed": "A stream could not be opened.",
+      "devices_changed": "The devices changed.",
+      "unknown": "Reconnecting."
+    }
+  },
+  "common": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "copy": "Copy",
+    "cut": "Cut",
+    "paste": "Paste",
+    "dismiss": "Dismiss",
+    "notifications": "Notifications",
+    "retry": "Try again",
+    "save": "Save",
+    "start": "Start",
+    "stop": "Stop",
+    "type_value": "Type a value"
+  },
+  "nav": {
+    "home": "Home",
+    "voice": "Voice",
+    "effects": "Effects",
+    "soundboard": "Soundboard",
+    "mixer": "Mixer",
+    "device": "Device",
+    "settings": "Settings"
+  },
+  "titlebar": {
+    "engine": "Engine: {state}",
+    "mute": "Mute microphone",
+    "unmute": "Unmute microphone",
+    "live": "Live",
+    "muted": "Muted",
+    "hardware_muted": "Device mute",
+    "hardware_muted_hint": "The microphone's own mute button is on.",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
+  },
+  "shell": {
+    "skip": "Skip to content",
+    "content": "Page content",
+    "loading": "Loading…",
+    "sidebar": {
+      "label": "Main navigation",
+      "collapse": "Collapse sidebar",
+      "expand": "Expand sidebar",
+      "menu": "Sidebar menu"
+    },
+    "context": {
+      "label": "Quick actions"
+    },
+    "unreachable": {
+      "title": "Can't reach the audio engine",
+      "browser": "Open Fifine Studio from the desktop app to use it.",
+      "engine": "The audio service isn't answering. Try again."
+    }
+  },
+  "home": {
+    "transport": {
+      "label": "Transport"
+    },
+    "cable": {
+      "ready": "Cable ready",
+      "missing": "No cable"
+    },
+    "input": {
+      "title": "Mic input",
+      "in": "In",
+      "out": "Out",
+      "reset_clip": "Reset clip indicator"
+    },
+    "presets": {
+      "title": "Presets",
+      "custom": "Custom",
+      "save_tile": "Save current…"
+    },
+    "live": {
+      "title": "Live",
+      "lanes": "Live waveforms",
+      "spectrum": "Spectrum"
+    },
+    "lane": {
+      "input": "Mic",
+      "output": "Out"
+    },
+    "chain": {
+      "title": "Voice chain",
+      "open": "Open {module} in Voice",
+      "short": {
+        "input_gain": "Input",
+        "denoise": "Denoise",
+        "gate": "Gate",
+        "eq": "EQ",
+        "compressor": "Compressor",
+        "deesser": "De-esser",
+        "saturation": "Saturation",
+        "limiter": "Limiter",
+        "output_gain": "Output"
+      }
+    }
+  },
+  "device": {
+    "kind": {
+      "k688": "FIFINE K688",
+      "virtual_cable": "Virtual cable",
+      "other": "Audio device"
+    },
+    "k688": {
+      "title": "FIFINE K688",
+      "detected": "Detected",
+      "missing": "Not found",
+      "unmuted": "Mic on",
+      "modes": "Stream modes"
+    },
+    "gain": {
+      "title": "Input gain",
+      "hint": "Aim for the green zone."
+    },
+    "gauge_label": "Input level",
+    "diag": {
+      "title": "Diagnostics",
+      "chain_latency": "Chain latency",
+      "underruns": "Underruns",
+      "overruns": "Overruns",
+      "reconnections": "Reconnections",
+      "no_events": "Nothing yet."
+    }
+  },
+  "presets": {
+    "apply": "Apply",
+    "rename": "Rename",
+    "overwrite": "Overwrite with current",
+    "export": "Export…",
+    "delete": "Delete",
+    "import": "Import preset",
+    "save_title": "Save current as…",
+    "rename_title": "Rename preset",
+    "name_label": "Name",
+    "name_placeholder": "My voice",
+    "saved": "Saved “{name}”",
+    "renamed": "Renamed to “{name}”",
+    "overwrite_title": "Overwrite “{name}”?",
+    "overwrite_message": "The preset will take the current voice settings.",
+    "overwritten": "Updated “{name}”",
+    "delete_title": "Delete “{name}”?",
+    "delete_message": "This can't be undone.",
+    "deleted": "Deleted “{name}”",
+    "exported": "Exported to {path}",
+    "imported": "Imported “{name}”"
+  },
+  "settings": {
+    "theme": "Theme",
+    "accent": "Accent",
+    "motion": "Motion",
+    "tabs": {
+      "appearance": "Look",
+      "language": "Language",
+      "behavior": "Behavior",
+      "presets": "Presets",
+      "about": "About"
+    },
+    "language": {
+      "name": {
+        "en": "English",
+        "es": "Español"
+      }
+    },
+    "behavior": {
+      "start_engine": "Start engine on launch",
+      "close_to_tray": "Close to tray",
+      "start_minimized": "Start minimized"
+    },
+    "presets": {
+      "empty_title": "No saved presets",
+      "empty_hint": "Save your current voice to see it here.",
+      "active": "Active"
+    },
+    "about": {
+      "quit": "Quit",
+      "dev": "Developer galleries",
+      "gallery_primitives": "Primitives",
+      "gallery_audio": "Audio controls"
+    }
+  },
+  "soon": {
+    "badge": "Coming soon",
+    "effects": {
+      "title": "Voice effects",
+      "description": "Playful voice changers: pitch, robot, radio and more."
+    },
+    "soundboard": {
+      "title": "Soundboard",
+      "description": "Trigger your sounds with a tap or a hotkey."
+    },
+    "mixer": {
+      "title": "Mixer",
+      "description": "Balance your voice, music and sounds on one board."
+    }
+  },
+  "voice": {
+    "advanced": "Advanced",
+    "strip": {
+      "label": "Voice chain",
+      "hint": "Drag a module to reorder it, or pick it up with Space, move it with the arrow keys and drop it with Space.",
+      "item": "{module}, {state}, position {position} of {total}"
+    },
+    "state": {
+      "on": "on",
+      "off": "off"
+    },
+    "announce": {
+      "pickup": "Picked up {module}, position {position} of {total}.",
+      "move": "{module}, position {position} of {total}.",
+      "drop": "Dropped {module} at position {position} of {total}.",
+      "cancel": "Move cancelled. {module} stays at position {position} of {total}."
+    },
+    "menu": {
+      "enable": "Switch on",
+      "disable": "Switch off",
+      "reset": "Reset to defaults",
+      "move_left": "Move left",
+      "move_right": "Move right"
+    },
+    "editor": {
+      "bypassed": "Bypassed",
+      "reset": "Reset to defaults"
+    },
+    "gain": {
+      "signal": "Signal"
+    },
+    "output": {
+      "hint": "Aim for about −16 LUFS"
+    },
+    "gate": {
+      "level": "Level",
+      "listening": "Stay quiet…",
+      "floor": "Floor {value} dB"
+    },
+    "compressor": {
+      "curve": "Transfer curve"
+    },
+    "saturation": {
+      "curve": "Waveshaper"
+    },
+    "deesser": {
+      "listen": "Listen",
+      "listen_warning": "Output is the sibilance band only"
+    },
+    "limiter": {
+      "peak": "Peak"
+    },
+    "eq": {
+      "flatten": "Flatten",
+      "flatten_title": "Flatten the equalizer?",
+      "flatten_message": "Every band gain goes back to 0 dB.",
+      "reset_band": "Reset band"
+    },
+    "stopped": {
+      "hint": "The engine is stopped. Settings are kept and apply as soon as it starts."
+    },
+    "short": {
+      "gain_reduction": "Reduction",
+      "gain_db": "Gain",
+      "mix": "Mix",
+      "attenuation_limit_db": "Max cut",
+      "threshold_db": "Threshold",
+      "ratio": "Ratio",
+      "makeup_db": "Makeup",
+      "knee_db": "Knee",
+      "attack_ms": "Attack",
+      "release_ms": "Release",
+      "hold_ms": "Hold",
+      "range_db": "Range",
+      "hysteresis_db": "Hysteresis",
+      "frequency_hz": "Freq",
+      "drive_db": "Drive",
+      "output_db": "Trim",
+      "ceiling_db": "Ceiling",
+      "q": "Q"
     }
   }
 }

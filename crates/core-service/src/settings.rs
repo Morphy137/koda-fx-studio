@@ -8,6 +8,7 @@ use crate::modules::INPUT_GAIN_PARAM_ID;
 use crate::params::ParamValue;
 use crate::presets::{self, DEFAULT_PRESET_ID};
 use crate::registry::{ParamMap, registry};
+use crate::storage::user_presets::is_user_preset_id;
 
 /// Lowest input gain offered to the user.
 pub const MIN_INPUT_GAIN_DB: f32 = -24.0;
@@ -49,7 +50,8 @@ pub struct AudioSettings {
     pub input_gain_db: f32,
     /// Parameter values of the voice chain; empty when a snapshot omits them.
     pub chain: ParamMap,
-    /// The factory preset the chain still matches, cleared by any manual change.
+    /// The preset (a factory id, or `user:<slug>`) the chain still matches, cleared by any
+    /// manual change.
     pub preset: Option<String>,
 }
 
@@ -71,7 +73,8 @@ impl Default for AudioSettings {
 impl AudioSettings {
     /// A copy that is valid: gains inside their ranges, the chain complete (unknown ids dropped,
     /// missing or malformed values at their defaults, floats clamped), the input gain mirror in
-    /// sync with the chain and an unknown preset forgotten.
+    /// sync with the chain and a preset id that is neither factory nor user-shaped forgotten.
+    /// (Whether a user preset still exists is the service's business.)
     pub fn sanitized(&self) -> Self {
         let chain = registry().sanitize(&self.chain);
         let input_gain_db = chain
@@ -85,7 +88,7 @@ impl AudioSettings {
             preset: self
                 .preset
                 .clone()
-                .filter(|preset| presets::is_preset(preset)),
+                .filter(|preset| presets::is_preset(preset) || is_user_preset_id(preset)),
             ..self.clone()
         }
     }

@@ -1,0 +1,73 @@
+/* Layout helpers for the developer gallery only. */
+.g-page {
+  min-height: 100vh;
+  padding: 0 var(--s-5) var(--s-8);
+}
+
+.g-content {
+  display: grid;
+  gap: var(--s-5);
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.g-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.g-col {
+  display: grid;
+  gap: var(--s-3);
+  align-content: start;
+}
+
+.g-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--s-5);
+  align-items: start;
+}
+
+.g-label {
+  margin-bottom: var(--s-2);
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.g-box {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+}
+
+.g-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--s-3);
+}
+
+.g-icon {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-1);
+  padding: var(--s-3) var(--s-1);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+
+.g-icon :global(svg) {
+  color: var(--ink);
+}

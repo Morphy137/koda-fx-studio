@@ -1,0 +1,299 @@
+/*
+ * Fifine Studio base layer: reset, typography helpers, scrollbars, focus ring,
+ * and the shared "slab" pattern (a coloured block sitting on a harder-edged,
+ * darker block that it can be pushed down onto). Import after tokens.css.
+ */
+
+/* ---------------------------------- Reset ---------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--fs-md);
+  /* Chrome (window furniture, labels) is not selectable; inputs and .selectable are. */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  overflow-wrap: break-word;
+}
+
+img,
+svg,
+canvas,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+ul[role="list"],
+ol[role="list"] {
+  list-style: none;
+  padding: 0;
+}
+
+input,
+textarea,
+.selectable,
+.selectable * {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input,
+textarea {
+  cursor: text;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ---------------------------------- Type ---------------------------------- */
+.display,
+.display-sm,
+.display-lg {
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-weight: 700;
+  letter-spacing: var(--display-tracking);
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+
+.display-sm {
+  font-size: var(--fs-md);
+}
+
+.display {
+  font-size: var(--fs-xl);
+}
+
+.display-lg {
+  font-size: var(--fs-2xl);
+}
+
+.eyebrow {
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.text-soft {
+  color: var(--ink-soft);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ------------------------------ Focus indicator ------------------------------ */
+/* Low specificity so a component can compose the ring with its own shadow. */
+:where(:focus-visible) {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+:where(input, textarea):focus-visible {
+  box-shadow: none;
+}
+
+/* -------------------------------- Scrollbars -------------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-faint) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* A pill thumb inset by a transparent border so it floats in the gutter. */
+::-webkit-scrollbar-thumb {
+  background: var(--ink-faint);
+  background-clip: padding-box;
+  border: 4px solid transparent;
+  border-radius: var(--r-pill);
+  min-height: 40px;
+  min-width: 40px;
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-soft);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: var(--accent);
+  background-clip: padding-box;
+}
+
+/* ------------------------------ Disabled hatching ------------------------------ */
+/* Quiet tint plus diagonal hatching instead of plain opacity. */
+.hatched {
+  /* !important: a disabled look must beat any component fill. */
+  background-color: var(--track-off) !important;
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--ink) 14%, transparent) 5px 8px
+  ) !important;
+  color: var(--ink-faint) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+/* ----------------------------------- Slab ----------------------------------- */
+/*
+ * Set --c / --c-deep / --on-c (see hue.ts) or --shade on the element.
+ * --push is 0 at rest, 1 when pressed (see the `press` action in motion.ts),
+ * and slightly negative on hover so the slab lifts off its shadow.
+ */
+.slab {
+  --lift: var(--lift-2);
+  --shade: var(--c-deep, var(--shadow-color));
+  --push: 0;
+  transform: translateY(calc(var(--push) * var(--lift)));
+  box-shadow: 0 calc((1 - var(--push)) * var(--lift)) 0 var(--shade);
+  transition:
+    transform var(--dur-3) var(--ease-spring),
+    box-shadow var(--dur-3) var(--ease-spring),
+    background-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out);
+  will-change: transform;
+}
+
+.slab:where(:hover):not(:disabled, [aria-disabled="true"], [data-pressed="true"]) {
+  --push: -0.25;
+}
+
+.slab[data-pressed="true"]:not(:disabled, [aria-disabled="true"]) {
+  --push: 1;
+  transition-duration: var(--dur-1), var(--dur-1), var(--dur-2), var(--dur-2);
+  transition-timing-function: var(--ease-out);
+}
+
+.slab:focus-visible {
+  box-shadow:
+    var(--focus-ring),
+    0 calc((1 - var(--push)) * var(--lift)) 0 var(--shade);
+}
+
+.slab:disabled,
+.slab[aria-disabled="true"] {
+  --push: 0;
+  transform: none;
+}
+
+/* Unattached hover lift for non-slab surfaces (see `hoverLift` in motion.ts). */
+.liftable {
+  transition: transform var(--dur-3) var(--ease-spring);
+}
+
+.liftable[data-hover="true"] {
+  transform: translateY(calc(var(--lift-1) * -1));
+}
+
+/* ------------------------------ Theme switch fade ------------------------------ */
+/* Present only for a moment while the theme changes, never permanently. */
+html[data-theme-switching],
+html[data-theme-switching] *,
+html[data-theme-switching] *::before,
+html[data-theme-switching] *::after {
+  transition:
+    background-color var(--dur-3) var(--ease-in-out),
+    color var(--dur-3) var(--ease-in-out),
+    fill var(--dur-3) var(--ease-in-out),
+    stroke var(--dur-3) var(--ease-in-out),
+    box-shadow var(--dur-3) var(--ease-in-out) !important;
+}
+
+/* ------------------------------- Shared keyframes ------------------------------- */
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ui-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}

@@ -1,0 +1,756 @@
+// Simulated backend for `npm run dev` in a plain browser (no Tauri): the same commands and events as
+// the Rust service, with a believable engine behind them. It is only ever imported dynamically
+// from `backend.ts` under `import.meta.env.DEV`, so it never reaches a production bundle.
+//
+// Persistence in `localStorage` (key `fs.mock.state`): device selection, parameter values, the
+// active preset and chain order, user presets, behaviour switches and the UI preferences object.
+// Handy from the browser console: `window.__fsMock` (see `installDevTools`).
+import type { ParamDescriptor, ParamValue, ParamValues } from "../params";
+import type {
+  AppNotice,
+  AudioEvent,
+  AudioSettings,
+  AudioSnapshot,
+  BehaviorSettings,
+  EngineState,
+  EngineStatus,
+  PresetEntry,
+  ReconnectReason,
+  ServiceError,
+  StreamInfo,
+  StreamMode,
+  VisualFrame,
+  VisualLayout,
+} from "../types";
+import { DEFAULT_BEHAVIOR } from "../types";
+import {
+  DEFAULT_CHAIN_ORDER,
+  DEFAULT_PRESET_ID,
+  FACTORY_PRESET_IDS,
+  FACTORY_PRESETS,
+  MOCK_DEVICES,
+  PRESERVED_PARAM_IDS,
+  buildDescriptors,
+  defaultValues,
+} from "./fixtures";
+import { bandsFrom, responseDb } from "./eq";
+import { SignalSimulator, type SimControls, type SimOutput } from "./signal";
+
+type Handler = (payload: never) => void;
+type Args = Record<string, unknown>;
+
+const STORAGE_KEY = "fs.mock.state";
+const APP_VERSION = "0.1.0 (mock)";
+const RUNNING_TICK_MS = 33;
+const STOPPED_TICK_MS = 500;
+const START_DELAY_MS = 250;
+const RECONNECT_MS = 900;
+const SAVE_DEBOUNCE_MS = 300;
+const HARDWARE_MUTE_MIN_GAP_MS = 45_000;
+const HARDWARE_MUTE_GAP_SPREAD_MS = 45_000;
+const HARDWARE_MUTE_DURATION_MS = 6_000;
+const MONITOR_GAIN_MIN_DB = -60;
+const MONITOR_GAIN_MAX_DB = 12;
+const LEARN_MARGIN_DB = 7;
+const GATE_THRESHOLD_ID = "gate.threshold_db";
+const MAX_PREFS_BYTES = 64 * 1024;
+const SAMPLE_RATE = 48_000;
+const BAND_COUNT = 48;
+const BAND_MIN_HZ = 40;
+const BAND_MAX_HZ = 20_000;
+const SILENCE_FLOOR_DB = -90;
+const BUCKETS_PER_SECOND = 100;
+const FFT_SIZE = 2048;
+const CABLE_NAME_MARKER = "CABLE";
+const PERIOD_FRAMES = 480;
+const FAILED_HRESULT = 0x88890004;
+const USER_PRESET_PREFIX = "user:";
+
+interface UserPreset {
+  id: string;
+  name: string;
+  values: Record<string, ParamValue>;
+  chain_order: string[];
+}
+
+interface Persisted {
+  settings: AudioSettings;
+  values: Record<string, ParamValue>;
+  preset: string | null;
+  chainOrder: string[];
+  userPresets: UserPreset[];
+  behavior: BehaviorSettings;
+  uiPrefs: Record<string, unknown>;
+}
+
+const fail = (code: string, message = code): ServiceError => ({ code, message });
+
+function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export class MockBackend {
+  #descriptors: ParamDescriptor[] = buildDescriptors();
+  #byId = new Map(this.#descriptors.map((entry) => [entry.id, entry]));
+  #state: Persisted = this.#load();
+  #listeners = new Map<string, Set<Handler>>();
+  #sim = new SignalSimulator();
+  #notices: AppNotice[] = [];
+
+  #running: boolean;
+  #engineState: EngineState;
+  #muted = false;
+  #hardwareMuted = false;
+  #cableMode: StreamMode = "exclusive";
+  #visualizer = false;
+  #reconnections = 0;
+  #reason: ReconnectReason | null = null;
+  #gateLearning = false;
+  #learnedFloor: number | null = null;
+  #learnSamples: number[] = [];
+  #last: SimOutput | null = null;
+  #lastTick = performance.now();
+  #tickTimer: ReturnType<typeof setTimeout> | undefined;
+  #saveTimer: ReturnType<typeof setTimeout> | undefined;
+  #hardwareTimer: ReturnType<typeof setTimeout> | undefined;
+  #autoHardwareMute = true;
+  #noticeId = 0;
+
+  constructor() {
+    this.#running = this.#state.behavior.start_engine_on_launch;
+    this.#engineState = this.#running ? "running" : "stopped";
+    this.#tick();
+    this.#scheduleHardwareMute();
+    this.#installDevTools();
+  }
+
+  /* ----------------------------------- transport ----------------------------------- */
+
+  async invoke<T>(command: string, args: Args = {}): Promise<T> {
+    const handler = this.#commands()[command];
+    if (!handler) throw fail("audio.unknown_command", `Unknown command ${command}`);
+    return structuredClone(handler(args)) as T;
+  }
+
+  async listen<T>(event: string, handler: (payload: T) => void): Promise<() => void> {
+    const set = this.#listeners.get(event) ?? new Set<Handler>();
+    set.add(handler as Handler);
+    this.#listeners.set(event, set);
+    return () => set.delete(handler as Handler);
+  }
+
+  #emit(event: string, payload: unknown): void {
+    this.#listeners.get(event)?.forEach((handler) => handler(payload as never));
+  }
+
+  /* ------------------------------------ commands ------------------------------------ */
+
+  #commands(): Record<string, (args: Args) => unknown> {
+    return {
+      app_info: () => ({ version: APP_VERSION }),
+      app_quit: () => console.info("[mock] app_quit"),
+
+      audio_list_devices: () => MOCK_DEVICES,
+      audio_start: () => this.#start(),
+      audio_stop: () => this.#stop(),
+      audio_snapshot: () => this.#snapshot(),
+      audio_apply_settings: (args) => this.#applySettings(args.settings as AudioSettings),
+      audio_set_monitor_enabled: (args) => this.#patchSettings({ monitor_enabled: Boolean(args.enabled) }),
+      audio_set_monitor_gain_db: (args) =>
+        this.#patchSettings({
+          monitor_gain_db: Math.min(MONITOR_GAIN_MAX_DB, Math.max(MONITOR_GAIN_MIN_DB, Number(args.gainDb))),
+        }),
+      audio_set_input_gain_db: (args) => {
+        this.#setValue("input_gain.gain_db", Number(args.gainDb));
+        return this.#settings();
+      },
+      audio_set_muted: (args) => {
+        this.#muted = Boolean(args.muted);
+        return this.#muted;
+      },
+
+      audio_describe_params: () => this.#descriptors,
+      audio_param_values: () => this.#paramValues(),
+      audio_set_param: (args) => {
+        const stored = this.#setValue(String(args.id), args.value as ParamValue);
+        this.#state.preset = null;
+        this.#queueSave();
+        return stored;
+      },
+      audio_set_params: (args) => {
+        const changes = args.changes as Record<string, ParamValue>;
+        Object.entries(changes).forEach(([id, value]) => this.#setValue(id, value));
+        this.#state.preset = null;
+        this.#queueSave();
+        return this.#paramValues();
+      },
+      audio_get_chain_order: () => this.#state.chainOrder,
+      audio_set_chain_order: (args) => this.#setChainOrder(args.order as string[]),
+      audio_gate_learn: (args) => this.#gateLearn(Boolean(args.learning)),
+      audio_eq_response: (args) => responseDb(bandsFrom(this.#controls()), args.frequencies as number[]),
+
+      audio_set_visualizer: (args) => {
+        const enabled = Boolean(args.enabled);
+        if (enabled && !this.#visualizer) this.#sim.resetVisual();
+        this.#visualizer = enabled;
+      },
+      audio_visual_layout: () => this.#visualLayout(),
+
+      audio_presets_list: () => this.#presetEntries(),
+      audio_list_presets: () => [...FACTORY_PRESET_IDS],
+      audio_apply_preset: (args) => this.#applyPreset(String(args.id)),
+      audio_preset_save: (args) => this.#savePreset(String(args.name)),
+      audio_preset_overwrite: (args) => this.#overwritePreset(String(args.id)),
+      audio_preset_rename: (args) => this.#renamePreset(String(args.id), String(args.name)),
+      audio_preset_delete: (args) => this.#deletePreset(String(args.id)),
+      audio_preset_export: (args) => this.#exportPreset(String(args.id)),
+      audio_preset_import: () => this.#importPreset(),
+
+      behavior_get: () => this.#state.behavior,
+      behavior_update: (args) => {
+        this.#state.behavior = { ...this.#state.behavior, ...(args.patch as Partial<BehaviorSettings>) };
+        this.#queueSave();
+        return this.#state.behavior;
+      },
+      ui_prefs_get: () => this.#state.uiPrefs,
+      ui_prefs_set: (args) => this.#setUiPrefs(args.value),
+      app_notices: () => this.#notices,
+    };
+  }
+
+  /* ----------------------------------- engine state ----------------------------------- */
+
+  #start(): AudioSnapshot {
+    if (!this.#running) {
+      this.#running = true;
+      this.#engineState = "starting";
+      setTimeout(() => {
+        if (this.#running && this.#engineState === "starting") this.#engineState = "running";
+      }, START_DELAY_MS);
+    }
+    return this.#snapshot();
+  }
+
+  #stop(): AudioSnapshot {
+    this.#running = false;
+    this.#engineState = "stopped";
+    this.#last = null;
+    this.#gateLearning = false;
+    return this.#snapshot();
+  }
+
+  /** A device change restarts a running engine: it reports reconnecting, then running again. */
+  #restart(reason: ReconnectReason): void {
+    if (!this.#running) return;
+    this.#engineState = "reconnecting";
+    this.#reason = reason;
+    this.#emit("audio://event", { type: "reconnecting", reason } satisfies AudioEvent);
+    setTimeout(() => {
+      if (!this.#running) return;
+      this.#engineState = "running";
+      this.#reason = null;
+      this.#reconnections += 1;
+      this.#emit("audio://event", { type: "reconnected" } satisfies AudioEvent);
+    }, RECONNECT_MS);
+  }
+
+  #settings(): AudioSettings {
+    return {
+      ...this.#state.settings,
+      input_gain_db: Number(this.#state.values["input_gain.gain_db"]),
+      preset: this.#state.preset,
+    };
+  }
+
+  #patchSettings(patch: Partial<AudioSettings>): AudioSettings {
+    this.#state.settings = { ...this.#state.settings, ...patch };
+    this.#queueSave();
+    return this.#settings();
+  }
+
+  #applySettings(requested: AudioSettings): AudioSettings {
+    const find = (id: string | null) => (id === null ? undefined : MOCK_DEVICES.find((device) => device.id === id));
+    for (const id of [requested.capture_device_id, requested.cable_device_id, requested.monitor_device_id]) {
+      if (id !== null && !find(id)) throw fail("audio.device_not_found");
+    }
+    if (find(requested.monitor_device_id)?.name.includes(CABLE_NAME_MARKER)) throw fail("audio.monitor_is_cable");
+    const changed =
+      requested.capture_device_id !== this.#state.settings.capture_device_id ||
+      requested.cable_device_id !== this.#state.settings.cable_device_id ||
+      requested.monitor_device_id !== this.#state.settings.monitor_device_id;
+    this.#patchSettings({
+      capture_device_id: requested.capture_device_id,
+      cable_device_id: requested.cable_device_id,
+      monitor_device_id: requested.monitor_device_id,
+      monitor_enabled: requested.monitor_enabled,
+      monitor_gain_db: requested.monitor_gain_db,
+    });
+    if (changed) this.#restart({ kind: "devices_changed" });
+    return this.#settings();
+  }
+
+  #deviceName(id: string | null, flow: "capture" | "render", prefer?: (name: string) => boolean): string {
+    const chosen = MOCK_DEVICES.find((device) => device.id === id);
+    if (chosen) return chosen.name;
+    const candidates = MOCK_DEVICES.filter((device) => device.flow === flow);
+    return (candidates.find((device) => prefer?.(device.name)) ?? candidates.find((device) => device.is_default) ?? candidates[0]).name;
+  }
+
+  #stream(
+    role: "capture" | "cable" | "monitor",
+    deviceId: string | null,
+    name: string,
+    mode: StreamMode,
+    format: StreamInfo["sample_format"],
+    channels: number,
+  ): StreamInfo {
+    return {
+      role,
+      device_id: deviceId ?? `auto:${role}`,
+      device_name: name,
+      mode,
+      sample_rate: SAMPLE_RATE,
+      channels,
+      sample_format: format,
+      period_frames: PERIOD_FRAMES,
+      buffer_frames: role === "cable" ? 960 : 1440,
+    };
+  }
+
+  #engineStatus(): EngineStatus {
+    const settings = this.#state.settings;
+    const last = this.#last;
+    const alive = this.#engineState === "running";
+    const path = (underruns: number) => ({
+      primed: alive,
+      ring_fill_frames: alive ? 960 + Math.random() * 24 : 0,
+      resample_ratio: 1.00002,
+      underruns,
+      underrun_frames: underruns * 480,
+      overrun_frames: 0,
+    });
+    return {
+      state: this.#engineState,
+      failure:
+        this.#engineState === "failed"
+          ? { stream: "capture", hresult: FAILED_HRESULT, description: "The audio processor was lost." }
+          : null,
+      capture: this.#stream(
+        "capture",
+        settings.capture_device_id,
+        this.#deviceName(settings.capture_device_id, "capture", (name) => name.includes("K688")),
+        "shared",
+        "float32",
+        1,
+      ),
+      cable: this.#stream(
+        "cable",
+        settings.cable_device_id,
+        this.#deviceName(settings.cable_device_id, "render", (name) => name.includes(CABLE_NAME_MARKER)),
+        this.#cableMode,
+        "pcm24_packed",
+        2,
+      ),
+      monitor: settings.monitor_enabled
+        ? this.#stream(
+            "monitor",
+            settings.monitor_device_id,
+            this.#deviceName(settings.monitor_device_id, "render", (name) => !name.includes(CABLE_NAME_MARKER)),
+            "shared",
+            "float32",
+            2,
+          )
+        : null,
+      monitor_available: true,
+      monitor_enabled: settings.monitor_enabled,
+      monitor_stream_open: settings.monitor_enabled,
+      monitor_gain_db: settings.monitor_gain_db,
+      input: { peak: last?.inputPeak ?? 0, rms: last?.inputRms ?? 0 },
+      output: { peak: last?.outputPeak ?? 0, rms: last?.outputRms ?? 0 },
+      hardware_muted: this.#hardwareMuted,
+      cable_path: path(this.#reconnections > 0 ? 1 : 0),
+      monitor_path: path(0),
+      captured_frames: Math.round(performance.now() * (SAMPLE_RATE / 1000)),
+      capture_discontinuities: 0,
+      processor_latency_frames: this.#flag("denoise.enabled") ? 480 : 0,
+      latency: {
+        cable_ms: alive ? 21.5 : null,
+        monitor_ms: alive && settings.monitor_enabled ? 18.2 : null,
+      },
+      reconnect_reason: this.#reason,
+      reconnections: this.#reconnections,
+      monitor_availability: alive ? "available" : "unavailable",
+    };
+  }
+
+  #snapshot(): AudioSnapshot {
+    const running = this.#running;
+    return {
+      running,
+      engine: running ? this.#engineStatus() : null,
+      settings: this.#settings(),
+      meters: running && this.#last ? { ...this.#last.meters, gate: { ...this.#last.meters.gate, learned_floor_db: this.#learnedFloor } } : null,
+      muted: this.#muted,
+      chain_order: this.#state.chainOrder,
+      visualizer: this.#visualizer,
+    };
+  }
+
+  #visualLayout(): VisualLayout {
+    const ratio = BAND_MAX_HZ / BAND_MIN_HZ;
+    return {
+      sample_rate: SAMPLE_RATE,
+      fft_size: FFT_SIZE,
+      band_count: BAND_COUNT,
+      band_edges_hz: Array.from({ length: BAND_COUNT + 1 }, (_, index) => BAND_MIN_HZ * Math.pow(ratio, index / BAND_COUNT)),
+      floor_db: SILENCE_FLOOR_DB,
+      waveform_buckets_per_second: BUCKETS_PER_SECOND,
+    };
+  }
+
+  /* ----------------------------------- simulation loop ----------------------------------- */
+
+  #controls(): SimControls {
+    return {
+      value: (id) => Number(this.#state.values[id]),
+      flag: (id) => this.#state.values[id] === true,
+      choice: (id) => String(this.#state.values[id]),
+      muted: this.#muted,
+      hardwareMuted: this.#hardwareMuted,
+      gateLearning: this.#gateLearning,
+    };
+  }
+
+  #flag(id: string): boolean {
+    return this.#state.values[id] === true;
+  }
+
+  #tick = (): void => {
+    const now = performance.now();
+    const dtMs = Math.min(now - this.#lastTick, 250);
+    this.#lastTick = now;
+    const alive = this.#running && this.#engineState === "running";
+    let frame: VisualFrame | null = null;
+    if (alive) {
+      const wantVisual = this.#visualizer;
+      const output = this.#sim.step(dtMs, this.#controls(), wantVisual);
+      this.#last = output;
+      frame = output.visual;
+      if (this.#gateLearning) this.#learnSamples.push(output.roomNoiseDb);
+    }
+    this.#emit("audio://snapshot", this.#snapshot());
+    if (frame) this.#emit("audio://visual", frame);
+    this.#tickTimer = setTimeout(this.#tick, this.#running ? RUNNING_TICK_MS : STOPPED_TICK_MS);
+  };
+
+  #scheduleHardwareMute(): void {
+    clearTimeout(this.#hardwareTimer);
+    if (!this.#autoHardwareMute) return;
+    const wait = HARDWARE_MUTE_MIN_GAP_MS + Math.random() * HARDWARE_MUTE_GAP_SPREAD_MS;
+    this.#hardwareTimer = setTimeout(() => {
+      this.setHardwareMuted(true);
+      setTimeout(() => this.setHardwareMuted(false), HARDWARE_MUTE_DURATION_MS);
+      this.#scheduleHardwareMute();
+    }, wait);
+  }
+
+  setHardwareMuted(muted: boolean): void {
+    if (this.#hardwareMuted === muted) return;
+    this.#hardwareMuted = muted;
+    this.#emit("audio://event", { type: "hardware_mute_changed", muted } satisfies AudioEvent);
+  }
+
+  /* ------------------------------------ parameters ------------------------------------ */
+
+  #setValue(id: string, value: ParamValue): ParamValue {
+    const descriptor = this.#byId.get(id);
+    if (!descriptor) throw fail("audio.unknown_param", id);
+    let stored: ParamValue;
+    if (descriptor.kind === "float") {
+      if (typeof value !== "number" || !Number.isFinite(value)) throw fail("audio.invalid_param_value", id);
+      stored = Math.min(descriptor.max, Math.max(descriptor.min, value));
+    } else if (descriptor.kind === "bool") {
+      if (typeof value !== "boolean") throw fail("audio.invalid_param_value", id);
+      stored = value;
+    } else {
+      if (typeof value !== "string" || !descriptor.options.includes(value)) throw fail("audio.invalid_param_value", id);
+      stored = value;
+    }
+    this.#state.values[id] = stored;
+    this.#queueSave();
+    return stored;
+  }
+
+  #paramValues(): ParamValues {
+    return { values: { ...this.#state.values }, preset: this.#state.preset, chain_order: [...this.#state.chainOrder] };
+  }
+
+  #emitParams(): void {
+    this.#emit("audio://params", this.#paramValues());
+  }
+
+  #setChainOrder(order: string[]): ParamValues {
+    const valid = order.length === DEFAULT_CHAIN_ORDER.length && DEFAULT_CHAIN_ORDER.every((id) => order.includes(id));
+    if (!valid) throw fail("audio.invalid_chain_order", order.join(","));
+    this.#state.chainOrder = [...order];
+    this.#state.preset = null;
+    this.#queueSave();
+    return this.#paramValues();
+  }
+
+  #gateLearn(learning: boolean): void {
+    if (learning) {
+      if (!this.#running) throw fail("audio.not_running");
+      if (!this.#flag("gate.enabled")) throw fail("audio.gate_disabled");
+      this.#learnSamples = [];
+      this.#gateLearning = true;
+      return;
+    }
+    if (!this.#gateLearning) return;
+    this.#gateLearning = false;
+    const samples = this.#learnSamples;
+    if (samples.length === 0) return;
+    this.#learnedFloor = samples.reduce((sum, level) => sum + level, 0) / samples.length;
+    this.#setValue(GATE_THRESHOLD_ID, this.#learnedFloor + LEARN_MARGIN_DB);
+    this.#state.preset = null;
+    this.#emitParams();
+  }
+
+  /* ------------------------------------- presets ------------------------------------- */
+
+  #presetValues(id: string): { values: Record<string, ParamValue>; chainOrder: string[] } {
+    if (id.startsWith(USER_PRESET_PREFIX)) {
+      const user = this.#state.userPresets.find((preset) => preset.id === id);
+      if (!user) throw fail("audio.unknown_preset", id);
+      return { values: { ...this.#state.values, ...user.values }, chainOrder: [...user.chain_order] };
+    }
+    const factory = FACTORY_PRESETS[id];
+    if (!factory) throw fail("audio.unknown_preset", id);
+    return {
+      values: { ...defaultValues(this.#descriptors), ...factory, ...this.#preserved() },
+      chainOrder: [...DEFAULT_CHAIN_ORDER],
+    };
+  }
+
+  #preserved(): Record<string, ParamValue> {
+    return Object.fromEntries(PRESERVED_PARAM_IDS.map((id) => [id, this.#state.values[id]]));
+  }
+
+  #applyPreset(id: string): ParamValues {
+    const { values, chainOrder } = this.#presetValues(id);
+    this.#state.values = values;
+    this.#state.chainOrder = chainOrder;
+    this.#state.preset = id;
+    this.#queueSave();
+    return this.#paramValues();
+  }
+
+  #presetEntries(): PresetEntry[] {
+    return [
+      ...FACTORY_PRESET_IDS.map((id): PresetEntry => ({ id, kind: "factory", name: null })),
+      ...this.#state.userPresets.map((preset): PresetEntry => ({ id: preset.id, kind: "user", name: preset.name })),
+    ];
+  }
+
+  #currentPresetValues(): Record<string, ParamValue> {
+    const values = { ...this.#state.values };
+    PRESERVED_PARAM_IDS.forEach((id) => delete values[id]);
+    return values;
+  }
+
+  #validName(name: string, ignoreId?: string): { name: string; id: string } {
+    const trimmed = name.trim();
+    const slug = slugify(trimmed);
+    if (!slug) throw fail("audio.invalid_preset_name");
+    const id = `${USER_PRESET_PREFIX}${slug}`;
+    if (id !== ignoreId && this.#state.userPresets.some((preset) => preset.id === id)) {
+      throw fail("audio.preset_name_conflict", trimmed);
+    }
+    return { name: trimmed, id };
+  }
+
+  #savePreset(name: string): PresetEntry {
+    const valid = this.#validName(name);
+    this.#state.userPresets.push({
+      id: valid.id,
+      name: valid.name,
+      values: this.#currentPresetValues(),
+      chain_order: [...this.#state.chainOrder],
+    });
+    this.#state.preset = valid.id;
+    this.#queueSave();
+    this.#emitParams();
+    return { id: valid.id, kind: "user", name: valid.name };
+  }
+
+  #userPreset(id: string): UserPreset {
+    if (!id.startsWith(USER_PRESET_PREFIX)) {
+      if (FACTORY_PRESETS[id]) throw fail("audio.preset_read_only", id);
+      throw fail("audio.unknown_preset", id);
+    }
+    const preset = this.#state.userPresets.find((entry) => entry.id === id);
+    if (!preset) throw fail("audio.unknown_preset", id);
+    return preset;
+  }
+
+  #overwritePreset(id: string): PresetEntry {
+    const preset = this.#userPreset(id);
+    preset.values = this.#currentPresetValues();
+    preset.chain_order = [...this.#state.chainOrder];
+    this.#state.preset = id;
+    this.#queueSave();
+    this.#emitParams();
+    return { id, kind: "user", name: preset.name };
+  }
+
+  #renamePreset(id: string, name: string): PresetEntry {
+    const preset = this.#userPreset(id);
+    const valid = this.#validName(name, id);
+    if (this.#state.preset === id) this.#state.preset = valid.id;
+    preset.id = valid.id;
+    preset.name = valid.name;
+    this.#queueSave();
+    this.#emitParams();
+    return { id: valid.id, kind: "user", name: valid.name };
+  }
+
+  #deletePreset(id: string): void {
+    this.#userPreset(id);
+    this.#state.userPresets = this.#state.userPresets.filter((preset) => preset.id !== id);
+    if (this.#state.preset === id) this.#state.preset = null;
+    this.#queueSave();
+    this.#emitParams();
+  }
+
+  #exportPreset(id: string): string {
+    const name = id.startsWith(USER_PRESET_PREFIX) ? this.#userPreset(id).name : id;
+    return `C:\\Users\\Mock\\Documents\\${slugify(name)}.fifine-preset.json`;
+  }
+
+  #importPreset(): PresetEntry {
+    let index = 1;
+    let name = "Imported preset";
+    while (this.#state.userPresets.some((preset) => preset.id === `${USER_PRESET_PREFIX}${slugify(name)}`)) {
+      index += 1;
+      name = `Imported preset ${index}`;
+    }
+    const id = `${USER_PRESET_PREFIX}${slugify(name)}`;
+    this.#state.userPresets.push({
+      id,
+      name,
+      values: { ...FACTORY_PRESETS.podcast },
+      chain_order: [...DEFAULT_CHAIN_ORDER],
+    });
+    this.#queueSave();
+    this.#emitParams();
+    return { id, kind: "user", name };
+  }
+
+  /* --------------------------------- preferences, notices --------------------------------- */
+
+  #setUiPrefs(value: unknown): void {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) throw fail("audio.invalid_ui_prefs");
+    if (JSON.stringify(value).length > MAX_PREFS_BYTES) throw fail("audio.invalid_ui_prefs");
+    this.#state.uiPrefs = value as Record<string, unknown>;
+    this.#queueSave();
+  }
+
+  raiseNotice(code: AppNotice["code"], error: ServiceError | null = null): void {
+    this.#noticeId += 1;
+    const notice: AppNotice = { id: this.#noticeId, code, backup_path: null, reason: null, error };
+    this.#notices.push(notice);
+    this.#emit("app://notice", notice);
+  }
+
+  /* ------------------------------------- persistence ------------------------------------- */
+
+  #freshState(): Persisted {
+    const descriptors = buildDescriptors();
+    const natural = { ...defaultValues(descriptors), ...FACTORY_PRESETS[DEFAULT_PRESET_ID] };
+    return {
+      settings: {
+        capture_device_id: null,
+        cable_device_id: null,
+        monitor_device_id: null,
+        monitor_enabled: false,
+        monitor_gain_db: 0,
+        input_gain_db: 0,
+        preset: DEFAULT_PRESET_ID,
+      },
+      values: natural,
+      preset: DEFAULT_PRESET_ID,
+      chainOrder: [...DEFAULT_CHAIN_ORDER],
+      userPresets: [],
+      behavior: { ...DEFAULT_BEHAVIOR },
+      uiPrefs: {},
+    };
+  }
+
+  #load(): Persisted {
+    const fresh = this.#freshState();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return fresh;
+      const stored = JSON.parse(raw) as Partial<Persisted>;
+      return {
+        ...fresh,
+        ...stored,
+        values: { ...fresh.values, ...stored.values },
+        behavior: { ...fresh.behavior, ...stored.behavior },
+      };
+    } catch {
+      return fresh;
+    }
+  }
+
+  #queueSave(): void {
+    clearTimeout(this.#saveTimer);
+    this.#saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.#state));
+      } catch {
+        // Storage is optional for the mock.
+      }
+    }, SAVE_DEBOUNCE_MS);
+  }
+
+  /* ------------------------------------ dev helpers ------------------------------------ */
+
+  #installDevTools(): void {
+    const tools = {
+      /** Press or release the microphone's hardware mute. */
+      hardwareMute: (muted: boolean) => this.setHardwareMuted(muted),
+      /** Stop (or resume) the random hardware-mute episodes. */
+      autoHardwareMute: (enabled: boolean) => {
+        this.#autoHardwareMute = enabled;
+        this.#scheduleHardwareMute();
+      },
+      /** Make the virtual cable run in shared mode, as when exclusive mode is unavailable. */
+      cableMode: (mode: StreamMode) => {
+        this.#cableMode = mode;
+        if (mode !== "exclusive") {
+          this.#emit("audio://event", { type: "cable_fell_back_to_shared", hresult: 0x8889000a, reason: "Exclusive mode unavailable" } satisfies AudioEvent);
+        } else {
+          this.#emit("audio://event", { type: "cable_restored_to_exclusive" } satisfies AudioEvent);
+        }
+      },
+      /** Raise a backend notice (a toast). */
+      notice: (code: AppNotice["code"]) => this.raiseNotice(code),
+      /** Put the engine in the failed state. */
+      failEngine: () => {
+        this.#engineState = "failed";
+      },
+      /** Forget everything stored by the mock and reload. */
+      reset: () => {
+        localStorage.removeItem(STORAGE_KEY);
+        location.reload();
+      },
+    };
+    (window as unknown as { __fsMock: typeof tools }).__fsMock = tools;
+  }
+}
+
+export const mockBackend = new MockBackend();

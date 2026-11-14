@@ -1,6 +1,7 @@
 // Minimal, dependency-free i18n. Keys are dot-separated semantic paths (e.g. "app.title").
 import en from "./locales/en.json";
 import es from "./locales/es.json";
+import { readStoredPrefs } from "./stored-prefs";
 
 export const LOCALES = { en, es } as const;
 export type Locale = keyof typeof LOCALES;
@@ -10,10 +11,17 @@ type Dictionary = { [key: string]: string | Dictionary };
 
 let current = $state<Locale>(detectLocale());
 
+export function isLocale(value: unknown): value is Locale {
+  return typeof value === "string" && value in LOCALES;
+}
+
+/** The stored language, else the browser's, else English. */
 function detectLocale(): Locale {
-  if (typeof navigator === "undefined") return DEFAULT_LOCALE;
+  if (typeof localStorage === "undefined") return DEFAULT_LOCALE;
+  const stored = readStoredPrefs().locale;
+  if (isLocale(stored)) return stored;
   const language = navigator.language.slice(0, 2);
-  return language in LOCALES ? (language as Locale) : DEFAULT_LOCALE;
+  return isLocale(language) ? language : DEFAULT_LOCALE;
 }
 
 function lookup(dictionary: Dictionary, key: string): string | undefined {
@@ -31,6 +39,7 @@ export function getLocale(): Locale {
 
 export function setLocale(locale: Locale): void {
   current = locale;
+  if (typeof document !== "undefined") document.documentElement.lang = locale;
 }
 
 /** Translates `key`, falling back to English and finally to the key itself. */

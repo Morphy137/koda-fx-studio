@@ -4,7 +4,8 @@
 //! [`ProcessorId`] and string id), one `fn` that builds the processor and registers its parameters
 //! (copy any of the functions below), and one line in [`assemble`] at the position the module
 //! should have in the chain. Parameter ids, descriptors, defaults, ranges and the preset resolver
-//! pick it up from there.
+//! pick it up from there. A module that the user may reorder must also be listed in
+//! [`crate::chain_order::REORDERABLE_MODULES`].
 
 use std::collections::BTreeMap;
 
@@ -23,8 +24,10 @@ use fs_dsp::saturation::{Character, Saturator};
 
 use crate::loudness_tap::{LOUDNESS_TAP_ID, LoudnessTap};
 use crate::meters::MeterSources;
+use crate::mute_stage::{MUTE_STAGE_ID, MuteHandle, MuteStage};
 use crate::params::{ParamDescriptor, ParamTableBuilder, ParamTarget, ParamUnit, ParamValue};
 use crate::settings::MIN_INPUT_GAIN_DB;
+use crate::visual_tap::{INPUT_TAP_ID, OUTPUT_TAP_ID, TapReader, tap_pair};
 
 /// Identity of a module in the chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,8 +60,9 @@ pub const DEESSER: ModuleInfo = module("deesser", 9, true);
 pub const LIMITER: ModuleInfo = module("limiter", 7, true);
 pub const OUTPUT_GAIN: ModuleInfo = module("output_gain", 8, false);
 
-/// The modules in chain order. The loudness tap follows them as the chain's last slot (it is a
-/// meter, not a module: no parameters, no switch; see [`crate::loudness_tap`]).
+/// The modules in default chain order. The mute stage, the loudness tap and the visualiser taps
+/// also sit in the chain (see [`crate::chain_order::slot_ids`]); they are not modules: no
+/// parameters, no switch.
 pub const MODULES: [ModuleInfo; 9] = [
     INPUT_GAIN,
     DENOISE,
@@ -105,12 +109,22 @@ pub(crate) struct Assembly {
     pub(crate) descriptors: Vec<ParamDescriptor>,
     pub(crate) targets: Vec<ParamTarget>,
     pub(crate) meters: MeterSources,
+    pub(crate) controls: ChainControls,
+}
+
+/// Control-side ends of the chain's parameterless stages.
+pub(crate) struct ChainControls {
+    pub(crate) mute: MuteHandle,
+    pub(crate) input_tap: TapReader,
+    pub(crate) output_tap: TapReader,
 }
 
 /// Builds fresh processors with their DSP defaults, and the parameter table that controls them.
+/// The processors come in the default slot order; the chain builder re-orders them.
 pub(crate) fn assemble() -> Assembly {
     let mut assembler = Assembler::new();
     assembler.input_gain();
+    let input_tap = assembler.visual_tap(INPUT_TAP_ID);
     let denoiser = assembler.denoise();
     let gate = assembler.gate();
     assembler.eq();
@@ -119,7 +133,9 @@ pub(crate) fn assemble() -> Assembly {
     assembler.saturation();
     let limiter = assembler.limiter();
     assembler.output_gain();
+    let mute = assembler.mute_stage();
     let loudness = assembler.loudness_tap();
+    let output_tap = assembler.visual_tap(OUTPUT_TAP_ID);
     let (descriptors, targets) = assembler.table.finish();
     Assembly {
         processors: assembler.processors,
@@ -132,6 +148,11 @@ pub(crate) fn assemble() -> Assembly {
             deesser,
             limiter,
             loudness,
+        },
+        controls: ChainControls {
+            mute,
+            input_tap,
+            output_tap,
         },
     }
 }
@@ -324,6 +345,21 @@ impl Assembler {
         reader
     }
 
+    /// Appends a visualiser tap: no parameters and no switch.
+    fn visual_tap(&mut self, id: ProcessorId) -> TapReader {
+        let (tap, reader) = tap_pair();
+        self.processors.push((id, Box::new(tap)));
+        reader
+    }
+
+    /// Appends the software mute stage: no parameters and no switch.
+    fn mute_stage(&mut self) -> MuteHandle {
+        let stage = MuteStage::new();
+        let handle = stage.handle();
+        self.processors.push((MUTE_STAGE_ID, Box::new(stage)));
+        handle
+    }
+
     fn limiter(&mut self) -> LimiterParams {
         self.begin(&LIMITER);
         let processor = Limiter::new();
@@ -390,14 +426,20 @@ pub(crate) fn eq_band_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chain_order::{ChainOrder, slot_ids};
 
     #[test]
-    fn processors_are_assembled_in_module_order() {
+    fn processors_are_assembled_in_the_default_slot_order() {
         let assembly = assemble();
         let ids: Vec<ProcessorId> = assembly.processors.iter().map(|(id, _)| *id).collect();
-        let mut expected: Vec<ProcessorId> = MODULES.iter().map(|info| info.processor_id).collect();
-        expected.push(LOUDNESS_TAP_ID);
-        assert_eq!(ids, expected);
+        assert_eq!(ids, slot_ids(&ChainOrder::default()));
+        let modules: Vec<ProcessorId> = ids
+            .iter()
+            .copied()
+            .filter(|id| MODULES.iter().any(|info| info.processor_id == *id))
+            .collect();
+        let expected: Vec<ProcessorId> = MODULES.iter().map(|info| info.processor_id).collect();
+        assert_eq!(modules, expected);
     }
 
     #[test]
@@ -431,20 +473,21 @@ mod tests {
         assert_eq!(ids, [1, 2, 3, 4, 5, 6, 7, 8]);
         assert_eq!(DEESSER.processor_id, ProcessorId(9));
         assert_eq!(LOUDNESS_TAP_ID, ProcessorId(10));
+        assert_eq!(INPUT_TAP_ID, ProcessorId(11));
+        assert_eq!(OUTPUT_TAP_ID, ProcessorId(12));
+        assert_eq!(MUTE_STAGE_ID, ProcessorId(13));
     }
 
     #[test]
-    fn the_loudness_tap_is_the_last_slot_and_not_a_module() {
+    fn the_stages_around_the_modules_are_not_modules() {
         let assembly = assemble();
         assert_eq!(
             assembly.processors.last().map(|(id, _)| *id),
-            Some(LOUDNESS_TAP_ID)
+            Some(OUTPUT_TAP_ID)
         );
-        assert!(
-            MODULES
-                .iter()
-                .all(|info| info.processor_id != LOUDNESS_TAP_ID)
-        );
+        for id in [LOUDNESS_TAP_ID, INPUT_TAP_ID, OUTPUT_TAP_ID, MUTE_STAGE_ID] {
+            assert!(MODULES.iter().all(|info| info.processor_id != id));
+        }
         assert!(assembly.descriptors.iter().all(|d| d.module != "loudness"));
     }
 

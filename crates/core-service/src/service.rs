@@ -1,25 +1,42 @@
 //! The application-level audio API: owns the engine, the chain handles and the settings.
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::time::{Duration, Instant, SystemTime};
 
 use fs_audio_engine::{ENGINE_SAMPLE_RATE, Engine, list_devices};
 use fs_dsp::eq::ParametricEq;
+use serde_json::{Map, Value};
 
+use crate::autosave::AutosaveTracker;
+use crate::behavior::{BehaviorPatch, BehaviorSettings};
 use crate::chain::{ChainHandles, build_default_chain};
+use crate::chain_order::ChainOrder;
 use crate::error::ServiceError;
+use crate::locale;
 use crate::modules::{GATE, GATE_THRESHOLD_PARAM_ID, INPUT_GAIN_PARAM_ID, eq_band_settings};
 use crate::params::{ParamDescriptor, ParamValue, ParamValues};
-use crate::presets;
+use crate::presets::{self, PresetEntry, PresetKind};
 use crate::registry::registry;
 use crate::settings::{AudioSettings, clamp_input_gain_db, clamp_monitor_gain_db};
 use crate::snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
+use crate::storage::preset_file::PresetFile;
+use crate::storage::settings_file::SettingsFile;
+use crate::storage::timestamp::iso8601_utc;
+use crate::storage::user_presets::{
+    UserPresetInfo, UserPresetStore, export_preset_file, is_user_preset_id,
+};
+use crate::storage::{PendingSave, SettingsStore, StorageNotice};
+use crate::ui_prefs::{self, LOCALE_KEY};
+use crate::visual::VisualFrame;
 
 /// Time the audio thread is given to publish the threshold after a "learn silence" run ends
 /// (it applies the result at the start of its next block, a few milliseconds later).
 const GATE_LEARN_SETTLE: Duration = Duration::from_millis(100);
 /// Most frequencies one `eq_response` call evaluates; extra ones are ignored.
 const MAX_EQ_RESPONSE_POINTS: usize = 4_096;
+/// Language of the names given to exported factory presets.
+const FACTORY_EXPORT_LOCALE: &str = "en";
 
 /// A running engine together with the handles that control its chain.
 struct Session {
@@ -27,21 +44,79 @@ struct Session {
     handles: ChainHandles,
 }
 
+/// Where the settings and the user presets live.
+struct Storage {
+    settings: SettingsStore,
+    presets: UserPresetStore,
+}
+
+/// What the tray menu depends on, cheap to compute and to compare.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TraySummary {
+    pub running: bool,
+    pub muted: bool,
+    /// The active preset (factory id or `user:<slug>`).
+    pub preset: Option<String>,
+    /// `en` or `es`, from the UI preferences.
+    pub locale: &'static str,
+    /// Changes whenever a user preset is added, renamed or deleted.
+    pub presets_revision: u64,
+}
+
 /// Audio control for the whole application. Not real-time: use it from control code only.
+///
+/// A service made with [`AudioService::new`] keeps everything in memory; one made with
+/// [`AudioService::open`] also persists the settings and the user presets in a data directory.
 #[derive(Default)]
 pub struct AudioService {
     settings: AudioSettings,
+    chain_order: ChainOrder,
+    behavior: BehaviorSettings,
+    ui_prefs: Map<String, Value>,
+    /// The software mute. Deliberately not persisted: a mute that survives a restart is the
+    /// classic "why can nobody hear me" trap, so the application always starts unmuted.
+    muted: bool,
+    visualizer_enabled: bool,
     session: Option<Session>,
     /// Set when parameter values changed by something other than a `set_param` call that
     /// returned to its caller (preset applied, gate learning finished).
     params_changed: bool,
     /// When "learn silence" ended, until its result has been read back.
     gate_learn_finished_at: Option<Instant>,
+    storage: Option<Storage>,
+    autosave: AutosaveTracker,
+    presets_revision: u64,
 }
 
 impl AudioService {
+    /// A service without a data directory: nothing is saved or loaded.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A service that loads its state from `data_dir` (settings, order, behaviour and UI
+    /// preferences; the user presets are read on demand) and saves changes there. A damaged
+    /// settings file is set aside and defaults are used; the notices say so.
+    pub fn open(data_dir: &Path) -> (Self, Vec<StorageNotice>) {
+        let settings_store = SettingsStore::new(data_dir);
+        let loaded = settings_store.load(SystemTime::now());
+        let SettingsFile {
+            audio,
+            chain_order,
+            behavior,
+            ui,
+        } = loaded.file;
+        let mut service = Self::default();
+        service.settings = audio;
+        service.chain_order = chain_order;
+        service.behavior = behavior;
+        service.ui_prefs = ui;
+        service.storage = Some(Storage {
+            settings: settings_store,
+            presets: UserPresetStore::new(data_dir),
+        });
+        service.forget_a_missing_active_preset();
+        (service, loaded.notices)
     }
 
     /// Lists the active audio endpoints.
@@ -57,12 +132,15 @@ impl AudioService {
         self.settings.clone()
     }
 
-    /// Starts the engine with the current settings. Does nothing when already running.
+    /// Starts the engine with the current settings and chain order. Does nothing when already
+    /// running.
     pub fn start(&mut self) -> Result<(), ServiceError> {
         if self.session.is_some() {
             return Ok(());
         }
-        let (chain, handles) = build_default_chain(&self.settings)?;
+        let (chain, mut handles) = build_default_chain(&self.settings, &self.chain_order)?;
+        handles.set_muted(self.muted);
+        handles.set_visualizer_enabled(self.visualizer_enabled);
         let engine = Engine::start(self.settings.to_engine_config(), Box::new(chain))?;
         self.session = Some(Session { engine, handles });
         Ok(())
@@ -100,6 +178,7 @@ impl AudioService {
             next.to_engine_config().validate()?;
         }
         self.settings = next;
+        self.touch();
         if restart {
             self.stop();
             self.start()?;
@@ -114,6 +193,7 @@ impl AudioService {
 
     pub fn set_monitor_enabled(&mut self, enabled: bool) {
         self.settings.monitor_enabled = enabled;
+        self.touch();
         if let Some(session) = &self.session {
             session.engine.set_monitor_enabled(enabled);
         }
@@ -121,6 +201,7 @@ impl AudioService {
 
     pub fn set_monitor_gain_db(&mut self, gain_db: f32) {
         self.settings.monitor_gain_db = clamp_monitor_gain_db(gain_db);
+        self.touch();
         if let Some(session) = &self.session {
             session
                 .engine
@@ -138,18 +219,32 @@ impl AudioService {
         .map(|_| ())
     }
 
+    /// Silences (or restores) everything sent to the virtual cable and the monitor, with a short
+    /// ramp. Independent of the microphone's hardware mute, applied live, never persisted.
+    pub fn set_muted(&mut self, muted: bool) {
+        self.muted = muted;
+        if let Some(session) = &self.session {
+            session.handles.set_muted(muted);
+        }
+    }
+
+    pub fn is_muted(&self) -> bool {
+        self.muted
+    }
+
     /// Static metadata of every parameter, in chain order. Identical whether or not the engine
     /// runs.
     pub fn describe_params(&self) -> Vec<ParamDescriptor> {
         registry().descriptors().to_vec()
     }
 
-    /// The current value of every parameter.
+    /// The current value of every parameter, with the active preset and the module order.
     pub fn param_values(&mut self) -> ParamValues {
         self.settle_gate_learning();
         ParamValues {
             values: self.settings.chain.clone(),
             preset: self.settings.preset.clone(),
+            chain_order: self.chain_order.ids(),
         }
     }
 
@@ -188,15 +283,46 @@ impl AudioService {
         Ok(self.param_values())
     }
 
-    /// The ids of the factory presets; names are localised by the UI.
+    /// The order of the seven reorderable modules, first to last.
+    pub fn chain_order(&self) -> Vec<String> {
+        self.chain_order.ids()
+    }
+
+    /// Reorders the modules. `ids` must be a permutation of exactly the seven reorderable
+    /// modules, otherwise nothing changes. Applied live without restarting the engine (a short
+    /// glitch while the signal path changes is possible) and persisted. A change clears the
+    /// active preset.
+    pub fn set_chain_order(&mut self, ids: &[String]) -> Result<ParamValues, ServiceError> {
+        let order = ChainOrder::parse(ids)?;
+        if order != self.chain_order {
+            self.apply_order(order)?;
+            self.settings.preset = None;
+        }
+        Ok(self.param_values())
+    }
+
+    /// The factory preset ids (names are localised by the UI). See [`presets`](Self::presets)
+    /// for the full list including user presets.
     pub fn list_presets(&self) -> Vec<&'static str> {
         presets::list_presets()
     }
 
-    /// Applies a factory preset: every parameter except the input gain takes the preset's value
-    /// (or its default), live when the engine runs. Flags a parameter change for the UI.
+    /// Every preset the user can pick: the factory presets, then the user presets by name.
+    pub fn presets(&self) -> Vec<PresetEntry> {
+        let mut entries = presets::factory_entries();
+        if let Some(storage) = &self.storage {
+            entries.extend(storage.presets.list().into_iter().map(user_entry));
+        }
+        entries
+    }
+
+    /// Applies a preset, factory (`natural`) or user (`user:my-voice`): every parameter except
+    /// the input gain takes the preset's value (or its default) and the modules take the
+    /// preset's order (the default order for factory presets), live when the engine runs. Flags
+    /// a parameter change for the UI. Nothing changes when the preset is unknown or unreadable.
     pub fn apply_preset(&mut self, id: &str) -> Result<ParamValues, ServiceError> {
-        let values = presets::resolve(id, &self.settings.chain)?;
+        let (values, order) = self.resolve_preset(id)?;
+        self.apply_order(order)?;
         for (position, descriptor) in registry().descriptors().iter().enumerate() {
             if let Some(value) = values.get(&descriptor.id) {
                 self.store_and_apply(position, value.clone())?;
@@ -205,7 +331,145 @@ impl AudioService {
         self.settings.preset = Some(id.to_owned());
         self.sync_input_gain_mirror();
         self.params_changed = true;
+        self.touch();
         Ok(self.param_values())
+    }
+
+    /// Saves the current chain values and module order as a new user preset called `name`, and
+    /// makes it the active preset. The name must not be taken by another user preset.
+    pub fn save_preset(&mut self, name: &str) -> Result<PresetEntry, ServiceError> {
+        let created = self.presets_store("save the preset")?.create(
+            name,
+            &self.settings.chain,
+            self.chain_order.clone(),
+            SystemTime::now(),
+        )?;
+        self.presets_changed();
+        self.settings.preset = Some(created.id.clone());
+        Ok(user_entry(created))
+    }
+
+    /// Replaces the values and order of user preset `id` with the current ones and makes it the
+    /// active preset. Its name stays.
+    pub fn overwrite_preset(&mut self, id: &str) -> Result<PresetEntry, ServiceError> {
+        self.ensure_user_preset(id)?;
+        let updated = self.presets_store("save the preset")?.overwrite(
+            id,
+            &self.settings.chain,
+            self.chain_order.clone(),
+        )?;
+        self.presets_changed();
+        self.settings.preset = Some(updated.id.clone());
+        Ok(user_entry(updated))
+    }
+
+    /// Changes the display name of user preset `id` (the id stays).
+    pub fn rename_preset(&mut self, id: &str, name: &str) -> Result<PresetEntry, ServiceError> {
+        self.ensure_user_preset(id)?;
+        let renamed = self.presets_store("rename the preset")?.rename(id, name)?;
+        self.presets_changed();
+        Ok(user_entry(renamed))
+    }
+
+    /// Deletes user preset `id`. If it was the active preset, the chain keeps its values but no
+    /// preset is active any more.
+    pub fn delete_preset(&mut self, id: &str) -> Result<(), ServiceError> {
+        self.ensure_user_preset(id)?;
+        self.presets_store("delete the preset")?.delete(id)?;
+        self.presets_changed();
+        if self.settings.preset.as_deref() == Some(id) {
+            self.settings.preset = None;
+        }
+        Ok(())
+    }
+
+    /// Writes preset `id` (factory or user) to `destination`, a path the user chose.
+    pub fn export_preset(&self, id: &str, destination: &Path) -> Result<(), ServiceError> {
+        let preset = if presets::is_preset(id) {
+            let chain = presets::resolve(id, &self.settings.chain)?;
+            let name = locale::translate(FACTORY_EXPORT_LOCALE, &format!("audio.preset.{id}"));
+            PresetFile::new(
+                name,
+                iso8601_utc(SystemTime::now()),
+                &chain,
+                ChainOrder::default(),
+            )
+        } else {
+            self.presets_store("export the preset")?.load(id)?
+        };
+        export_preset_file(&preset, destination)
+    }
+
+    /// Validates a preset file the user chose and adds it to the user presets (it is not
+    /// applied). A name that is already taken gets a number.
+    pub fn import_preset(&mut self, source: &Path) -> Result<PresetEntry, ServiceError> {
+        let imported = self
+            .presets_store("import the preset")?
+            .import_from(source, SystemTime::now())?;
+        self.presets_changed();
+        Ok(user_entry(imported))
+    }
+
+    /// Changes whenever the set or the names of the user presets change.
+    pub fn presets_revision(&self) -> u64 {
+        self.presets_revision
+    }
+
+    /// The window and launch behaviour.
+    pub fn behavior(&self) -> BehaviorSettings {
+        self.behavior
+    }
+
+    /// Applies a partial update of the behaviour and returns the result.
+    pub fn update_behavior(&mut self, patch: BehaviorPatch) -> BehaviorSettings {
+        let next = self.behavior.patched(patch);
+        if next != self.behavior {
+            self.behavior = next;
+            self.touch();
+        }
+        next
+    }
+
+    /// The frontend's preferences, an opaque JSON object (`{}` until the frontend stores some).
+    pub fn ui_prefs(&self) -> Value {
+        Value::Object(self.ui_prefs.clone())
+    }
+
+    /// Replaces the frontend's preferences. Must be a JSON object of at most
+    /// [`MAX_UI_PREFS_BYTES`](crate::MAX_UI_PREFS_BYTES) bytes.
+    pub fn set_ui_prefs(&mut self, value: Value) -> Result<(), ServiceError> {
+        let prefs = ui_prefs::validate(value)?;
+        if prefs != self.ui_prefs {
+            self.ui_prefs = prefs;
+            self.touch();
+        }
+        Ok(())
+    }
+
+    /// Switches the visualiser on or off. While off (the default) the taps in the chain copy
+    /// nothing and [`take_visual_frame`](Self::take_visual_frame) returns `None`, so a hidden
+    /// window costs nothing. Switching restarts the buckets and the spectrum smoothing.
+    pub fn set_visualizer_enabled(&mut self, enabled: bool) {
+        self.visualizer_enabled = enabled;
+        if let Some(session) = &mut self.session {
+            session.handles.set_visualizer_enabled(enabled);
+        }
+    }
+
+    pub fn visualizer_enabled(&self) -> bool {
+        self.visualizer_enabled
+    }
+
+    /// The next visualiser frame: the spectra and the new waveform buckets of the input and
+    /// output taps since the previous call. `None` unless the visualiser is on and the engine
+    /// runs.
+    pub fn take_visual_frame(&mut self) -> Option<VisualFrame> {
+        if !self.visualizer_enabled {
+            return None;
+        }
+        self.session
+            .as_mut()
+            .map(|session| session.handles.visual_frame())
     }
 
     /// Starts a "learn silence" run: the gate passes audio and measures the noise floor. The
@@ -273,6 +537,25 @@ impl AudioService {
                 .session
                 .as_ref()
                 .map(|session| session.handles.read_meters()),
+            muted: self.muted,
+            chain_order: self.chain_order.ids(),
+            visualizer: self.visualizer_enabled,
+        }
+    }
+
+    /// What the tray menu shows.
+    pub fn tray_summary(&self) -> TraySummary {
+        let stored_locale = self
+            .ui_prefs
+            .get(LOCALE_KEY)
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        TraySummary {
+            running: self.session.is_some(),
+            muted: self.muted,
+            preset: self.settings.preset.clone(),
+            locale: locale::normalize(stored_locale),
+            presets_revision: self.presets_revision,
         }
     }
 
@@ -281,6 +564,128 @@ impl AudioService {
         match &self.session {
             Some(session) => session.engine.events().try_iter().collect(),
             None => Vec::new(),
+        }
+    }
+
+    /// The settings write that is due now (changes have been quiet for a second, or unsaved for
+    /// ten), already serialised. Run [`PendingSave::write`] outside the service lock, and call
+    /// [`mark_dirty`](Self::mark_dirty) if it fails so the save is retried.
+    pub fn take_pending_save(&mut self) -> Option<PendingSave> {
+        self.take_pending_save_at(Instant::now())
+    }
+
+    fn take_pending_save_at(&mut self, now: Instant) -> Option<PendingSave> {
+        if !self.autosave.is_due(now) {
+            return None;
+        }
+        self.autosave.clear();
+        self.prepare_save()
+    }
+
+    /// Flags the settings as changed (used to retry after a failed write).
+    pub fn mark_dirty(&mut self) {
+        self.touch();
+    }
+
+    /// Writes any unsaved changes now, synchronously (used when the application exits).
+    pub fn flush(&mut self) -> Result<(), ServiceError> {
+        if !self.autosave.is_dirty() {
+            return Ok(());
+        }
+        self.autosave.clear();
+        let Some(save) = self.prepare_save() else {
+            return Ok(());
+        };
+        let result = save.write();
+        if result.is_err() {
+            self.touch();
+        }
+        result
+    }
+
+    /// Notes a change to the persisted state; ignored without a data directory.
+    fn touch(&mut self) {
+        if self.storage.is_some() {
+            self.autosave.mark(Instant::now());
+        }
+    }
+
+    fn prepare_save(&self) -> Option<PendingSave> {
+        let storage = self.storage.as_ref()?;
+        Some(storage.settings.prepare_write(&SettingsFile {
+            audio: self.settings.clone(),
+            chain_order: self.chain_order.clone(),
+            behavior: self.behavior,
+            ui: self.ui_prefs.clone(),
+        }))
+    }
+
+    fn presets_store(&self, action: &'static str) -> Result<&UserPresetStore, ServiceError> {
+        self.storage
+            .as_ref()
+            .map(|storage| &storage.presets)
+            .ok_or_else(|| ServiceError::storage_unavailable(action))
+    }
+
+    /// Refuses factory presets for the operations that only make sense on user presets.
+    fn ensure_user_preset(&self, id: &str) -> Result<(), ServiceError> {
+        if presets::is_preset(id) {
+            return Err(ServiceError::PresetReadOnly);
+        }
+        if !is_user_preset_id(id) {
+            return Err(ServiceError::UnknownPreset(id.to_owned()));
+        }
+        Ok(())
+    }
+
+    fn presets_changed(&mut self) {
+        self.presets_revision += 1;
+        self.params_changed = true;
+        self.touch();
+    }
+
+    /// The parameter values and the module order preset `id` produces on the current chain.
+    fn resolve_preset(
+        &self,
+        id: &str,
+    ) -> Result<(BTreeMap<String, ParamValue>, ChainOrder), ServiceError> {
+        if presets::is_preset(id) {
+            let values = presets::resolve(id, &self.settings.chain)?;
+            return Ok((values, ChainOrder::default()));
+        }
+        let Some(storage) = self.storage.as_ref().filter(|_| is_user_preset_id(id)) else {
+            return Err(ServiceError::UnknownPreset(id.to_owned()));
+        };
+        let file = storage.presets.load(id)?;
+        let values = presets::resolve_user(&file.values, &self.settings.chain);
+        Ok((values, file.chain_order))
+    }
+
+    /// Moves the live chain (if any) to `order`, then remembers it.
+    fn apply_order(&mut self, order: ChainOrder) -> Result<(), ServiceError> {
+        if order == self.chain_order {
+            return Ok(());
+        }
+        if let Some(session) = &mut self.session {
+            session.handles.apply_order(&order)?;
+        }
+        self.chain_order = order;
+        self.touch();
+        Ok(())
+    }
+
+    /// A stored active user preset whose file is gone is no longer active.
+    fn forget_a_missing_active_preset(&mut self) {
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        let missing = self
+            .settings
+            .preset
+            .as_deref()
+            .is_some_and(|id| is_user_preset_id(id) && !storage.presets.exists(id));
+        if missing {
+            self.settings.preset = None;
         }
     }
 
@@ -297,6 +702,9 @@ impl AudioService {
             session.handles.apply(position, &value)?;
         }
         self.settings.chain.insert(id.clone(), value);
+        if changed {
+            self.touch();
+        }
         Ok(changed)
     }
 
@@ -336,6 +744,7 @@ impl AudioService {
             .insert(GATE_THRESHOLD_PARAM_ID.to_owned(), live.clone());
         if previous.as_ref() != Some(&live) {
             self.settings.preset = None;
+            self.touch();
         }
         self.params_changed = true;
     }
@@ -350,6 +759,14 @@ impl AudioService {
         session
             .engine
             .set_monitor_gain_db(self.settings.monitor_gain_db);
+    }
+}
+
+fn user_entry(info: UserPresetInfo) -> PresetEntry {
+    PresetEntry {
+        id: info.id,
+        kind: PresetKind::User,
+        name: Some(info.name),
     }
 }
 
@@ -591,10 +1008,12 @@ mod tests {
         service
             .set_param("saturation.enabled", ParamValue::Bool(true))
             .unwrap();
-        let (_chain, handles) = build_default_chain(&service.settings()).unwrap();
+        let (_chain, handles) =
+            build_default_chain(&service.settings(), &ChainOrder::default()).unwrap();
         let position = registry().position("gate.threshold_db").unwrap();
         assert_eq!(handles.read(position), Some(ParamValue::Float(-55.0)));
-        let (_chain, default_handles) = build_default_chain(&AudioSettings::default()).unwrap();
+        let (_chain, default_handles) =
+            build_default_chain(&AudioSettings::default(), &ChainOrder::default()).unwrap();
         assert!(
             handles.controller.latency_frames() > default_handles.controller.latency_frames(),
             "the saturator is switched on"
@@ -749,5 +1168,386 @@ mod tests {
         assert!(service.eq_response(&[]).is_empty());
         let many = vec![1_000.0; MAX_EQ_RESPONSE_POINTS + 10];
         assert_eq!(service.eq_response(&many).len(), MAX_EQ_RESPONSE_POINTS);
+    }
+
+    // ---- persistence, presets, order, mute, visualiser ----
+
+    use crate::storage::atomic_file::test_support::TempDir;
+
+    const SAVE_DELAY: Duration = Duration::from_secs(2);
+
+    fn data_dir(dir: &TempDir) -> std::path::PathBuf {
+        dir.path().join("FifineStudio")
+    }
+
+    fn open(dir: &TempDir) -> AudioService {
+        AudioService::open(&data_dir(dir)).0
+    }
+
+    fn save_now(service: &mut AudioService) {
+        service
+            .take_pending_save_at(Instant::now() + SAVE_DELAY)
+            .expect("a save is due")
+            .write()
+            .unwrap();
+    }
+
+    fn reversed() -> Vec<String> {
+        ChainOrder::default().ids().into_iter().rev().collect()
+    }
+
+    #[test]
+    fn a_fresh_data_directory_starts_with_defaults_and_nothing_to_save() {
+        let dir = TempDir::new();
+        let (mut service, notices) = AudioService::open(&data_dir(&dir));
+        assert!(notices.is_empty());
+        assert_eq!(service.settings(), AudioSettings::default());
+        assert_eq!(service.chain_order(), ChainOrder::default().ids());
+        assert_eq!(service.behavior(), BehaviorSettings::default());
+        assert_eq!(service.ui_prefs(), serde_json::json!({}));
+        assert!(
+            service
+                .take_pending_save_at(Instant::now() + SAVE_DELAY)
+                .is_none()
+        );
+        assert!(
+            !data_dir(&dir).exists(),
+            "nothing is created until a change"
+        );
+    }
+
+    #[test]
+    fn changes_are_saved_and_restored_but_the_mute_is_not() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service
+            .set_param("compressor.ratio", ParamValue::Float(7.5))
+            .unwrap();
+        service.set_input_gain_db(6.0).unwrap();
+        service.set_monitor_gain_db(-12.0);
+        service.set_chain_order(&reversed()).unwrap();
+        service.set_muted(true);
+        service.update_behavior(BehaviorPatch {
+            start_minimized: Some(true),
+            ..BehaviorPatch::default()
+        });
+        service
+            .set_ui_prefs(serde_json::json!({ "theme": "dark", "locale": "es" }))
+            .unwrap();
+        assert!(
+            service.take_pending_save_at(Instant::now()).is_none(),
+            "a change is not saved before the quiet period"
+        );
+        save_now(&mut service);
+
+        let mut restored = open(&dir);
+        assert_eq!(float(&mut restored, "compressor.ratio"), 7.5);
+        assert_eq!(restored.settings().input_gain_db, 6.0);
+        assert_eq!(restored.settings().monitor_gain_db, -12.0);
+        assert_eq!(restored.chain_order(), reversed());
+        assert!(restored.behavior().start_minimized);
+        assert_eq!(restored.ui_prefs()["theme"], "dark");
+        assert!(
+            !restored.is_muted(),
+            "the application always starts unmuted"
+        );
+        assert!(!restored.snapshot().muted);
+        assert_eq!(restored.tray_summary().locale, "es");
+    }
+
+    #[test]
+    fn a_save_is_due_only_once_per_burst_of_changes() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.set_monitor_gain_db(-3.0);
+        assert!(
+            service
+                .take_pending_save_at(Instant::now() + SAVE_DELAY)
+                .is_some()
+        );
+        assert!(
+            service
+                .take_pending_save_at(Instant::now() + SAVE_DELAY)
+                .is_none()
+        );
+        service.mark_dirty();
+        assert!(
+            service
+                .take_pending_save_at(Instant::now() + SAVE_DELAY)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_service_without_a_data_directory_never_saves() {
+        let mut service = AudioService::new();
+        service.set_monitor_gain_db(-3.0);
+        assert!(
+            service
+                .take_pending_save_at(Instant::now() + SAVE_DELAY)
+                .is_none()
+        );
+        assert!(service.flush().is_ok());
+        assert_eq!(
+            service.save_preset("x").unwrap_err().code(),
+            "audio.settings_io"
+        );
+        assert_eq!(service.presets().len(), presets::list_presets().len());
+    }
+
+    #[test]
+    fn flush_writes_unsaved_changes_once() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.update_behavior(BehaviorPatch {
+            close_to_tray: Some(false),
+            ..BehaviorPatch::default()
+        });
+        service.flush().unwrap();
+        assert!(!open(&dir).behavior().close_to_tray);
+        service.flush().unwrap();
+    }
+
+    #[test]
+    fn a_corrupt_settings_file_is_reported_and_defaults_are_used() {
+        let dir = TempDir::new();
+        std::fs::create_dir_all(data_dir(&dir)).unwrap();
+        std::fs::write(data_dir(&dir).join("settings.json"), b"{ broken").unwrap();
+        let (service, notices) = AudioService::open(&data_dir(&dir));
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].code, "settings_recovered");
+        assert_eq!(service.settings(), AudioSettings::default());
+    }
+
+    #[test]
+    fn the_ui_preferences_are_validated() {
+        let mut service = AudioService::new();
+        assert_eq!(
+            service
+                .set_ui_prefs(serde_json::json!([1]))
+                .unwrap_err()
+                .code(),
+            "audio.invalid_ui_prefs"
+        );
+        assert_eq!(service.ui_prefs(), serde_json::json!({}));
+        service.set_ui_prefs(serde_json::json!({ "a": 1 })).unwrap();
+        assert_eq!(service.ui_prefs()["a"], 1);
+    }
+
+    #[test]
+    fn reordering_validates_persists_and_reports_the_order() {
+        let mut service = AudioService::new();
+        let before = service.param_values();
+        let mut duplicate = ChainOrder::default().ids();
+        duplicate[1] = duplicate[0].clone();
+        for bad in [duplicate, Vec::new(), vec!["gate".to_owned()]] {
+            assert_eq!(
+                service.set_chain_order(&bad).unwrap_err().code(),
+                "audio.invalid_chain_order"
+            );
+        }
+        assert_eq!(service.param_values(), before);
+        let applied = service.set_chain_order(&reversed()).unwrap();
+        assert_eq!(applied.chain_order, reversed());
+        assert_eq!(applied.preset, None, "the order is part of a preset");
+        assert_eq!(service.snapshot().chain_order, reversed());
+        let order = ChainOrder::parse(&reversed()).unwrap();
+        let (_chain, handles) = build_default_chain(&service.settings(), &order).unwrap();
+        assert_eq!(
+            handles.controller.ids(),
+            crate::chain_order::slot_ids(&order).as_slice(),
+            "the stored order is used for the next chain"
+        );
+    }
+
+    #[test]
+    fn applying_a_factory_preset_restores_the_default_order() {
+        let mut service = AudioService::new();
+        service.set_chain_order(&reversed()).unwrap();
+        let values = service.apply_preset("podcast").unwrap();
+        assert_eq!(values.chain_order, ChainOrder::default().ids());
+        assert_eq!(values.preset.as_deref(), Some("podcast"));
+    }
+
+    #[test]
+    fn user_presets_are_saved_listed_applied_renamed_and_deleted() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.apply_preset("radio").unwrap();
+        service.set_input_gain_db(5.0).unwrap();
+        service
+            .set_param("compressor.ratio", ParamValue::Float(9.0))
+            .unwrap();
+        service.set_chain_order(&reversed()).unwrap();
+        let revision = service.presets_revision();
+        let saved = service.save_preset("My Voice").unwrap();
+        assert_eq!(saved.id, "user:my-voice");
+        assert_eq!(saved.kind, PresetKind::User);
+        assert_eq!(saved.name.as_deref(), Some("My Voice"));
+        assert!(service.presets_revision() > revision);
+        assert_eq!(
+            service.param_values().preset.as_deref(),
+            Some("user:my-voice")
+        );
+        assert_eq!(
+            service.save_preset("my voice").unwrap_err().code(),
+            "audio.preset_name_conflict"
+        );
+
+        let listed = service.presets();
+        assert_eq!(listed.len(), presets::list_presets().len() + 1);
+        assert_eq!(listed.last(), Some(&saved));
+        assert!(
+            listed[..listed.len() - 1]
+                .iter()
+                .all(|entry| entry.kind == PresetKind::Factory)
+        );
+
+        // Applying it on a different chain restores values and order, but not the input gain.
+        service.apply_preset("natural").unwrap();
+        service.set_input_gain_db(-4.0).unwrap();
+        let applied = service.apply_preset("user:my-voice").unwrap();
+        assert_eq!(applied.values["compressor.ratio"], ParamValue::Float(9.0));
+        assert_eq!(applied.values[INPUT_GAIN_PARAM_ID], ParamValue::Float(-4.0));
+        assert_eq!(applied.chain_order, reversed());
+        assert_eq!(applied.preset.as_deref(), Some("user:my-voice"));
+        assert!(service.take_params_changed());
+
+        let renamed = service.rename_preset("user:my-voice", "Studio").unwrap();
+        assert_eq!(renamed.id, "user:my-voice");
+        assert_eq!(
+            service.presets().last().unwrap().name.as_deref(),
+            Some("Studio")
+        );
+
+        service
+            .set_param("compressor.ratio", ParamValue::Float(3.0))
+            .unwrap();
+        service.overwrite_preset("user:my-voice").unwrap();
+        service.apply_preset("natural").unwrap();
+        let again = service.apply_preset("user:my-voice").unwrap();
+        assert_eq!(again.values["compressor.ratio"], ParamValue::Float(3.0));
+
+        service.delete_preset("user:my-voice").unwrap();
+        assert_eq!(service.param_values().preset, None);
+        assert_eq!(service.presets().len(), presets::list_presets().len());
+        assert_eq!(
+            service.apply_preset("user:my-voice").unwrap_err().code(),
+            "audio.unknown_preset"
+        );
+    }
+
+    #[test]
+    fn factory_presets_are_read_only_and_bad_ids_are_unknown() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        assert_eq!(
+            service.delete_preset("natural").unwrap_err().code(),
+            "audio.preset_read_only"
+        );
+        assert_eq!(
+            service.rename_preset("natural", "x").unwrap_err().code(),
+            "audio.preset_read_only"
+        );
+        assert_eq!(
+            service.overwrite_preset("natural").unwrap_err().code(),
+            "audio.preset_read_only"
+        );
+        for bad in ["user:../../x", "user:ghost", "ghost"] {
+            assert_eq!(
+                service.apply_preset(bad).unwrap_err().code(),
+                "audio.unknown_preset",
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_active_user_preset_survives_a_restart_unless_its_file_is_gone() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.save_preset("Keeper").unwrap();
+        save_now(&mut service);
+        assert_eq!(open(&dir).settings().preset.as_deref(), Some("user:keeper"));
+        service.delete_preset("user:keeper").unwrap();
+        // The stored settings still name the deleted preset: reopening forgets it.
+        std::fs::write(
+            data_dir(&dir).join("settings.json"),
+            serde_json::json!({ "audio": { "preset": "user:keeper" } }).to_string(),
+        )
+        .unwrap();
+        assert_eq!(open(&dir).settings().preset, None);
+    }
+
+    #[test]
+    fn presets_export_and_import_through_files() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service
+            .set_param("gate.threshold_db", ParamValue::Float(-47.0))
+            .unwrap();
+        service.set_chain_order(&reversed()).unwrap();
+        service.save_preset("Travel").unwrap();
+        let file = dir.path().join("out").join("travel.fspreset");
+        service.export_preset("user:travel", &file).unwrap();
+        let imported = service.import_preset(&file).unwrap();
+        assert_eq!(imported.name.as_deref(), Some("Travel (2)"));
+        let applied = service.apply_preset(&imported.id).unwrap();
+        assert_eq!(
+            applied.values["gate.threshold_db"],
+            ParamValue::Float(-47.0)
+        );
+        assert_eq!(applied.chain_order, reversed());
+        // Factory presets can be exported too, under their English name.
+        let factory = dir.path().join("out").join("radio.fspreset");
+        service.export_preset("radio", &factory).unwrap();
+        let again = service.import_preset(&factory).unwrap();
+        assert_eq!(
+            again.name.as_deref(),
+            Some(locale::translate("en", "audio.preset.radio").as_str())
+        );
+        assert_eq!(
+            service
+                .export_preset("user:ghost", &factory)
+                .unwrap_err()
+                .code(),
+            "audio.unknown_preset"
+        );
+        let broken = dir.path().join("broken.fspreset");
+        std::fs::write(&broken, b"nope").unwrap();
+        assert_eq!(
+            service.import_preset(&broken).unwrap_err().code(),
+            "audio.invalid_preset_file"
+        );
+    }
+
+    #[test]
+    fn mute_and_visualiser_state_are_reported_and_idle_without_an_engine() {
+        let mut service = AudioService::new();
+        assert!(!service.snapshot().muted);
+        service.set_muted(true);
+        assert!(service.is_muted());
+        assert!(service.snapshot().muted);
+        assert!(service.tray_summary().muted);
+        assert!(!service.snapshot().visualizer);
+        assert!(service.take_visual_frame().is_none());
+        service.set_visualizer_enabled(true);
+        assert!(service.snapshot().visualizer);
+        assert!(service.take_visual_frame().is_none(), "no engine, no frame");
+    }
+
+    #[test]
+    fn the_tray_summary_follows_the_state() {
+        let mut service = AudioService::new();
+        let summary = service.tray_summary();
+        assert!(!summary.running);
+        assert_eq!(summary.locale, "en");
+        assert_eq!(summary.preset.as_deref(), Some("natural"));
+        service
+            .set_ui_prefs(serde_json::json!({ "locale": "es-MX" }))
+            .unwrap();
+        assert_eq!(service.tray_summary().locale, "es");
+        service.apply_preset("warm").unwrap();
+        assert_eq!(service.tray_summary().preset.as_deref(), Some("warm"));
     }
 }

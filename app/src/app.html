@@ -4,7 +4,35 @@
     <meta charset="utf-8" />
     <link rel="icon" href="%sveltekit.assets%/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Tauri + SvelteKit + Typescript App</title>
+    <title>Fifine Studio</title>
+    <!--
+      No-flash bootstrap. It runs before the stylesheets load, so it can only paint the page
+      ground: the values below repeat the `--bg` token of each theme in tokens.css. The
+      preferences store keeps the same `fs.ui-prefs` key in step with the backend copy.
+    -->
+    <style>
+      html { background: #f7ebd3; }
+      html[data-theme="midnight-mod"] { background: #26263f; }
+      html[data-theme="mint-soda"] { background: #e4f3ea; }
+      html[data-theme="sunset-tape"] { background: #2d1b1f; }
+      html[data-theme="mono-ink"] { background: #f4f1ea; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var prefs = JSON.parse(localStorage.getItem("fs.ui-prefs") || "{}");
+          var root = document.documentElement;
+          var themes = ["retro-cream", "midnight-mod", "mint-soda", "sunset-tape", "mono-ink"];
+          var accents = ["orange", "red", "yellow", "green", "blue", "purple"];
+          if (themes.indexOf(prefs.theme) >= 0) root.dataset.theme = prefs.theme;
+          if (accents.indexOf(prefs.accent) >= 0) root.dataset.accent = prefs.accent;
+          if (prefs.motion === "full" || prefs.motion === "reduced") root.dataset.motion = prefs.motion;
+          if (prefs.locale === "en" || prefs.locale === "es") root.lang = prefs.locale;
+        } catch (error) {
+          /* storage unavailable: defaults apply */
+        }
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">

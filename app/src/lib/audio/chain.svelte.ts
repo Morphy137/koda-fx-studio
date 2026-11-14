@@ -1,10 +1,21 @@
-// Svelte 5 runes store for the voice chain: parameter descriptors, their current values, the
-// presets and the equaliser curve. Controls are driven by these values, never by the 30 Hz
-// snapshots, so dragging a slider is never overwritten by a snapshot.
-import { audioApi } from "./api";
+// Chain store: parameter descriptors and values of the voice chain, the module order, gate
+// learning and the equaliser response. Controls are driven by `values`, never by the 30 Hz
+// snapshot, so dragging a control is never overwritten by a snapshot.
+//
+// Reading: `chain.descriptor("compressor.threshold_db")` for metadata (kind, unit, min, max,
+// default, options) and `chain.values["compressor.threshold_db"]` for the current value (per-key
+// reactive). Group descriptors by module with `chain.modules`.
+// Writing: `chain.setParam(descriptor, value)` (floats are throttled to the backend, other kinds are
+// sent at once; the value shows immediately and the active preset is cleared).
+// Meters of the modules live in `engine.meters`; the equaliser curve through `eqResponse` and
+// `eqRevision` (it increases whenever the equaliser may have changed).
+import { onParams, audioApi } from "./api";
+import type { UnlistenFn } from "./backend";
+import { attempt, guarded, reportError } from "./errors";
 import {
   groupByModule,
   isFloat,
+  numericValue,
   type ModuleView,
   type ParamDescriptor,
   type ParamValue,
@@ -14,63 +25,93 @@ import { createThrottle, SLIDER_SEND_INTERVAL_MS } from "./throttle";
 
 /** Parameters whose change redraws the equaliser curve. */
 const EQ_PARAM_PREFIX = "eq.";
-
-/** Runs a backend call, recording its failure; resolves true on success. */
-export type Guard = (action: () => Promise<unknown>) => Promise<boolean>;
+export const INPUT_GAIN_PARAM_ID = "input_gain.gain_db";
+export const OUTPUT_GAIN_PARAM_ID = "output_gain.gain_db";
+const ENABLED_SUFFIX = ".enabled";
 
 export class ChainStore {
-  descriptors = $state<ParamDescriptor[]>([]);
+  descriptors = $state.raw<ParamDescriptor[]>([]);
   values = $state<Record<string, ParamValue>>({});
-  /** Preset the values still match; null after a manual change. */
+  /** Preset the values still match (`natural`, `user:<slug>`); null after a manual change. */
   preset = $state<string | null>(null);
-  presets = $state<string[]>([]);
+  /** The seven reorderable modules, first to last (`input_gain` and `output_gain` are fixed). */
+  chainOrder = $state.raw<string[]>([]);
   /** Incremented whenever the equaliser settings may have changed on the backend. */
   eqRevision = $state(0);
 
   modules = $derived<ModuleView[]>(groupByModule(this.descriptors));
   loaded = $derived(this.descriptors.length > 0);
+  inputGainDb = $derived(numericValue(this.values[INPUT_GAIN_PARAM_ID], 0));
+  outputGainDb = $derived(numericValue(this.values[OUTPUT_GAIN_PARAM_ID], 0));
 
-  #guard: Guard;
+  #byId = $derived(new Map(this.descriptors.map((descriptor) => [descriptor.id, descriptor])));
   #throttles = new Map<string, (value: ParamValue) => void>();
+  #unlisten: UnlistenFn | null = null;
+  #disposed = false;
 
-  constructor(guard: Guard) {
-    this.#guard = guard;
-  }
-
-  /** Loads descriptors, presets and values. */
+  /** Loads descriptors and values, and follows changes the backend makes by itself. */
   async init(): Promise<void> {
-    await this.#guard(async () => {
-      const [descriptors, presets] = await Promise.all([
-        audioApi.describeParams(),
-        audioApi.listPresets(),
-      ]);
-      this.descriptors = descriptors;
-      this.presets = presets;
-    });
+    this.#disposed = false;
+    const unlisten = await onParams((update) => this.acceptValues(update));
+    if (this.#disposed) {
+      unlisten();
+      return;
+    }
+    this.#unlisten = unlisten;
+    const descriptors = await guarded(() => audioApi.describeParams());
+    if (descriptors) this.descriptors = descriptors;
     await this.refresh();
   }
 
+  dispose(): void {
+    this.#disposed = true;
+    this.#unlisten?.();
+    this.#unlisten = null;
+  }
+
   async refresh(): Promise<void> {
-    await this.#guard(async () => {
-      this.acceptValues(await audioApi.paramValues());
-    });
+    const update = await guarded(() => audioApi.paramValues());
+    if (update) this.acceptValues(update);
   }
 
   /** Replaces every value, e.g. after a preset or an `audio://params` event. */
   acceptValues(update: ParamValues): void {
     this.values = { ...update.values };
     this.preset = update.preset;
+    this.chainOrder = [...update.chain_order];
     this.eqRevision += 1;
   }
 
   descriptor(id: string): ParamDescriptor | undefined {
-    return this.descriptors.find((descriptor) => descriptor.id === id);
+    return this.#byId.get(id);
+  }
+
+  /** The switch of a module: true/false, or null for the gain stages that have none. */
+  moduleEnabled(moduleId: string): boolean | null {
+    const id = `${moduleId}${ENABLED_SUFFIX}`;
+    if (!this.#byId.has(id)) return null;
+    return this.values[id] !== false;
+  }
+
+  setModuleEnabled(moduleId: string, enabled: boolean): void {
+    const descriptor = this.descriptor(`${moduleId}${ENABLED_SUFFIX}`);
+    if (descriptor) this.setParam(descriptor, enabled);
+  }
+
+  setParamById(id: string, value: ParamValue): void {
+    const descriptor = this.descriptor(id);
+    if (descriptor) this.setParam(descriptor, value);
+  }
+
+  setInputGainDb(gainDb: number): void {
+    this.setParamById(INPUT_GAIN_PARAM_ID, gainDb);
   }
 
   /** Shows the value at once and sends it to the backend (floats are throttled). */
   setParam(descriptor: ParamDescriptor, value: ParamValue): void {
     this.values[descriptor.id] = value;
     this.preset = null;
+    if (descriptor.id.startsWith(EQ_PARAM_PREFIX)) this.eqRevision += 1;
     if (isFloat(descriptor)) {
       this.#throttleFor(descriptor.id)(value);
       return;
@@ -78,24 +119,37 @@ export class ChainStore {
     void this.#send(descriptor.id, value);
   }
 
-  async applyPreset(id: string): Promise<void> {
-    await this.#guard(async () => {
-      this.acceptValues(await audioApi.applyPreset(id));
-    });
+  /** Applies a preset by id (factory or `user:<slug>`); false when the backend refused. */
+  async applyPreset(id: string): Promise<boolean> {
+    const update = await guarded(() => audioApi.applyPreset(id));
+    if (!update) return false;
+    this.acceptValues(update);
+    return true;
+  }
+
+  /** Moves the reorderable modules into a new order; reverts if the backend refuses it. */
+  async setChainOrder(order: string[]): Promise<boolean> {
+    const previous = this.chainOrder;
+    this.chainOrder = [...order];
+    this.preset = null;
+    const result = await attempt(() => audioApi.setChainOrder(order));
+    if (result.ok) {
+      this.acceptValues(result.value);
+      return true;
+    }
+    this.chainOrder = previous;
+    reportError(result.error);
+    return false;
   }
 
   /** Starts or finishes the gate's "learn silence" run. */
   async gateLearn(learning: boolean): Promise<void> {
-    await this.#guard(() => audioApi.gateLearn(learning));
+    await guarded(() => audioApi.gateLearn(learning));
   }
 
   /** The equaliser response in dB at each frequency (hertz); empty on failure. */
   async eqResponse(frequencies: number[]): Promise<number[]> {
-    let response: number[] = [];
-    await this.#guard(async () => {
-      response = await audioApi.eqResponse(frequencies);
-    });
-    return response;
+    return (await guarded(() => audioApi.eqResponse(frequencies))) ?? [];
   }
 
   #throttleFor(id: string): (value: ParamValue) => void {
@@ -108,11 +162,11 @@ export class ChainStore {
   }
 
   async #send(id: string, value: ParamValue): Promise<void> {
-    const succeeded = await this.#guard(() => audioApi.setParam(id, value));
-    if (!succeeded) {
-      await this.refresh();
-      return;
-    }
-    if (id.startsWith(EQ_PARAM_PREFIX)) this.eqRevision += 1;
+    const result = await attempt(() => audioApi.setParam(id, value));
+    if (result.ok) return;
+    reportError(result.error);
+    await this.refresh();
   }
 }
+
+export const chain = new ChainStore();

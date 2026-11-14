@@ -1,22 +1,26 @@
 //! Building the voice chain and the handles that control it while the engine runs.
 //!
-//! The chain is fixed: input gain, denoiser, noise gate, equaliser, compressor, de-esser,
-//! saturator, limiter, output gain (see [`crate::modules`]), then the loudness tap that measures
-//! the output. **Every module is always inserted**; "enabled"
-//! only toggles the chain's click-free bypass flag. Modules are never inserted or removed while
-//! the engine runs, because the denoiser's FFT library allocates lazily once per thread and that
-//! warm-up must happen when the engine prepares the chain on the audio thread.
+//! The chain is input gain, input tap, the seven reorderable modules (denoiser, noise gate,
+//! equaliser, compressor, de-esser, saturator, limiter, in the user's [`ChainOrder`]), output
+//! gain, the mute stage, the loudness tap and the output tap (see [`crate::chain_order`]).
+//! **Every module is always inserted**; "enabled" only toggles the chain's click-free bypass
+//! flag, and reordering only moves slots. Modules are never inserted or removed while the engine
+//! runs, because the denoiser's FFT library allocates lazily once per thread and that warm-up
+//! must happen when the engine prepares the chain on the audio thread.
 
 use fs_audio_engine::ENGINE_SAMPLE_RATE;
-use fs_dsp::chain::{ChainController, ProcessorChain};
+use fs_dsp::chain::{ChainController, ChainError, ProcessorChain};
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
 
+use crate::chain_order::{ChainOrder, FIRST_REORDERABLE_SLOT, slot_ids};
 use crate::error::ServiceError;
 use crate::meters::{ChainMeters, MeterSources};
 use crate::modules::assemble;
+use crate::mute_stage::MuteHandle;
 use crate::params::{ParamTarget, ParamValue};
 use crate::registry::{ParamMap, registry};
 use crate::settings::AudioSettings;
+use crate::visual::{VisualFrame, VisualPipeline};
 
 /// Initial block size; the engine re-prepares the chain with the real one.
 pub(crate) const INITIAL_BLOCK_FRAMES: usize = 480;
@@ -32,6 +36,8 @@ pub struct ChainHandles {
     /// Index-aligned with the registry's descriptors.
     targets: Vec<ParamTarget>,
     meters: MeterSources,
+    mute: MuteHandle,
+    visual: VisualPipeline,
 }
 
 impl ChainHandles {
@@ -82,15 +88,44 @@ impl ChainHandles {
         self.meters.gate.learn.set(learning);
     }
 
+    /// Moves the reorderable modules into `order`, live and without inserting or removing
+    /// anything. Only the slots that are out of place move.
+    pub(crate) fn apply_order(&mut self, order: &ChainOrder) -> Result<(), ServiceError> {
+        for (offset, id) in order.processor_ids().enumerate() {
+            let slot = FIRST_REORDERABLE_SLOT + offset;
+            if self.controller.ids().get(slot) != Some(&id) {
+                self.controller.move_to(id, slot)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Mutes or unmutes everything sent to the cable and the monitor (click-free).
+    pub(crate) fn set_muted(&self, muted: bool) {
+        self.mute.set(muted);
+    }
+
+    /// Switches the visualiser taps on or off.
+    pub(crate) fn set_visualizer_enabled(&mut self, enabled: bool) {
+        self.visual.set_enabled(enabled);
+    }
+
+    /// Drains the visualiser taps and computes the next frame.
+    pub(crate) fn visual_frame(&mut self) -> VisualFrame {
+        self.visual.frame()
+    }
+
     /// Reads every meter. Cheap: relaxed atomic loads only.
     pub(crate) fn read_meters(&self) -> ChainMeters {
         self.meters.read(self.controller.latency_frames())
     }
 }
 
-/// Builds the chain the engine will run, with every parameter initialised from `settings`.
+/// Builds the chain the engine will run, with every parameter initialised from `settings` and
+/// the reorderable modules in `order`.
 pub fn build_default_chain(
     settings: &AudioSettings,
+    order: &ChainOrder,
 ) -> Result<(ProcessorChain, ChainHandles), ServiceError> {
     let spec = ProcessSpec {
         sample_rate: ENGINE_SAMPLE_RATE as f32,
@@ -99,13 +134,22 @@ pub fn build_default_chain(
     };
     let (mut chain, mut controller) = ProcessorChain::new(spec);
     let assembly = assemble();
-    for (index, (id, processor)) in assembly.processors.into_iter().enumerate() {
+    let mut processors = assembly.processors;
+    for (index, id) in slot_ids(order).into_iter().enumerate() {
+        let position = processors
+            .iter()
+            .position(|(candidate, _)| *candidate == id)
+            .ok_or(ChainError::UnknownId(id))?;
+        let (id, processor) = processors.remove(position);
         controller.insert(id, index, processor)?;
     }
+    let controls = assembly.controls;
     let mut handles = ChainHandles {
         controller,
         targets: assembly.targets,
         meters: assembly.meters,
+        mute: controls.mute,
+        visual: VisualPipeline::new(controls.input_tap, controls.output_tap),
     };
     handles.apply_all(&settings.chain)?;
     prime(&mut chain);
@@ -131,8 +175,7 @@ mod tests {
     use fs_dsp::loudness::SILENCE_FLOOR_LUFS;
 
     use super::*;
-    use crate::loudness_tap::LOUDNESS_TAP_ID;
-    use crate::modules::{INPUT_GAIN_PARAM_ID, MODULES, OUTPUT_GAIN, assemble as assemble_fresh};
+    use crate::modules::{INPUT_GAIN_PARAM_ID, MODULES, assemble as assemble_fresh};
 
     const BLOCKS: usize = 40;
     const TOLERANCE: f32 = 1e-3;
@@ -188,12 +231,16 @@ mod tests {
         let mut assembly = assemble_fresh();
         MODULES
             .iter()
-            .zip(assembly.processors.iter_mut())
-            .filter(|(info, _)| {
+            .filter(|info| {
                 !info.can_be_disabled
                     || settings.chain[&format!("{}.enabled", info.id)] == ParamValue::Bool(true)
             })
-            .map(|(_, (_, processor))| {
+            .map(|info| {
+                let (_, processor) = assembly
+                    .processors
+                    .iter_mut()
+                    .find(|(id, _)| *id == info.processor_id)
+                    .unwrap();
                 processor.prepare(&spec);
                 processor.latency_frames()
             })
@@ -201,18 +248,111 @@ mod tests {
     }
 
     fn idle_latency_frames(settings: &AudioSettings) -> usize {
-        let (_chain, handles) = build_default_chain(settings).unwrap();
+        let (_chain, handles) = build(settings);
         handles.controller.latency_frames()
+    }
+
+    fn build(settings: &AudioSettings) -> (ProcessorChain, ChainHandles) {
+        build_default_chain(settings, &ChainOrder::default()).unwrap()
+    }
+
+    fn reversed_order() -> ChainOrder {
+        let reversed: Vec<String> = ChainOrder::default().ids().into_iter().rev().collect();
+        ChainOrder::parse(&reversed).unwrap()
     }
 
     #[test]
     fn the_chain_contains_every_module_in_order() {
-        let (_chain, handles) = build_default_chain(&AudioSettings::default()).unwrap();
-        let mut expected: Vec<ProcessorId> = MODULES.iter().map(|info| info.processor_id).collect();
-        expected.push(LOUDNESS_TAP_ID);
-        assert_eq!(handles.controller.ids(), expected);
-        assert_eq!(MODULES.last(), Some(&OUTPUT_GAIN));
-        assert_eq!(handles.controller.ids().last(), Some(&LOUDNESS_TAP_ID));
+        let (_chain, handles) = build(&AudioSettings::default());
+        assert_eq!(
+            handles.controller.ids(),
+            slot_ids(&ChainOrder::default()).as_slice()
+        );
+        for info in MODULES {
+            assert!(handles.controller.ids().contains(&info.processor_id));
+        }
+        assert_eq!(
+            handles.controller.ids().last(),
+            Some(&crate::visual_tap::OUTPUT_TAP_ID)
+        );
+    }
+
+    #[test]
+    fn the_chain_is_built_in_the_stored_order() {
+        let order = reversed_order();
+        let (_chain, handles) = build_default_chain(&AudioSettings::default(), &order).unwrap();
+        assert_eq!(handles.controller.ids(), slot_ids(&order).as_slice());
+    }
+
+    #[test]
+    fn a_live_reorder_keeps_every_module_inserted_and_the_latency_unchanged() {
+        let settings = settings_with(&[("saturation.enabled", ParamValue::Bool(true))]);
+        let (mut chain, mut handles) = build(&settings);
+        let before_ids: Vec<ProcessorId> = handles.controller.ids().to_vec();
+        let latency = handles.controller.latency_frames();
+        let order = reversed_order();
+        handles.apply_order(&order).unwrap();
+        run_sine(&mut chain, 0.1);
+        assert_eq!(handles.controller.ids(), slot_ids(&order).as_slice());
+        let mut sorted_before = before_ids.clone();
+        let mut sorted_after = handles.controller.ids().to_vec();
+        sorted_before.sort_by_key(|id| id.0);
+        sorted_after.sort_by_key(|id| id.0);
+        assert_eq!(sorted_before, sorted_after, "nothing inserted or removed");
+        assert_eq!(handles.controller.latency_frames(), latency);
+        // Back to the default order, and again a no-op for an unchanged order.
+        handles.apply_order(&ChainOrder::default()).unwrap();
+        handles.apply_order(&ChainOrder::default()).unwrap();
+        run_sine(&mut chain, 0.1);
+        assert_eq!(handles.controller.ids(), before_ids.as_slice());
+    }
+
+    #[test]
+    fn a_reordered_chain_still_processes_audio() {
+        let (mut chain, mut handles) = build(&AudioSettings::default());
+        chain.prepare(&spec());
+        handles.apply_order(&reversed_order()).unwrap();
+        let (last, peak) = run_sine(&mut chain, 0.3);
+        assert!(last.iter().all(|sample| sample.is_finite()));
+        assert!(peak > TOLERANCE);
+    }
+
+    #[test]
+    fn muting_silences_the_output_and_unmuting_restores_it() {
+        let (mut chain, handles) = build(&AudioSettings::default());
+        chain.prepare(&spec());
+        let (_, audible) = run_sine(&mut chain, 0.3);
+        assert!(audible > TOLERANCE);
+        handles.set_muted(true);
+        run_sine(&mut chain, 0.3);
+        let (last, _) = run_sine(&mut chain, 0.3);
+        assert!(last.iter().all(|sample| *sample == 0.0));
+        handles.set_muted(false);
+        run_sine(&mut chain, 0.3);
+        let (_, back) = run_sine(&mut chain, 0.3);
+        assert!(back > TOLERANCE);
+    }
+
+    #[test]
+    fn the_visualiser_taps_see_the_input_and_the_muted_output() {
+        let (mut chain, mut handles) = build(&AudioSettings::default());
+        chain.prepare(&spec());
+        handles.set_visualizer_enabled(true);
+        handles.set_muted(true);
+        run_sine(&mut chain, 0.3);
+        let frame = handles.visual_frame();
+        let loudest = |values: &[f32]| values.iter().fold(0.0_f32, |peak, v| peak.max(v.abs()));
+        assert!(
+            loudest(&frame.input.waveform.max) > 0.2,
+            "the mic is visible"
+        );
+        assert!(
+            loudest(&frame.output.waveform.min) < 0.2,
+            "the output is quiet once the mute ramp is over"
+        );
+        handles.set_visualizer_enabled(false);
+        run_sine(&mut chain, 0.3);
+        assert!(handles.visual_frame().input.waveform.max.is_empty());
     }
 
     #[test]
@@ -226,9 +366,9 @@ mod tests {
             .iter()
             .map(|(id, value)| (id.as_str(), value.clone()))
             .collect();
-        let (mut chain, mut handles) = build_default_chain(&settings_with(&changes)).unwrap();
+        let (mut chain, mut handles) = build(&settings_with(&changes));
         let before: Vec<ProcessorId> = handles.controller.ids().to_vec();
-        assert_eq!(before.len(), MODULES.len() + 1);
+        assert_eq!(before.len(), slot_ids(&ChainOrder::default()).len());
         for info in MODULES.iter().filter(|info| info.can_be_disabled) {
             let enabled = position(&format!("{}.enabled", info.id));
             handles.apply(enabled, &ParamValue::Bool(true)).unwrap();
@@ -244,7 +384,7 @@ mod tests {
 
     #[test]
     fn toggling_a_module_changes_only_its_bypass_state() {
-        let (mut chain, mut handles) = build_default_chain(&AudioSettings::default()).unwrap();
+        let (mut chain, mut handles) = build(&AudioSettings::default());
         let ids_before: Vec<ProcessorId> = handles.controller.ids().to_vec();
         let with_saturation = handles.controller.latency_frames();
         let enabled = position("saturation.enabled");
@@ -292,7 +432,7 @@ mod tests {
             ("compressor.auto_makeup", ParamValue::Bool(true)),
             ("saturation.enabled", ParamValue::Bool(true)),
         ]);
-        let (_chain, handles) = build_default_chain(&settings).unwrap();
+        let (_chain, handles) = build(&settings);
         for id in [
             "gate.threshold_db",
             "saturation.character",
@@ -313,16 +453,16 @@ mod tests {
     #[test]
     fn input_gain_from_the_settings_is_applied() {
         let settings = settings_with(&[(INPUT_GAIN_PARAM_ID, ParamValue::Float(-20.0))]);
-        let (mut chain, _handles) = build_default_chain(&settings).unwrap();
+        let (mut chain, _handles) = build(&settings);
         let (_, quiet_peak) = run_sine(&mut chain, 0.5);
-        let (mut reference, _handles) = build_default_chain(&AudioSettings::default()).unwrap();
+        let (mut reference, _handles) = build(&AudioSettings::default());
         let (_, reference_peak) = run_sine(&mut reference, 0.5);
         assert!(quiet_peak < reference_peak * 0.5);
     }
 
     #[test]
     fn the_default_chain_processes_audio_without_nan() {
-        let (mut chain, _handles) = build_default_chain(&AudioSettings::default()).unwrap();
+        let (mut chain, _handles) = build(&AudioSettings::default());
         chain.prepare(&spec());
         let (last, peak) = run_sine(&mut chain, 0.3);
         assert!(last.iter().all(|sample| sample.is_finite()));
@@ -331,7 +471,7 @@ mod tests {
 
     #[test]
     fn the_meters_expose_the_deesser_and_the_output_loudness() {
-        let (mut chain, handles) = build_default_chain(&AudioSettings::default()).unwrap();
+        let (mut chain, handles) = build(&AudioSettings::default());
         chain.prepare(&spec());
         let idle = handles.read_meters();
         assert_eq!(idle.momentary_lufs, SILENCE_FLOOR_LUFS);
@@ -346,7 +486,7 @@ mod tests {
 
     #[test]
     fn the_limiter_keeps_loud_input_at_or_under_its_ceiling() {
-        let (mut chain, handles) = build_default_chain(&AudioSettings::default()).unwrap();
+        let (mut chain, handles) = build(&AudioSettings::default());
         chain.prepare(&spec());
         let ceiling_db = handles
             .read(position("limiter.ceiling_db"))
@@ -369,7 +509,7 @@ mod tests {
                 chain: values.clone(),
                 ..AudioSettings::default()
             };
-            let (mut chain, _handles) = build_default_chain(&settings).unwrap();
+            let (mut chain, _handles) = build(&settings);
             chain.prepare(&spec());
             let (last, peak) = run_sine(&mut chain, LOUD_AMPLITUDE);
             let ceiling = values["limiter.ceiling_db"].as_float().unwrap();

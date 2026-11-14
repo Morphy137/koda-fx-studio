@@ -147,14 +147,27 @@ Cadena completa < 3 % de CPU a 48 kHz; un A/B a ciegas suena claramente mejor qu
 > **Requisitos de diseño del dueño (2026-11-11):** interfaz muy personalizada y **visual**, para configurar todo sin leer. Poco texto y pantalla despejada: perillas, faders, curvas y medidores en vez de listas de opciones y párrafos; iconos con tooltip en lugar de etiquetas largas; los ajustes avanzados, plegados hasta que se pidan. El panel actual de la Fase 1 es solo funcional y se reemplaza aquí. Además: impedir que se abran dos instancias de la app, porque competirían por el cable virtual.
 
 ### Tareas
-- [ ] **3.1 Sistema de diseño:** tokens (colores, tipografía, espacios), tema oscuro y claro, efecto Mica de Windows 11 (`window-vibrancy`), ventana sin bordes con barra de título propia.
-- [ ] **3.2 Componentes:** perilla, fader, toggle, medidor vertical (Canvas a 60 fps), tarjeta de módulo y tooltip.
-- [ ] **3.3 Navegación:** Inicio · Voz · Efectos · Soundboard · Mezclador · Dispositivo · Ajustes.
-- [ ] **3.4 Pantalla Voz:** cadena drag & drop, bypass por módulo y curva de EQ interactiva.
-- [ ] **3.5 Visualizadores:** forma de onda, espectro (FFT en Rust, enviado decimado) y reducción de ganancia.
-- [ ] **3.6 Persistencia:** ajustes y presets en `%APPDATA%/FifineStudio` (JSON con versión de esquema y migraciones); exportar e importar `.fspreset`.
-- [ ] **3.7 Bandeja del sistema:** mute rápido, cambio de preset y salir.
-- [ ] **3.8 i18n completo** (en/es) con selector de idioma.
+- [x] **3.1 Sistema de diseño:** tokens (colores, tipografía, espacios), tema oscuro y claro, efecto Mica de Windows 11 (`window-vibrancy`), ventana sin bordes con barra de título propia.
+- [x] **3.2 Componentes:** perilla, fader, toggle, medidor vertical (Canvas a 60 fps), tarjeta de módulo y tooltip.
+- [x] **3.3 Navegación:** Inicio · Voz · Efectos · Soundboard · Mezclador · Dispositivo · Ajustes.
+- [x] **3.4 Pantalla Voz:** cadena drag & drop, bypass por módulo y curva de EQ interactiva.
+- [x] **3.5 Visualizadores:** forma de onda, espectro (FFT en Rust, enviado decimado) y reducción de ganancia.
+- [x] **3.6 Persistencia:** ajustes y presets en `%APPDATA%/FifineStudio` (JSON con versión de esquema y migraciones); exportar e importar `.fspreset`.
+- [x] **3.7 Bandeja del sistema:** mute rápido, cambio de preset y salir.
+- [x] **3.8 i18n completo** (en/es) con selector de idioma.
+
+> **Estado (2026-11-14):** todas las tareas implementadas en `feature/ui-foundation`, con el estilo elegido por el dueño: **"Retro-Mod Flat"** (plano sin bordes, bloques de color sólido, sombras duras desplazadas, tipografía condensada en mayúsculas; referencias: un kit plano de audio sobre crema y otro sobre azul marino).
+>
+> - **Sistema de diseño** (`app/src/lib/ui/`): tokens en `tokens.css`, cinco temas (Retro Cream por defecto, Midnight Mod, Mint Soda, Sunset Tape, Mono Ink), seis acentos, animación reducida; unas 40 primitivas propias (botones, interruptores, desplegable, menú y menú contextual, tooltips, diálogos, avisos, pestañas…), 67 iconos SVG y los controles de audio (perilla, fader, medidores, espectro, forma de onda, curva de EQ arrastrable, tira reordenable). Galerías de desarrollo en `/dev/primitives` y `/dev/audio`.
+> - **App:** barra de título propia, menú lateral plegable, pantallas Inicio, Voz, Dispositivo y Ajustes; Efectos, Soundboard y Mezclador muestran "próximamente" hasta sus fases. Atajos: Ctrl+M (mute), Ctrl+B (menú), Ctrl+1…7 (navegar).
+> - **Backend:** ajustes en `%APPDATA%\FifineStudio\settings.json` (versión de esquema, migraciones, guardado automático, copia `.bak` si el archivo está dañado), presets de usuario en `presets\*.fspreset` con exportar e importar, cadena reordenable, mute por software (nunca se guarda), datos de espectro y forma de onda (`audio://visual`), bandeja del sistema traducida, cerrar a la bandeja e instancia única.
+> - **Desarrollo sin Tauri:** `npm run dev` abre la app en un navegador con un backend simulado (solo en desarrollo; no entra en la compilación final).
+>
+> **Cambios respecto al plan:** no se usa el efecto Mica (3.1): choca con el estilo plano y opaco elegido. El espectro se calcula con `realfft` en `core-service`.
+>
+> **Sin verificar (requiere abrir la app real con `npm run tauri dev`):** controles de ventana y arrastre de la barra de título, bandeja y su idioma, cerrar a la bandeja, instancia única, diálogos de exportar e importar, guardado y recarga de ajustes tras reiniciar, y el consumo de CPU en reposo del criterio de aceptación. Tampoco se revisó a mano el orden de foco con teclado. Toda la revisión visual se hizo en navegador con datos simulados.
+>
+> **Pendiente de decidir por el dueño:** texto en tinta oscura sobre naranja, verde y azul (se cambió por contraste; las referencias lo llevan en blanco) y si el monitoreo debe arrancar siempre apagado (hoy se guarda su estado y el motor arranca solo).
 
 ### Criterio de aceptación
 Toda la Fase 2 se controla desde la UI; uso de CPU de la UI en reposo < 2 %.
@@ -290,3 +303,4 @@ Una semana de uso diario sin fallos.
 | 2026-11-11 | 0 / 1 | Fase 0 cerrada y subida a GitHub; CI en verde (0.9). Voz IA (0.8) aplazada a la Fase 8. Fase 1: contrato `Processor`/`AudioBuffer`, cadena reordenable con bypass sin clics, parámetros, suavizado y medidores en `crates/dsp`; motor WASAPI en `crates/audio-engine` (captura compartida, cable exclusivo, monitoreo, deriva, mute táctil) con ejemplo `passthrough` | Probar el monitoreo con `--monitor`; después 1.2 (reconexión) y 1.7 (`core-service` + Tauri) |
 | 2026-11-11 | 1 | Monitoreo y mute táctil verificados por el dueño. Motor supervisado con reconexión automática y avisos de dispositivos (`IMMNotificationClient`); el monitoreo ya no puede cortar la voz. `AudioService` en `core-service`, comandos y eventos de Tauri, y panel mínimo funcional (en/es). Rama `feature/audio-engine` fusionada a `development` | Pruebas manuales de la Fase 1 (ventana, desenchufar, 30 min en Discord); después la Fase 2 (cadena de voz) en `feature/voice-chain` |
 | 2026-11-11 | 2 | Corregido: el motor ya no elige `CABLE Output` como micrófono automático. Fase 2 implementada en `feature/voice-chain`: biquads, EQ de 8 bandas, puerta con "aprender silencio", compresor, de-esser, saturación con sobremuestreo, limitador, RNNoise (10 ms), medidor LUFS; registro de parámetros, presets de fábrica, medidores y panel generado (en/es) | Probar la app y afinar de oído; repetir las pruebas de reconexión con la app cerrada; fusionar a `development`; después la Fase 3 (UI visual) |
+| 2026-11-14 | 3 | Presets de fábrica reajustados para que se diferencien ("Radio" pasa a llamarse "Locutor"). Fase 3 implementada en `feature/ui-foundation`: sistema de diseño Retro-Mod Flat con cinco temas, primitivas y controles de audio propios, estructura de la app y pantallas Inicio, Voz, Dispositivo y Ajustes; backend de persistencia, presets de usuario, cadena reordenable, mute, visualizadores, bandeja e instancia única | Probar la app real (ventana, bandeja, guardado, CPU); decidir contraste de texto y monitoreo al inicio; commit y fusión a `development`; después la Fase 4 (cambiador de voz) |

@@ -1,0 +1,148 @@
+<script lang="ts">
+  // The hero block of Home: the big start/stop and mute keys, the engine state, the virtual-cable
+  // status (an icon chip that becomes a warning when the cable is not exclusive) and monitoring.
+  import { engine, engineStateLabel } from "$lib/audio";
+  import { t } from "$lib/i18n/index.svelte";
+  import { Callout, Chip, IconButton, Panel } from "$lib/ui";
+  import { Knob } from "$lib/ui/audio";
+  import TransportButton from "./TransportButton.svelte";
+
+  const MONITOR_MIN_DB = -60;
+  const MONITOR_MAX_DB = 12;
+  const MONITOR_STEP_DB = 0.5;
+  const MONITOR_DEFAULT_DB = 0;
+  const STOPPED = "stopped";
+  const MUTE_SHORTCUT = "Ctrl+M";
+
+  const state = $derived(engine.engineState ?? STOPPED);
+  const stateLabel = $derived(engineStateLabel(state));
+  const cableReady = $derived(engine.running && engine.cableMode !== null);
+  const muted = $derived(engine.muted);
+  const monitoring = $derived(engine.settings.monitor_enabled);
+</script>
+
+<Panel padding="lg" class="hero-block" aria-label={t("home.transport.label")}>
+  <div class="keys">
+    <TransportButton
+      icon={engine.running ? "stop" : "play"}
+      hue={engine.running ? "blue" : "green"}
+      caption={engine.running ? t("common.stop") : t("common.start")}
+      loading={engine.busy}
+      aria-label={engine.running ? t("audio.engine.stop") : t("audio.engine.start")}
+      onclick={() => void engine.toggleEngine()}
+    />
+    <TransportButton
+      icon={muted ? "microphone-off" : "microphone"}
+      hue={muted ? "danger" : "accent"}
+      caption={muted ? t("titlebar.muted") : t("titlebar.live")}
+      pressed={muted}
+      aria-label={muted ? t("titlebar.unmute") : t("titlebar.mute")}
+      aria-keyshortcuts={MUTE_SHORTCUT}
+      onclick={() => void engine.toggleMuted()}
+    />
+    <div class="state">
+      <p class={["display state-word", state]}>
+        <span class="dot" aria-hidden="true"></span>{stateLabel}
+      </p>
+      <Chip hue={engine.cableNotExclusive ? "warn" : cableReady ? "ok" : "neutral"} icon="usb">
+        {cableReady ? t("home.cable.ready") : t("home.cable.missing")}
+      </Chip>
+    </div>
+  </div>
+
+  {#if engine.cableNotExclusive}
+    <Callout variant="warn" class="cable-warning">{t("audio.warning.shared_cable")}</Callout>
+  {/if}
+
+  <div class="monitor">
+    <IconButton
+      icon="headphones"
+      label={t("audio.monitor.enabled")}
+      pressed={monitoring}
+      hue="blue"
+      variant={monitoring ? "solid" : "soft"}
+      size="lg"
+      onclick={() => void engine.setMonitorEnabled(!monitoring)}
+    />
+    <Knob
+      size="sm"
+      wheel={false}
+      hue="blue"
+      min={MONITOR_MIN_DB}
+      max={MONITOR_MAX_DB}
+      step={MONITOR_STEP_DB}
+      defaultValue={MONITOR_DEFAULT_DB}
+      bipolar
+      origin={MONITOR_DEFAULT_DB}
+      value={engine.settings.monitor_gain_db}
+      disabled={!monitoring}
+      ariaLabel={t("audio.monitor.volume")}
+      editLabel={t("common.type_value")}
+      format={(db) => db.toFixed(0)}
+      oninput={(db) => engine.setMonitorGainDb(db)}
+    />
+  </div>
+</Panel>
+
+<style>
+  :global(.hero-block) {
+    height: 100%;
+  }
+
+  .keys {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s-5);
+    flex-wrap: wrap;
+  }
+
+  .state {
+    display: grid;
+    flex: 1;
+    gap: var(--s-3);
+    align-content: start;
+    justify-items: start;
+    min-width: 120px;
+    padding-top: var(--s-2);
+  }
+
+  .state-word {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    font-size: var(--fs-2xl);
+  }
+
+  .dot {
+    width: 14px;
+    height: 14px;
+    border-radius: var(--r-pill);
+    background: var(--ink-faint);
+    transition: background-color var(--dur-3) var(--ease-out);
+  }
+
+  .running .dot {
+    background: var(--ok);
+    animation: ui-pulse calc(var(--dur-loop) * 2) ease-in-out infinite;
+  }
+
+  .starting .dot,
+  .reconnecting .dot {
+    background: var(--warn);
+  }
+
+  .failed .dot {
+    background: var(--danger);
+  }
+
+  :global(.cable-warning) {
+    margin-top: var(--s-4);
+  }
+
+  .monitor {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    margin-top: var(--s-4);
+  }
+</style>
