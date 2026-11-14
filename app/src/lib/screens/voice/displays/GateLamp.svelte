@@ -8,7 +8,11 @@
 
 <span class={["lamp display-sm", open && "open"]} role="status">
   <span class="bulb" aria-hidden="true"></span>
-  {open ? t("audio.meter.gate_open") : t("audio.meter.gate_closed")}
+  <span class="state">
+    <span class="sizer" aria-hidden="true">{t("audio.meter.gate_open")}</span>
+    <span class="sizer" aria-hidden="true">{t("audio.meter.gate_closed")}</span>
+    <span class="text">{open ? t("audio.meter.gate_open") : t("audio.meter.gate_closed")}</span>
+  </span>
 </span>
 
 <style>
@@ -45,5 +49,21 @@
   .open .bulb {
     opacity: 1;
     box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 30%, transparent);
+  }
+
+  .state {
+    display: grid;
+    justify-items: center;
+  }
+
+  .sizer {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    height: 0;
+    overflow: hidden;
+  }
+
+  .text {
+    grid-area: 1 / 1;
   }
 </style>

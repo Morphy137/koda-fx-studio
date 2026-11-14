@@ -147,13 +147,16 @@
     height: 100%;
   }
   .value {
+    inline-size: 7ch;
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
     font-variant-numeric: tabular-nums;
     color: var(--ink);
+    text-align: right;
     white-space: nowrap;
   }
   .vertical .value {
     align-self: center;
+    text-align: center;
   }
 </style>

@@ -141,8 +141,13 @@
 
   .monitor {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--s-3);
     margin-top: var(--s-4);
+  }
+
+  .monitor :global(.knob) {
+    /* Align the dial's centre with the lg IconButton's centre; the readout hangs below. */
+    margin-top: calc((var(--ctl-lg) - var(--dial)) / 2);
   }
 </style>

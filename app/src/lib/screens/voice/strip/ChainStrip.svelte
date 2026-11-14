@@ -12,7 +12,7 @@
   import { tileMenuItems } from "./tile-menu";
 
   /** Space between tiles, which holds the arrow (also read by the tiles). */
-  const STRIP_GAP = "var(--s-3)";
+  const STRIP_GAP = "var(--s-5)";
   const TILE_SELECTOR = "[data-module]";
   const ITEM_SELECTOR = "[role='listitem']";
 
@@ -148,6 +148,6 @@
   /* Room for the raised selected tile, its hard shadow and the notch below it. */
   .track {
     width: max-content;
-    padding: var(--s-2) var(--s-2) var(--s-5);
+    padding: var(--s-3) var(--s-2) var(--s-5);
   }
 </style>

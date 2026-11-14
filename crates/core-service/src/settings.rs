@@ -45,6 +45,8 @@ pub struct AudioSettings {
     pub capture_device_id: Option<String>,
     pub cable_device_id: Option<String>,
     pub monitor_device_id: Option<String>,
+    /// Whether monitoring is active during the current session. Not persisted in `settings.json`:
+    /// the application always starts with monitoring off.
     pub monitor_enabled: bool,
     pub monitor_gain_db: f32,
     pub input_gain_db: f32,

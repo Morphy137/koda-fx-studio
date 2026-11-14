@@ -191,9 +191,10 @@ impl AudioService {
         Ok(self.settings())
     }
 
+    /// Switches live monitoring on or off for the current session. Applied live, never persisted:
+    /// the application always starts with monitoring off.
     pub fn set_monitor_enabled(&mut self, enabled: bool) {
         self.settings.monitor_enabled = enabled;
-        self.touch();
         if let Some(session) = &self.session {
             session.engine.set_monitor_enabled(enabled);
         }
@@ -1253,6 +1254,82 @@ mod tests {
         );
         assert!(!restored.snapshot().muted);
         assert_eq!(restored.tray_summary().locale, "es");
+    }
+
+    #[test]
+    fn monitoring_starts_off_even_when_saved_enabled_while_device_and_gain_persist() {
+        let dir = TempDir::new();
+        std::fs::create_dir_all(data_dir(&dir)).unwrap();
+        std::fs::write(
+            data_dir(&dir).join("settings.json"),
+            serde_json::json!({
+                "schema_version": 1,
+                "audio": {
+                    "monitor_enabled": true,
+                    "monitor_device_id": "headphones",
+                    "monitor_gain_db": -9.5
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let (mut service, notices) = AudioService::open(&data_dir(&dir));
+        assert!(notices.is_empty());
+        assert!(!service.settings().monitor_enabled);
+        assert!(!service.snapshot().settings.monitor_enabled);
+        assert_eq!(
+            service.settings().monitor_device_id.as_deref(),
+            Some("headphones")
+        );
+        assert_eq!(service.settings().monitor_gain_db, -9.5);
+
+        // Toggling monitoring updates session state without queueing a settings save.
+        service.set_monitor_enabled(true);
+        assert!(service.settings().monitor_enabled);
+        assert!(service.snapshot().settings.monitor_enabled);
+        assert!(
+            service
+                .take_pending_save_at(Instant::now() + SAVE_DELAY)
+                .is_none()
+        );
+
+        // Saving other settings while monitoring is on keeps monitoring off on next open.
+        service.set_monitor_gain_db(-4.5);
+        save_now(&mut service);
+        let mut reopened = open(&dir);
+        assert!(!reopened.settings().monitor_enabled);
+        assert!(!reopened.snapshot().settings.monitor_enabled);
+        assert_eq!(
+            reopened.settings().monitor_device_id.as_deref(),
+            Some("headphones")
+        );
+        assert_eq!(reopened.settings().monitor_gain_db, -4.5);
+    }
+
+    #[test]
+    fn toggling_monitoring_at_runtime_reaches_the_engine() {
+        let mut service = AudioService::new();
+        service
+            .apply_settings(AudioSettings {
+                capture_device_id: Some("test-missing-capture".to_owned()),
+                cable_device_id: Some("test-missing-cable".to_owned()),
+                monitor_device_id: Some("test-missing-monitor".to_owned()),
+                ..AudioSettings::default()
+            })
+            .unwrap();
+        service.start().unwrap();
+        assert!(!service.snapshot().engine.unwrap().monitor_enabled);
+
+        service.set_monitor_enabled(true);
+        assert!(service.settings().monitor_enabled);
+        assert!(service.snapshot().engine.unwrap().monitor_enabled);
+
+        service.set_monitor_enabled(false);
+        assert!(!service.settings().monitor_enabled);
+        assert!(!service.snapshot().engine.unwrap().monitor_enabled);
+
+        service.stop();
     }
 
     #[test]

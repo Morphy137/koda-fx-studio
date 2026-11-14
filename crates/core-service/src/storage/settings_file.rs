@@ -139,9 +139,14 @@ impl SettingsFile {
 
     /// The document as it is written to disk.
     pub fn to_json(&self) -> Value {
+        let mut audio = serde_json::to_value(&self.audio).unwrap_or_default();
+        if let Value::Object(map) = &mut audio {
+            // Monitoring always starts off (like software mute), so it is never persisted.
+            map.remove("monitor_enabled");
+        }
         json!({
             SCHEMA_VERSION_KEY: CURRENT_SCHEMA_VERSION,
-            "audio": self.audio,
+            "audio": audio,
             "chain_order": self.chain_order.ids(),
             "behavior": self.behavior,
             "ui": self.ui,
@@ -170,7 +175,8 @@ fn audio_from_value(value: Option<&Value>) -> AudioSettings {
         capture_device_id: field(map, "capture_device_id", defaults.capture_device_id),
         cable_device_id: field(map, "cable_device_id", defaults.cable_device_id),
         monitor_device_id: field(map, "monitor_device_id", defaults.monitor_device_id),
-        monitor_enabled: field(map, "monitor_enabled", defaults.monitor_enabled),
+        // Monitoring always starts off; any legacy `"monitor_enabled": true` on disk is ignored.
+        monitor_enabled: defaults.monitor_enabled,
         monitor_gain_db: field(map, "monitor_gain_db", defaults.monitor_gain_db),
         input_gain_db: defaults.input_gain_db,
         chain,
@@ -215,6 +221,7 @@ mod tests {
     fn a_document_round_trips() {
         let mut file = SettingsFile::default();
         file.audio.capture_device_id = Some("mic".to_owned());
+        file.audio.monitor_device_id = Some("headphones".to_owned());
         file.audio.monitor_enabled = true;
         file.audio.monitor_gain_db = -7.5;
         file.audio
@@ -235,6 +242,7 @@ mod tests {
         let parsed = parse_text(&text);
         assert_eq!(parsed.written_version, 1);
         let mut expected = file;
+        expected.audio.monitor_enabled = false;
         expected.audio = expected.audio.sanitized();
         assert_eq!(parsed.file, expected);
     }
@@ -244,10 +252,32 @@ mod tests {
         let json = SettingsFile::default().to_json();
         assert_eq!(json["schema_version"], 1);
         assert!(json["audio"]["chain"].is_object());
+        assert!(
+            json["audio"].get("monitor_enabled").is_none(),
+            "monitoring always starts off and is never persisted"
+        );
         assert_eq!(json["chain_order"].as_array().unwrap().len(), 7);
         assert_eq!(json["behavior"]["start_engine_on_launch"], true);
         assert!(json["ui"].as_object().unwrap().is_empty());
         assert!(json.get("muted").is_none(), "the mute is never persisted");
+    }
+
+    #[test]
+    fn legacy_monitor_enabled_true_loads_without_error_and_starts_off() {
+        let parsed = parse_text(
+            r#"{ "schema_version": 1,
+                 "audio": {
+                     "monitor_enabled": true,
+                     "monitor_device_id": "headphones",
+                     "monitor_gain_db": -9.5
+                 } }"#,
+        );
+        assert!(!parsed.file.audio.monitor_enabled);
+        assert_eq!(
+            parsed.file.audio.monitor_device_id.as_deref(),
+            Some("headphones")
+        );
+        assert_eq!(parsed.file.audio.monitor_gain_db, -9.5);
     }
 
     #[test]

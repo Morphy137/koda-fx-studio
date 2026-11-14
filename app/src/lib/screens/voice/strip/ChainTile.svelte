@@ -43,9 +43,9 @@
   <TileActivity {moduleId} {enabled} />
   {#if link !== "none"}
     <span class={["link", link]} aria-hidden="true">
-      <svg viewBox="0 0 12 12" width="100%" height="12">
-        <line class="flow" x1="0.5" y1="6" x2="7" y2="6" />
-        <path d="M6 2 L10.5 6 L6 10" />
+      <svg viewBox="0 0 24 12" width="100%" height="12">
+        <line class="flow" x1="3" y1="6" x2="17.5" y2="6" />
+        <path d="M16.5 2 L21 6 L16.5 10" />
       </svg>
     </span>
   {/if}
@@ -132,7 +132,7 @@
     left: 100%;
     display: grid;
     place-items: center;
-    width: var(--strip-gap, 12px);
+    width: var(--strip-gap, 24px);
     height: 12px;
     margin-top: -6px;
     color: var(--ink-soft);

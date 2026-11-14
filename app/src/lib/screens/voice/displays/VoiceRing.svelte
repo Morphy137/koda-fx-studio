@@ -26,7 +26,12 @@
 
 <style>
   .value {
+    display: inline-block;
+    inline-size: 3ch;
     font-size: var(--fs-2xl);
+    font-variant-numeric: tabular-nums;
     color: var(--on-sunken);
+    text-align: center;
+    white-space: nowrap;
   }
 </style>

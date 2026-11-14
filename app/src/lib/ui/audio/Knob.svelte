@@ -89,7 +89,7 @@
   const TRACK_RADIUS = 42;
   const METER_RADIUS = 33;
   const PATH_LENGTH = 100;
-  /** Pixels of vertical drag that sweep the full range. */
+  /** Pixels of drag travel (`dx - dy`) that sweep the full range. */
   const DRAG_PIXELS = 200;
   /** Keyboard / wheel step as a fraction of the range when no `step` applies. */
   const DEFAULT_STEP_NORM = 0.01;
@@ -172,7 +172,8 @@
     aria-disabled={disabled || undefined}
     aria-orientation="vertical"
     use:valueControl={{
-      axis: "y",
+      axis: "both",
+      lockPointer: true,
       disabled,
       wheel,
       norm,
@@ -253,7 +254,8 @@
     height: var(--dial);
     border-radius: 50%;
     touch-action: none;
-    cursor: ns-resize;
+    /* Grab communicates free 2D drag on a rotary control; active drag locks/hides the cursor. */
+    cursor: grab;
     outline: none;
     transition: transform var(--dur-2) var(--ease-spring);
   }
@@ -262,6 +264,7 @@
   }
   .active .dial {
     transform: scale(1.06);
+    cursor: grabbing;
   }
 
   svg {

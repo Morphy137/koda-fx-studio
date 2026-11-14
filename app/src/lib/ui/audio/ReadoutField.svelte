@@ -81,11 +81,12 @@
     font-size: var(--fs-sm);
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
-    min-width: 5ch;
+    inline-size: 8ch;
     padding: 2px var(--s-2);
     border: 0;
     border-radius: var(--r-xs);
     text-align: center;
+    white-space: nowrap;
     box-sizing: content-box;
   }
 
@@ -132,6 +133,5 @@
     color: var(--on-sunken);
     outline: none;
     box-shadow: 0 var(--lift-1) 0 var(--h-deep, var(--accent-deep));
-    width: 7ch;
   }
 </style>

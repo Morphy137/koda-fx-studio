@@ -478,7 +478,9 @@
     "delete_message": "This can't be undone.",
     "deleted": "Deleted “{name}”",
     "exported": "Exported to {path}",
-    "imported": "Imported “{name}”"
+    "imported": "Imported “{name}”",
+    "info": "About this preset",
+    "info_label": "About {name}"
   },
   "settings": {
     "theme": "Theme",
@@ -550,12 +552,193 @@
       "enable": "Switch on",
       "disable": "Switch off",
       "reset": "Reset to defaults",
+      "info": "How it works",
       "move_left": "Move left",
       "move_right": "Move right"
     },
     "editor": {
       "bypassed": "Bypassed",
-      "reset": "Reset to defaults"
+      "reset": "Reset to defaults",
+      "info": "How it works"
+    },
+    "info": {
+      "what_title": "What it does",
+      "when_title": "When to use it",
+      "controls_title": "Main controls",
+      "input_gain": {
+        "what": "Sets your microphone's incoming volume before any other effect runs on your voice.",
+        "when": "Adjust it when setting up your mic or whenever your voice looks too quiet or hits the red peak zone.",
+        "controls": {
+          "gain": {
+            "label": "Input gain",
+            "desc": "Raises or lowers the mic level in dB (decibels, a loudness scale). Aim so normal speech stays comfortably in the green and yellow zones without hitting the top."
+          },
+          "meter": {
+            "label": "In meter & Signal",
+            "desc": "Watch the level meter and live waveform as you speak normally to make sure loud words do not clip (distort at the top)."
+          }
+        }
+      },
+      "denoise": {
+        "what": "Separates your voice from steady background sounds like PC fans, air conditioning, or room hum.",
+        "when": "Keep it on whenever your room has constant background noise that your mic picks up.",
+        "controls": {
+          "mix": {
+            "label": "Mix",
+            "desc": "Blends between your untouched voice (0 %) and the cleaned signal (100 %). Lower it slightly if your voice starts sounding robotic."
+          },
+          "reduction": {
+            "label": "Max cut",
+            "desc": "Caps how strongly background noise can be lowered in dB. Lower values (10–20 dB) sound more natural; 100 dB removes as much steady noise as possible."
+          },
+          "voice_ring": {
+            "label": "Voice activity",
+            "desc": "Lights up while you speak to show that the detector recognises your voice against background noise."
+          }
+        }
+      },
+      "gate": {
+        "what": "Automatically lowers or mutes your mic whenever you stop speaking, blocking keyboard clicks and room sounds between sentences.",
+        "when": "Turn it on at noisy desks or when typing during calls and streams. Note: it needs a quiet moment below the threshold to close.",
+        "controls": {
+          "threshold": {
+            "label": "Threshold (or drag the scope line)",
+            "desc": "Any sound quieter than this level is turned down. Set it just above your room noise and below your quietest speech."
+          },
+          "learn": {
+            "label": "Learn silence",
+            "desc": "Press this, stay quiet for a few seconds, and press it again to set the threshold automatically just above your room's noise floor."
+          },
+          "range": {
+            "label": "Range",
+            "desc": "How far the volume drops when the gate closes. Around -60 to -90 dB nearly mutes silence; gentler values keep a bit of natural room feel."
+          },
+          "hold": {
+            "label": "Hold & Advanced",
+            "desc": "Hold keeps the gate open briefly after you stop talking so word endings are not cut off. Open Advanced to fine-tune Attack, Release, Hysteresis, and Ratio."
+          }
+        }
+      },
+      "eq": {
+        "what": "Shapes the tone of your voice across 8 adjustable bands by boosting or cutting low, middle, and high frequencies (pitches).",
+        "when": "Use it to clean up deep desk rumble, remove hollow boxiness, or add clarity and warmth.",
+        "controls": {
+          "graph": {
+            "label": "Graph & band pills (1–8)",
+            "desc": "Drag any numbered dot on the curve to boost, cut, or move its pitch. Click a pill's number to select it, or its coloured dot to switch that band on or off."
+          },
+          "type_freq": {
+            "label": "Type & Frequency",
+            "desc": "Choose the filter shape (for example, High-pass cuts low rumble; Bell shapes one area; Shelf lifts or lowers all bass or treble) and the pitch in Hz where it acts."
+          },
+          "gain_q": {
+            "label": "Gain & Q",
+            "desc": "Gain boosts or cuts that band (dimmed on cut-only filter types). Q sets how narrow or wide the adjustment curve is."
+          },
+          "flatten": {
+            "label": "Flatten",
+            "desc": "Resets every band's gain back to 0 dB while keeping your band types and frequencies."
+          }
+        }
+      },
+      "compressor": {
+        "what": "Evens out your volume by gently turning down loud shouts or laughs while keeping quieter speech easy to hear.",
+        "when": "Helpful for almost every voice setup so listeners do not have to turn their volume up and down.",
+        "controls": {
+          "threshold": {
+            "label": "Threshold",
+            "desc": "The loudness level where compression starts working. Lower it until the Reduction meter moves by about 3 to 6 dB on normal speech."
+          },
+          "ratio": {
+            "label": "Ratio",
+            "desc": "How strongly peaks above the threshold are squeezed. Around 2:1 to 3.5:1 sounds natural; 6:1 or higher gives a tighter broadcast sound."
+          },
+          "makeup": {
+            "label": "Makeup",
+            "desc": "Raises the overall volume back up after loud peaks have been turned down."
+          },
+          "advanced": {
+            "label": "Advanced",
+            "desc": "Fine-tune how fast it reacts (Attack and Release), how smooth the transition is (Knee), Automatic makeup gain, or parallel Mix."
+          }
+        }
+      },
+      "deesser": {
+        "what": "Softens harsh, piercing “S”, “SH”, and “T” sounds (called sibilance) without making the rest of your voice sound muffled.",
+        "when": "Turn it on if bright EQ or speaking close to the mic makes “S” sounds sharp in headphones.",
+        "controls": {
+          "listen": {
+            "label": "Listen",
+            "desc": "Temporarily solos only the high-frequency band being watched so you can find the sharpest “S” sound. Switch it off again when done."
+          },
+          "frequency": {
+            "label": "Freq",
+            "desc": "Selects the pitch range in Hz (often 5,000–8,000 Hz) where your sharpest “S” sounds sit."
+          },
+          "threshold": {
+            "label": "Threshold",
+            "desc": "Sets how strong an “S” must be before it is pulled down. Lower it while saying “S” words until the Reduction meter dips smoothly."
+          },
+          "range": {
+            "label": "Range & Advanced",
+            "desc": "Limits the maximum reduction so speech never sounds lispy. Open Advanced to adjust Ratio, Attack, and Release."
+          }
+        }
+      },
+      "saturation": {
+        "what": "Adds subtle harmonic warmth and thickness—like classic analog studio gear—so your voice sounds fuller and richer.",
+        "when": "Great for broadcast or storytelling voices, or whenever your microphone sounds a little thin.",
+        "controls": {
+          "drive": {
+            "label": "Drive",
+            "desc": "Controls how much warmth and colour is added. Low amounts (3–8 dB) add gentle fullness; higher settings add noticeable grit."
+          },
+          "mix": {
+            "label": "Mix",
+            "desc": "Blends the warmed signal with your clean voice so you can dial in just a subtle touch."
+          },
+          "character": {
+            "label": "Character",
+            "desc": "Switches between Symmetric (smooth, balanced warmth) and Asymmetric (extra tube-like harmonics), reflected on the Waveshaper curve."
+          },
+          "output_trim": {
+            "label": "Output trim (Advanced)",
+            "desc": "Lowers this module's output volume if high Drive makes your voice louder."
+          }
+        }
+      },
+      "limiter": {
+        "what": "Acts as a safety ceiling at the end of the chain so sudden shouts, coughs, or claps never distort or clip.",
+        "when": "Keep it on as a safety net whenever you stream, record, or talk loudly.",
+        "controls": {
+          "ceiling": {
+            "label": "Ceiling",
+            "desc": "The highest peak level allowed through. Around -1.0 dB leaves safe headroom below digital clipping (0 dB)."
+          },
+          "release": {
+            "label": "Release",
+            "desc": "How quickly volume recovers after catching a loud spike. Shorter times recover fast; longer times sound smoother on repeated peaks."
+          },
+          "readouts": {
+            "label": "Reduction & Peak",
+            "desc": "Watch the Peak readout and Reduction meter to see whenever the limiter steps in to catch a spike."
+          }
+        }
+      },
+      "output_gain": {
+        "what": "Sets the final volume of your processed voice going out to Discord, OBS, and other apps.",
+        "when": "Adjust this last so your speaking loudness lands at a comfortable, consistent level for your audience.",
+        "controls": {
+          "gain": {
+            "label": "Output gain",
+            "desc": "Raises or lowers your final processed level in dB after every other module has run."
+          },
+          "loudness": {
+            "label": "Output loudness",
+            "desc": "Measures perceived speech loudness in LUFS (loudness units). Aim for around −16 LUFS on the Short-term bar during normal speech."
+          }
+        }
+      }
     },
     "gain": {
       "signal": "Signal"

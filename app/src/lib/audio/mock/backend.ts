@@ -103,6 +103,7 @@ export class MockBackend {
   #running: boolean;
   #engineState: EngineState;
   #muted = false;
+  #monitorEnabled = false;
   #hardwareMuted = false;
   #cableMode: StreamMode = "exclusive";
   #visualizer = false;
@@ -158,7 +159,10 @@ export class MockBackend {
       audio_stop: () => this.#stop(),
       audio_snapshot: () => this.#snapshot(),
       audio_apply_settings: (args) => this.#applySettings(args.settings as AudioSettings),
-      audio_set_monitor_enabled: (args) => this.#patchSettings({ monitor_enabled: Boolean(args.enabled) }),
+      audio_set_monitor_enabled: (args) => {
+        this.#monitorEnabled = Boolean(args.enabled);
+        return this.#settings();
+      },
       audio_set_monitor_gain_db: (args) =>
         this.#patchSettings({
           monitor_gain_db: Math.min(MONITOR_GAIN_MAX_DB, Math.max(MONITOR_GAIN_MIN_DB, Number(args.gainDb))),
@@ -260,13 +264,14 @@ export class MockBackend {
   #settings(): AudioSettings {
     return {
       ...this.#state.settings,
+      monitor_enabled: this.#monitorEnabled,
       input_gain_db: Number(this.#state.values["input_gain.gain_db"]),
       preset: this.#state.preset,
     };
   }
 
   #patchSettings(patch: Partial<AudioSettings>): AudioSettings {
-    this.#state.settings = { ...this.#state.settings, ...patch };
+    this.#state.settings = { ...this.#state.settings, ...patch, monitor_enabled: false };
     this.#queueSave();
     return this.#settings();
   }
@@ -281,11 +286,11 @@ export class MockBackend {
       requested.capture_device_id !== this.#state.settings.capture_device_id ||
       requested.cable_device_id !== this.#state.settings.cable_device_id ||
       requested.monitor_device_id !== this.#state.settings.monitor_device_id;
+    this.#monitorEnabled = Boolean(requested.monitor_enabled);
     this.#patchSettings({
       capture_device_id: requested.capture_device_id,
       cable_device_id: requested.cable_device_id,
       monitor_device_id: requested.monitor_device_id,
-      monitor_enabled: requested.monitor_enabled,
       monitor_gain_db: requested.monitor_gain_db,
     });
     if (changed) this.#restart({ kind: "devices_changed" });
@@ -354,7 +359,7 @@ export class MockBackend {
         "pcm24_packed",
         2,
       ),
-      monitor: settings.monitor_enabled
+      monitor: this.#monitorEnabled
         ? this.#stream(
             "monitor",
             settings.monitor_device_id,
@@ -365,8 +370,8 @@ export class MockBackend {
           )
         : null,
       monitor_available: true,
-      monitor_enabled: settings.monitor_enabled,
-      monitor_stream_open: settings.monitor_enabled,
+      monitor_enabled: this.#monitorEnabled,
+      monitor_stream_open: this.#monitorEnabled,
       monitor_gain_db: settings.monitor_gain_db,
       input: { peak: last?.inputPeak ?? 0, rms: last?.inputRms ?? 0 },
       output: { peak: last?.outputPeak ?? 0, rms: last?.outputRms ?? 0 },
@@ -378,7 +383,7 @@ export class MockBackend {
       processor_latency_frames: this.#flag("denoise.enabled") ? 480 : 0,
       latency: {
         cable_ms: alive ? 21.5 : null,
-        monitor_ms: alive && settings.monitor_enabled ? 18.2 : null,
+        monitor_ms: alive && this.#monitorEnabled ? 18.2 : null,
       },
       reconnect_reason: this.#reason,
       reconnections: this.#reconnections,
@@ -698,6 +703,12 @@ export class MockBackend {
       return {
         ...fresh,
         ...stored,
+        settings: {
+          ...fresh.settings,
+          ...stored.settings,
+          // Monitoring always starts off (like software mute), ignoring any legacy stored value.
+          monitor_enabled: false,
+        },
         values: { ...fresh.values, ...stored.values },
         behavior: { ...fresh.behavior, ...stored.behavior },
       };
@@ -710,7 +721,8 @@ export class MockBackend {
     clearTimeout(this.#saveTimer);
     this.#saveTimer = setTimeout(() => {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.#state));
+        const { monitor_enabled: _monitor, ...persistedSettings } = this.#state.settings;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...this.#state, settings: persistedSettings }));
       } catch {
         // Storage is optional for the mock.
       }

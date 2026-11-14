@@ -19,6 +19,7 @@
     </span>
   {/if}
   <Button
+    class="mute-btn"
     size="sm"
     hue={muted ? "danger" : "ok"}
     icon={muted ? "microphone-off" : "microphone"}
@@ -38,8 +39,13 @@
     gap: var(--s-2);
   }
 
+  .group :global(.mute-btn) {
+    --lift: var(--lift-1);
+  }
+
   .chip {
     display: inline-flex;
+    align-items: center;
     animation: chip-in var(--dur-3) var(--ease-spring);
   }
 

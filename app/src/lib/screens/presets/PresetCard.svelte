@@ -1,20 +1,24 @@
 <script lang="ts">
-  // A preset as a large coloured card: its icon, its name and, on hover or keyboard focus, a
-  // one-line hint. The active preset is raised and checked; applying plays a short bounce.
+  // A preset as a large coloured card: its icon, its name and, for factory presets, an info button
+  // that opens a popover with the full description. The active preset is raised and checked;
+  // applying plays a short bounce.
   import type { HTMLButtonAttributes } from "svelte/elements";
-  import { Icon, hueStyle, press, tokenMs, type Hue, type IconName } from "$lib/ui";
+  import { t } from "$lib/i18n/index.svelte";
+  import { Icon, Popover, hueStyle, press, tokenMs, tooltip, type Hue, type IconName } from "$lib/ui";
 
   interface Props extends Omit<HTMLButtonAttributes, "children"> {
     icon: IconName;
     hue: Hue;
     name: string;
-    /** One-line description revealed on hover/focus; omitted for presets without one. */
+    /** Full description shown in an info popover; omitted for presets without one. */
     hint?: string | null;
     active?: boolean;
   }
 
   const ICON_SIZE = 30;
   const CHECK_SIZE = 18;
+  const INFO_ICON_SIZE = 16;
+  const POPOVER_ICON_SIZE = 20;
   const BOUNCE_FRAMES: Keyframe[] = [
     { transform: "scale(1)" },
     { transform: "scale(0.93)", offset: 0.35 },
@@ -24,8 +28,9 @@
 
   let { icon, hue, name, hint = null, active = false, onclick, class: className, style, ...rest }: Props = $props();
 
-  const id = $props.id();
   let button: HTMLButtonElement | undefined = $state();
+  let infoButton: HTMLButtonElement | undefined = $state();
+  let infoOpen = $state(false);
 
   function playBounce() {
     const duration = tokenMs("--dur-4");
@@ -33,27 +38,62 @@
   }
 </script>
 
-<button
-  bind:this={button}
-  type="button"
-  class={["card slab", active && "active", className]}
-  style="{hueStyle(hue)}{style ?? ''}"
-  aria-pressed={active}
-  aria-describedby={hint ? `${id}-hint` : undefined}
-  onclick={(event) => {
-    playBounce();
-    onclick?.(event);
-  }}
-  use:press
-  {...rest}
->
-  <span class={["icon", hint && "has-hint"]}><Icon name={icon} size={ICON_SIZE} /></span>
-  {#if hint}<span class="hint" id="{id}-hint">{hint}</span>{/if}
-  <span class="check" aria-hidden="true"><Icon name="check" size={CHECK_SIZE} /></span>
-  <span class="name display">{name}</span>
-</button>
+<div class={["preset-card", active && "active", className]} style="{hueStyle(hue)}{style ?? ''}">
+  <button
+    bind:this={button}
+    type="button"
+    class="card slab"
+    aria-pressed={active}
+    onclick={(event) => {
+      playBounce();
+      onclick?.(event);
+    }}
+    use:press
+    {...rest}
+  >
+    <span class="icon"><Icon name={icon} size={ICON_SIZE} /></span>
+    <span class="check" aria-hidden="true"><Icon name="check" size={CHECK_SIZE} /></span>
+    <span class="name display">{name}</span>
+  </button>
+
+  {#if hint}
+    <button
+      bind:this={infoButton}
+      type="button"
+      class="info-btn"
+      aria-label={t("presets.info_label", { name })}
+      aria-expanded={infoOpen}
+      aria-haspopup="dialog"
+      onclick={() => (infoOpen = !infoOpen)}
+      use:press
+      use:tooltip={{ text: t("presets.info"), placement: "top" }}
+    >
+      <Icon name="info" size={INFO_ICON_SIZE} />
+    </button>
+
+    <Popover
+      bind:open={infoOpen}
+      anchor={infoButton}
+      placement="bottom-end"
+      arrow
+      label={t("presets.info_label", { name })}
+    >
+      <div class="preset-popover">
+        <div class="popover-head" style={hueStyle(hue)}>
+          <span class="popover-icon" aria-hidden="true"><Icon name={icon} size={POPOVER_ICON_SIZE} /></span>
+          <span class="display popover-title">{name}</span>
+        </div>
+        <p class="popover-desc">{hint}</p>
+      </div>
+    </Popover>
+  {/if}
+</div>
 
 <style>
+  .preset-card {
+    position: relative;
+  }
+
   .card {
     --lift: var(--lift-2);
     position: relative;
@@ -69,7 +109,7 @@
   }
 
   /* The active preset sits higher on a taller shadow. */
-  .active {
+  .active .card {
     --lift: var(--lift-3);
   }
 
@@ -80,13 +120,11 @@
     height: 44px;
     border-radius: var(--r-md);
     background: color-mix(in srgb, var(--on-c) 16%, transparent);
-    transition:
-      transform var(--dur-3) var(--ease-spring),
-      opacity var(--dur-2) var(--ease-out);
+    transition: transform var(--dur-3) var(--ease-spring);
   }
 
-  .card:hover .icon:not(.has-hint),
-  .card:focus-visible .icon:not(.has-hint) {
+  .card:hover .icon,
+  .card:focus-visible .icon {
     transform: rotate(-8deg) scale(1.08);
   }
 
@@ -123,35 +161,62 @@
     white-space: nowrap;
   }
 
-  /* On hover or focus the hint takes the icon's place at the top of the card. */
-  .hint {
+  .info-btn {
     position: absolute;
-    top: var(--s-3);
-    left: var(--s-4);
-    right: var(--s-4);
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-    overflow: hidden;
-    font-size: var(--fs-xs);
-    line-height: 1.3;
-    opacity: 0;
-    transform: translateY(6px);
+    top: calc(var(--s-3) - 2px);
+    right: calc(var(--s-3) + 28px + var(--s-1));
+    display: grid;
+    place-items: center;
+    width: var(--ctl-sm);
+    height: var(--ctl-sm);
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--on-c) 16%, transparent);
+    color: var(--on-c);
     transition:
-      opacity var(--dur-3) var(--ease-out),
-      transform var(--dur-3) var(--ease-out);
+      background-color var(--dur-2) var(--ease-out),
+      transform var(--dur-3) var(--ease-spring);
   }
 
-  .card:hover .hint,
-  .card:focus-visible .hint {
-    opacity: 0.95;
-    transform: none;
+  .info-btn:hover {
+    background: color-mix(in srgb, var(--on-c) 28%, transparent);
   }
 
-  .card:hover .icon.has-hint,
-  .card:focus-visible .icon.has-hint {
-    opacity: 0;
-    transform: scale(0.6);
+  .info-btn[data-pressed="true"] {
+    transform: scale(0.92);
+  }
+
+  .preset-popover {
+    display: grid;
+    gap: var(--s-3);
+    min-width: 220px;
+    max-width: 280px;
+  }
+
+  .popover-head {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    justify-self: start;
+    padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
+    border-radius: var(--r-pill);
+    background: var(--c);
+    color: var(--on-c);
+  }
+
+  .popover-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+
+  .popover-title {
+    padding-top: 0.15em;
+    font-size: var(--fs-md);
+  }
+
+  .popover-desc {
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+    color: var(--ink);
   }
 </style>

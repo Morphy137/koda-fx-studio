@@ -1,9 +1,11 @@
-// The context menu of a chain tile: switch on/off, reset to defaults, move along the chain.
+// The context menu of a chain tile: switch on/off, reset to defaults, open its guide, move along the chain.
 import { chain, moduleLabel } from "$lib/audio";
 import { t } from "$lib/i18n/index.svelte";
 import type { MenuItem } from "$lib/ui";
 import { moveModule, resetModule } from "../module-actions";
+import { moduleInfo } from "../ModuleInfoModal.svelte";
 import { isFixedModule } from "../modules";
+import { selection } from "../selection.svelte";
 
 export function tileMenuItems(moduleId: string): MenuItem[] {
   const enabled = chain.moduleEnabled(moduleId);
@@ -16,7 +18,18 @@ export function tileMenuItems(moduleId: string): MenuItem[] {
       onselect: () => chain.setModuleEnabled(moduleId, !enabled),
     });
   }
-  items.push({ id: "reset", label: t("voice.menu.reset"), icon: "refresh", onselect: () => resetModule(moduleId) });
+  items.push(
+    { id: "reset", label: t("voice.menu.reset"), icon: "refresh", onselect: () => resetModule(moduleId) },
+    {
+      id: "info",
+      label: t("voice.menu.info"),
+      icon: "info",
+      onselect: () => {
+        selection.select(moduleId);
+        moduleInfo.show(moduleId);
+      },
+    },
+  );
   if (isFixedModule(moduleId)) return items;
   const index = chain.chainOrder.indexOf(moduleId);
   return [

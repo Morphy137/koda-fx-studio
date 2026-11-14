@@ -107,7 +107,7 @@
   --orange: #f57c1f;
   --orange-deep: #c45d0d;
   --orange-soft: #fbd6b0;
-  --on-orange: #1d2a3d;
+  --on-orange: #fff7ea;
 
   --yellow: #f9c22e;
   --yellow-deep: #c99511;
@@ -117,12 +117,12 @@
   --green: #1dbf8e;
   --green-deep: #12906a;
   --green-soft: #b5ead8;
-  --on-green: #1d2a3d;
+  --on-green: #fff7ea;
 
   --blue: #1fa3d9;
   --blue-deep: #1379a6;
   --blue-soft: #b9e1f3;
-  --on-blue: #1d2a3d;
+  --on-blue: #fff7ea;
 
   --purple: #8b4fc4;
   --purple-deep: #673797;
@@ -161,7 +161,7 @@
   --orange: #ff7a45;
   --orange-deep: #c9542a;
   --orange-soft: #5a3530;
-  --on-orange: #26263f;
+  --on-orange: #ffffff;
 
   --yellow: #f7c948;
   --yellow-deep: #c49a22;
@@ -171,12 +171,12 @@
   --green: #2fd3a3;
   --green-deep: #1d9f79;
   --green-soft: #26504e;
-  --on-green: #14142a;
+  --on-green: #ffffff;
 
   --blue: #4a9fdd;
   --blue-deep: #2f77ae;
   --blue-soft: #2b4264;
-  --on-blue: #14142a;
+  --on-blue: #ffffff;
 
   --purple: #7d6fd6;
   --purple-deep: #564aa6;
@@ -215,7 +215,7 @@
   --orange: #f6923a;
   --orange-deep: #c46c1c;
   --orange-soft: #fbdcbc;
-  --on-orange: #173a3a;
+  --on-orange: #ffffff;
 
   --yellow: #f5cb45;
   --yellow-deep: #c29c1d;
@@ -225,12 +225,12 @@
   --green: #12a67c;
   --green-deep: #0b7d5c;
   --green-soft: #a9e2cf;
-  --on-green: #173a3a;
+  --on-green: #ffffff;
 
   --blue: #2c8fd0;
   --blue-deep: #1b6c9f;
   --blue-soft: #bcdcf1;
-  --on-blue: #173a3a;
+  --on-blue: #ffffff;
 
   --purple: #7e5bc2;
   --purple-deep: #5c3f95;
@@ -269,7 +269,7 @@
   --orange: #ff8a3d;
   --orange-deep: #c9621f;
   --orange-soft: #5e3824;
-  --on-orange: #2d1b1f;
+  --on-orange: #fff4e4;
 
   --yellow: #ffc94a;
   --yellow-deep: #c99a22;
@@ -279,12 +279,12 @@
   --green: #47c29a;
   --green-deep: #2d9173;
   --green-soft: #26463d;
-  --on-green: #1c0f12;
+  --on-green: #fff4e4;
 
   --blue: #5aa9d6;
   --blue-deep: #3a7ea6;
   --blue-soft: #29404e;
-  --on-blue: #1c0f12;
+  --on-blue: #fff4e4;
 
   --purple: #b06fc9;
   --purple-deep: #84499b;
@@ -324,7 +324,7 @@
   --orange: #d9670f;
   --orange-deep: #a34b07;
   --orange-soft: #f2d3b6;
-  --on-orange: #151515;
+  --on-orange: #ffffff;
 
   --yellow: #e0a800;
   --yellow-deep: #a87e00;

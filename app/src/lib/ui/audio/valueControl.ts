@@ -18,8 +18,10 @@ const CTRL_KEY_STEPS = 10;
 const WHEEL_GESTURE_IDLE_MS = 260;
 
 export interface ValueControlOptions {
-  /** Drag axis: "y" (up increases) or "x" (right increases). */
-  axis: "x" | "y";
+  /** Drag axis: "y" (up increases), "x" (right increases), or "both" (up and right increase). */
+  axis: "x" | "y" | "both";
+  /** Lock the pointer during drag so travel is not clamped by screen edges. */
+  lockPointer?: boolean;
   disabled: boolean;
   wheel: boolean;
   /** Current position, 0..1. */
@@ -76,6 +78,7 @@ export const valueControl: Action<HTMLElement, ValueControlOptions> = (node, ini
   }
 
   const dragOptions = {
+    lockPointer: Boolean(initial.lockPointer),
     ondown(event: PointerEvent) {
       if (options.disabled) return false;
       event.preventDefault();
@@ -95,7 +98,8 @@ export const valueControl: Action<HTMLElement, ValueControlOptions> = (node, ini
       const { event } = move;
       const fine = event.shiftKey;
       const factor = fine ? FINE_FACTOR : event.ctrlKey || event.altKey ? COARSE_FACTOR : 1;
-      const travel = options.axis === "y" ? -move.dy : move.dx;
+      const travel =
+        options.axis === "both" ? move.dx - move.dy : options.axis === "y" ? -move.dy : move.dx;
       dragNorm = clamp01(dragNorm + (travel / pixelsPerFullRange) * factor);
       apply(dragNorm, fine);
     },
@@ -151,6 +155,7 @@ export const valueControl: Action<HTMLElement, ValueControlOptions> = (node, ini
   return {
     update(next) {
       options = next;
+      drag?.update?.({ ...dragOptions, lockPointer: Boolean(next.lockPointer) });
     },
     destroy() {
       clearTimeout(wheelTimer);

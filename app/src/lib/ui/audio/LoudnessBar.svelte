@@ -211,6 +211,12 @@
     text-transform: uppercase;
     color: var(--ink-soft);
   }
+  .number {
+    inline-size: 5ch;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
   .soft {
     color: var(--ink-soft);
   }

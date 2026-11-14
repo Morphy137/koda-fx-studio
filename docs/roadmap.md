@@ -167,7 +167,7 @@ Cadena completa < 3 % de CPU a 48 kHz; un A/B a ciegas suena claramente mejor qu
 >
 > **Sin verificar (requiere abrir la app real con `npm run tauri dev`):** controles de ventana y arrastre de la barra de título, bandeja y su idioma, cerrar a la bandeja, instancia única, diálogos de exportar e importar, guardado y recarga de ajustes tras reiniciar, y el consumo de CPU en reposo del criterio de aceptación. Tampoco se revisó a mano el orden de foco con teclado. Toda la revisión visual se hizo en navegador con datos simulados.
 >
-> **Pendiente de decidir por el dueño:** texto en tinta oscura sobre naranja, verde y azul (se cambió por contraste; las referencias lo llevan en blanco) y si el monitoreo debe arrancar siempre apagado (hoy se guarda su estado y el motor arranca solo).
+> **Decisiones del dueño:** texto claro sobre naranja, verde y azul (como en las referencias) y el monitoreo arranca siempre apagado al iniciar la app (no se persiste, igual que el mute por software).
 
 ### Criterio de aceptación
 Toda la Fase 2 se controla desde la UI; uso de CPU de la UI en reposo < 2 %.

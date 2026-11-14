@@ -17,6 +17,7 @@
   import SaturationEditor from "./editors/SaturationEditor.svelte";
   import EqEditor from "./eq/EqEditor.svelte";
   import { resetModule } from "./module-actions";
+  import ModuleInfoModal, { moduleInfo } from "./ModuleInfoModal.svelte";
   import { controlHue, INPUT_MODULE, OUTPUT_MODULE } from "./modules";
 
   interface Props {
@@ -39,6 +40,14 @@
     <h2 id={titleId} class="display">{moduleLabel(moduleId)}</h2>
     {#if bypassed}<Badge hue="ink" size="sm">{t("voice.editor.bypassed")}</Badge>{/if}
     <span class="spacer"></span>
+    <IconButton
+      icon="info"
+      variant="solid"
+      hue="ink"
+      size="sm"
+      label={t("voice.editor.info")}
+      onclick={() => moduleInfo.show(moduleId)}
+    />
     <IconButton
       icon="refresh"
       variant="solid"
@@ -78,6 +87,10 @@
     {/if}
   </div>
 </section>
+
+{#if moduleInfo.moduleId === moduleId}
+  <ModuleInfoModal {moduleId} />
+{/if}
 
 <style>
   .editor {

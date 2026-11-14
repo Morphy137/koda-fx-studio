@@ -78,7 +78,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
     gap: var(--s-4);
     margin: 0;
     padding: 0 0 var(--lift-3);

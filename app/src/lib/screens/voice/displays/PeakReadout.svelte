@@ -47,7 +47,12 @@
   }
 
   .number {
+    display: inline-block;
+    inline-size: 9ch;
     font-size: var(--fs-xl);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
   }
 
   .touching {

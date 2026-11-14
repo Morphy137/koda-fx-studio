@@ -47,11 +47,12 @@
     display: inline-flex;
     align-items: center;
     gap: var(--s-2);
-    height: 28px;
-    padding: 0 var(--s-3) 0 var(--s-2);
+    height: var(--ctl-sm);
+    padding: 0 var(--s-3);
     border-radius: var(--r-pill);
     background: var(--c);
     color: var(--on-c);
+    line-height: 1;
     box-shadow: 0 var(--lift-1) 0 var(--c-deep);
     white-space: nowrap;
     transition:
@@ -63,6 +64,7 @@
   .text {
     padding-top: 1px;
     font-size: var(--fs-sm);
+    line-height: 1;
   }
 
   .icon {

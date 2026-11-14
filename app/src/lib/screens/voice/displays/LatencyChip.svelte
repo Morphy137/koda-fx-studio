@@ -10,6 +10,16 @@
 <span use:tooltip={t("audio.chain.latency")}>
   <Chip hue="neutral" icon="clock">
     <span class="sr-only">{t("audio.chain.latency")}</span>
-    <span class="mono">{text === null ? t("audio.loudness.idle") : t("audio.unit.ms", { value: text })}</span>
+    <span class="mono value">{text === null ? t("audio.loudness.idle") : t("audio.unit.ms", { value: text })}</span>
   </Chip>
 </span>
+
+<style>
+  .value {
+    display: inline-block;
+    inline-size: 8ch;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+  }
+</style>
