@@ -61,11 +61,10 @@
 
 <style>
   .panel {
-    --fill: var(--surface);
+    /* On another panel a plain panel takes that panel's contrasting tone (--nested-fill). */
+    --fill: var(--nested-fill, var(--surface));
     --text: var(--ink);
     --edge: var(--shadow-color);
-    /* Fill for cards placed on this panel: one tone away, so their sides stay visible. */
-    --nested-fill: var(--surface-2);
     --pad: var(--s-4);
     position: relative;
     border-radius: var(--r-xl);
@@ -76,8 +75,18 @@
     min-width: 0;
   }
 
+  /* Fill for cards placed on this panel: one tone away, so their sides stay visible. It is set
+   * on the panel's parts, not on the panel, so the panel itself still reads its parent's value. */
+  .panel > :global(*) {
+    --nested-fill: var(--surface-2);
+  }
+
   .panel[data-tone="surface-2"] {
     --fill: var(--surface-2);
+  }
+
+  .panel[data-tone="surface-2"] > :global(*),
+  .panel :global(.panel[data-tone="surface"] > *) {
     --nested-fill: var(--surface);
   }
 

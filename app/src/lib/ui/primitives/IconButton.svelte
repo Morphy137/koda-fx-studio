@@ -108,7 +108,7 @@
   }
 
   .soft {
-    --shade: color-mix(in srgb, var(--c) 40%, var(--c-soft));
+    --shade: var(--c-soft-shade, color-mix(in srgb, var(--c) 40%, var(--c-soft)));
     background: var(--c-soft);
     color: var(--ink);
   }

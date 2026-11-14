@@ -139,6 +139,8 @@
     max-height: 100%;
     border-radius: var(--r-xl);
     background: var(--surface);
+    /* Cards and neutral soft controls on the sheet take the contrasting tone. */
+    --nested-fill: var(--surface-2);
     color: var(--ink);
     box-shadow: var(--shadow-pop);
     overflow: hidden;
@@ -181,5 +183,6 @@
     gap: var(--s-3);
     padding: var(--s-4) var(--s-5);
     background: var(--surface-2);
+    --nested-fill: var(--surface);
   }
 </style>

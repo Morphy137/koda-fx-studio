@@ -82,7 +82,7 @@
 <style>
   .chip {
     --lift: var(--lift-1);
-    --shade: color-mix(in srgb, var(--c) 40%, var(--c-soft));
+    --shade: var(--c-soft-shade, color-mix(in srgb, var(--c) 40%, var(--c-soft)));
     display: inline-flex;
     align-items: center;
     min-height: var(--ctl-sm);
