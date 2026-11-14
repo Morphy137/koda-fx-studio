@@ -62,7 +62,7 @@
   }
 
   .text {
-    padding-top: 1px;
+    padding-top: 4px;
     font-size: var(--fs-sm);
     line-height: 1;
   }
