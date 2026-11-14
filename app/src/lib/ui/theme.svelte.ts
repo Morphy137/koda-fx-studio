@@ -24,13 +24,8 @@ export const DEFAULT_APPEARANCE: Readonly<Appearance> = {
   motion: "system",
 };
 
-/** How long the colour cross-fade attribute stays on <html> after a theme change. */
-const SWITCH_FADE_MS = 480;
-const SWITCHING_ATTRIBUTE = "data-theme-switching";
-
 const state = $state<Appearance>({ ...DEFAULT_APPEARANCE });
 const listeners = new Set<(appearance: Appearance) => void>();
-let switchTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Reactive view: `appearance.theme` re-runs effects and deriveds when it changes. */
 export const appearance: Readonly<Appearance> = {
@@ -49,18 +44,7 @@ function isMember<T extends string>(list: readonly T[], value: unknown): value i
   return typeof value === "string" && (list as readonly string[]).includes(value);
 }
 
-function fadeColoursOnRoot(root: HTMLElement): void {
-  root.setAttribute(SWITCHING_ATTRIBUTE, "");
-  clearTimeout(switchTimer);
-  switchTimer = setTimeout(() => root.removeAttribute(SWITCHING_ATTRIBUTE), SWITCH_FADE_MS);
-}
-
-function writeAttributes(previous: Appearance | null): void {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  const coloursChange =
-    previous !== null && (previous.theme !== state.theme || previous.accent !== state.accent);
-  if (coloursChange && state.motion !== "reduced") fadeColoursOnRoot(root);
+function writeRootAttributes(root: HTMLElement): void {
   root.dataset.theme = state.theme;
   root.dataset.accent = state.accent;
   // "system" removes the attribute so the OS preference decides (see tokens.css).
@@ -68,17 +52,37 @@ function writeAttributes(previous: Appearance | null): void {
   else root.dataset.motion = state.motion;
 }
 
+function writeAttributes(previous: Appearance | null, fade = true): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const coloursChange =
+    previous !== null && (previous.theme !== state.theme || previous.accent !== state.accent);
+  const canCrossFade = typeof document.startViewTransition === "function" && !document.hidden;
+  if (!fade || !coloursChange || state.motion === "reduced" || !canCrossFade) {
+    writeRootAttributes(root);
+    return;
+  }
+  // One cross-fade of the whole window (see base.css): fills, hard shadows and text change in
+  // the same frames. Per-element transitions let shadows and inherited colours lag behind.
+  document.startViewTransition(() => writeRootAttributes(root));
+}
+
 export function getAppearance(): Appearance {
   return { theme: state.theme, accent: state.accent, motion: state.motion };
 }
 
+export interface SetAppearanceOptions {
+  /** Cross-fade a theme or accent change. Pass false when restoring saved preferences. */
+  fade?: boolean;
+}
+
 /** Applies the given fields (unknown values are ignored) and notifies listeners once. */
-export function setAppearance(partial: Partial<Appearance>): void {
+export function setAppearance(partial: Partial<Appearance>, options: SetAppearanceOptions = {}): void {
   const previous = getAppearance();
   if (isMember(THEMES, partial.theme)) state.theme = partial.theme;
   if (isMember(ACCENTS, partial.accent)) state.accent = partial.accent;
   if (isMember(MOTION_PREFERENCES, partial.motion)) state.motion = partial.motion;
-  writeAttributes(previous);
+  writeAttributes(previous, options.fade ?? true);
   const next = getAppearance();
   const changed =
     previous.theme !== next.theme || previous.accent !== next.accent || previous.motion !== next.motion;

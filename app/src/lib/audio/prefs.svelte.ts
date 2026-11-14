@@ -113,7 +113,8 @@ export class PreferencesStore {
   #apply(prefs: UiPrefsObject): void {
     this.#adopting = true;
     try {
-      setAppearance(appearanceFrom(prefs));
+      // Saved preferences are adopted, not chosen: no cross-fade (it would flash at start-up).
+      setAppearance(appearanceFrom(prefs), { fade: false });
       if (isLocale(prefs[LOCALE_KEY])) setLocale(prefs[LOCALE_KEY]);
       this.sidebarCollapsed = prefs[SIDEBAR_COLLAPSED_KEY] === true;
     } finally {

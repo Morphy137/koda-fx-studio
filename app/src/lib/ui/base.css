@@ -272,17 +272,12 @@ textarea {
 }
 
 /* ------------------------------ Theme switch fade ------------------------------ */
-/* Present only for a moment while the theme changes, never permanently. */
-html[data-theme-switching],
-html[data-theme-switching] *,
-html[data-theme-switching] *::before,
-html[data-theme-switching] *::after {
-  transition:
-    background-color var(--dur-3) var(--ease-in-out),
-    color var(--dur-3) var(--ease-in-out),
-    fill var(--dur-3) var(--ease-in-out),
-    stroke var(--dur-3) var(--ease-in-out),
-    box-shadow var(--dur-3) var(--ease-in-out) !important;
+/* The theme change runs inside a view transition (see theme.svelte.ts): the old and the new
+ * window cross-fade as two whole pictures, so no element changes before another. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-3);
+  animation-timing-function: var(--ease-in-out);
 }
 
 /* ------------------------------- Shared keyframes ------------------------------- */
