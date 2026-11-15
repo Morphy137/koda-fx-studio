@@ -97,14 +97,17 @@
   }
 
   .thumb {
+    --thumb-lift: var(--lift-1);
     position: absolute;
-    top: var(--pad);
+    top: 50%;
     left: var(--pad);
     width: var(--thumb-size);
     height: var(--thumb-size);
+    /* Centre thumb face plus its hard bottom shadow as a single block inside the track. */
+    margin-top: calc((var(--thumb-size) + var(--thumb-lift)) / -2);
     border-radius: var(--r-pill);
     background: var(--thumb);
-    box-shadow: 0 var(--lift-1) 0 var(--thumb-deep);
+    box-shadow: 0 var(--thumb-lift) 0 var(--thumb-deep);
     transform-origin: left center;
     transition: transform var(--dur-3) var(--ease-spring);
   }
@@ -128,6 +131,7 @@
   }
 
   .toggle:disabled .thumb {
+    --thumb-lift: 0px;
     background: var(--thumb-deep);
     box-shadow: none;
   }
