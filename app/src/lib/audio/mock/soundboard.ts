@@ -2,7 +2,9 @@
 // Nothing is read from disk and nothing is heard. Files "load" after a short delay with a
 // generated overview, playback progress is emitted at ~30 Hz while something plays, and the three
 // modes behave like the real player. File names pick the outcome: a name with "missing" loads as
-// unavailable (the first reload still fails, the second succeeds), "toolong" fails as too long.
+// unavailable (the first reload still fails, the second succeeds), "toolong" fails as too long, and
+// a name with "long" yields a long sound (over 60 s): it is analysed once and then `on_demand`;
+// pressing it is `preparing` for a moment, then plays; after a while unused it is released again.
 import type {
   AddOutcome,
   PlaybackInfo,
@@ -37,6 +39,7 @@ const FAKE_PICKS = [
   "C:\\Sounds\\notes.txt",
   "C:\\Sounds\\drumroll.wav",
   "C:\\Sounds\\crickets.mp3",
+  "C:\\Sounds\\long-podcast-intro.mp3",
 ];
 const PICKS_PER_CALL = 3;
 const LOAD_DELAY_MS = 700;
@@ -46,6 +49,11 @@ const OVERVIEW_POINTS = 200;
 const MIN_DURATION_MS = 900;
 const DURATION_SPREAD_MS = 9_000;
 const SHORTCUT_REFUSED_PREFIX = "super+";
+const LONG_MIN_DURATION_MS = 61_000;
+const LONG_DURATION_SPREAD_MS = 240_000;
+const PREPARE_DELAY_MS = 1_500;
+/** The real backend waits 10 minutes; the mock is short enough to watch the release happen. */
+const IDLE_RELEASE_MS = 30_000;
 
 const fail = (code: string, message = code): ServiceError => ({ code, message });
 
@@ -53,6 +61,10 @@ interface Entry {
   info: SoundInfo;
   /** Reloads attempted on a "missing" file. */
   reloads: number;
+  /** Pending end of a `preparing` state. */
+  prepare?: ReturnType<typeof setTimeout>;
+  /** Pending release of a loaded long sound. */
+  release?: ReturnType<typeof setTimeout>;
 }
 
 interface Voice {
@@ -196,6 +208,7 @@ export class SoundboardMock {
         name: baseName(path).slice(0, MAX_SOUND_NAME_CHARS),
         path,
         state: "loading",
+        long: false,
         error: null,
         duration_ms: null,
         volume: 1,
@@ -224,9 +237,20 @@ export class SoundboardMock {
         this.#update(id, { state: "unavailable", error: "audio.sound_file_missing" });
       } else if (path.includes("toolong")) {
         this.#update(id, { state: "unavailable", error: "audio.sound_too_long" });
+      } else if (path.includes("long")) {
+        const seed = hash(path);
+        this.#clearTimers(entry);
+        this.#update(id, {
+          state: "on_demand",
+          long: true,
+          error: null,
+          duration_ms: LONG_MIN_DURATION_MS + (seed % LONG_DURATION_SPREAD_MS),
+          overview: fakeOverview(seed),
+        });
       } else {
         const seed = hash(path);
         this.#update(id, {
+          long: false,
           state: "ready",
           error: null,
           duration_ms: MIN_DURATION_MS + (seed % DURATION_SPREAD_MS),
@@ -236,8 +260,15 @@ export class SoundboardMock {
     }, delayMs);
   }
 
+  #clearTimers(entry: Entry): void {
+    clearTimeout(entry.prepare);
+    clearTimeout(entry.release);
+    entry.prepare = undefined;
+    entry.release = undefined;
+  }
+
   #remove(id: string): null {
-    this.#entry(id);
+    this.#clearTimers(this.#entry(id));
     this.#entries = this.#entries.filter((entry) => entry.info.id !== id);
     this.#voices.delete(id);
     if (this.#warnings[`sound:${id}`] !== undefined) delete this.#warnings[`sound:${id}`];
@@ -314,6 +345,8 @@ export class SoundboardMock {
   #reload(id: string): SoundInfo {
     const entry = this.#entry(id);
     entry.reloads += 1;
+    this.#clearTimers(entry);
+    this.#voices.delete(id);
     const sound = this.#update(id, { state: "loading", error: null });
     this.#finishLoading(id, LOAD_DELAY_MS);
     return sound;
@@ -321,15 +354,64 @@ export class SoundboardMock {
 
   /* --------------------------------------- playback --------------------------------------- */
 
-  #playable(id: string): Entry {
+  /**
+   * The entry a press acts on, or null when the press was already handled: a long sound that is
+   * not in memory starts preparing, and one that is preparing is cancelled.
+   */
+  #playable(id: string): Entry | null {
     const entry = this.#entry(id);
     if (!this.#host.isEngineRunning()) throw fail("audio.not_running");
-    if (entry.info.state !== "ready") throw fail("audio.sound_not_ready", id);
+    const { state } = entry.info;
+    if (state === "preparing") {
+      this.#cancelPrepare(entry);
+      return null;
+    }
+    if (state === "on_demand") {
+      this.#prepare(entry);
+      return null;
+    }
+    if (state !== "ready") throw fail("audio.sound_not_ready", id);
     return entry;
+  }
+
+  #prepare(entry: Entry): void {
+    const { id } = entry.info;
+    this.#update(id, { state: "preparing" });
+    entry.prepare = setTimeout(() => {
+      entry.prepare = undefined;
+      if (entry.info.state !== "preparing") return;
+      this.#update(id, { state: "ready" });
+      this.#voices.set(id, { position: 0 });
+      this.#afterVoicesChanged();
+    }, PREPARE_DELAY_MS);
+  }
+
+  #cancelPrepare(entry: Entry): void {
+    clearTimeout(entry.prepare);
+    entry.prepare = undefined;
+    if (entry.info.state === "preparing") this.#update(entry.info.id, { state: "on_demand" });
+  }
+
+  /** A loaded long sound is released after the idle period; playing it holds the release back. */
+  #syncReleaseTimers(): void {
+    this.#entries.forEach((entry) => {
+      const { id, long, state } = entry.info;
+      if (!long || state !== "ready" || this.#voices.has(id)) {
+        clearTimeout(entry.release);
+        entry.release = undefined;
+        return;
+      }
+      if (entry.release !== undefined) return;
+      entry.release = setTimeout(() => {
+        entry.release = undefined;
+        if (entry.info.state === "ready" && !this.#voices.has(id)) this.#update(id, { state: "on_demand" });
+      }, IDLE_RELEASE_MS);
+    });
   }
 
   #trigger(id: string): null {
     const entry = this.#playable(id);
+    if (!entry) return null;
     if (entry.info.mode === "toggle" && this.#voices.has(id)) this.#voices.delete(id);
     else this.#voices.set(id, { position: 0 });
     this.#afterVoicesChanged();
@@ -337,7 +419,7 @@ export class SoundboardMock {
   }
 
   #toggle(id: string): null {
-    this.#playable(id);
+    if (!this.#playable(id)) return null;
     if (this.#voices.has(id)) this.#voices.delete(id);
     else this.#voices.set(id, { position: 0 });
     this.#afterVoicesChanged();
@@ -345,13 +427,15 @@ export class SoundboardMock {
   }
 
   #stop(id: string): null {
-    this.#entry(id);
+    const entry = this.#entry(id);
+    this.#cancelPrepare(entry);
     this.#voices.delete(id);
     this.#afterVoicesChanged();
     return null;
   }
 
   #stopAll(): null {
+    this.#entries.forEach((entry) => this.#cancelPrepare(entry));
     this.#voices.clear();
     this.#afterVoicesChanged();
     return null;
@@ -378,6 +462,7 @@ export class SoundboardMock {
   }
 
   #afterVoicesChanged(): void {
+    this.#syncReleaseTimers();
     this.#publishPlayback();
     if (this.#voices.size > 0 && this.#timer === undefined) {
       this.#lastTick = performance.now();
@@ -401,6 +486,7 @@ export class SoundboardMock {
       if (entry.info.mode === "loop") voice.position %= length;
       else this.#voices.delete(id);
     });
+    this.#syncReleaseTimers();
     this.#publishPlayback();
     if (this.#voices.size === 0) {
       clearInterval(this.#timer);

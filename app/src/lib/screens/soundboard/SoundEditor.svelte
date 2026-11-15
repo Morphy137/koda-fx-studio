@@ -28,7 +28,15 @@
   import ShortcutField from "./ShortcutField.svelte";
   import { removeSound } from "./sound-actions";
   import { soundEditor } from "./sound-editor.svelte";
-  import { MODE_ICONS, colourLabel, modeLabel, msToSeconds, secondsToMs, soundHue } from "./sound-visuals";
+  import {
+    MODE_ICONS,
+    colourLabel,
+    isTrimmable,
+    modeLabel,
+    msToSeconds,
+    secondsToMs,
+    soundHue,
+  } from "./sound-visuals";
   import WaveformTrim from "./WaveformTrim.svelte";
 
   const DRAWER_WIDTH = "520px";
@@ -52,7 +60,7 @@
 
   const sound = $derived(soundEditor.id ? soundboard.find(soundEditor.id) : undefined);
   const hue = $derived(sound ? soundHue(sound) : "accent");
-  const ready = $derived(sound?.state === "ready" && sound.duration_ms !== null);
+  const ready = $derived(sound !== undefined && isTrimmable(sound));
   const duration = $derived(sound?.duration_ms ?? 0);
   const info = $derived(sound ? soundboard.playback.get(sound.id) : undefined);
   const playheadMs = $derived(sound && info ? sound.trim_start_ms + info.position_ms : null);
@@ -144,6 +152,13 @@
         <Callout variant="warn" icon="warning" title={t("soundboard.editor.unavailable")}>
           {errorLabel({ code: sound.error ?? "audio.sound_load_failed", message: "" })}
         </Callout>
+      {/if}
+
+      {#if sound.long && sound.state !== "unavailable"}
+        <section class="group" aria-labelledby="{ids}-long">
+          <FieldLabel id="{ids}-long" label={t("soundboard.editor.long")} info={t("soundboard.editor.long_info")} />
+          <p class="pending">{t("soundboard.editor.long_summary")}</p>
+        </section>
       {/if}
 
       <section class="group" aria-labelledby="{ids}-name">

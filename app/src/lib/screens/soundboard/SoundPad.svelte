@@ -7,7 +7,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { Button, Icon, IconButton, Kbd, Spinner, hueStyle, press } from "$lib/ui";
   import { padLabel, pressPad } from "./sound-actions";
-  import { MODE_ICONS, formatDuration, playedLengthMs, soundHue } from "./sound-visuals";
+  import { MODE_ICONS, formatDuration, isPressable, playedLengthMs, soundHue } from "./sound-visuals";
 
   interface Props {
     sound: SoundInfo;
@@ -16,6 +16,7 @@
   const MODE_ICON_SIZE = 20;
   const STATE_ICON_SIZE = 20;
   const MORE_ICON_SIZE = 18;
+  const TAG_ICON_SIZE = 14;
 
   let { sound }: Props = $props();
 
@@ -23,6 +24,7 @@
 
   const hue = $derived(soundHue(sound));
   const info = $derived(soundboard.playback.get(sound.id));
+  const preparing = $derived(sound.state === "preparing");
   const playing = $derived(info !== undefined);
   const fraction = $derived(info && info.length_ms > 0 ? Math.min(1, info.position_ms / info.length_ms) : 0);
   const length = $derived(playedLengthMs(sound));
@@ -54,21 +56,38 @@
 </script>
 
 <div class={["pad", playing && "playing"]} style={hueStyle(sound.state === "unavailable" ? "neutral" : hue)}>
-  {#if sound.state === "ready"}
+  {#if isPressable(sound)}
     <button
       bind:this={button}
       type="button"
       class="card slab"
       aria-label={padLabel(sound)}
-      aria-pressed={playing}
+      aria-pressed={playing || preparing}
+      aria-busy={preparing}
       onclick={() => pressPad(sound)}
       {onkeydown}
       use:press
     >
-      <span class="chip" aria-hidden="true"><Icon name={MODE_ICONS[sound.mode]} size={MODE_ICON_SIZE} /></span>
+      <span class="top">
+        <span class="chip" aria-hidden="true">
+          {#if preparing}
+            <Spinner size={MODE_ICON_SIZE} />
+          {:else}
+            <Icon name={MODE_ICONS[sound.mode]} size={MODE_ICON_SIZE} />
+          {/if}
+        </span>
+        {#if sound.long}
+          <span class="tag" title={t("soundboard.pad.long_label")}>
+            <Icon name="clock" size={TAG_ICON_SIZE} />
+            <span class="tag-text">{t("soundboard.pad.long")}</span>
+          </span>
+        {/if}
+      </span>
       <span class="name display">{sound.name}</span>
       <span class="foot">
-        {#if playing}
+        {#if preparing}
+          <span class="status" role="status">{t("soundboard.pad.preparing")}</span>
+        {:else if playing}
           <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="status">{t("soundboard.pad.playing")}</span>
         {:else if length !== null}
@@ -155,7 +174,34 @@
     --lift: var(--lift-3);
   }
 
+  .top {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+    padding-right: var(--s-6);
+  }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    min-width: 0;
+    padding: var(--s-1) var(--s-2);
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--on-c) 16%, transparent);
+    font-size: var(--fs-xs);
+    line-height: 1;
+  }
+
+  .tag-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .chip {
+    flex: none;
     display: grid;
     place-items: center;
     width: 36px;

@@ -242,6 +242,12 @@ impl Controller {
             .map(|index| self.catalog[index].settings)
     }
 
+    /// Frames of the buffer loaded under `id`.
+    pub fn loaded_frames(&self, id: SoundId) -> Option<usize> {
+        self.position_of(id)
+            .map(|index| self.catalog[index].buffer.len())
+    }
+
     pub fn loaded_count(&self) -> usize {
         self.catalog.len()
     }

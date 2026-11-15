@@ -4,7 +4,7 @@ import { errorLabel, soundboard, type SoundInfo } from "$lib/audio";
 import { t } from "$lib/i18n/index.svelte";
 import { confirmDialog, toast, type MenuItem } from "$lib/ui";
 import { soundEditor } from "./sound-editor.svelte";
-import { modeLabel } from "./sound-visuals";
+import { isPressable, modeLabel } from "./sound-visuals";
 
 /** Refused files that get a toast each; the rest are summarised in one more. */
 const MAX_REJECTION_TOASTS = 3;
@@ -54,14 +54,14 @@ export function isPlaying(id: string): boolean {
 
 /** What pressing a pad does: nothing while the file is not usable, otherwise start or stop by mode. */
 export function pressPad(sound: SoundInfo): void {
-  if (sound.state !== "ready") return;
+  if (!isPressable(sound)) return;
   void soundboard.trigger(sound.id);
 }
 
 /** Context menu of a pad. */
 export function padMenuItems(sound: SoundInfo, position: number, total: number): MenuItem[] {
-  const playing = isPlaying(sound.id);
-  const ready = sound.state === "ready";
+  const playing = isPlaying(sound.id) || sound.state === "preparing";
+  const ready = isPressable(sound);
   return [
     {
       id: "play",

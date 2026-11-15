@@ -7,10 +7,10 @@ use crate::soundboard::model::{MAX_SOUND_NAME_CHARS, OVERVIEW_POINTS};
 use crate::soundboard::test_support::{wait_until, write_wav};
 use crate::storage::atomic_file::test_support::TempDir;
 
-const BLOCK: usize = 256;
-const SETTLE_FRAMES: usize = 4_096;
+pub(super) const BLOCK: usize = 256;
+pub(super) const SETTLE_FRAMES: usize = 4_096;
 
-fn record(id: u32, name: &str, path: PathBuf) -> SoundRecord {
+pub(super) fn record(id: u32, name: &str, path: PathBuf) -> SoundRecord {
     SoundRecord {
         id,
         name: name.to_owned(),
@@ -21,10 +21,11 @@ fn record(id: u32, name: &str, path: PathBuf) -> SoundRecord {
         mode: SoundMode::OneShot,
         colour: "accent".to_owned(),
         shortcut: None,
+        analysis: None,
     }
 }
 
-fn library(sounds: Vec<SoundRecord>) -> Library {
+pub(super) fn library(sounds: Vec<SoundRecord>) -> Library {
     Library {
         sounds,
         next_id: 0,
@@ -32,7 +33,7 @@ fn library(sounds: Vec<SoundRecord>) -> Library {
     }
 }
 
-fn open(dir: &TempDir, sounds: Vec<SoundRecord>) -> Soundboard {
+pub(super) fn open(dir: &TempDir, sounds: Vec<SoundRecord>) -> Soundboard {
     Soundboard::open(
         dir.path().join("soundboard.json"),
         library(sounds),
@@ -41,14 +42,14 @@ fn open(dir: &TempDir, sounds: Vec<SoundRecord>) -> Soundboard {
 }
 
 /// Drains until the first sound has left the loading state.
-fn settle_first(board: &mut Soundboard, controller: &mut Controller) -> bool {
+pub(super) fn settle_first(board: &mut Soundboard, controller: &mut Controller) -> bool {
     wait_until(|| {
         board.drain(controller);
         board.list()[0].state != SoundState::Loading
     })
 }
 
-struct Rig {
+pub(super) struct Rig {
     board: Soundboard,
     controller: Controller,
     player: Player,

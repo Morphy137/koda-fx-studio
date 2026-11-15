@@ -12,6 +12,8 @@ import {
   soundboardApi,
 } from "./api";
 import type { UnlistenFn } from "./backend";
+import { t } from "$lib/i18n/index.svelte";
+import { toast } from "$lib/ui/toast/toast.svelte";
 import { attempt, guarded, reportError, type Result } from "./errors";
 import { createThrottle, SLIDER_SEND_INTERVAL_MS } from "./throttle";
 import type {
@@ -48,6 +50,8 @@ export class SoundboardStore {
 
   #unlisteners: UnlistenFn[] = [];
   #disposed = false;
+  /** Sounds added in this session whose first analysis has not finished yet. */
+  #awaitingLongNotice = new Set<string>();
   #volumeThrottles = new Map<string, (volume: number) => void>();
   #sendMix = createThrottle(
     (mix: SoundboardMix) => guarded(() => soundboardApi.mixSet(mix)),
@@ -112,6 +116,8 @@ export class SoundboardStore {
     const known = new Set(this.sounds.map((sound) => sound.id));
     const fresh = outcome.added.filter((sound) => !known.has(sound.id));
     if (fresh.length > 0) this.sounds = [...this.sounds, ...fresh];
+    outcome.added.forEach((sound) => this.#awaitingLongNotice.add(sound.id));
+    outcome.added.forEach((sound) => this.#noticeLong(this.find(sound.id) ?? sound));
     return outcome;
   }
 
@@ -217,6 +223,14 @@ export class SoundboardStore {
   #acceptSound(sound: SoundInfo): void {
     if (!this.sounds.some((entry) => entry.id === sound.id)) return;
     this.sounds = this.sounds.map((entry) => (entry.id === sound.id ? sound : entry));
+    this.#noticeLong(sound);
+  }
+
+  /** A long sound that was just added gets a one-time, non-blocking notice, not an error. */
+  #noticeLong(sound: SoundInfo): void {
+    if (!this.#awaitingLongNotice.has(sound.id) || sound.state === "loading") return;
+    this.#awaitingLongNotice.delete(sound.id);
+    if (sound.long) toast.info(t("soundboard.add_result.long", { name: sound.name }));
   }
 
   #acceptPlayback(playing: PlaybackInfo[]): void {

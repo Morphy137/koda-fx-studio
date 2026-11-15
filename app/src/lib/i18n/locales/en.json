@@ -163,7 +163,7 @@
       "sound_file_missing": "The sound file was not found.",
       "sound_file_unreadable": "The sound file could not be read.",
       "sound_unsupported_format": "That file is not a supported audio format (WAV, MP3, OGG or FLAC).",
-      "sound_too_long": "That sound is longer than 60 seconds.",
+      "sound_too_long": "That sound is longer than 15 minutes.",
       "sound_file_too_large": "That sound file is larger than 64 MB.",
       "sound_empty": "That file contains no audio.",
       "sound_load_failed": "The sound could not be loaded.",
@@ -1034,6 +1034,9 @@
       "stop": "Stop {name}",
       "playing": "Playing",
       "loading": "Loading",
+      "preparing": "Preparing…",
+      "long": "Long · on demand",
+      "long_label": "Long sound: it loads when you press it",
       "unavailable": "Unavailable",
       "reload": "Reload",
       "reload_label": "Reload {name}",
@@ -1091,6 +1094,9 @@
       "colour": "Colour",
       "shortcut": "Shortcut",
       "shortcut_info": "A global shortcut plays the sound from anywhere on your PC, even while a game is open.",
+      "long": "Long sound",
+      "long_info": "Sounds longer than 60 seconds are not kept in memory. The first press takes a moment while the sound loads, then it plays by itself; press it again during that moment to cancel. It is released from memory after 10 minutes without use. Trim, volume and mode can be edited at any time.",
+      "long_summary": "Loads on demand and is released after 10 minutes unused.",
       "unavailable": "This sound cannot play.",
       "reload": "Reload file",
       "remove": "Remove sound"
@@ -1116,7 +1122,8 @@
     },
     "add_result": {
       "rejected": "{name}: {reason}",
-      "rejected_more": "{count} more files were not added."
+      "rejected_more": "{count} more files were not added.",
+      "long": "“{name}” is longer than 60 seconds. It loads when you press it and is released after 10 minutes unused."
     }
   }
 }

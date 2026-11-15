@@ -107,7 +107,11 @@ impl AudioService {
 
     /// What a pad or a global shortcut does: starts the sound, or retriggers it (one-shot, loop),
     /// or stops it (toggle mode). `audio.not_running` while the engine is stopped,
-    /// `audio.sound_not_ready` while the sound is loading or unavailable.
+    /// `audio.sound_not_ready` while the sound is being analysed or unavailable.
+    ///
+    /// A long sound that is not in memory (`on_demand`) becomes `preparing` and plays as soon as
+    /// it is decoded; pressing it again, or stopping it, while it prepares cancels the start.
+    /// `audio.sound_memory_budget` when it cannot fit even after evicting idle long sounds.
     pub fn soundboard_trigger(&mut self, id: &str) -> Result<(), ServiceError> {
         let running = self.is_running();
         self.soundboard
@@ -136,9 +140,11 @@ impl AudioService {
             .stop_all(&mut self.soundboard_audio.controller, running)
     }
 
-    /// Hands the decodes that finished since the last call to the player and returns the entries
-    /// whose state changed (now `ready` or `unavailable`). Call it when the notifier fires and
-    /// regularly as a fallback.
+    /// Hands the decodes that finished since the last call to the player, starts the long sounds
+    /// that were waiting for one, releases long sounds idle for `LONG_SOUND_IDLE_RELEASE`, and
+    /// returns the entries whose state changed (a press, a cancel, a load or a release included).
+    /// Call it when the notifier fires and regularly (about every 100 ms): it also runs the idle
+    /// clock.
     pub fn soundboard_drain(&mut self) -> Vec<SoundInfo> {
         self.soundboard.drain(&mut self.soundboard_audio.controller)
     }

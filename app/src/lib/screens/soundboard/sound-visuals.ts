@@ -8,6 +8,16 @@ const MS_PER_SECOND = 1000;
 const SECONDS_DECIMALS = 2;
 const SHORT_SECONDS_DECIMALS = 1;
 
+/** Whether pressing the pad does something: the sound is in memory, loads on demand or is loading. */
+export function isPressable(sound: Pick<SoundInfo, "state">): boolean {
+  return sound.state === "ready" || sound.state === "on_demand" || sound.state === "preparing";
+}
+
+/** Whether the length of the sound is known, so that it can be trimmed. */
+export function isTrimmable(sound: Pick<SoundInfo, "state" | "duration_ms">): boolean {
+  return isPressable(sound) && sound.duration_ms !== null;
+}
+
 export const MODE_ICONS: Record<SoundMode, IconName> = {
   one_shot: "play",
   loop: "refresh",

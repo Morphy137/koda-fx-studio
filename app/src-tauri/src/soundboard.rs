@@ -136,7 +136,8 @@ pub async fn soundboard_pick_files(
 }
 
 /// Adds sound files by path (from the file dialog or a window drag and drop). Returns at once;
-/// the new sounds are `loading` and arrive as `soundboard://sound` events when decoded.
+/// the new sounds are `loading` and arrive as `soundboard://sound` events when decoded (a sound
+/// longer than 60 s arrives as `on_demand` with `long: true`, its audio already released).
 #[tauri::command]
 pub async fn soundboard_add(
     app: AppHandle,
@@ -281,8 +282,10 @@ pub async fn soundboard_reload(
     Ok(sound)
 }
 
-/// What a pad or hotkey does: starts, retriggers or (toggle mode) stops the sound.
-/// `audio.not_running` while the engine is stopped; `audio.sound_not_ready` while loading.
+/// What a pad or hotkey does: starts, retriggers or (toggle mode) stops the sound. A long sound
+/// that is not in memory turns `preparing` (reported by the next `soundboard://sound` event) and
+/// starts once decoded; pressing it again cancels. `audio.not_running` while the engine is
+/// stopped; `audio.sound_not_ready` while loading; `audio.sound_memory_budget` if it cannot fit.
 #[tauri::command]
 pub async fn soundboard_trigger(service: ServiceState<'_>, id: String) -> Result<(), ServiceError> {
     lock(&service).soundboard_trigger(&id)

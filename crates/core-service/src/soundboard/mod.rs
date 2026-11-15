@@ -20,9 +20,9 @@ use serde::Serialize;
 pub(crate) use library::Soundboard;
 pub use mix::SoundboardMix;
 pub use model::{
-    AddOutcome, MAX_LIBRARY_SOUNDS, MAX_SOUND_NAME_CHARS, MAX_SOUND_VOLUME, OVERVIEW_POINTS,
-    PlaybackInfo, RejectedSound, SOUND_COLOURS, SOUND_EXTENSIONS, SoundInfo, SoundMode,
-    SoundShortcut, SoundState,
+    AddOutcome, LONG_SOUND_IDLE_RELEASE, MAX_LIBRARY_SOUNDS, MAX_SOUND_NAME_CHARS,
+    MAX_SOUND_VOLUME, OVERVIEW_POINTS, PlaybackInfo, RejectedSound, SOUND_COLOURS,
+    SOUND_EXTENSIONS, SoundInfo, SoundMode, SoundShortcut, SoundState,
 };
 pub(crate) use persistence::{LIBRARY_FILE_NAME, load as load_library};
 
