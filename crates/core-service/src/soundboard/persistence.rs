@@ -17,8 +17,9 @@ use serde_json::{Map, Value, json};
 
 use super::mix::SoundboardMix;
 use super::model::{
-    DEFAULT_SOUND_VOLUME, MAX_LIBRARY_SOUNDS, MAX_SOUND_NAME_CHARS, MAX_SOUND_VOLUME,
-    SOUND_COLOURS, SoundMode, SoundRecord, id_to_string, parse_id,
+    Analysis, DEFAULT_SOUND_VOLUME, FileStamp, MAX_LIBRARY_SOUNDS, MAX_SOUND_NAME_CHARS,
+    MAX_SOUND_VOLUME, OVERVIEW_POINTS, SHORT_SOUND_MS, SOUND_COLOURS, SoundMode, SoundRecord,
+    id_to_string, parse_id,
 };
 use crate::storage::atomic_file::{LimitedReadError, quarantine, read_limited};
 use crate::storage::{MAX_SETTINGS_FILE_BYTES, StorageNotice};
@@ -166,8 +167,32 @@ fn record_from(map: &Map<String, Value>) -> Option<(Option<u32>, SoundRecord)> {
             mode: field(map, "mode", SoundMode::default()),
             colour,
             shortcut,
+            analysis: map.get("analysis").and_then(analysis_from),
         },
     ))
+}
+
+/// The stored analysis of a long sound, or `None` when it is missing or cannot be trusted (a
+/// duration that does not make a long sound, an overview that is too big or out of range).
+fn analysis_from(value: &Value) -> Option<Analysis> {
+    let map = value.as_object()?;
+    let duration_ms: u32 = field(map, "duration_ms", 0);
+    let overview: Vec<f32> = field(map, "overview", Vec::new());
+    let valid = duration_ms > SHORT_SOUND_MS
+        && !overview.is_empty()
+        && overview.len() <= OVERVIEW_POINTS
+        && overview
+            .iter()
+            .all(|peak| peak.is_finite() && (0.0..=1.0).contains(peak));
+    valid.then_some(())?;
+    Some(Analysis {
+        duration_ms,
+        overview,
+        stamp: FileStamp {
+            bytes: map.get("file_bytes")?.as_u64()?,
+            modified_ms: map.get("modified_ms")?.as_u64()?,
+        },
+    })
 }
 
 fn next_free_id(sounds: &[SoundRecord], stored: u32) -> u32 {
@@ -223,6 +248,12 @@ pub(crate) fn encode(library: &Library) -> Vec<u8> {
                 "mode": sound.mode,
                 "colour": sound.colour,
                 "shortcut": sound.shortcut,
+                "analysis": sound.analysis.as_ref().map(|analysis| json!({
+                    "duration_ms": analysis.duration_ms,
+                    "overview": analysis.overview,
+                    "file_bytes": analysis.stamp.bytes,
+                    "modified_ms": analysis.stamp.modified_ms,
+                })),
             })
         })
         .collect();
@@ -251,6 +282,7 @@ mod tests {
             mode: SoundMode::Toggle,
             colour: "blue".to_owned(),
             shortcut: Some("Ctrl+Alt+1".to_owned()),
+            analysis: None,
         }
     }
 
@@ -268,6 +300,38 @@ mod tests {
             },
         };
         assert_eq!(decode(&encode(&library)).unwrap(), library);
+    }
+
+    #[test]
+    fn the_analysis_of_a_long_sound_round_trips_and_untrusted_ones_are_dropped() {
+        let mut long = record(1, "long");
+        long.analysis = Some(Analysis {
+            duration_ms: 300_000,
+            overview: vec![0.0, 0.5, 1.0],
+            stamp: FileStamp {
+                bytes: 4_096,
+                modified_ms: 1_700_000_000_000,
+            },
+        });
+        let library = Library {
+            sounds: vec![long],
+            next_id: 2,
+            mix: SoundboardMix::default(),
+        };
+        assert_eq!(decode(&encode(&library)).unwrap(), library);
+
+        let bad = decode(
+            br#"{"sounds":[
+                {"path":"a.wav","analysis":{"duration_ms":1000,"overview":[0.1],"file_bytes":1,"modified_ms":1}},
+                {"path":"b.wav","analysis":{"duration_ms":120000,"overview":[2.0],"file_bytes":1,"modified_ms":1}},
+                {"path":"c.wav","analysis":{"duration_ms":120000,"overview":[0.1]}},
+                {"path":"d.wav","analysis":"nonsense"},
+                {"path":"e.wav","analysis":{"duration_ms":120000,"overview":[0.1],"file_bytes":1,"modified_ms":1}}
+            ]}"#,
+        )
+        .unwrap();
+        let kept: Vec<bool> = bad.sounds.iter().map(|s| s.analysis.is_some()).collect();
+        assert_eq!(kept, [false, false, false, false, true]);
     }
 
     #[test]

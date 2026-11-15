@@ -52,9 +52,10 @@ pub use shortcuts::{
 };
 pub use snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
 pub use soundboard::{
-    AddOutcome, MAX_LIBRARY_SOUNDS, MAX_SOUND_NAME_CHARS, MAX_SOUND_VOLUME, OVERVIEW_POINTS,
-    PlaybackInfo, PlaybackMonitor, PlaybackState, RejectedSound, SOUND_COLOURS, SOUND_EXTENSIONS,
-    SoundInfo, SoundMode, SoundShortcut, SoundState, SoundboardMix,
+    AddOutcome, LONG_SOUND_IDLE_RELEASE, MAX_LIBRARY_SOUNDS, MAX_SOUND_NAME_CHARS,
+    MAX_SOUND_VOLUME, OVERVIEW_POINTS, PlaybackInfo, PlaybackMonitor, PlaybackState, RejectedSound,
+    SOUND_COLOURS, SOUND_EXTENSIONS, SoundInfo, SoundMode, SoundShortcut, SoundState,
+    SoundboardMix,
 };
 pub use storage::{PendingSave, StorageNotice};
 pub use ui_prefs::{LOCALE_KEY, MAX_UI_PREFS_BYTES};

@@ -1,7 +1,8 @@
 use fs_soundboard::player::{COMMAND_QUEUE_CAPACITY, FADE_FRAMES};
 use fs_soundboard::{
     BYTES_PER_FRAME, ControlError, Controller, MAX_SOUND_FRAMES, MAX_SOUNDS, MAX_TOTAL_SOUND_BYTES,
-    MAX_VOICES, MAX_VOLUME, PlayMode, Player, SoundBuffer, SoundSettings, controller, player,
+    MAX_VOICES, MAX_VOLUME, PlayMode, Player, SAMPLE_RATE, SHORT_SOUND_FRAMES, SoundBuffer,
+    SoundSettings, controller, player,
 };
 use std::sync::Arc;
 
@@ -588,4 +589,22 @@ fn commands_after_the_player_is_dropped_are_recorded_not_queued() {
     controller.play(1).unwrap();
     render(&mut again, 960);
     assert!(controller.playback().is_playing(1));
+}
+
+#[test]
+fn a_sound_past_the_short_threshold_loads_plays_and_reports_its_size() {
+    let (mut controller, mut player) = player();
+    let frames = SHORT_SOUND_FRAMES + SAMPLE_RATE as usize;
+    controller
+        .load(7, constant(frames, 0.1), SoundSettings::default())
+        .unwrap();
+    assert_eq!(controller.loaded_frames(7), Some(frames));
+    assert_eq!(controller.loaded_frames(8), None);
+    controller.play(7).unwrap();
+    render(&mut player, 64);
+    let state = controller.playback().state_of(7).unwrap();
+    assert_eq!(state.length_frames, frames);
+    controller.unload(7).unwrap();
+    assert_eq!(controller.loaded_frames(7), None);
+    assert_eq!(controller.loaded_bytes(), 0);
 }

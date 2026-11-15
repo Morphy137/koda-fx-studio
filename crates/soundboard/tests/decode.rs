@@ -1,6 +1,6 @@
 use fs_soundboard::{
     DecodeError, MAX_FILE_BYTES, MAX_SOUND_FRAMES, MAX_SOUND_SECONDS, MAX_TOTAL_SOUND_BYTES,
-    SAMPLE_RATE, decode_file, seconds_to_frames,
+    SAMPLE_RATE, SHORT_SOUND_FRAMES, SHORT_SOUND_SECONDS, decode_file, seconds_to_frames,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -82,10 +82,12 @@ fn fixture(name: &str) -> PathBuf {
 #[test]
 fn limits_have_the_documented_values() {
     assert_eq!(SAMPLE_RATE, 48_000);
-    assert_eq!(MAX_SOUND_SECONDS, 60);
-    assert_eq!(MAX_SOUND_FRAMES, 2_880_000);
-    assert_eq!(MAX_TOTAL_SOUND_BYTES, 256 * 1024 * 1024);
-    assert_eq!(MAX_FILE_BYTES, 64 * 1024 * 1024);
+    assert_eq!(SHORT_SOUND_SECONDS, 60);
+    assert_eq!(SHORT_SOUND_FRAMES, 2_880_000);
+    assert_eq!(MAX_SOUND_SECONDS, 15 * 60);
+    assert_eq!(MAX_SOUND_FRAMES, 43_200_000);
+    assert_eq!(MAX_TOTAL_SOUND_BYTES, 1024 * 1024 * 1024);
+    assert_eq!(MAX_FILE_BYTES, 512 * 1024 * 1024);
     assert_eq!(seconds_to_frames(0.5), 24_000);
     assert_eq!(seconds_to_frames(-1.0), 0);
     assert_eq!(seconds_to_frames(f64::NAN), 0);
@@ -261,6 +263,15 @@ fn a_sound_over_the_duration_limit_is_too_long() {
     let frames = rate as usize * (MAX_SOUND_SECONDS as usize + 1);
     let file = wav(rate, 1, &vec![0; frames]);
     assert_eq!(decode_file(&file).unwrap_err(), DecodeError::TooLong);
+}
+
+#[test]
+fn a_sound_longer_than_the_short_threshold_is_accepted() {
+    let rate = 8_000;
+    let frames = rate as usize * (SHORT_SOUND_SECONDS as usize + 1);
+    let file = wav(rate, 1, &vec![100; frames]);
+    let audio = decode_file(&file).unwrap();
+    assert!(audio.len_frames() > SHORT_SOUND_FRAMES);
 }
 
 #[test]

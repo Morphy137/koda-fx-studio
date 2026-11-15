@@ -21,17 +21,24 @@ pub use player::{
 
 /// Sample rate of every decoded sound and of the player: the engine rate.
 pub const SAMPLE_RATE: u32 = 48_000;
-/// Longest accepted sound, in seconds.
-pub const MAX_SOUND_SECONDS: u32 = 60;
+/// Longest accepted sound, in seconds (15 minutes).
+pub const MAX_SOUND_SECONDS: u32 = 15 * 60;
 /// Longest accepted sound, in frames at [`SAMPLE_RATE`].
 pub const MAX_SOUND_FRAMES: usize = SAMPLE_RATE as usize * MAX_SOUND_SECONDS as usize;
+/// Longest sound that is kept in memory all the time. Longer sounds (up to
+/// [`MAX_SOUND_SECONDS`]) are loaded when needed and released after a while without use.
+pub const SHORT_SOUND_SECONDS: u32 = 60;
+/// [`SHORT_SOUND_SECONDS`] in frames at [`SAMPLE_RATE`].
+pub const SHORT_SOUND_FRAMES: usize = SAMPLE_RATE as usize * SHORT_SOUND_SECONDS as usize;
 /// Bytes of one decoded stereo frame.
 pub const BYTES_PER_FRAME: usize = std::mem::size_of::<[f32; 2]>();
-/// Memory budget for all sounds loaded in a player together (256 MiB, about 23 minutes of
-/// stereo audio).
-pub const MAX_TOTAL_SOUND_BYTES: usize = 256 * 1024 * 1024;
-/// Largest accepted input file, in bytes.
-pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+/// Memory budget for all sounds loaded in a player together (1 GiB, about 3 sounds of the
+/// maximum length or 46 minutes of stereo audio).
+pub const MAX_TOTAL_SOUND_BYTES: usize = 1024 * 1024 * 1024;
+/// Largest accepted input file, in bytes (512 MiB). It fits [`MAX_SOUND_SECONDS`] of uncompressed
+/// 96 kHz / 24-bit stereo WAV (about 494 MiB), the heaviest format worth importing; 48 kHz /
+/// 24-bit stereo (about 247 MiB) and any FLAC, MP3 or Ogg of that length fit comfortably.
+pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Converts seconds to a frame count at [`SAMPLE_RATE`] (negative and non-finite become 0).
 pub fn seconds_to_frames(seconds: f64) -> usize {

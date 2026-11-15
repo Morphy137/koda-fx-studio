@@ -7,17 +7,21 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
-use fs_soundboard::{ControlError, Controller, MAX_FILE_BYTES, PlayMode, SoundId, SoundSettings};
+use fs_soundboard::{
+    BYTES_PER_FRAME, ControlError, Controller, MAX_FILE_BYTES, MAX_TOTAL_SOUND_BYTES, PlayMode,
+    SHORT_SOUND_FRAMES, SoundId, SoundSettings,
+};
 
 use super::failure::LoadFailure;
-use super::loader::{Decoded, Job, Loaded, Loader, Notifier};
+use super::loader::{Decoded, Job, Loaded, Loader, Notifier, Purpose};
 use super::mix::SoundboardMix;
 use super::model::{
-    AddOutcome, DEFAULT_SOUND_VOLUME, MAX_LIBRARY_SOUNDS, RejectedSound, SOUND_COLOURS,
-    SOUND_EXTENSIONS, SoundInfo, SoundMode, SoundRecord, SoundShortcut, SoundState, frames_to_ms,
-    id_to_string, ms_to_frames, parse_id,
+    AddOutcome, Analysis, DEFAULT_SOUND_VOLUME, FileStamp, LONG_SOUND_IDLE_RELEASE,
+    MAX_LIBRARY_SOUNDS, RejectedSound, SOUND_COLOURS, SOUND_EXTENSIONS, SoundInfo, SoundMode,
+    SoundRecord, SoundShortcut, SoundState, frames_to_ms, id_to_string, ms_to_frames, parse_id,
 };
 use super::persistence::{
     FALLBACK_SOUND_NAME, Library, clamp_volume, clean_name, default_name, encode,
@@ -28,10 +32,17 @@ use crate::shortcuts::{ShortcutBindings, canonical_binding_key, normalize_bindin
 use crate::storage::{DocumentWriter, PendingSave};
 
 /// How an entry stands with respect to the player.
+///
+/// A short sound goes `Loading` -> `Ready` and stays there. A long one goes `Loading` ->
+/// `OnDemand` (audio dropped, length and overview kept); pressing it makes it `Preparing` (a
+/// second press cancels, back to `OnDemand`), then `Ready` and playing; after the idle period
+/// without use it is unloaded and is `OnDemand` again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SlotState {
     Loading,
     Ready,
+    OnDemand,
+    Preparing,
     Unavailable(LoadFailure),
 }
 
@@ -42,23 +53,59 @@ struct Slot {
     overview: Vec<f32>,
     /// Identifies the decode request whose result this entry is waiting for.
     generation: u64,
+    /// Longer than the short threshold: loaded on demand and released when idle.
+    long: bool,
+    /// When the sound was last pressed, loaded or heard playing; the idle period counts from it.
+    last_used: Instant,
+    /// Set to tell the worker to skip the queued decode of this entry.
+    cancel: Arc<AtomicBool>,
+    /// A press is waiting for the decode: play as soon as the sound is loaded.
+    start_when_loaded: bool,
+    /// The sound is loaded and its play command still has to reach the player.
+    start_pending: bool,
 }
 
 impl Slot {
+    fn new(record: SoundRecord, state: SlotState) -> Self {
+        Self {
+            record,
+            state,
+            duration_ms: None,
+            overview: Vec::new(),
+            generation: 0,
+            long: false,
+            last_used: Instant::now(),
+            cancel: Arc::default(),
+            start_when_loaded: false,
+            start_pending: false,
+        }
+    }
+
     fn is_ready(&self) -> bool {
         self.state == SlotState::Ready
+    }
+
+    /// A long sound in memory that nothing is waiting to play.
+    fn is_releasable(&self) -> bool {
+        self.long && self.is_ready() && !self.start_pending
     }
 
     fn fail(&mut self, failure: LoadFailure) {
         self.state = SlotState::Unavailable(failure);
         self.duration_ms = None;
         self.overview.clear();
+        self.long = false;
+        self.start_when_loaded = false;
+        self.start_pending = false;
+        self.record.analysis = None;
     }
 
     fn info(&self) -> SoundInfo {
         let (state, error) = match self.state {
             SlotState::Loading => (SoundState::Loading, None),
             SlotState::Ready => (SoundState::Ready, None),
+            SlotState::OnDemand => (SoundState::OnDemand, None),
+            SlotState::Preparing => (SoundState::Preparing, None),
             SlotState::Unavailable(failure) => (SoundState::Unavailable, Some(failure.code())),
         };
         let record = &self.record;
@@ -67,6 +114,7 @@ impl Slot {
             name: record.name.clone(),
             path: record.path.to_string_lossy().into_owned(),
             state,
+            long: self.long,
             error,
             duration_ms: self.duration_ms,
             volume: record.volume,
@@ -89,6 +137,12 @@ pub(crate) struct Soundboard {
     loader: Loader,
     /// Decoded sounds the player could not take yet (its command queue was full).
     deferred: Vec<Loaded>,
+    /// Sounds whose state changed outside a drain (pressed, cancelled); reported by the next one.
+    touched: Vec<u32>,
+    /// Added to the clock so that tests can let the idle period pass without waiting.
+    clock_shift: Duration,
+    /// Replaces [`MAX_TOTAL_SOUND_BYTES`] as the budget for eviction (tests).
+    budget_bytes: Option<usize>,
     dirty: AutosaveTracker,
     writer: DocumentWriter,
     /// `None` keeps everything in memory.
@@ -113,6 +167,18 @@ impl Soundboard {
             board.push_loading(record);
         }
         board
+    }
+
+    /// Moves the clock forward (tests).
+    #[cfg(test)]
+    pub(crate) fn advance_clock(&mut self, by: Duration) {
+        self.clock_shift += by;
+    }
+
+    /// Lowers the memory budget used to decide evictions (tests).
+    #[cfg(test)]
+    pub(crate) fn set_budget_bytes(&mut self, bytes: usize) {
+        self.budget_bytes = Some(bytes);
     }
 
     pub(crate) fn set_notifier(&self, notifier: Notifier) {
@@ -148,6 +214,7 @@ impl Soundboard {
                 mode: SoundMode::default(),
                 colour: SOUND_COLOURS[self.slots.len() % SOUND_COLOURS.len()].to_owned(),
                 shortcut: None,
+                analysis: None,
             };
             let index = self.push_loading(record);
             added.push(self.slots[index].info());
@@ -165,6 +232,7 @@ impl Soundboard {
     ) -> Result<(), ServiceError> {
         let index = self.index_of(id)?;
         let runtime = self.slots[index].record.id;
+        self.slots[index].cancel.store(true, Ordering::Relaxed);
         if controller.is_loaded(runtime) {
             controller
                 .unload(runtime)
@@ -369,13 +437,14 @@ impl Soundboard {
     /// Decodes the file of the sound again (after it was replaced or restored).
     pub(crate) fn reload(&mut self, id: &str) -> Result<SoundInfo, ServiceError> {
         let index = self.index_of(id)?;
-        self.queue_decode(index);
+        self.queue_decode(index, Purpose::Scan);
         Ok(self.slots[index].info())
     }
 
-    /// What pressing the sound does, honouring its mode.
+    /// What pressing the sound does, honouring its mode. A long sound that is not in memory
+    /// starts loading and plays when it is ready; pressing it while it loads cancels that.
     pub(crate) fn trigger(
-        &self,
+        &mut self,
         controller: &mut Controller,
         running: bool,
         id: &str,
@@ -385,7 +454,7 @@ impl Soundboard {
 
     /// Stops the sound if it plays and starts it otherwise, whatever its mode.
     pub(crate) fn toggle(
-        &self,
+        &mut self,
         controller: &mut Controller,
         running: bool,
         id: &str,
@@ -393,15 +462,20 @@ impl Soundboard {
         self.act(controller, running, id, Controller::toggle)
     }
 
-    /// Stops the sound. Nothing to do (and no error) when the engine is stopped or the sound is
-    /// not loaded.
+    /// Stops the sound, or cancels its pending start while it loads. Nothing to do (and no
+    /// error) when the engine is stopped or the sound is not loaded.
     pub(crate) fn stop(
-        &self,
+        &mut self,
         controller: &mut Controller,
         running: bool,
         id: &str,
     ) -> Result<(), ServiceError> {
-        let slot = &self.slots[self.index_of(id)?];
+        let index = self.index_of(id)?;
+        if self.slots[index].state == SlotState::Preparing {
+            self.cancel_preparing(index);
+            return Ok(());
+        }
+        let slot = &self.slots[index];
         if !running || !slot.is_ready() {
             return Ok(());
         }
@@ -411,10 +485,15 @@ impl Soundboard {
     }
 
     pub(crate) fn stop_all(
-        &self,
+        &mut self,
         controller: &mut Controller,
         running: bool,
     ) -> Result<(), ServiceError> {
+        for index in 0..self.slots.len() {
+            if self.slots[index].state == SlotState::Preparing {
+                self.cancel_preparing(index);
+            }
+        }
         if !running {
             return Ok(());
         }
@@ -423,27 +502,39 @@ impl Soundboard {
             .map_err(|error| control_error("", error))
     }
 
-    /// Hands finished decodes to the player and returns the entries whose state changed.
+    /// Hands finished decodes to the player, starts the sounds that were waiting for one, releases
+    /// long sounds that stayed idle, and returns the entries whose state changed.
     pub(crate) fn drain(&mut self, controller: &mut Controller) -> Vec<SoundInfo> {
+        let now = self.now();
+        controller.collect();
         let mut pending = std::mem::take(&mut self.deferred);
         pending.extend(self.loader.collect());
-        let mut changed = Vec::new();
+        let mut changed: Vec<u32> = std::mem::take(&mut self.touched);
         for loaded in pending {
             let Some(index) = self.slots.iter().position(|slot| {
                 slot.record.id == loaded.id && slot.generation == loaded.generation
             }) else {
                 continue;
             };
-            match self.apply(controller, index, loaded.outcome) {
+            match self.apply(controller, index, loaded.outcome, now) {
                 Some(outcome) => self.deferred.push(Loaded {
                     id: loaded.id,
                     generation: loaded.generation,
                     outcome,
                 }),
-                None => changed.push(self.slots[index].info()),
+                None => changed.push(loaded.id),
             }
         }
+        self.start_pending_sounds(controller);
+        self.release_idle_sounds(controller, now, &mut changed);
+        changed.extend(std::mem::take(&mut self.touched));
+        let mut seen = HashSet::new();
         changed
+            .into_iter()
+            .filter(|id| seen.insert(*id))
+            .filter_map(|id| self.slots.iter().find(|slot| slot.record.id == id))
+            .map(Slot::info)
+            .collect()
     }
 
     pub(crate) fn mark_dirty(&mut self) {
@@ -532,72 +623,250 @@ impl Soundboard {
         Ok(())
     }
 
+    /// Adds an entry. A long sound whose file is unchanged since it was analysed is known
+    /// without decoding; every other sound is queued for decoding.
     fn push_loading(&mut self, record: SoundRecord) -> usize {
-        self.slots.push(Slot {
-            record,
-            state: SlotState::Loading,
-            duration_ms: None,
-            overview: Vec::new(),
-            generation: 0,
-        });
+        let known = record
+            .analysis
+            .clone()
+            .filter(|analysis| FileStamp::of(&record.path) == Some(analysis.stamp));
+        let mut slot = Slot::new(record, SlotState::Loading);
+        if let Some(analysis) = known {
+            slot.state = SlotState::OnDemand;
+            slot.long = true;
+            slot.duration_ms = Some(analysis.duration_ms);
+            slot.overview = analysis.overview;
+            self.slots.push(slot);
+            return self.slots.len() - 1;
+        }
+        self.slots.push(slot);
         let index = self.slots.len() - 1;
-        self.queue_decode(index);
+        self.queue_decode(index, Purpose::Scan);
         index
     }
 
-    fn queue_decode(&mut self, index: usize) {
+    fn queue_decode(&mut self, index: usize, purpose: Purpose) {
         self.next_generation += 1;
         let slot = &mut self.slots[index];
+        slot.cancel.store(true, Ordering::Relaxed);
+        slot.cancel = Arc::default();
         slot.generation = self.next_generation;
-        slot.state = SlotState::Loading;
+        slot.start_when_loaded = false;
+        slot.start_pending = false;
+        slot.state = if purpose == Purpose::Play {
+            SlotState::Preparing
+        } else {
+            SlotState::Loading
+        };
         self.loader.submit(Job {
             id: slot.record.id,
             generation: slot.generation,
             path: slot.record.path.clone(),
+            purpose,
+            cancelled: Arc::clone(&slot.cancel),
         });
     }
 
+    fn now(&self) -> Instant {
+        Instant::now() + self.clock_shift
+    }
+
+    fn budget(&self) -> usize {
+        self.budget_bytes.unwrap_or(MAX_TOTAL_SOUND_BYTES)
+    }
+
+    fn touch(&mut self, id: u32) {
+        if !self.touched.contains(&id) {
+            self.touched.push(id);
+        }
+    }
+
     fn act(
-        &self,
+        &mut self,
         controller: &mut Controller,
         running: bool,
         id: &str,
         action: fn(&mut Controller, SoundId) -> Result<(), ControlError>,
     ) -> Result<(), ServiceError> {
-        let slot = &self.slots[self.index_of(id)?];
+        let index = self.index_of(id)?;
         if !running {
             return Err(ServiceError::NotRunning);
         }
-        if !slot.is_ready() {
-            return Err(ServiceError::SoundNotReady);
+        let now = self.now();
+        let slot = &mut self.slots[index];
+        match slot.state {
+            SlotState::Ready => {
+                slot.last_used = now;
+                action(controller, slot.record.id).map_err(|error| control_error(id, error))
+            }
+            SlotState::OnDemand => self.begin_preparing(controller, index),
+            SlotState::Preparing => {
+                self.cancel_preparing(index);
+                Ok(())
+            }
+            SlotState::Loading | SlotState::Unavailable(_) => Err(ServiceError::SoundNotReady),
         }
-        action(controller, slot.record.id).map_err(|error| control_error(id, error))
     }
 
-    /// Loads a decoded sound into the player. Gives the result back when the player's command
-    /// queue is full, so that it is tried again on the next drain.
+    /// Starts decoding a long sound for playback, after making room for it in the budget.
+    fn begin_preparing(
+        &mut self,
+        controller: &mut Controller,
+        index: usize,
+    ) -> Result<(), ServiceError> {
+        let frames = self.slots[index].duration_ms.map_or(0, ms_to_frames);
+        if !self.make_room(controller, frames.saturating_mul(BYTES_PER_FRAME), 0) {
+            return Err(ServiceError::SoundMemoryBudget);
+        }
+        self.queue_decode(index, Purpose::Play);
+        let now = self.now();
+        let slot = &mut self.slots[index];
+        slot.start_when_loaded = true;
+        slot.last_used = now;
+        let id = slot.record.id;
+        self.touch(id);
+        Ok(())
+    }
+
+    /// Drops the pending start of a preparing sound; its decode result will be ignored.
+    fn cancel_preparing(&mut self, index: usize) {
+        self.next_generation += 1;
+        let slot = &mut self.slots[index];
+        slot.cancel.store(true, Ordering::Relaxed);
+        slot.cancel = Arc::default();
+        slot.generation = self.next_generation;
+        slot.start_when_loaded = false;
+        slot.state = SlotState::OnDemand;
+        let id = slot.record.id;
+        self.touch(id);
+    }
+
+    /// Unloads idle long sounds, least recently used first, until `needed` more bytes fit in the
+    /// budget (`replaced` bytes are about to be freed anyway). Short sounds, and long ones that
+    /// play or are about to, are never touched. Returns whether the bytes fit.
+    fn make_room(&mut self, controller: &mut Controller, needed: usize, replaced: usize) -> bool {
+        controller.collect();
+        let reader = controller.playback();
+        let budget = self.budget().saturating_add(replaced);
+        while controller.loaded_bytes().saturating_add(needed) > budget {
+            let victim = self
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|(_, slot)| slot.is_releasable() && !reader.is_playing(slot.record.id))
+                .min_by_key(|(_, slot)| slot.last_used)
+                .map(|(index, _)| index);
+            let Some(index) = victim else {
+                return false;
+            };
+            if !self.release(controller, index) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Unloads a long sound from the player (the buffer is freed off the audio thread). Returns
+    /// whether it is no longer in memory.
+    fn release(&mut self, controller: &mut Controller, index: usize) -> bool {
+        let slot = &mut self.slots[index];
+        match controller.unload(slot.record.id) {
+            Ok(()) | Err(ControlError::UnknownSound(_)) => {
+                slot.state = SlotState::OnDemand;
+                let id = slot.record.id;
+                self.touch(id);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    fn release_idle_sounds(
+        &mut self,
+        controller: &mut Controller,
+        now: Instant,
+        changed: &mut Vec<u32>,
+    ) {
+        let reader = controller.playback();
+        let idle_release = LONG_SOUND_IDLE_RELEASE;
+        for index in 0..self.slots.len() {
+            let slot = &mut self.slots[index];
+            if !slot.is_releasable() {
+                continue;
+            }
+            if reader.is_playing(slot.record.id) {
+                slot.last_used = now;
+                continue;
+            }
+            if now.saturating_duration_since(slot.last_used) < idle_release {
+                continue;
+            }
+            let id = slot.record.id;
+            if self.release(controller, index) {
+                changed.push(id);
+            }
+        }
+    }
+
+    /// Sends the play command of loaded sounds that were waiting for their decode.
+    fn start_pending_sounds(&mut self, controller: &mut Controller) {
+        for slot in &mut self.slots {
+            if !slot.start_pending {
+                continue;
+            }
+            match controller.play(slot.record.id) {
+                Err(ControlError::QueueFull) => {}
+                _ => slot.start_pending = false,
+            }
+        }
+    }
+
+    /// Loads a decoded sound into the player, or records what a scan learned about a long one.
+    /// Gives the result back when the player's command queue is full, so that it is tried again
+    /// on the next drain.
     fn apply(
         &mut self,
         controller: &mut Controller,
         index: usize,
         outcome: Result<Decoded, LoadFailure>,
+        now: Instant,
     ) -> Option<Result<Decoded, LoadFailure>> {
-        let slot = &mut self.slots[index];
         let decoded = match outcome {
             Ok(decoded) => decoded,
             Err(failure) => {
+                let slot = &mut self.slots[index];
                 unload_quietly(controller, slot.record.id);
                 slot.fail(failure);
                 return None;
             }
         };
-        let frames = decoded.buffer.len();
-        let settings = settings_for(&slot.record, frames);
-        match controller.load(slot.record.id, Arc::clone(&decoded.buffer), settings) {
+        let long = decoded.frames > SHORT_SOUND_FRAMES;
+        let Some(buffer) = decoded.buffer.clone() else {
+            self.settle_on_demand(controller, index, &decoded);
+            return None;
+        };
+        let replaced = controller
+            .loaded_frames(self.slots[index].record.id)
+            .map_or(0, |frames| frames * BYTES_PER_FRAME);
+        if !self.make_room(controller, buffer.len() * BYTES_PER_FRAME, replaced) {
+            self.slots[index].fail(LoadFailure::MemoryBudget);
+            return None;
+        }
+        let slot = &mut self.slots[index];
+        let settings = settings_for(&slot.record, buffer.len());
+        match controller.load(slot.record.id, buffer, settings) {
             Ok(()) => {
                 slot.state = SlotState::Ready;
-                slot.duration_ms = Some(frames_to_ms(frames));
-                slot.overview = decoded.overview;
+                slot.long = long;
+                slot.duration_ms = Some(frames_to_ms(decoded.frames));
+                slot.overview.clone_from(&decoded.overview);
+                slot.last_used = now;
+                slot.start_pending = std::mem::take(&mut slot.start_when_loaded);
+                let analysis = analysis_of(slot, &decoded).filter(|_| long);
+                if slot.record.analysis != analysis {
+                    slot.record.analysis = analysis;
+                    self.changed();
+                }
                 None
             }
             Err(ControlError::QueueFull) => Some(Ok(decoded)),
@@ -608,6 +877,28 @@ impl Soundboard {
             }
         }
     }
+
+    /// A scan found a long sound: keep its length and overview, remember them in the library file
+    /// and leave the audio unloaded.
+    fn settle_on_demand(&mut self, controller: &mut Controller, index: usize, decoded: &Decoded) {
+        let slot = &mut self.slots[index];
+        unload_quietly(controller, slot.record.id);
+        slot.state = SlotState::OnDemand;
+        slot.long = true;
+        slot.duration_ms = Some(frames_to_ms(decoded.frames));
+        slot.overview.clone_from(&decoded.overview);
+        slot.start_when_loaded = false;
+        slot.record.analysis = analysis_of(slot, decoded);
+        self.changed();
+    }
+}
+
+fn analysis_of(slot: &Slot, decoded: &Decoded) -> Option<Analysis> {
+    Some(Analysis {
+        duration_ms: slot.duration_ms?,
+        overview: decoded.overview.clone(),
+        stamp: decoded.stamp?,
+    })
 }
 
 fn unload_quietly(controller: &mut Controller, id: SoundId) {
@@ -658,3 +949,7 @@ fn control_error(id: &str, error: ControlError) -> ServiceError {
 #[cfg(test)]
 #[path = "library_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "library_long_tests.rs"]
+mod long_tests;

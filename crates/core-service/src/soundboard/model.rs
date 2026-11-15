@@ -1,6 +1,7 @@
 //! The data model of the soundboard library: what is stored, and what the UI is shown.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 
 use fs_soundboard::{PlayMode, SAMPLE_RATE};
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,10 @@ pub const OVERVIEW_POINTS: usize = 200;
 pub const MAX_SOUND_VOLUME: f32 = fs_soundboard::MAX_VOLUME;
 /// Volume of a new sound: unity gain.
 pub const DEFAULT_SOUND_VOLUME: f32 = 1.0;
+/// How long a long sound stays in memory after it was last used.
+pub const LONG_SOUND_IDLE_RELEASE: Duration = Duration::from_secs(10 * 60);
+/// Longest sound kept in memory all the time, in milliseconds. Longer ones load on demand.
+pub const SHORT_SOUND_MS: u32 = fs_soundboard::SHORT_SOUND_SECONDS * 1_000;
 /// Hue ids a sound can be coloured with: the UI's hue ids.
 pub const SOUND_COLOURS: [&str; 7] = [
     "accent", "red", "orange", "yellow", "green", "blue", "purple",
@@ -55,8 +60,40 @@ pub enum SoundState {
     Loading,
     /// Decoded and loaded into the player.
     Ready,
+    /// A long sound that is known but not in memory; pressing it loads it first.
+    OnDemand,
+    /// A long sound that is being decoded because it was pressed; it starts as soon as it is
+    /// loaded, and pressing it (or stopping it) again cancels that.
+    Preparing,
     /// The file is missing, unreadable or cannot be decoded; `error` says why.
     Unavailable,
+}
+
+/// The size and modification time of an audio file: changes when the file is replaced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FileStamp {
+    pub(crate) bytes: u64,
+    pub(crate) modified_ms: u64,
+}
+
+impl FileStamp {
+    /// The stamp of the file at `path`; `None` when it cannot be read.
+    pub(crate) fn of(path: &Path) -> Option<Self> {
+        let metadata = std::fs::metadata(path).ok()?;
+        let modified = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+        Some(Self {
+            bytes: metadata.len(),
+            modified_ms: u64::try_from(modified.as_millis()).ok()?,
+        })
+    }
+}
+
+/// What is known of a long sound's file without decoding it again (stored in the library file).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Analysis {
+    pub(crate) duration_ms: u32,
+    pub(crate) overview: Vec<f32>,
+    pub(crate) stamp: FileStamp,
 }
 
 /// A sound as the library stores it.
@@ -71,6 +108,8 @@ pub(crate) struct SoundRecord {
     pub(crate) mode: SoundMode,
     pub(crate) colour: String,
     pub(crate) shortcut: Option<String>,
+    /// Present for long sounds once their file was analysed.
+    pub(crate) analysis: Option<Analysis>,
 }
 
 /// A sound as the UI sees it.
@@ -81,6 +120,9 @@ pub struct SoundInfo {
     /// Absolute path of the audio file (the application never copies it).
     pub path: String,
     pub state: SoundState,
+    /// Whether the sound is longer than the short threshold: it loads on demand and is released
+    /// from memory after [`LONG_SOUND_IDLE_RELEASE`]. `false` until its length is known.
+    pub long: bool,
     /// Error code (`audio.sound_*`) when `state` is `unavailable`.
     pub error: Option<&'static str>,
     /// Length of the whole file; `null` until it is decoded.

@@ -8,8 +8,13 @@ const TEST_SAMPLE: i16 = 8_000;
 const WAIT_LIMIT: Duration = Duration::from_secs(20);
 const WAIT_STEP: Duration = Duration::from_millis(5);
 
-/// A mono 16-bit WAV file of `frames` frames of constant level.
+/// A mono 16-bit WAV file of `frames` frames of constant level at the engine rate.
 pub(crate) fn wav_bytes(frames: u32) -> Vec<u8> {
+    wav_bytes_at(TEST_RATE, frames)
+}
+
+/// A mono 16-bit WAV file of `frames` frames of constant level at `rate`.
+pub(crate) fn wav_bytes_at(rate: u32, frames: u32) -> Vec<u8> {
     let data_len = frames * 2;
     let mut bytes = Vec::new();
     bytes.extend_from_slice(b"RIFF");
@@ -18,8 +23,8 @@ pub(crate) fn wav_bytes(frames: u32) -> Vec<u8> {
     bytes.extend_from_slice(&16u32.to_le_bytes());
     bytes.extend_from_slice(&1u16.to_le_bytes());
     bytes.extend_from_slice(&1u16.to_le_bytes());
-    bytes.extend_from_slice(&TEST_RATE.to_le_bytes());
-    bytes.extend_from_slice(&(TEST_RATE * 2).to_le_bytes());
+    bytes.extend_from_slice(&rate.to_le_bytes());
+    bytes.extend_from_slice(&(rate * 2).to_le_bytes());
     bytes.extend_from_slice(&2u16.to_le_bytes());
     bytes.extend_from_slice(&16u16.to_le_bytes());
     bytes.extend_from_slice(b"data");
@@ -34,6 +39,13 @@ pub(crate) fn wav_bytes(frames: u32) -> Vec<u8> {
 pub(crate) fn write_wav(dir: &Path, name: &str, frames: u32) -> PathBuf {
     let path = dir.join(name);
     std::fs::write(&path, wav_bytes(frames)).expect("write the test wav");
+    path
+}
+
+/// Writes a WAV file of `frames` frames at `rate` into `dir` and returns its path.
+pub(crate) fn write_wav_at(dir: &Path, name: &str, rate: u32, frames: u32) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, wav_bytes_at(rate, frames)).expect("write the test wav");
     path
 }
 
