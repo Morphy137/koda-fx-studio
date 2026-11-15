@@ -682,12 +682,46 @@
       "reset": "Reset to defaults",
       "info": "How it works",
       "move_left": "Move left",
-      "move_right": "Move right"
+      "move_right": "Move right",
+      "remove": "Remove from chain"
     },
     "editor": {
       "bypassed": "Bypassed",
       "reset": "Reset to defaults",
-      "info": "How it works"
+      "info": "How it works",
+      "remove": "Remove from chain"
+    },
+    "empty": {
+      "title": "No filters in use",
+      "description": "Your voice only passes through the input gain, the safety limiter and the output gain. Add noise suppression, an equalizer or a compressor to shape it."
+    },
+    "add": {
+      "button": "Add filter",
+      "title": "Add filter",
+      "lead": "Pick a filter to put it in your voice chain with its current settings. Filters already in use are marked.",
+      "added": "{module} added to the chain.",
+      "removed": "{module} removed from the chain.",
+      "in_use": "In use",
+      "always_on": "Always on",
+      "action_add": "Add to chain",
+      "action_show": "Show in chain",
+      "info": "How {module} works",
+      "group": {
+        "cleanup": "Cleanup",
+        "tone": "Tone",
+        "dynamics": "Dynamics",
+        "other": "Other"
+      },
+      "desc": {
+        "denoise": "Removes steady background noise such as hiss, fans and room hum, similar to the noise suppression of voice chat apps.",
+        "gate": "Closes the mic when you stop talking, so keyboard clicks and room sounds do not get through between sentences.",
+        "eq": "Shapes the tone with eight bands, including a high-pass that cuts low rumble.",
+        "deesser": "Softens harsh \"s\" and \"t\" sounds that compression and brightness can exaggerate.",
+        "saturation": "Adds warmth and density with gentle harmonic distortion.",
+        "compressor": "Evens out loud and quiet words so your voice stays at a steady level.",
+        "limiter": "Safety net that stops peaks from clipping. It cannot be removed.",
+        "unknown": "An extra filter in your voice chain."
+      }
     },
     "info": {
       "what_title": "What it does",
@@ -717,7 +751,7 @@
           },
           "reduction": {
             "label": "Max cut",
-            "desc": "Caps how strongly background noise can be lowered in dB. Lower values (10–20 dB) sound more natural; 100 dB removes as much steady noise as possible."
+            "desc": "Caps how strongly background noise can be lowered in dB. Lower values (10–20 dB) sound more natural but leave some hiss; 30–40 dB removes most steady noise; 100 dB removes as much as possible."
           },
           "voice_ring": {
             "label": "Voice activity",

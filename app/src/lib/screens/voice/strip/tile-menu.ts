@@ -1,11 +1,13 @@
-// The context menu of a chain tile: switch on/off, reset to defaults, open its guide, move along the chain.
+// The context menu of a chain tile: switch on/off, reset to defaults, open its guide, move along the
+// visible chain and remove it.
 import { chain, moduleLabel } from "$lib/audio";
 import { t } from "$lib/i18n/index.svelte";
 import type { MenuItem } from "$lib/ui";
-import { moveModule, resetModule } from "../module-actions";
+import { moveModule, removeModule, resetModule, switchModule } from "../module-actions";
 import { moduleInfo } from "../ModuleInfoModal.svelte";
-import { isFixedModule } from "../modules";
+import { isFixedModule, isRemovableModule } from "../modules";
 import { selection } from "../selection.svelte";
+import { visibleOrder } from "../visible-modules.svelte";
 
 export function tileMenuItems(moduleId: string): MenuItem[] {
   const enabled = chain.moduleEnabled(moduleId);
@@ -15,7 +17,7 @@ export function tileMenuItems(moduleId: string): MenuItem[] {
       id: "toggle",
       label: enabled ? t("voice.menu.disable") : t("voice.menu.enable"),
       icon: "power",
-      onselect: () => chain.setModuleEnabled(moduleId, !enabled),
+      onselect: () => switchModule(moduleId, !enabled),
     });
   }
   items.push(
@@ -31,7 +33,8 @@ export function tileMenuItems(moduleId: string): MenuItem[] {
     },
   );
   if (isFixedModule(moduleId)) return items;
-  const index = chain.chainOrder.indexOf(moduleId);
+  const visible = visibleOrder();
+  const index = visible.indexOf(moduleId);
   return [
     ...items,
     { kind: "separator" },
@@ -46,8 +49,19 @@ export function tileMenuItems(moduleId: string): MenuItem[] {
       id: "right",
       label: t("voice.menu.move_right"),
       icon: "arrow-right",
-      disabled: index < 0 || index >= chain.chainOrder.length - 1,
+      disabled: index < 0 || index >= visible.length - 1,
       onselect: () => moveModule(moduleId, 1),
     },
+    ...(isRemovableModule(moduleId)
+      ? ([
+          { kind: "separator" },
+          {
+            id: "remove",
+            label: t("voice.menu.remove"),
+            icon: "trash",
+            onselect: () => removeModule(moduleId),
+          },
+        ] satisfies MenuItem[])
+      : []),
   ];
 }
