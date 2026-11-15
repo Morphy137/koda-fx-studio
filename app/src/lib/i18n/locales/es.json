@@ -187,7 +187,9 @@
       "saturation": "Saturación",
       "limiter": "Limitador",
       "output_gain": "Ganancia de salida",
+      "fx_autotune": "Auto-Tune",
       "fx_pitch": "Tono y formante",
+      "fx_vocoder": "Vocoder",
       "fx_ringmod": "Modulador en anillo",
       "fx_bitcrusher": "Reductor de bits",
       "fx_radio": "Radio / Walkie",
@@ -219,7 +221,9 @@
       "child": "Niño",
       "elder": "Anciano",
       "radio": "Radio",
-      "megaphone": "Megáfono"
+      "megaphone": "Megáfono",
+      "synth": "Sintetizador",
+      "tuned": "Afinado"
     },
     "character_hint": {
       "none": "Voz natural con todos los efectos de voz desactivados.",
@@ -232,7 +236,9 @@
       "child": "Tono y formante vocales más agudos y naturales.",
       "elder": "Voz más grave con ligera calidez vintage.",
       "radio": "Walkie-talkie de banda limitada con saturación y estática.",
-      "megaphone": "Proyección potente de megáfono con eco exterior."
+      "megaphone": "Proyección potente de megáfono con eco exterior.",
+      "synth": "Voz robótica de vocoder con un toque de sala.",
+      "tuned": "Auto-tune duro ajustado a Do mayor."
     },
     "param": {
       "input_gain": {
@@ -290,9 +296,22 @@
       "output_gain": {
         "gain_db": "Ganancia de salida"
       },
+      "fx_autotune": {
+        "key": "Tonalidad",
+        "scale": "Escala",
+        "speed_ms": "Velocidad",
+        "amount": "Cantidad"
+      },
       "fx_pitch": {
         "pitch_semitones": "Tono",
         "formant_semitones": "Formante"
+      },
+      "fx_vocoder": {
+        "bands": "Bandas",
+        "carrier_hz": "Portadora",
+        "noise": "Ruido",
+        "release_ms": "Liberación",
+        "mix": "Mezcla"
       },
       "fx_ringmod": {
         "carrier_hz": "Portadora",
@@ -342,6 +361,29 @@
         "character": {
           "symmetric": "Simétrico",
           "asymmetric": "Asimétrico"
+        }
+      },
+      "fx_autotune": {
+        "key": {
+          "c": "Do",
+          "c_sharp": "Do♯",
+          "d": "Re",
+          "d_sharp": "Re♯",
+          "e": "Mi",
+          "f": "Fa",
+          "f_sharp": "Fa♯",
+          "g": "Sol",
+          "g_sharp": "Sol♯",
+          "a": "La",
+          "a_sharp": "La♯",
+          "b": "Si"
+        },
+        "scale": {
+          "chromatic": "Cromática",
+          "major": "Mayor",
+          "natural_minor": "Menor natural",
+          "pentatonic_major": "Pentatónica mayor",
+          "pentatonic_minor": "Pentatónica menor"
         }
       }
     },
@@ -925,7 +967,8 @@
       "title": "Cadena de FX",
       "master_bypassed_hint": "FX maestro está omitido. Aún puedes inspeccionar y editar los parámetros.",
       "reset": "Restablecer {module}",
-      "radio_ptt": "Probar pitido Roger"
+      "radio_ptt": "Probar pitido Roger",
+      "latency_warning": "Auto-Tune y Tono y formante añaden 40 ms de retardo cada uno. Con ambos activos, tu voz llega unos 80 ms tarde."
     },
     "shortcuts": {
       "title": "Atajos globales",

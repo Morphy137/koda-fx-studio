@@ -536,4 +536,31 @@ mod tests {
         tweaked_voice.insert("gate.enabled".to_owned(), ParamValue::Bool(true));
         assert!(!preset_matches(&baseline, &tweaked_voice));
     }
+
+    #[test]
+    fn every_chain_preset_leaves_the_autotune_and_vocoder_params_untouched() {
+        let mut current = registry().defaults();
+        let touched = [
+            ("fx_autotune.enabled", ParamValue::Bool(true)),
+            ("fx_autotune.key", ParamValue::Choice("d".to_owned())),
+            (
+                "fx_autotune.scale",
+                ParamValue::Choice("natural_minor".to_owned()),
+            ),
+            ("fx_autotune.speed_ms", ParamValue::Float(120.0)),
+            ("fx_vocoder.enabled", ParamValue::Bool(true)),
+            ("fx_vocoder.bands", ParamValue::Float(30.0)),
+            ("fx_vocoder.carrier_hz", ParamValue::Float(200.0)),
+            ("fx_vocoder.mix", ParamValue::Float(0.5)),
+        ];
+        for (id, value) in &touched {
+            current.insert((*id).to_owned(), value.clone());
+        }
+        for preset in list_presets() {
+            let resolved = resolve(preset, &current).unwrap();
+            for (id, value) in &touched {
+                assert_eq!(&resolved[*id], value, "{preset}: {id}");
+            }
+        }
+    }
 }

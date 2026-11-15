@@ -2125,6 +2125,47 @@ mod tests {
     }
 
     #[test]
+    fn a_character_saved_before_autotune_and_vocoder_existed_still_loads() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        let folder = data_dir(&dir).join("characters");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("legacy.fscharacter"),
+            serde_json::json!({
+                "format": "fscharacter", "version": 1, "name": "Legacy",
+                "values": {
+                    "fx_pitch.enabled": true, "fx_pitch.pitch_semitones": 4.0,
+                    "fx_reverb.enabled": true, "fx_reverb.mix": 0.3
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        service.apply_character("tuned").unwrap();
+        let applied = service.apply_character("user:legacy").unwrap();
+        let defaults = registry().defaults();
+        assert_eq!(applied.values["fx_pitch.enabled"], ParamValue::Bool(true));
+        assert_eq!(
+            applied.values["fx_autotune.enabled"],
+            ParamValue::Bool(false)
+        );
+        assert_eq!(
+            applied.values["fx_vocoder.enabled"],
+            ParamValue::Bool(false)
+        );
+        for id in [
+            "fx_autotune.key",
+            "fx_autotune.scale",
+            "fx_autotune.speed_ms",
+            "fx_vocoder.bands",
+            "fx_vocoder.carrier_hz",
+        ] {
+            assert_eq!(applied.values[id], defaults[id], "{id}");
+        }
+    }
+
+    #[test]
     fn character_cycling_visits_factory_then_user_characters() {
         let dir = TempDir::new();
         let mut service = open(&dir);
@@ -2137,7 +2178,7 @@ mod tests {
         let factory = characters::list_characters().len();
         assert_eq!(&ids[factory..], ["user:alpha", "user:zeta"]);
 
-        service.apply_character("megaphone").unwrap();
+        service.apply_character("tuned").unwrap();
         let next = service.next_character().unwrap();
         assert_eq!(next.character.as_deref(), Some("user:alpha"));
         let next = service.next_character().unwrap();
@@ -2149,7 +2190,7 @@ mod tests {
         let prev = service.prev_character().unwrap();
         assert_eq!(prev.character.as_deref(), Some("user:alpha"));
         let prev = service.prev_character().unwrap();
-        assert_eq!(prev.character.as_deref(), Some("megaphone"));
+        assert_eq!(prev.character.as_deref(), Some("tuned"));
     }
 
     #[test]
@@ -2165,7 +2206,7 @@ mod tests {
         assert_eq!(prev.values["fx_pitch.enabled"], ParamValue::Bool(false));
 
         let wrapped_prev = service.prev_character().unwrap();
-        assert_eq!(wrapped_prev.character.as_deref(), Some("megaphone"));
+        assert_eq!(wrapped_prev.character.as_deref(), Some("tuned"));
         let wrapped_next = service.next_character().unwrap();
         assert_eq!(wrapped_next.character.as_deref(), Some("none"));
 
