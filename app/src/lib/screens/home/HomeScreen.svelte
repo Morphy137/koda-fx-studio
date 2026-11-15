@@ -29,11 +29,13 @@
 
   .hero {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    /* The transport block takes the width of its single row; the input panel gets the rest. */
+    grid-template-columns: auto minmax(0, 1fr);
     gap: var(--s-4);
   }
 
-  @media (max-width: 860px) {
+  /* Below this the side-by-side panels no longer fit the loudness readings, so they stack. */
+  @media (max-width: 1100px) {
     .hero {
       grid-template-columns: minmax(0, 1fr);
     }

@@ -11,10 +11,11 @@ const EN: &str = include_str!("../../../app/src/lib/i18n/locales/en.json");
 const ES: &str = include_str!("../../../app/src/lib/i18n/locales/es.json");
 
 /// Error codes of this service the UI must be able to explain (without the `audio.` prefix).
-const ERROR_KEYS: [&str; 14] = [
+const ERROR_KEYS: [&str; 17] = [
     "unknown_param",
     "invalid_param_value",
     "unknown_preset",
+    "unknown_character",
     "not_running",
     "gate_disabled",
     "settings_io",
@@ -25,7 +26,9 @@ const ERROR_KEYS: [&str; 14] = [
     "invalid_preset_name",
     "preset_name_conflict",
     "preset_read_only",
+    "character_read_only",
     "invalid_ui_prefs",
+    "invalid_shortcut",
 ];
 /// Notices the application raises at startup (`audio.notice.*`).
 const NOTICE_KEYS: [&str; 5] = [
@@ -125,6 +128,10 @@ fn every_parameter_option_module_and_preset_has_a_label() {
         for preset in service.list_presets() {
             check(format!("audio.preset.{preset}"));
             check(format!("audio.preset_hint.{preset}"));
+        }
+        for character in service.list_characters() {
+            check(format!("audio.character.{character}"));
+            check(format!("audio.character_hint.{character}"));
         }
         for unit in UNITS {
             let id = serde_json::to_value(unit).unwrap();

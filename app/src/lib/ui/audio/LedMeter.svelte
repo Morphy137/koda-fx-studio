@@ -13,6 +13,7 @@
   } from "./ballistics";
   import { attachCanvasView, type CanvasView, type CanvasViewHandle } from "./canvasView";
   import type { Hue } from "./hue";
+  import { withMeterShape } from "./meterShape";
   import { clamp01 } from "./scales";
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
@@ -43,6 +44,7 @@
     peakHold = false,
     active = true,
     class: className,
+    style,
     ...rest
   }: Props = $props();
 
@@ -158,16 +160,15 @@
   });
 </script>
 
-<div class={["led", orientation, className]} {...rest}>
+<div class={["led", orientation, className]} style={withMeterShape(style)} {...rest}>
   <canvas bind:this={canvas}></canvas>
 </div>
 
 <style>
   .led {
-    --pad: var(--s-2);
     background: var(--sunken);
-    border-radius: var(--r-sm);
-    padding: var(--pad);
+    border-radius: var(--meter-radius);
+    padding: var(--meter-inset);
     box-sizing: border-box;
   }
   .vertical {

@@ -5,7 +5,7 @@
 // Persistence in `localStorage` (key `fs.mock.state`): device selection, parameter values, the
 // active preset and chain order, user presets, behaviour switches and the UI preferences object.
 // Handy from the browser console: `window.__fsMock` (see `installDevTools`).
-import type { ParamDescriptor, ParamValue, ParamValues } from "../params";
+import { isFxModule, type ParamDescriptor, type ParamValue, type ParamValues } from "../params";
 import type {
   AppNotice,
   AudioEvent,
@@ -14,18 +14,26 @@ import type {
   BehaviorSettings,
   EngineState,
   EngineStatus,
+  CharacterEntry,
   PresetEntry,
   ReconnectReason,
   ServiceError,
+  ShortcutAction,
+  ShortcutBindings,
+  ShortcutsState,
   StreamInfo,
   StreamMode,
   VisualFrame,
   VisualLayout,
 } from "../types";
-import { DEFAULT_BEHAVIOR } from "../types";
+import { DEFAULT_BEHAVIOR, DEFAULT_SHORTCUT_BINDINGS, SHORTCUT_ACTIONS } from "../types";
 import {
+  CHARACTER_IDS,
   DEFAULT_CHAIN_ORDER,
+  DEFAULT_CHARACTER_ID,
+  DEFAULT_FX_ENABLED,
   DEFAULT_PRESET_ID,
+  FACTORY_CHARACTERS,
   FACTORY_PRESET_IDS,
   FACTORY_PRESETS,
   MOCK_DEVICES,
@@ -55,6 +63,8 @@ const LEARN_MARGIN_DB = 7;
 const GATE_THRESHOLD_ID = "gate.threshold_db";
 const MAX_PREFS_BYTES = 64 * 1024;
 const SAMPLE_RATE = 48_000;
+const DENOISER_LATENCY_FRAMES = 480;
+const PSOLA_LATENCY_FRAMES = 1920;
 const BAND_COUNT = 48;
 const BAND_MIN_HZ = 40;
 const BAND_MAX_HZ = 20_000;
@@ -73,17 +83,131 @@ interface UserPreset {
   chain_order: string[];
 }
 
+interface UserCharacter {
+  id: string;
+  name: string;
+  /** Only `fx_*` parameter values. */
+  values: Record<string, ParamValue>;
+}
+
 interface Persisted {
   settings: AudioSettings;
   values: Record<string, ParamValue>;
   preset: string | null;
+  character: string | null;
+  fxEnabled: boolean;
   chainOrder: string[];
   userPresets: UserPreset[];
+  userCharacters: UserCharacter[];
   behavior: BehaviorSettings;
+  shortcuts: ShortcutBindings;
   uiPrefs: Record<string, unknown>;
 }
 
 const fail = (code: string, message = code): ServiceError => ({ code, message });
+const MAX_SHORTCUT_CHARS = 64;
+const MODIFIER_TOKENS = new Set([
+  "ctrl",
+  "control",
+  "shift",
+  "alt",
+  "super",
+  "cmd",
+  "command",
+  "meta",
+  "commandorcontrol",
+  "cmdorctrl",
+]);
+
+function hasControlChars(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function canonicalBindingKey(binding: string): string {
+  const parts = binding.split("+").map((part) => {
+    const lower = part.trim().toLowerCase();
+    if (lower === "control" || lower === "commandorcontrol" || lower === "cmdorctrl") return "ctrl";
+    if (lower === "command") return "cmd";
+    return lower;
+  });
+  const key = parts.pop();
+  parts.sort();
+  if (key !== undefined) parts.push(key);
+  return parts.join("+");
+}
+
+function validateBinding(value: unknown, action: ShortcutAction): string | null {
+  if (value === null) return null;
+  if (typeof value !== "string") throw fail("audio.invalid_shortcut", action);
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_SHORTCUT_CHARS || hasControlChars(trimmed)) {
+    throw fail("audio.invalid_shortcut", action);
+  }
+  const parts = trimmed.split("+").map((part) => part.trim());
+  if (parts.some((token) => !token || /\s/.test(token))) {
+    throw fail("audio.invalid_shortcut", action);
+  }
+  if (MODIFIER_TOKENS.has(parts[parts.length - 1].toLowerCase())) {
+    throw fail("audio.invalid_shortcut", action);
+  }
+  return parts.join("+");
+}
+
+function validateShortcuts(raw: unknown): ShortcutBindings {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw fail("audio.invalid_shortcut", "Expected shortcut bindings");
+  }
+  const record = raw as Record<string, unknown>;
+  const seen = new Set<string>();
+  const validated = { ...DEFAULT_SHORTCUT_BINDINGS };
+  for (const action of SHORTCUT_ACTIONS) {
+    const binding = validateBinding(record[action], action);
+    if (binding !== null) {
+      const canonical = canonicalBindingKey(binding);
+      if (seen.has(canonical)) {
+        throw fail("audio.invalid_shortcut", `Duplicate shortcut: ${binding}`);
+      }
+      seen.add(canonical);
+    }
+    validated[action] = binding;
+  }
+  return validated;
+}
+
+function normalizeCharacter(value: unknown, userIds: readonly string[]): string | null {
+  if (value === undefined) return DEFAULT_CHARACTER_ID;
+  if (value === null) return null;
+  if (typeof value !== "string") return null;
+  if (Object.hasOwn(FACTORY_CHARACTERS, value)) return value;
+  // An active user character whose data is gone falls back to "none", like the real backend.
+  return userIds.includes(value) ? value : DEFAULT_CHARACTER_ID;
+}
+
+function normalizeUserCharacters(value: unknown): UserCharacter[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is UserCharacter =>
+      typeof entry === "object" &&
+      entry !== null &&
+      typeof entry.id === "string" &&
+      entry.id.startsWith(USER_PRESET_PREFIX) &&
+      typeof entry.name === "string" &&
+      typeof entry.values === "object" &&
+      entry.values !== null,
+  );
+}
+
+function normalizeShortcuts(value: unknown): ShortcutBindings {
+  try {
+    return validateShortcuts(value);
+  } catch {
+    return { ...DEFAULT_SHORTCUT_BINDINGS };
+  }
+}
 
 function slugify(name: string): string {
   return name
@@ -179,15 +303,30 @@ export class MockBackend {
       audio_describe_params: () => this.#descriptors,
       audio_param_values: () => this.#paramValues(),
       audio_set_param: (args) => {
-        const stored = this.#setValue(String(args.id), args.value as ParamValue);
-        this.#state.preset = null;
+        const id = String(args.id);
+        const previous = this.#state.values[id];
+        const stored = this.#setValue(id, args.value as ParamValue);
+        if (stored !== previous) {
+          if (isFxModule(id)) this.#state.character = null;
+          else this.#state.preset = null;
+        }
         this.#queueSave();
         return stored;
       },
       audio_set_params: (args) => {
         const changes = args.changes as Record<string, ParamValue>;
-        Object.entries(changes).forEach(([id, value]) => this.#setValue(id, value));
-        this.#state.preset = null;
+        let touchedFx = false;
+        let touchedVoice = false;
+        Object.entries(changes).forEach(([id, value]) => {
+          const previous = this.#state.values[id];
+          const stored = this.#setValue(id, value);
+          if (stored !== previous) {
+            if (isFxModule(id)) touchedFx = true;
+            else touchedVoice = true;
+          }
+        });
+        if (touchedFx) this.#state.character = null;
+        if (touchedVoice) this.#state.preset = null;
         this.#queueSave();
         return this.#paramValues();
       },
@@ -212,6 +351,21 @@ export class MockBackend {
       audio_preset_delete: (args) => this.#deletePreset(String(args.id)),
       audio_preset_export: (args) => this.#exportPreset(String(args.id)),
       audio_preset_import: () => this.#importPreset(),
+
+      audio_list_characters: () => this.#characterEntries(),
+      audio_character_save: (args) => this.#saveCharacter(String(args.name)),
+      audio_character_rename: (args) => this.#renameCharacter(String(args.id), String(args.name)),
+      audio_character_delete: (args) => this.#deleteCharacter(String(args.id)),
+      audio_apply_character: (args) => this.#applyCharacter(String(args.id)),
+      audio_next_character: () => this.#cycleCharacter(1),
+      audio_prev_character: () => this.#cycleCharacter(-1),
+      audio_set_fx_enabled: (args) => this.#setFxEnabled(Boolean(args.enabled)),
+      audio_radio_ptt_start: () => undefined,
+      audio_radio_ptt_end: () => undefined,
+
+      shortcuts_get: () => this.#shortcutsState(),
+      shortcuts_set: (args) => this.#setShortcuts(args.shortcuts),
+      shortcuts_reset: () => this.#resetShortcuts(),
 
       behavior_get: () => this.#state.behavior,
       behavior_update: (args) => {
@@ -267,6 +421,8 @@ export class MockBackend {
       monitor_enabled: this.#monitorEnabled,
       input_gain_db: Number(this.#state.values["input_gain.gain_db"]),
       preset: this.#state.preset,
+      character: this.#state.character,
+      fx_enabled: this.#state.fxEnabled,
     };
   }
 
@@ -380,7 +536,7 @@ export class MockBackend {
       monitor_path: path(0),
       captured_frames: Math.round(performance.now() * (SAMPLE_RATE / 1000)),
       capture_discontinuities: 0,
-      processor_latency_frames: this.#flag("denoise.enabled") ? 480 : 0,
+      processor_latency_frames: this.#processorLatencyFrames(),
       latency: {
         cable_ms: alive ? 21.5 : null,
         monitor_ms: alive && this.#monitorEnabled ? 18.2 : null,
@@ -427,6 +583,13 @@ export class MockBackend {
       hardwareMuted: this.#hardwareMuted,
       gateLearning: this.#gateLearning,
     };
+  }
+
+  /** Denoiser plus the two PSOLA-based FX (auto-tune and pitch), each 40 ms at 48 kHz. */
+  #processorLatencyFrames(): number {
+    const fxActive = this.#state.fxEnabled;
+    const psola = ["fx_autotune.enabled", "fx_pitch.enabled"].filter((id) => fxActive && this.#flag(id)).length;
+    return (this.#flag("denoise.enabled") ? DENOISER_LATENCY_FRAMES : 0) + psola * PSOLA_LATENCY_FRAMES;
   }
 
   #flag(id: string): boolean {
@@ -476,7 +639,9 @@ export class MockBackend {
     let stored: ParamValue;
     if (descriptor.kind === "float") {
       if (typeof value !== "number" || !Number.isFinite(value)) throw fail("audio.invalid_param_value", id);
-      stored = Math.min(descriptor.max, Math.max(descriptor.min, value));
+      const clamped = Math.min(descriptor.max, Math.max(descriptor.min, value));
+      const step = descriptor.step ?? 0;
+      stored = step > 0 ? Math.min(descriptor.max, descriptor.min + Math.round((clamped - descriptor.min) / step) * step) : clamped;
     } else if (descriptor.kind === "bool") {
       if (typeof value !== "boolean") throw fail("audio.invalid_param_value", id);
       stored = value;
@@ -490,7 +655,13 @@ export class MockBackend {
   }
 
   #paramValues(): ParamValues {
-    return { values: { ...this.#state.values }, preset: this.#state.preset, chain_order: [...this.#state.chainOrder] };
+    return {
+      values: { ...this.#state.values },
+      preset: this.#state.preset,
+      character: this.#state.character,
+      fx_enabled: this.#state.fxEnabled,
+      chain_order: [...this.#state.chainOrder],
+    };
   }
 
   #emitParams(): void {
@@ -530,18 +701,27 @@ export class MockBackend {
     if (id.startsWith(USER_PRESET_PREFIX)) {
       const user = this.#state.userPresets.find((preset) => preset.id === id);
       if (!user) throw fail("audio.unknown_preset", id);
-      return { values: { ...this.#state.values, ...user.values }, chainOrder: [...user.chain_order] };
+      const voiceValues = Object.fromEntries(
+        Object.entries(user.values).filter(([key]) => !isFxModule(key)),
+      );
+      return { values: { ...this.#state.values, ...voiceValues }, chainOrder: [...user.chain_order] };
     }
     const factory = FACTORY_PRESETS[id];
     if (!factory) throw fail("audio.unknown_preset", id);
     return {
-      values: { ...defaultValues(this.#descriptors), ...factory, ...this.#preserved() },
+      values: { ...defaultValues(this.#descriptors), ...factory, ...this.#preserved(), ...this.#preservedFx() },
       chainOrder: [...DEFAULT_CHAIN_ORDER],
     };
   }
 
   #preserved(): Record<string, ParamValue> {
     return Object.fromEntries(PRESERVED_PARAM_IDS.map((id) => [id, this.#state.values[id]]));
+  }
+
+  #preservedFx(): Record<string, ParamValue> {
+    return Object.fromEntries(
+      Object.entries(this.#state.values).filter(([id]) => isFxModule(id)),
+    );
   }
 
   #applyPreset(id: string): ParamValues {
@@ -563,6 +743,9 @@ export class MockBackend {
   #currentPresetValues(): Record<string, ParamValue> {
     const values = { ...this.#state.values };
     PRESERVED_PARAM_IDS.forEach((id) => delete values[id]);
+    Object.keys(values).forEach((id) => {
+      if (isFxModule(id)) delete values[id];
+    });
     return values;
   }
 
@@ -654,6 +837,122 @@ export class MockBackend {
     return { id, kind: "user", name };
   }
 
+  /* -------------------------------- characters, shortcuts -------------------------------- */
+
+  #characterValues(id: string): Record<string, ParamValue> {
+    if (Object.hasOwn(FACTORY_CHARACTERS, id)) return FACTORY_CHARACTERS[id];
+    const user = this.#state.userCharacters.find((entry) => entry.id === id);
+    if (!user) throw fail("audio.unknown_character", id);
+    return user.values;
+  }
+
+  #applyCharacter(id: string): ParamValues {
+    const overrides = this.#characterValues(id);
+    for (const descriptor of this.#descriptors) {
+      if (isFxModule(descriptor.module)) this.#state.values[descriptor.id] = descriptor.default;
+    }
+    Object.entries(overrides).forEach(([paramId, value]) => {
+      if (isFxModule(paramId)) this.#setValue(paramId, value);
+    });
+    this.#state.character = id;
+    this.#queueSave();
+    return this.#paramValues();
+  }
+
+  #characterEntries(): CharacterEntry[] {
+    const factory = CHARACTER_IDS.map((id): CharacterEntry => ({ id, kind: "factory", name: null }));
+    const user = [...this.#state.userCharacters]
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+      .map((entry): CharacterEntry => ({ id: entry.id, kind: "user", name: entry.name }));
+    return [...factory, ...user];
+  }
+
+  #cycleCharacter(delta: 1 | -1): ParamValues {
+    const ids = this.#characterEntries().map((entry) => entry.id);
+    const current = this.#state.character;
+    const index = current === null ? -1 : ids.indexOf(current);
+    const targetIndex =
+      index === -1 ? (delta > 0 ? 0 : ids.length - 1) : (index + delta + ids.length) % ids.length;
+    return this.#applyCharacter(ids[targetIndex]);
+  }
+
+  #validCharacterName(name: string, ignoreId?: string): { name: string; id: string } {
+    const trimmed = name.trim();
+    const slug = slugify(trimmed);
+    if (!slug) throw fail("audio.invalid_preset_name");
+    const taken = this.#state.userCharacters.some(
+      (entry) => entry.id !== ignoreId && entry.name.toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (taken) throw fail("audio.preset_name_conflict", trimmed);
+    let id = `${USER_PRESET_PREFIX}${slug}`;
+    let suffix = 2;
+    while (id !== ignoreId && this.#state.userCharacters.some((entry) => entry.id === id)) {
+      id = `${USER_PRESET_PREFIX}${slug}-${suffix}`;
+      suffix += 1;
+    }
+    return { name: trimmed, id };
+  }
+
+  #userCharacter(id: string): UserCharacter {
+    if (Object.hasOwn(FACTORY_CHARACTERS, id)) throw fail("audio.character_read_only", id);
+    const entry = this.#state.userCharacters.find((candidate) => candidate.id === id);
+    if (!entry) throw fail("audio.unknown_character", id);
+    return entry;
+  }
+
+  #saveCharacter(name: string): CharacterEntry {
+    const valid = this.#validCharacterName(name);
+    const values = Object.fromEntries(Object.entries(this.#state.values).filter(([id]) => isFxModule(id)));
+    this.#state.userCharacters.push({ id: valid.id, name: valid.name, values });
+    this.#state.character = valid.id;
+    this.#queueSave();
+    this.#emitParams();
+    return { id: valid.id, kind: "user", name: valid.name };
+  }
+
+  #renameCharacter(id: string, name: string): CharacterEntry {
+    const entry = this.#userCharacter(id);
+    const valid = this.#validCharacterName(name, id);
+    entry.name = valid.name;
+    this.#queueSave();
+    this.#emitParams();
+    return { id, kind: "user", name: valid.name };
+  }
+
+  #deleteCharacter(id: string): void {
+    this.#userCharacter(id);
+    this.#state.userCharacters = this.#state.userCharacters.filter((entry) => entry.id !== id);
+    if (this.#state.character === id) this.#state.character = null;
+    this.#queueSave();
+    this.#emitParams();
+  }
+
+  #setFxEnabled(enabled: boolean): ParamValues {
+    this.#state.fxEnabled = enabled;
+    this.#queueSave();
+    return this.#paramValues();
+  }
+
+  #shortcutsState(): ShortcutsState {
+    return { bindings: { ...this.#state.shortcuts }, warnings: {} };
+  }
+
+  #setShortcuts(raw: unknown): ShortcutsState {
+    this.#state.shortcuts = validateShortcuts(raw);
+    this.#queueSave();
+    const state = this.#shortcutsState();
+    this.#emit("shortcuts://changed", state);
+    return state;
+  }
+
+  #resetShortcuts(): ShortcutsState {
+    this.#state.shortcuts = { ...DEFAULT_SHORTCUT_BINDINGS };
+    this.#queueSave();
+    const state = this.#shortcutsState();
+    this.#emit("shortcuts://changed", state);
+    return state;
+  }
+
   /* --------------------------------- preferences, notices --------------------------------- */
 
   #setUiPrefs(value: unknown): void {
@@ -684,12 +983,18 @@ export class MockBackend {
         monitor_gain_db: 0,
         input_gain_db: 0,
         preset: DEFAULT_PRESET_ID,
+        character: DEFAULT_CHARACTER_ID,
+        fx_enabled: DEFAULT_FX_ENABLED,
       },
       values: natural,
       preset: DEFAULT_PRESET_ID,
+      character: DEFAULT_CHARACTER_ID,
+      fxEnabled: DEFAULT_FX_ENABLED,
       chainOrder: [...DEFAULT_CHAIN_ORDER],
       userPresets: [],
+      userCharacters: [],
       behavior: { ...DEFAULT_BEHAVIOR },
+      shortcuts: { ...DEFAULT_SHORTCUT_BINDINGS },
       uiPrefs: {},
     };
   }
@@ -700,9 +1005,11 @@ export class MockBackend {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return fresh;
       const stored = JSON.parse(raw) as Partial<Persisted>;
+      const userCharacters = normalizeUserCharacters(stored.userCharacters);
       return {
         ...fresh,
         ...stored,
+        userCharacters,
         settings: {
           ...fresh.settings,
           ...stored.settings,
@@ -710,7 +1017,13 @@ export class MockBackend {
           monitor_enabled: false,
         },
         values: { ...fresh.values, ...stored.values },
+        character: normalizeCharacter(
+          stored.character,
+          userCharacters.map((entry) => entry.id),
+        ),
+        fxEnabled: typeof stored.fxEnabled === "boolean" ? stored.fxEnabled : DEFAULT_FX_ENABLED,
         behavior: { ...fresh.behavior, ...stored.behavior },
+        shortcuts: normalizeShortcuts(stored.shortcuts),
       };
     } catch {
       return fresh;

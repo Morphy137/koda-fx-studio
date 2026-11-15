@@ -39,6 +39,7 @@ export { confirmDialog, type ConfirmOptions } from "./primitives/confirm.svelte"
 export { toast, type ToastOptions, type ToastVariant } from "./toast/toast.svelte";
 export { default as Panel } from "./primitives/Panel.svelte";
 export { default as Callout } from "./primitives/Callout.svelte";
+export { default as InfoPopover } from "./primitives/InfoPopover.svelte";
 export { default as Badge } from "./primitives/Badge.svelte";
 export { default as Chip } from "./primitives/Chip.svelte";
 export { default as ProgressBar } from "./primitives/ProgressBar.svelte";

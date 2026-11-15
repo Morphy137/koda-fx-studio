@@ -4,10 +4,12 @@ use fs_audio_engine::{EngineConfig, MAX_MONITOR_GAIN_DB, MIN_MONITOR_GAIN_DB};
 use fs_dsp::gain::GAIN_MAX_DB;
 use serde::{Deserialize, Serialize};
 
+use crate::characters;
 use crate::modules::INPUT_GAIN_PARAM_ID;
 use crate::params::ParamValue;
 use crate::presets::{self, DEFAULT_PRESET_ID};
 use crate::registry::{ParamMap, registry};
+use crate::storage::user_characters::is_user_character_id;
 use crate::storage::user_presets::is_user_preset_id;
 
 /// Lowest input gain offered to the user.
@@ -55,6 +57,10 @@ pub struct AudioSettings {
     /// The preset (a factory id, or `user:<slug>`) the chain still matches, cleared by any
     /// manual change.
     pub preset: Option<String>,
+    /// Active voice character id (or `Some("none")` by default); `None` when FX params were edited manually.
+    pub character: Option<String>,
+    /// Master switch for the voice-FX modules; `false` bypasses FX slots without editing `fx_*.enabled`.
+    pub fx_enabled: bool,
 }
 
 impl Default for AudioSettings {
@@ -68,6 +74,8 @@ impl Default for AudioSettings {
             input_gain_db: UNITY_GAIN_DB,
             chain: presets::initial_values(),
             preset: Some(DEFAULT_PRESET_ID.to_owned()),
+            character: Some("none".to_owned()),
+            fx_enabled: true,
         }
     }
 }
@@ -75,7 +83,7 @@ impl Default for AudioSettings {
 impl AudioSettings {
     /// A copy that is valid: gains inside their ranges, the chain complete (unknown ids dropped,
     /// missing or malformed values at their defaults, floats clamped), the input gain mirror in
-    /// sync with the chain and a preset id that is neither factory nor user-shaped forgotten.
+    /// sync with the chain and a preset/character id that is unknown forgotten.
     /// (Whether a user preset still exists is the service's business.)
     pub fn sanitized(&self) -> Self {
         let chain = registry().sanitize(&self.chain);
@@ -91,6 +99,9 @@ impl AudioSettings {
                 .preset
                 .clone()
                 .filter(|preset| presets::is_preset(preset) || is_user_preset_id(preset)),
+            character: self.character.clone().filter(|character| {
+                characters::is_character(character) || is_user_character_id(character)
+            }),
             ..self.clone()
         }
     }

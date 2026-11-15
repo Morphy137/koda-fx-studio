@@ -8,7 +8,7 @@
   import { app, engine, preferences } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import PresetNameModal from "$lib/screens/presets/PresetNameModal.svelte";
-  import { ScrollArea, fade, flyIn, tokenMs } from "$lib/ui";
+  import { ScrollArea, flyIn, tokenMs } from "$lib/ui";
   import LoadingScreen from "./LoadingScreen.svelte";
   import Sidebar from "./Sidebar.svelte";
   import TitleBar from "./TitleBar.svelte";
@@ -29,8 +29,11 @@
 
   afterNavigate((navigation) => {
     if (viewport && !page.url.hash) viewport.scrollTop = 0;
-    // Hand focus to the new page so keyboard and screen-reader users start at its top.
-    if (navigation.type !== "enter") main?.focus({ preventScroll: true });
+    // Hand focus to the new page when focus is outside both main content and sidebar.
+    if (navigation.type === "enter" || !main) return;
+    const active = document.activeElement;
+    if (active instanceof Element && (main.contains(active) || active.closest(".sidebar"))) return;
+    main.focus({ preventScroll: true });
   });
 
   function onKeydown(event: KeyboardEvent) {
@@ -60,11 +63,7 @@
       <ScrollArea bind:viewport class="scroller" label={t("shell.content")}>
         <div class="stack">
           {#key page.url.pathname}
-            <div
-              class="page"
-              in:flyIn={{ y: ENTER_DISTANCE_PX, delay: tokenMs("--dur-2") }}
-              out:fade={{ duration: tokenMs("--dur-2") }}
-            >
+            <div class="page" in:flyIn={{ y: ENTER_DISTANCE_PX, duration: tokenMs("--dur-2") }}>
               {@render children()}
             </div>
           {/key}

@@ -1,0 +1,156 @@
+# Fase 4 — mediciones de pitch y formantes
+
+## Estado y alcance
+
+Prototipo en Rust puro, sin dependencias nuevas: detector YIN decimado,
+TD-PSOLA y remuestreo de granos con filtro de 32 coeficientes para formantes.
+Pitch y formantes usan controles atómicos independientes, con rampas. En
+estéreo cada canal tiene su propia detección; si ambas frecuencias coinciden,
+comparten la posición de granos, con transición suave. Si no coinciden se
+procesan por separado. Con cualquiera de los controles activo, los segmentos
+no sonoros también se sintetizan: se conserva el último periodo válido durante
+80 ms y después se usa un periodo fijo correspondiente a 160 Hz. El análisis
+se hace sobre la entrada actual y la síntesis sobre el historial, usando el
+retardo de 40 ms como anticipación. No se mezcla la señal directa en la ruta
+activa. El procesador mantiene la síntesis preparada aun con controles
+neutros; tras volver a cero espera hasta 20 ms por un cambio suave a la ruta
+directa, después de la rampa de parámetros. En reposo neutral la salida es
+exactamente la entrada retardada. Al activar el procesamiento durante una
+señal, se aplica una corrección de continuidad de 8 ms calculada a partir de la
+última muestra de salida: si antes estaba neutral, esa muestra procede de la
+señal directa. No es un fundido continuo de audio directo, pero sí deja una
+contribución derivada de esa muestra durante la transición.
+Una corrección por grano evita la continua que el primer prototipo generaba;
+una compensación de nivel suavizada limita la ganancia a 8×.
+Los datos de esta nota son **pruebas sintéticas**, no una evaluación auditiva.
+
+## Latencia
+
+A 48 kHz, `latency_frames()` declara **1.920 muestras (40 ms)**. Con ambos
+controles a cero, un impulso sale exactamente 1.920 muestras después y el
+error absoluto máximo de un tono armónico retardado fue **0,0** en la prueba.
+El detector necesita 1.608 muestras (33,5 ms) antes de su primera estimación;
+su ventana se solapa con el retardo del procesador y no se suma por separado.
+
+En el camino sonoro activo, PSOLA mueve y repite fragmentos: una latencia fija
+no describe la posición de todos los eventos. La sonda diferencial
+`pitch_latency.rs` añadió un impulso de 0,05 a un tono de 160 Hz y comparó dos
+instancias. Con −12 semitonos, la primera diferencia apareció a 1.928 muestras
+y la mayor a 1.993 (40,17 y 41,52 ms). Con +5, aparecieron a 1.292 y 2.041
+(26,92 y 42,52 ms). Son resultados de esa señal, no cotas generales; por tanto
+**40 ms es la alineación nominal, no una garantía de que cada transitorio
+activo llegue en 40 ms o menos**. La ruta de la aplicación y VB-Cable agregan
+su propia latencia, no medida aquí.
+
+## Coste en CPU
+
+Compilación `release`, 48 kHz, mono, 1.000 bloques de 480 muestras por caso.
+Solo se temporizó `process`, no la generación del tono ni `prepare`. La tabla
+presenta el promedio como porcentaje de 10 ms y el máximo observado, que **no**
+es una garantía de peor caso. Comando:
+
+`cargo test --release -p fs-voice-fx --test pitch_realtime_alloc processing_cost_on_harmonic_signal -- --ignored --nocapture`
+
+| Entrada | Pitch | Formantes | Promedio | % de 10 ms | Máximo observado |
+|---|---:|---:|---:|---:|---:|
+| 160 Hz | −12 | 0 | 52,963 µs | 0,530 % | 107,700 µs |
+| 160 Hz | 0 | 0 | 53,756 µs | 0,538 % | 122,900 µs |
+| 160 Hz | +12 | 0 | 66,899 µs | 0,669 % | 159,400 µs |
+| 160 Hz | 0 | −12 | 113,505 µs | 1,135 % | 291,200 µs |
+| 160 Hz | 0 | +12 | 107,439 µs | 1,074 % | 193,300 µs |
+| 160 Hz | −12 | +12 | 104,191 µs | 1,042 % | 178,000 µs |
+| 160 Hz | +12 | +12 | 177,319 µs | 1,773 % | 314,000 µs |
+| 60 Hz | −12 | +12 | 109,219 µs | 1,092 % | 403,600 µs |
+| 500 Hz | +12 | +12 | 180,573 µs | 1,806 % | 313,300 µs |
+
+No se midió la carga completa de la aplicación ni el peor caso en estéreo o con
+un juego abierto. La prueba de asignaciones y liberaciones pasó en mono y
+estéreo, incluyendo cambios de parámetros, `reset` y procesamiento activo
+sostenido con pitch y formantes no neutros; no detectó actividad de heap en
+esas rutas. No demuestra por sí sola ausencia de todos los fallos de tiempo
+real.
+
+## Precisión y artefactos observados
+
+### Inicio de voz tras una pausa
+
+En la versión anterior, el código mezclaba directamente la entrada retardada
+cuando el detector no clasificaba voz, y el ruido no sonoro salió idéntico a la
+entrada retardada en la prueba sintética. Eso confirma la existencia de la ruta
+directa, no que sea la única causa de la percepción del propietario.
+
+Se comparó la misma vocal sintética de 160 Hz tras 200 ms de silencio en la
+versión anterior y la actual, mono y estéreo, pitch ±7 y formantes a cero. La
+potencia proyectada en la F0 original, relativa a la de la entrada, fue:
+
+| Ventana desde el inicio | Pitch | Antes | Después |
+|---|---:|---:|---:|
+| 10 ms | −7 | 37,02 % | 5,05 % |
+| 10 ms | +7 | 0,70 % | 3,71 % |
+| 80 ms | −7 | 0,05 % | 0,16 % |
+| 80 ms | +7 | 0,21 % | 0,05 % |
+
+La proyección de una ventana corta depende de la fase y mezcla frecuencias
+próximas: no aísla por sí sola una voz directa y no demuestra mejora audible
+en todos los casos. En los 10 ms iniciales, la diferencia RMS respecto de la
+entrada retardada, normalizada al RMS de esta, cambió de 0,5019 a 1,0483 con
+−7 y de 1,1235 a 1,0025 con +7; tampoco equivale a medir separación de voces.
+Una prueba adicional requiere salida distinta de la señal directa en ruido,
+con nivel y continuidad acotados. No sustituye una escucha con voz real.
+
+Para una vocal sintética de 60 Hz y pitch −7, la misma proyección fue 41,14 %
+en los primeros 10 ms y 1,19 % en 80 ms. En 10 ms no llega a completarse un
+ciclo de 60 Hz, por lo que la proyección no separa bien frecuencias próximas.
+Al activar +7 durante una vocal sostenida de 160 Hz, la proyección de la F0
+original en los 20 ms siguientes fue 53,14 %, con un salto máximo de 0,027 en
+la ventana comprobada. La rampa y los granos anteriores afectan ese resultado;
+no determina si se percibe una voz doble y requiere escucha.
+
+### Mediciones anteriores repetidas
+
+- Tonos armónicos de 60, 100, 160, 240 y 500 Hz: para −12, −5, 0, +5 y +12
+  semitonos, las ventanas analizadas quedaron dentro del **1,5 %** de la
+  frecuencia esperada. El estimador de prueba se contrastó también con señales
+  de segundo armónico dominante y fundamental ausente; no cuenta únicamente
+  cruces por cero.
+- En una vocal sintética de 120 Hz, las 25 combinaciones de pitch y formantes
+  en −12, −5/−6, 0, +5/+6 y +12 conservaron la frecuencia y desplazaron el
+  pico de envolvente dentro de la tolerancia de la prueba, que tiene en cuenta
+  la separación entre armónicos. También se probó una señal de 60 Hz con pitch
+  −12 y formantes +12, sin huecos largos en la ventana analizada.
+- En un tono armónico de 160 Hz, el RMS fue 0,331210 a cero, 0,331211 a −2 y
+  0,331182 a +2 semitonos con la compensación activada. En una senoide de
+  120 Hz, formantes −12 conservó el 89,7 % del RMS neutral; el tope de ganancia
+  impide garantizar nivel constante para cualquier entrada. La compensación
+  puede alterar transitorios y debe evaluarse con voz real.
+- En una senoide de 120 Hz, el diagnóstico de `pitch_gain.rs` estimó la potencia
+  fuera de la componente sinusoidal de F0 solicitada: 52,6 % a −2, 28,5 % a +2,
+  83,3 % a −12 y 0,056 % a +12 semitonos. Incluye armónicos esperables de PSOLA,
+  modulación y errores de la estimación: **no mide por sí solo artefactos
+  audibles**. Ya hay diferencias espectrales a ±2; no se ha determinado dónde
+  empiezan los artefactos perceptibles.
+- La primera versión identificó erróneamente como voces tonos de 620 Hz y
+  11.900 Hz. Ahora se rechazan esos dos casos con búsqueda fuera del rango y
+  una comparación de energía antes y después de la decimación. Esta protección
+  no equivale a un filtro antialias completo: otros casos, ruido y voz real
+  requieren validación.
+
+## Verificación y recomendación
+
+Pasaron `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --
+-D warnings` y `cargo test --workspace`. Las sondas de tiempo y métricas son
+pruebas `ignored` por defecto y se ejecutaron explícitamente en `release`.
+
+El prototipo es apto para continuar experimentos, **no está validado para uso
+diario**. Nadie lo ha escuchado con una voz real ni con el K688; faltan prueba
+auditiva, transiciones de voz a fricativas reales, voz ruidosa, presión de CPU
+y sesiones largas. Debe revisarse especialmente la compensación de nivel y la
+calidad con desplazamientos extremos. No se midió Signalsmith Stretch; no hay
+comparación de calidad ni rendimiento con esa alternativa.
+
+El procesador ya está conectado en `crates/core-service/src/modules.rs`. La
+cadena de `crates/dsp/src/chain.rs` mantiene señal directa durante el
+calentamiento al reactivar un slot y la mezcla con el procesado sin compensar
+su latencia durante el fundido de bypass. Esa ruta independiente puede dejar
+oír la señal directa al activar el efecto y no se ha medido con voz real. No se
+modificó `crates/dsp`: el bypass está fuera del alcance de esta corrección.

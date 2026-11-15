@@ -29,7 +29,7 @@
 use serde::Serialize;
 
 use crate::error::ServiceError;
-use crate::modules::INPUT_GAIN_PARAM_ID;
+use crate::modules::{INPUT_GAIN_PARAM_ID, is_fx_param};
 use crate::params::ParamValue;
 use crate::registry::{ParamMap, registry};
 
@@ -62,8 +62,13 @@ struct Preset {
     values: &'static [(&'static str, Value)],
 }
 
-/// Parameters presets never overwrite (and user presets never store).
+/// Parameters chain presets never overwrite (and user presets never store).
 pub(crate) const PRESERVED_PARAMS: [&str; 1] = [INPUT_GAIN_PARAM_ID];
+
+/// True when `id` belongs outside chain presets (`input_gain.gain_db` and all `fx_*` parameters).
+pub(crate) fn is_preserved_param(id: &str) -> bool {
+    PRESERVED_PARAMS.contains(&id) || is_fx_param(id)
+}
 
 /// Transparent: removes rumble and a little noise, tames dynamics gently, adds nothing else.
 /// 80 Hz high-pass, light denoise (at most 10 dB of reduction), 2:1 compression, limiter at -1 dBFS.
@@ -285,8 +290,8 @@ pub fn is_preset(id: &str) -> bool {
 
 /// The complete parameter map the preset `id` produces when applied on top of `current`.
 ///
-/// Starts from the DSP defaults, keeps the [`PRESERVED_PARAMS`] of `current`, then writes the
-/// preset's values (clamped into range).
+/// Starts from the DSP defaults, keeps every preserved parameter (`input_gain` and `fx_*`) from
+/// `current`, then writes the preset's values (clamped into range).
 pub(crate) fn resolve(id: &str, current: &ParamMap) -> Result<ParamMap, ServiceError> {
     let preset = PRESETS
         .iter()
@@ -294,12 +299,16 @@ pub(crate) fn resolve(id: &str, current: &ParamMap) -> Result<ParamMap, ServiceE
         .ok_or_else(|| ServiceError::UnknownPreset(id.to_owned()))?;
     let registry = registry();
     let mut values = registry.defaults();
-    for id in PRESERVED_PARAMS {
-        if let Some(value) = current.get(id) {
-            values.insert(id.to_owned(), value.clone());
+    let sanitized_current = registry.sanitize(current);
+    for (param_id, value) in &sanitized_current {
+        if is_preserved_param(param_id) {
+            values.insert(param_id.clone(), value.clone());
         }
     }
     for (param_id, value) in preset.values {
+        if is_preserved_param(param_id) {
+            continue;
+        }
         let (_, coerced) = registry.validate(param_id, &value.to_param_value())?;
         values.insert((*param_id).to_owned(), coerced);
     }
@@ -307,18 +316,20 @@ pub(crate) fn resolve(id: &str, current: &ParamMap) -> Result<ParamMap, ServiceE
 }
 
 /// The complete parameter map a user preset produces when applied on top of `current`: the
-/// defaults, the [`PRESERVED_PARAMS`] of `current`, then the preset's values. Unknown ids and
-/// invalid values are ignored, floats are clamped. Like [`resolve`], but forgiving.
+/// defaults, preserved parameters (`input_gain` and `fx_*`) of `current`, then the preset's
+/// values. Unknown ids and invalid values are ignored, floats are clamped. Like [`resolve`], but
+/// forgiving.
 pub(crate) fn resolve_user(values: &ParamMap, current: &ParamMap) -> ParamMap {
     let registry = registry();
     let mut resolved = registry.defaults();
-    for id in PRESERVED_PARAMS {
-        if let Some(value) = current.get(id) {
-            resolved.insert(id.to_owned(), value.clone());
+    let sanitized_current = registry.sanitize(current);
+    for (param_id, value) in &sanitized_current {
+        if is_preserved_param(param_id) {
+            resolved.insert(param_id.clone(), value.clone());
         }
     }
     for (id, value) in values {
-        if PRESERVED_PARAMS.contains(&id.as_str()) {
+        if is_preserved_param(id) {
             continue;
         }
         if let Ok((_, coerced)) = registry.validate(id, value) {
@@ -326,6 +337,17 @@ pub(crate) fn resolve_user(values: &ParamMap, current: &ParamMap) -> ParamMap {
         }
     }
     registry.sanitize(&resolved)
+}
+
+/// Returns `true` when every chain-preset parameter (ignoring preserved `input_gain` and `fx_*`
+/// parameters) in `current` matches `expected`.
+pub fn preset_matches(expected: &ParamMap, current: &ParamMap) -> bool {
+    registry().descriptors().iter().all(|descriptor| {
+        if is_preserved_param(&descriptor.id) {
+            return true;
+        }
+        expected.get(&descriptor.id) == current.get(&descriptor.id)
+    })
 }
 
 /// The settings a fresh installation starts with: the default preset on a default chain.
@@ -485,5 +507,60 @@ mod tests {
     fn unknown_preset_has_a_stable_error_code() {
         let error = resolve("nope", &registry().defaults()).unwrap_err();
         assert_eq!(error.code(), "audio.unknown_preset");
+    }
+
+    #[test]
+    fn chain_presets_preserve_fx_params_and_match_regardless_of_fx_changes() {
+        let mut current = registry().defaults();
+        current.insert("fx_pitch.enabled".to_owned(), ParamValue::Bool(true));
+        current.insert(
+            "fx_pitch.pitch_semitones".to_owned(),
+            ParamValue::Float(5.0),
+        );
+        current.insert("fx_radio.mix".to_owned(), ParamValue::Float(0.42));
+
+        let podcast = resolve("podcast", &current).unwrap();
+        assert_eq!(podcast["fx_pitch.enabled"], ParamValue::Bool(true));
+        assert_eq!(podcast["fx_pitch.pitch_semitones"], ParamValue::Float(5.0));
+        assert_eq!(podcast["fx_radio.mix"], ParamValue::Float(0.42));
+
+        let baseline = resolve("podcast", &registry().defaults()).unwrap();
+        assert!(preset_matches(&baseline, &podcast));
+
+        let mut tweaked_fx = baseline.clone();
+        tweaked_fx.insert("fx_reverb.enabled".to_owned(), ParamValue::Bool(true));
+        tweaked_fx.insert("fx_reverb.mix".to_owned(), ParamValue::Float(0.8));
+        assert!(preset_matches(&baseline, &tweaked_fx));
+
+        let mut tweaked_voice = tweaked_fx.clone();
+        tweaked_voice.insert("gate.enabled".to_owned(), ParamValue::Bool(true));
+        assert!(!preset_matches(&baseline, &tweaked_voice));
+    }
+
+    #[test]
+    fn every_chain_preset_leaves_the_autotune_and_vocoder_params_untouched() {
+        let mut current = registry().defaults();
+        let touched = [
+            ("fx_autotune.enabled", ParamValue::Bool(true)),
+            ("fx_autotune.key", ParamValue::Choice("d".to_owned())),
+            (
+                "fx_autotune.scale",
+                ParamValue::Choice("natural_minor".to_owned()),
+            ),
+            ("fx_autotune.speed_ms", ParamValue::Float(120.0)),
+            ("fx_vocoder.enabled", ParamValue::Bool(true)),
+            ("fx_vocoder.bands", ParamValue::Float(30.0)),
+            ("fx_vocoder.carrier_hz", ParamValue::Float(200.0)),
+            ("fx_vocoder.mix", ParamValue::Float(0.5)),
+        ];
+        for (id, value) in &touched {
+            current.insert((*id).to_owned(), value.clone());
+        }
+        for preset in list_presets() {
+            let resolved = resolve(preset, &current).unwrap();
+            for (id, value) in &touched {
+                assert_eq!(&resolved[*id], value, "{preset}: {id}");
+            }
+        }
     }
 }

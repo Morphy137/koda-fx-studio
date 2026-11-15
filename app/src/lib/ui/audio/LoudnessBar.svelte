@@ -9,6 +9,7 @@
     LOUDNESS_SHORT_RELEASE_MS,
   } from "./ballistics";
   import { attachCanvasView, type CanvasView, type CanvasViewHandle } from "./canvasView";
+  import { clipInner, fillExtentPath, withMeterShape } from "./meterShape";
   import { dbToNorm, finiteDb } from "./scales";
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
@@ -48,11 +49,10 @@
     ariaLabel,
     active = true,
     class: className,
+    style,
     ...rest
   }: Props = $props();
 
-  const BAR_HEIGHT_RATIO = 0.46;
-  const BAR_RADIUS_PX = 5;
   const TOLERANCE_ALPHA = 0.3;
   const MARK_ALPHA = 0.45;
   const MARK_HEIGHT_PX = 5;
@@ -100,6 +100,9 @@
     );
 
     const { ctx, palette, width, height } = view;
+    ctx.save();
+    clipInner(ctx, width, height);
+
     const zoneStart = xOf(target - tolerance, width);
     ctx.globalAlpha = TOLERANCE_ALPHA;
     ctx.fillStyle = palette.ok;
@@ -111,20 +114,21 @@
       ctx.fillRect(xOf(marks[index], width) - 0.5, height - MARK_HEIGHT_PX, 1, MARK_HEIGHT_PX);
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
 
-    const barHeight = height * BAR_HEIGHT_RATIO;
-    const barTop = (height - barHeight) / 2;
     const barEnd = xOf(shortShown, width);
     if (barEnd > 1) {
       ctx.fillStyle = barColor(view, shortShown);
-      ctx.beginPath();
-      ctx.roundRect(0, barTop, barEnd, barHeight, BAR_RADIUS_PX);
+      fillExtentPath(ctx, 0, 0, barEnd, height);
       ctx.fill();
     }
 
+    ctx.save();
+    clipInner(ctx, width, height);
     ctx.fillStyle = palette.onSunken;
     ctx.fillRect(xOf(target, width) - TARGET_WIDTH_PX / 2, 0, TARGET_WIDTH_PX, height);
-    ctx.fillRect(xOf(momentaryShown, width) - MOMENTARY_WIDTH_PX / 2, barTop - 3, MOMENTARY_WIDTH_PX, barHeight + 6);
+    ctx.fillRect(xOf(momentaryShown, width) - MOMENTARY_WIDTH_PX / 2, 0, MOMENTARY_WIDTH_PX, height);
+    ctx.restore();
 
     return shortShown !== shortTarget || momentaryShown !== momentaryTarget;
   }
@@ -145,7 +149,7 @@
   });
 </script>
 
-<div class={["loudness", className]} {...rest}>
+<div class={["loudness", className]} style={withMeterShape(style)} {...rest}>
   <div
     class="lane"
     role="meter"
@@ -179,10 +183,11 @@
     width: var(--length, 280px);
   }
   .lane {
-    height: var(--thick, 28px);
+    height: var(--thick, 24px);
+    padding: var(--meter-inset);
+    box-sizing: border-box;
     background: var(--sunken);
-    border-radius: var(--r-sm);
-    overflow: hidden;
+    border-radius: var(--meter-radius);
   }
   canvas {
     display: block;

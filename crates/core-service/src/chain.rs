@@ -9,13 +9,14 @@
 //! must happen when the engine prepares the chain on the audio thread.
 
 use fs_audio_engine::ENGINE_SAMPLE_RATE;
-use fs_dsp::chain::{ChainController, ChainError, ProcessorChain};
+use fs_dsp::chain::{ChainController, ChainError, ProcessorChain, ProcessorId};
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
+use fs_voice_fx::effects::RadioParams;
 
-use crate::chain_order::{ChainOrder, FIRST_REORDERABLE_SLOT, slot_ids};
+use crate::chain_order::{ChainOrder, slot_ids};
 use crate::error::ServiceError;
 use crate::meters::{ChainMeters, MeterSources};
-use crate::modules::assemble;
+use crate::modules::{FX_MODULES, assemble};
 use crate::mute_stage::MuteHandle;
 use crate::params::{ParamTarget, ParamValue};
 use crate::registry::{ParamMap, registry};
@@ -37,7 +38,13 @@ pub struct ChainHandles {
     targets: Vec<ParamTarget>,
     meters: MeterSources,
     mute: MuteHandle,
+    radio: RadioParams,
+    fx_enabled: bool,
     visual: VisualPipeline,
+}
+
+fn is_fx_processor(id: ProcessorId) -> bool {
+    FX_MODULES.iter().any(|info| info.processor_id == id)
 }
 
 impl ChainHandles {
@@ -60,11 +67,40 @@ impl ChainHandles {
                 }
             }
             (ParamTarget::Enabled(processor), ParamValue::Bool(enabled)) => {
-                self.controller.set_bypassed(*processor, !*enabled)?;
+                let active = *enabled && (self.fx_enabled || !is_fx_processor(*processor));
+                self.controller.set_bypassed(*processor, !active)?;
             }
             _ => {}
         }
         Ok(())
+    }
+
+    /// Toggles the master FX switch smoothly without changing `<fx_*>.enabled` parameter values.
+    pub(crate) fn set_fx_enabled(
+        &mut self,
+        enabled: bool,
+        values: &ParamMap,
+    ) -> Result<(), ServiceError> {
+        self.fx_enabled = enabled;
+        for info in FX_MODULES {
+            let module_enabled = values
+                .get(&format!("{}.enabled", info.id))
+                .and_then(ParamValue::as_bool)
+                .unwrap_or(false);
+            self.controller
+                .set_bypassed(info.processor_id, !(enabled && module_enabled))?;
+        }
+        Ok(())
+    }
+
+    /// Triggers the radio PTT start chime on the live audio thread (wait-free).
+    pub(crate) fn trigger_radio_ptt_start(&self) {
+        self.radio.trigger_ptt_start();
+    }
+
+    /// Triggers the radio PTT release chime on the live audio thread (wait-free).
+    pub(crate) fn trigger_radio_ptt_end(&self) {
+        self.radio.trigger_ptt_end();
     }
 
     /// Writes every value of `values`; missing or invalid entries take their default.
@@ -88,11 +124,10 @@ impl ChainHandles {
         self.meters.gate.learn.set(learning);
     }
 
-    /// Moves the reorderable modules into `order`, live and without inserting or removing
-    /// anything. Only the slots that are out of place move.
+    /// Moves the reorderable modules (and the attached FX block before `limiter`) into `order`,
+    /// live and without inserting or removing anything. Only slots out of place move.
     pub(crate) fn apply_order(&mut self, order: &ChainOrder) -> Result<(), ServiceError> {
-        for (offset, id) in order.processor_ids().enumerate() {
-            let slot = FIRST_REORDERABLE_SLOT + offset;
+        for (slot, id) in slot_ids(order).into_iter().enumerate() {
             if self.controller.ids().get(slot) != Some(&id) {
                 self.controller.move_to(id, slot)?;
             }
@@ -149,6 +184,8 @@ pub fn build_default_chain(
         targets: assembly.targets,
         meters: assembly.meters,
         mute: controls.mute,
+        radio: controls.radio,
+        fx_enabled: settings.fx_enabled,
         visual: VisualPipeline::new(controls.input_tap, controls.output_tap),
     };
     handles.apply_all(&settings.chain)?;
@@ -175,7 +212,7 @@ mod tests {
     use fs_dsp::loudness::SILENCE_FLOOR_LUFS;
 
     use super::*;
-    use crate::modules::{INPUT_GAIN_PARAM_ID, MODULES, assemble as assemble_fresh};
+    use crate::modules::{INPUT_GAIN_PARAM_ID, MODULES, assemble as assemble_fresh, is_fx_module};
 
     const BLOCKS: usize = 40;
     const TOLERANCE: f32 = 1e-3;
@@ -233,7 +270,8 @@ mod tests {
             .iter()
             .filter(|info| {
                 !info.can_be_disabled
-                    || settings.chain[&format!("{}.enabled", info.id)] == ParamValue::Bool(true)
+                    || (settings.chain[&format!("{}.enabled", info.id)] == ParamValue::Bool(true)
+                        && (settings.fx_enabled || !is_fx_module(info.id)))
             })
             .map(|info| {
                 let (_, processor) = assembly
@@ -519,5 +557,26 @@ mod tests {
                 "{id}: {peak}"
             );
         }
+    }
+
+    #[test]
+    fn master_fx_switch_bypasses_all_fx_slots_and_restores_them_without_mutating_params() {
+        let mut settings = settings_with(&[("fx_pitch.enabled", ParamValue::Bool(true))]);
+        let (mut chain, mut handles) = build(&settings);
+        let base_latency = idle_latency_frames(&AudioSettings::default());
+        let pitch_latency = handles.controller.latency_frames();
+        assert!(pitch_latency > base_latency, "fx_pitch adds 40 ms latency");
+
+        handles.set_fx_enabled(false, &settings.chain).unwrap();
+        run_sine(&mut chain, 0.1);
+        assert_eq!(handles.controller.latency_frames(), base_latency);
+
+        handles.set_fx_enabled(true, &settings.chain).unwrap();
+        run_sine(&mut chain, 0.1);
+        assert_eq!(handles.controller.latency_frames(), pitch_latency);
+
+        settings.fx_enabled = false;
+        let (_chain2, handles2) = build(&settings);
+        assert_eq!(handles2.controller.latency_frames(), base_latency);
     }
 }

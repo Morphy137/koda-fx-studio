@@ -1,9 +1,12 @@
 <script lang="ts">
   // Peak + RMS level meter drawn on a canvas. Inputs arrive ~30 times a second; the
   // component smooths them to 60 fps with attack / release ballistics and a held peak marker.
+  // The bar holds only the track, the zones, the fill and the markers; the optional dB scale is
+  // drawn outside it (below a horizontal bar, beside a vertical one) as static DOM.
   import type { HTMLAttributes } from "svelte/elements";
   import { ballisticStep, LEVEL_ATTACK_MS, LEVEL_RELEASE_MS, PEAK_FALL_DB_PER_S, PEAK_HOLD_MS, PeakHold } from "./ballistics";
   import { attachCanvasView, type CanvasView, type CanvasViewHandle } from "./canvasView";
+  import { clipInner, fillExtentPath, withMeterShape } from "./meterShape";
   import { dbToNorm, finiteDb } from "./scales";
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
@@ -20,8 +23,9 @@
     dangerDb?: number;
     /** A peak at or above this latches the clip indicator. */
     clipDb?: number;
-    /** Draw a dBFS scale. */
+    /** Draw a dBFS scale outside the bar. */
     scale?: boolean;
+    /** Scale positions in dB; every 12 dB from `minDb` to `maxDb` by default. */
     scaleMarks?: number[];
     /** Digits for a scale mark. */
     formatScale?: (db: number) => string;
@@ -34,6 +38,14 @@
     active?: boolean;
   }
 
+  const SCALE_STEP_DB = 12;
+  const UNLIT_ALPHA = 0.2;
+  const PEAK_MARKER_PX = 3;
+  /** Rough advance of one scale digit (11 px monospace), used to hide labels that would collide. */
+  const LABEL_CHAR_PX = 7;
+  const LABEL_LINE_PX = 12;
+  const LABEL_GAP_PX = 6;
+
   let {
     rmsDb = -120,
     peakDb = -120,
@@ -44,28 +56,60 @@
     dangerDb = -6,
     clipDb = -0.3,
     scale = false,
-    scaleMarks = [-48, -36, -24, -12, -6, 0],
+    scaleMarks,
     formatScale = (db: number) => String(db),
     clipped = $bindable(false),
     clipLabel,
     onclipreset,
     active = true,
     class: className,
+    style,
     ...rest
   }: Props = $props();
 
-  const SCALE_GUTTER_VERTICAL_PX = 26;
-  const SCALE_GUTTER_HORIZONTAL_PX = 14;
-  const BAR_RADIUS_PX = 4;
-  const UNLIT_ALPHA = 0.2;
-  const PEAK_MARKER_PX = 3;
-  const SCALE_FONT_PX = 10;
-  const SCALE_TICK_PX = 3;
-  const SCALE_LABEL_GAP_PX = 3;
-
   const vertical = $derived(orientation === "vertical");
-  const gutter = $derived(scale ? (vertical ? SCALE_GUTTER_VERTICAL_PX : SCALE_GUTTER_HORIZONTAL_PX) : 0);
-  const scaleLabels = $derived(scaleMarks.map((db) => formatScale(db)));
+
+  const marks = $derived.by(() => {
+    if (scaleMarks) return scaleMarks.filter((db) => db >= minDb && db <= maxDb);
+    const list: number[] = [];
+    for (let db = minDb; db <= maxDb; db += SCALE_STEP_DB) list.push(db);
+    return list;
+  });
+
+  let scaleSize = $state({ width: 0, height: 0 });
+  const scaleExtent = $derived(vertical ? scaleSize.height : scaleSize.width);
+
+  /** Marks with their position (0..1 along the bar) and whether their label fits without overlap. */
+  const scaleItems = $derived.by(() => {
+    const items = marks.map((db) => ({
+      db,
+      label: formatScale(db),
+      norm: dbToNorm(db, minDb, maxDb),
+      shown: false,
+    }));
+    // The loudest marks matter most: place labels from the top of the range downwards.
+    const placed: { start: number; end: number }[] = [];
+    for (const item of [...items].sort((a, b) => b.db - a.db)) {
+      const size = vertical ? LABEL_LINE_PX : item.label.length * LABEL_CHAR_PX;
+      const centre = (vertical ? 1 - item.norm : item.norm) * scaleExtent;
+      const start = centre - size / 2 - LABEL_GAP_PX / 2;
+      const end = centre + size / 2 + LABEL_GAP_PX / 2;
+      if (placed.every((other) => end <= other.start || start >= other.end)) {
+        item.shown = true;
+        placed.push({ start, end });
+      }
+    }
+    return items;
+  });
+
+  /** Tracks the scale element's size, which is the stretch along which labels have to fit. */
+  function measure(node: HTMLElement) {
+    const observer = new ResizeObserver(([entry]) => {
+      scaleSize = { width: entry.contentRect.width, height: entry.contentRect.height };
+    });
+    observer.observe(node);
+    return { destroy: () => observer.disconnect() };
+  }
 
   let canvas: HTMLCanvasElement | undefined = $state();
   let handle: CanvasViewHandle | undefined;
@@ -73,8 +117,9 @@
   let primed = false;
   let rmsShown = -120;
   const peakMarker = new PeakHold(-120, PEAK_HOLD_MS, PEAK_FALL_DB_PER_S);
-  let cachedPalette: unknown;
-  let scaleFont = "";
+  // The unlit zone colouring never changes between frames, so it is drawn once per size / palette.
+  let trackCanvas: HTMLCanvasElement | undefined;
+  let trackKey = "";
 
   /** Fills [from, to] (0..1 along the meter) across the bar thickness. */
   function fillSpan(
@@ -96,29 +141,31 @@
     return db >= dangerDb ? view.palette.danger : db >= warnDb ? view.palette.warn : view.palette.ok;
   }
 
-  function drawScale(view: CanvasView, along: number, thick: number) {
-    const { ctx, palette } = view;
-    if (cachedPalette !== palette) {
-      cachedPalette = palette;
-      scaleFont = `${SCALE_FONT_PX}px ${palette.fontMono}`;
+  function drawTrackZones(view: CanvasView, along: number, thick: number) {
+    if (!canvas) return;
+    const { palette } = view;
+    const key = `${canvas.width}x${canvas.height}:${vertical}:${minDb}:${maxDb}:${warnDb}:${dangerDb}:${palette.ok}:${palette.warn}:${palette.danger}`;
+    if (!trackCanvas || trackKey !== key) {
+      trackCanvas ??= document.createElement("canvas");
+      const ctx = trackCanvas.getContext("2d");
+      if (!ctx) return;
+      trackKey = key;
+      trackCanvas.width = canvas.width;
+      trackCanvas.height = canvas.height;
+      const ratio = canvas.width / Math.max(view.width, 1);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, view.width, view.height);
+      ctx.save();
+      clipInner(ctx, view.width, view.height);
+      ctx.globalAlpha = UNLIT_ALPHA;
+      const warn = dbToNorm(warnDb, minDb, maxDb);
+      const danger = dbToNorm(dangerDb, minDb, maxDb);
+      fillSpan(ctx, vertical, along, thick, 0, warn, palette.ok);
+      fillSpan(ctx, vertical, along, thick, warn, danger, palette.warn);
+      fillSpan(ctx, vertical, along, thick, danger, 1, palette.danger);
+      ctx.restore();
     }
-    ctx.font = scaleFont;
-    ctx.fillStyle = palette.onSunkenSoft;
-    ctx.textBaseline = "middle";
-    const half = SCALE_FONT_PX / 2;
-    for (let index = 0; index < scaleMarks.length; index++) {
-      const position = dbToNorm(scaleMarks[index], minDb, maxDb) * along;
-      if (vertical) {
-        const y = Math.min(Math.max(along - position, half), along - half);
-        ctx.textAlign = "left";
-        ctx.fillRect(thick, along - position - 0.5, SCALE_TICK_PX, 1);
-        ctx.fillText(scaleLabels[index], thick + SCALE_TICK_PX + SCALE_LABEL_GAP_PX, y);
-      } else {
-        ctx.textAlign = position < half * 3 ? "left" : position > along - half * 3 ? "right" : "center";
-        ctx.fillRect(position - 0.5, thick, 1, SCALE_TICK_PX);
-        ctx.fillText(scaleLabels[index], position, thick + SCALE_TICK_PX + SCALE_FONT_PX / 2 + 1);
-      }
-    }
+    view.ctx.drawImage(trackCanvas, 0, 0, view.width, view.height);
   }
 
   function step(view: CanvasView, dtMs: number): boolean {
@@ -134,33 +181,31 @@
 
     const { ctx } = view;
     const along = vertical ? view.height : view.width;
-    const thick = (vertical ? view.width : view.height) - gutter;
+    const thick = vertical ? view.width : view.height;
     const warn = dbToNorm(warnDb, minDb, maxDb);
     const danger = dbToNorm(dangerDb, minDb, maxDb);
     const level = dbToNorm(rmsShown, minDb, maxDb);
 
+    drawTrackZones(view, along, thick);
+
+    const litLength = level * along;
+    if (litLength > 0.5) {
+      ctx.save();
+      if (vertical) fillExtentPath(ctx, 0, along - litLength, thick, litLength);
+      else fillExtentPath(ctx, 0, 0, litLength, thick);
+      ctx.clip();
+      fillSpan(ctx, vertical, along, thick, 0, Math.min(level, warn), view.palette.ok);
+      fillSpan(ctx, vertical, along, thick, warn, Math.min(level, danger), view.palette.warn);
+      fillSpan(ctx, vertical, along, thick, danger, level, view.palette.danger);
+      ctx.restore();
+    }
+
     ctx.save();
-    ctx.beginPath();
-    if (vertical) ctx.roundRect(0, 0, thick, along, BAR_RADIUS_PX);
-    else ctx.roundRect(0, 0, along, thick, BAR_RADIUS_PX);
-    ctx.clip();
-
-    ctx.globalAlpha = UNLIT_ALPHA;
-    fillSpan(ctx, vertical, along, thick, 0, warn, view.palette.ok);
-    fillSpan(ctx, vertical, along, thick, warn, danger, view.palette.warn);
-    fillSpan(ctx, vertical, along, thick, danger, 1, view.palette.danger);
-    ctx.globalAlpha = 1;
-
-    fillSpan(ctx, vertical, along, thick, 0, Math.min(level, warn), view.palette.ok);
-    fillSpan(ctx, vertical, along, thick, warn, Math.min(level, danger), view.palette.warn);
-    fillSpan(ctx, vertical, along, thick, danger, level, view.palette.danger);
-
+    clipInner(ctx, view.width, view.height);
     const markerNorm = dbToNorm(marker, minDb, maxDb);
     const markerFrom = Math.min(Math.max(markerNorm - PEAK_MARKER_PX / along, 0), 1 - PEAK_MARKER_PX / along);
     fillSpan(ctx, vertical, along, thick, markerFrom, markerFrom + PEAK_MARKER_PX / along, zoneColor(view, marker));
     ctx.restore();
-
-    if (scale) drawScale(view, along, thick);
 
     return rmsShown !== rmsTarget || peakMarker.isMoving(peakTarget);
   }
@@ -172,11 +217,13 @@
     return () => {
       created.dispose();
       handle = undefined;
+      trackCanvas = undefined;
+      trackKey = "";
     };
   });
 
   $effect(() => {
-    void [rmsDb, peakDb, orientation, minDb, maxDb, warnDb, dangerDb, scale, scaleLabels, active];
+    void [rmsDb, peakDb, orientation, minDb, maxDb, warnDb, dangerDb, active];
     handle?.kick();
   });
 
@@ -190,14 +237,21 @@
   }
 </script>
 
-<div
-  class={["level", orientation, className]}
-  class:with-scale={scale}
-  style:--gutter="{gutter}px"
-  {...rest}
->
-  <div class="plate">
-    <canvas bind:this={canvas}></canvas>
+<div class={["level", orientation, className]} style={withMeterShape(style)} {...rest}>
+  <div class="body">
+    <div class="plate">
+      <canvas bind:this={canvas}></canvas>
+    </div>
+    {#if scale}
+      <div class="scale" aria-hidden="true" use:measure>
+        {#each scaleItems as item (item.db)}
+          <span class="mark" style="--at: {item.norm * 100}%">
+            <span class="tick"></span>
+            {#if item.shown}<span class="label">{item.label}</span>{/if}
+          </span>
+        {/each}
+      </div>
+    {/if}
   </div>
   {#if clipLabel !== undefined}
     <button class="clip" class:lit={clipped} type="button" aria-label={clipLabel} aria-pressed={clipped} onclick={resetClip}></button>
@@ -208,41 +262,107 @@
 
 <style>
   .level {
-    --thick: 14px;
+    --thick: 16px;
     --clip: 10px;
+    --tick: 4px;
     display: flex;
     gap: var(--s-1);
+    box-sizing: border-box;
   }
   .vertical {
     flex-direction: column;
-    width: calc(var(--thick) + var(--gutter) + var(--s-1) * 2);
     height: var(--length, 160px);
   }
   .horizontal {
     flex-direction: row;
-    align-items: stretch;
     width: var(--length, 200px);
-    height: calc(var(--thick) + var(--gutter) + var(--s-1) * 2);
+  }
+
+  .body {
+    display: flex;
+    flex: 1;
+    gap: var(--s-1);
+    min-width: 0;
+    min-height: 0;
+  }
+  .vertical .body {
+    flex-direction: row;
+  }
+  .horizontal .body {
+    flex-direction: column;
   }
 
   .plate {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    background: var(--sunken);
-    border-radius: var(--r-xs);
+    flex: none;
+    padding: var(--meter-inset);
     box-sizing: border-box;
+    background: var(--sunken);
+    border-radius: var(--meter-radius);
   }
   .vertical .plate {
-    padding-inline: var(--s-1);
+    width: var(--thick);
   }
   .horizontal .plate {
-    padding-block: var(--s-1);
+    height: var(--thick);
   }
   canvas {
     display: block;
     width: 100%;
     height: 100%;
+  }
+
+  /* The scale spans the same stretch as the canvas (the track minus its inset), so ticks sit exactly on their dB. */
+  .scale {
+    position: relative;
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--ink-soft);
+  }
+  .vertical .scale {
+    flex: none;
+    width: 2.6em;
+    margin-block: var(--meter-inset);
+  }
+  .horizontal .scale {
+    height: calc(var(--tick) + 1.4em);
+    margin-inline: var(--meter-inset);
+  }
+
+  .mark {
+    position: absolute;
+    display: flex;
+    align-items: center;
+  }
+  .vertical .mark {
+    top: calc(100% - var(--at));
+    left: 0;
+    gap: var(--s-1);
+    transform: translateY(-50%);
+  }
+  .horizontal .mark {
+    top: 0;
+    left: var(--at);
+    flex-direction: column;
+    gap: 2px;
+    transform: translateX(-50%);
+  }
+  .tick {
+    flex: none;
+    background: currentColor;
+    opacity: 0.6;
+  }
+  .vertical .tick {
+    width: var(--tick);
+    height: 1px;
+  }
+  .horizontal .tick {
+    width: 1px;
+    height: var(--tick);
+  }
+  .label {
+    white-space: nowrap;
   }
 
   .clip {
@@ -256,10 +376,12 @@
   }
   .vertical .clip {
     order: -1;
+    width: var(--thick);
     height: var(--clip);
   }
   .horizontal .clip {
     width: var(--clip);
+    height: var(--thick);
   }
   .clip.lit {
     background: var(--danger);

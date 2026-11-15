@@ -4,6 +4,7 @@
   import { ballisticStep, REDUCTION_ATTACK_MS, REDUCTION_RELEASE_MS } from "./ballistics";
   import { attachCanvasView, type CanvasView, type CanvasViewHandle } from "./canvasView";
   import { withHue, type Hue } from "./hue";
+  import { clipInner, fillExtentPath, withMeterShape } from "./meterShape";
   import { clamp01 } from "./scales";
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
@@ -37,7 +38,6 @@
     ...rest
   }: Props = $props();
 
-  const BAR_RADIUS_PX = 4;
   const TICK_ALPHA = 0.45;
   const TICK_PX = 1;
 
@@ -63,12 +63,13 @@
 
     if (reductionLength > 0.5) {
       ctx.fillStyle = palette.hues[hue].solid;
-      ctx.beginPath();
-      if (vertical) ctx.roundRect(0, -BAR_RADIUS_PX, width, reductionLength + BAR_RADIUS_PX, BAR_RADIUS_PX);
-      else ctx.roundRect(width - reductionLength, 0, reductionLength + BAR_RADIUS_PX, height, BAR_RADIUS_PX);
+      if (vertical) fillExtentPath(ctx, 0, 0, width, reductionLength);
+      else fillExtentPath(ctx, width - reductionLength, 0, reductionLength, height);
       ctx.fill();
     }
 
+    ctx.save();
+    clipInner(ctx, width, height);
     ctx.globalAlpha = TICK_ALPHA;
     ctx.fillStyle = palette.onSunkenSoft;
     for (let index = 0; index < marks.length; index++) {
@@ -77,6 +78,7 @@
       else ctx.fillRect(width - offset - TICK_PX / 2, 0, TICK_PX, height);
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
 
     return shown !== target;
   }
@@ -99,7 +101,7 @@
 
 <div
   class={["gr", orientation, className]}
-  style={withHue(hue, style)}
+  style={withMeterShape(withHue(hue, style))}
   role="meter"
   aria-label={ariaLabel}
   aria-valuemin={0}
@@ -136,9 +138,10 @@
     flex: 1;
     min-width: 0;
     min-height: 0;
+    padding: var(--meter-inset);
+    box-sizing: border-box;
     background: var(--sunken);
-    border-radius: var(--r-xs);
-    overflow: hidden;
+    border-radius: var(--meter-radius);
     align-self: stretch;
   }
   canvas {

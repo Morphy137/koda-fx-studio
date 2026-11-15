@@ -1,6 +1,6 @@
 [package]
 name = "fs-voice-fx"
-description = "Creative voice effects: pitch/formant shifting, robot, vocoder, reverb, AI voice."
+description = "Creative voice effects: pitch/formant shifting, robot, radio, echo, reverb, vocoder."
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+fs-dsp.workspace = true
 
 [lints]
 workspace = true

@@ -4,7 +4,7 @@
   // applying plays a short bounce.
   import type { HTMLButtonAttributes } from "svelte/elements";
   import { t } from "$lib/i18n/index.svelte";
-  import { Icon, Popover, hueStyle, press, tokenMs, tooltip, type Hue, type IconName } from "$lib/ui";
+  import { Icon, InfoPopover, hueStyle, press, tokenMs, tooltip, type Hue, type IconName } from "$lib/ui";
 
   interface Props extends Omit<HTMLButtonAttributes, "children"> {
     icon: IconName;
@@ -18,7 +18,6 @@
   const ICON_SIZE = 30;
   const CHECK_SIZE = 18;
   const INFO_ICON_SIZE = 16;
-  const POPOVER_ICON_SIZE = 20;
   const BOUNCE_FRAMES: Keyframe[] = [
     { transform: "scale(1)" },
     { transform: "scale(0.93)", offset: 0.35 },
@@ -71,21 +70,9 @@
       <Icon name="info" size={INFO_ICON_SIZE} />
     </button>
 
-    <Popover
-      bind:open={infoOpen}
-      anchor={infoButton}
-      placement="bottom-end"
-      arrow
-      label={t("presets.info_label", { name })}
-    >
-      <div class="preset-popover">
-        <div class="popover-head" style={hueStyle(hue)}>
-          <span class="popover-icon" aria-hidden="true"><Icon name={icon} size={POPOVER_ICON_SIZE} /></span>
-          <span class="display popover-title">{name}</span>
-        </div>
-        <p class="popover-desc">{hint}</p>
-      </div>
-    </Popover>
+    <InfoPopover bind:open={infoOpen} anchor={infoButton ?? null} label={t("presets.info_label", { name })} title={name}>
+      {hint}
+    </InfoPopover>
   {/if}
 </div>
 
@@ -200,40 +187,5 @@
 
   .info-btn[data-pressed="true"] {
     transform: scale(0.92);
-  }
-
-  .preset-popover {
-    display: grid;
-    gap: var(--s-3);
-    min-width: 220px;
-    max-width: 280px;
-  }
-
-  .popover-head {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s-2);
-    justify-self: start;
-    padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
-    border-radius: var(--r-pill);
-    background: var(--c);
-    color: var(--on-c);
-  }
-
-  .popover-icon {
-    display: grid;
-    place-items: center;
-    flex: none;
-  }
-
-  .popover-title {
-    padding-top: 0.15em;
-    font-size: var(--fs-md);
-  }
-
-  .popover-desc {
-    font-size: var(--fs-sm);
-    line-height: 1.45;
-    color: var(--ink);
   }
 </style>

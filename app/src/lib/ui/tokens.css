@@ -419,6 +419,15 @@
   --on-accent: var(--on-purple);
 }
 
+/* Custom accent: theme.svelte.ts sets --accent-custom (the picked colour) and --accent-custom-on
+   on <html>. Deep and soft are derived so they relate to the theme surfaces like the built-in hues. */
+[data-accent="custom"] {
+  --accent: var(--accent-custom);
+  --accent-deep: color-mix(in srgb, var(--accent-custom) 78%, var(--sunken));
+  --accent-soft: color-mix(in srgb, var(--accent-custom) 30%, var(--surface));
+  --on-accent: var(--accent-custom-on);
+}
+
 /* ============================== Reduced motion ============================== */
 /* Applied by the OS preference or by the in-app setting (data-motion="reduced"). */
 @media (prefers-reduced-motion: reduce) {

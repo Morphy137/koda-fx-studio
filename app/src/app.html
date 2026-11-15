@@ -25,7 +25,9 @@
           var themes = ["retro-cream", "midnight-mod", "mint-soda", "sunset-tape", "mono-ink"];
           var accents = ["orange", "red", "yellow", "green", "blue", "purple"];
           if (themes.indexOf(prefs.theme) >= 0) root.dataset.theme = prefs.theme;
-          if (accents.indexOf(prefs.accent) >= 0) root.dataset.accent = prefs.accent;
+          var hex = /^#[0-9a-f]{6}$/i.test(prefs.customAccent) ? prefs.customAccent : null;
+          if (accents.indexOf(prefs.accent) >= 0 || (prefs.accent === "custom" && hex)) root.dataset.accent = prefs.accent;
+          if (hex) root.style.setProperty("--accent-custom", hex);
           if (prefs.motion === "full" || prefs.motion === "reduced") root.dataset.motion = prefs.motion;
           if (prefs.locale === "en" || prefs.locale === "es") root.lang = prefs.locale;
         } catch (error) {

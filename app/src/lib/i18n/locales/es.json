@@ -19,7 +19,8 @@
       "yellow": "Amarillo",
       "green": "Verde",
       "blue": "Azul",
-      "purple": "Morado"
+      "purple": "Morado",
+      "custom": "Personalizado"
     },
     "motion": {
       "system": "Sistema",
@@ -150,7 +151,10 @@
       "preset_name_conflict": "Ya existe un preajuste con ese nombre.",
       "preset_read_only": "Los preajustes integrados no se pueden modificar.",
       "invalid_ui_prefs": "No se pudieron guardar las preferencias de la interfaz.",
-      "backend_unavailable": "El motor de audio no está conectado."
+      "unknown_character": "El personaje de voz seleccionado no existe.",
+      "invalid_shortcut": "Atajo global no válido o duplicado.",
+      "backend_unavailable": "El motor de audio no está conectado.",
+      "character_read_only": "Los personajes integrados no se pueden modificar."
     },
     "notice": {
       "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
@@ -182,7 +186,15 @@
       "deesser": "Eliminador de sibilancia",
       "saturation": "Saturación",
       "limiter": "Limitador",
-      "output_gain": "Ganancia de salida"
+      "output_gain": "Ganancia de salida",
+      "fx_autotune": "Auto-Tune",
+      "fx_pitch": "Tono y formante",
+      "fx_vocoder": "Vocoder",
+      "fx_ringmod": "Modulador en anillo",
+      "fx_bitcrusher": "Reductor de bits",
+      "fx_radio": "Radio / Walkie",
+      "fx_delay": "Retardo / Eco",
+      "fx_reverb": "Reverberación"
     },
     "preset": {
       "natural": "Natural",
@@ -197,6 +209,36 @@
       "radio": "Voz de locutor: graves cálidos, mucha presencia, compresión fuerte y saturación ligera.",
       "gaming": "Para escritorios ruidosos: reducción de ruido fuerte y puerta ajustada.",
       "warm": "Más redondo y suave: calidez en graves, agudos más calmados y saturación ligera."
+    },
+    "character": {
+      "none": "Limpio (desactivado)",
+      "chipmunk": "Ardilla",
+      "giant": "Gigante",
+      "demon": "Demonio",
+      "alien": "Alienígena",
+      "ghost": "Fantasma",
+      "robot": "Robot",
+      "child": "Niño",
+      "elder": "Anciano",
+      "radio": "Radio",
+      "megaphone": "Megáfono",
+      "synth": "Sintetizador",
+      "tuned": "Afinado"
+    },
+    "character_hint": {
+      "none": "Voz natural con todos los efectos de voz desactivados.",
+      "chipmunk": "Tono agudo y desplazamiento brillante de formantes.",
+      "giant": "Voz grave y potente con reverberación sutil de sala.",
+      "demon": "Voz subarmónica con modulación oscura y reverberación cavernosa.",
+      "alien": "Modulación metálica en anillo y eco espacial estéreo.",
+      "ghost": "Presencia espectral etérea con reverberación larga.",
+      "robot": "Modulación sintética y reducción sutil de bits.",
+      "child": "Tono y formante vocales más agudos y naturales.",
+      "elder": "Voz más grave con ligera calidez vintage.",
+      "radio": "Walkie-talkie de banda limitada con saturación y estática.",
+      "megaphone": "Proyección potente de megáfono con eco exterior.",
+      "synth": "Voz robótica de vocoder con un toque de sala.",
+      "tuned": "Auto-tune duro ajustado a Do mayor."
     },
     "param": {
       "input_gain": {
@@ -253,6 +295,54 @@
       },
       "output_gain": {
         "gain_db": "Ganancia de salida"
+      },
+      "fx_autotune": {
+        "key": "Tonalidad",
+        "scale": "Escala",
+        "speed_ms": "Velocidad",
+        "amount": "Cantidad"
+      },
+      "fx_pitch": {
+        "pitch_semitones": "Tono",
+        "formant_semitones": "Formante"
+      },
+      "fx_vocoder": {
+        "bands": "Bandas",
+        "carrier_hz": "Portadora",
+        "noise": "Ruido",
+        "release_ms": "Liberación",
+        "mix": "Mezcla"
+      },
+      "fx_ringmod": {
+        "carrier_hz": "Portadora",
+        "mix": "Mezcla"
+      },
+      "fx_bitcrusher": {
+        "bit_depth": "Profundidad de bits",
+        "sample_rate_hz": "Frecuencia de muestreo",
+        "mix": "Mezcla"
+      },
+      "fx_radio": {
+        "low_cut_hz": "Corte grave",
+        "high_cut_hz": "Corte agudo",
+        "drive_db": "Saturación",
+        "noise_level": "Ruido estático",
+        "beep_level": "Pitido Roger",
+        "mix": "Mezcla"
+      },
+      "fx_delay": {
+        "time_ms": "Tiempo",
+        "feedback": "Realimentación",
+        "damping_hz": "Amortiguación",
+        "ping_pong": "Ping-pong",
+        "mix": "Mezcla"
+      },
+      "fx_reverb": {
+        "size": "Tamaño",
+        "decay_time_s": "Decaimiento",
+        "damping": "Amortiguación",
+        "pre_delay_ms": "Pre-retardo",
+        "mix": "Mezcla"
       }
     },
     "option": {
@@ -271,6 +361,29 @@
         "character": {
           "symmetric": "Simétrico",
           "asymmetric": "Asimétrico"
+        }
+      },
+      "fx_autotune": {
+        "key": {
+          "c": "Do",
+          "c_sharp": "Do♯",
+          "d": "Re",
+          "d_sharp": "Re♯",
+          "e": "Mi",
+          "f": "Fa",
+          "f_sharp": "Fa♯",
+          "g": "Sol",
+          "g_sharp": "Sol♯",
+          "a": "La",
+          "a_sharp": "La♯",
+          "b": "Si"
+        },
+        "scale": {
+          "chromatic": "Cromática",
+          "major": "Mayor",
+          "natural_minor": "Menor natural",
+          "pentatonic_major": "Pentatónica mayor",
+          "pentatonic_minor": "Pentatónica menor"
         }
       }
     },
@@ -537,7 +650,7 @@
     "advanced": "Avanzado",
     "strip": {
       "label": "Cadena de voz",
-      "hint": "Arrastra un módulo para reordenarlo, o cógelo con Espacio, mþvelo con las flechas y suéltalo con Espacio.",
+      "hint": "Arrastra un módulo para reordenarlo, o cógelo con Espacio, muévelo con las flechas y suéltalo con Espacio.",
       "item": "{module}, {state}, posición {position} de {total}"
     },
     "state": {
@@ -793,7 +906,88 @@
       "drive_db": "Empuje",
       "output_db": "Salida",
       "ceiling_db": "Techo",
-      "q": "Q"
+      "q": "Q",
+      "fx_bitcrusher": {
+        "bit_depth": "Bits",
+        "sample_rate_hz": "Muestreo"
+      },
+      "fx_radio": {
+        "noise_level": "Estática",
+        "beep_level": "Pitido"
+      },
+      "fx_delay": {
+        "feedback": "Realim.",
+        "damping_hz": "Amortig."
+      },
+      "fx_reverb": {
+        "damping": "Amortig.",
+        "pre_delay_ms": "Pre-ret."
+      }
+    }
+  },
+  "effects": {
+    "master": {
+      "title": "FX maestro",
+      "description": "Activa u omite todos los efectos de voz a la vez.",
+      "active": "Activo",
+      "bypassed": "Omitido",
+      "off_badge": "FX desact.",
+      "toggle_label": "Interruptor de FX maestro"
+    },
+    "monitor": {
+      "on": "Monitoreo activo",
+      "off": "Monitoreo apagado",
+      "hint": "Escucha tus efectos de voz en tus auriculares mientras los pruebas."
+    },
+    "characters": {
+      "title": "Voces de personaje",
+      "custom": "Personalizado",
+      "custom_hint": "Los parámetros se editaron manualmente",
+      "favorite_add": "Marcar {name} como favorito",
+      "favorite_remove": "Quitar {name} de favoritos",
+      "user_hint": "Tu voz guardada",
+      "save_tile": "Guardar voz actual",
+      "save_custom": "Guardar como voz…",
+      "save_title": "Guardar voz actual",
+      "rename_title": "Renombrar voz",
+      "name_label": "Nombre",
+      "name_placeholder": "Mi personaje",
+      "name_conflict": "Ya existe una voz con ese nombre.",
+      "name_invalid": "Ponle un nombre a la voz.",
+      "saved": "Se guardó “{name}”",
+      "renamed": "Renombrada a “{name}”",
+      "apply": "Aplicar",
+      "rename": "Renombrar",
+      "delete": "Eliminar",
+      "delete_title": "¿Eliminar “{name}”?",
+      "delete_message": "No se puede deshacer.",
+      "deleted": "Se eliminó “{name}”"
+    },
+    "modules": {
+      "title": "Cadena de FX",
+      "master_bypassed_hint": "FX maestro está omitido. Aún puedes inspeccionar y editar los parámetros.",
+      "reset": "Restablecer {module}",
+      "radio_ptt": "Probar pitido Roger",
+      "latency_warning": "Auto-Tune y Tono y formante añaden 40 ms de retardo cada uno. Con ambos activos, tu voz llega unos 80 ms tarde."
+    },
+    "shortcuts": {
+      "title": "Atajos globales",
+      "subtitle": "Controla los efectos de voz desde cualquier lugar de tu PC.",
+      "unbound": "Sin asignar",
+      "record": "Grabar",
+      "recording": "Pulsa teclas…",
+      "recording_hint": "Pulsa el atajo, Retroceso/Supr para borrar o Esc para cancelar",
+      "record_label": "Grabar atajo para {action}",
+      "clear": "Borrar",
+      "clear_label": "Borrar atajo para {action}",
+      "reset": "Restablecer valores",
+      "warning_label": "Advertencia de atajo",
+      "actions": {
+        "next_character": "Siguiente personaje de voz",
+        "prev_character": "Personaje de voz anterior",
+        "toggle_fx": "Alternar efectos de voz",
+        "hold_fx": "Mantener para activar efectos de voz"
+      }
     }
   }
 }

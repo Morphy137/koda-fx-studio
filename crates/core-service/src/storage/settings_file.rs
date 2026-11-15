@@ -22,6 +22,7 @@ use crate::chain_order::ChainOrder;
 use crate::params::ParamValue;
 use crate::registry::ParamMap;
 use crate::settings::AudioSettings;
+use crate::shortcuts::ShortcutBindings;
 use crate::ui_prefs;
 
 /// The schema version this build writes.
@@ -41,6 +42,7 @@ pub struct SettingsFile {
     pub audio: AudioSettings,
     pub chain_order: ChainOrder,
     pub behavior: BehaviorSettings,
+    pub shortcuts: ShortcutBindings,
     /// The frontend's preferences, opaque to the backend.
     pub ui: Map<String, Value>,
 }
@@ -51,6 +53,7 @@ impl Default for SettingsFile {
             audio: AudioSettings::default(),
             chain_order: ChainOrder::default(),
             behavior: BehaviorSettings::default(),
+            shortcuts: ShortcutBindings::default(),
             ui: Map::new(),
         }
     }
@@ -133,6 +136,7 @@ impl SettingsFile {
             audio: audio_from_value(value.get("audio")),
             chain_order,
             behavior: BehaviorSettings::from_value_lenient(value.get("behavior")),
+            shortcuts: ShortcutBindings::from_value_lenient(value.get("shortcuts")),
             ui: ui_prefs::from_value_lenient(value.get("ui")),
         }
     }
@@ -149,6 +153,7 @@ impl SettingsFile {
             "audio": audio,
             "chain_order": self.chain_order.ids(),
             "behavior": self.behavior,
+            "shortcuts": self.shortcuts,
             "ui": self.ui,
         })
     }
@@ -181,6 +186,8 @@ fn audio_from_value(value: Option<&Value>) -> AudioSettings {
         input_gain_db: defaults.input_gain_db,
         chain,
         preset: field(map, "preset", defaults.preset),
+        character: field(map, "character", defaults.character),
+        fx_enabled: field(map, "fx_enabled", defaults.fx_enabled),
     }
     .sanitized()
 }
@@ -258,8 +265,43 @@ mod tests {
         );
         assert_eq!(json["chain_order"].as_array().unwrap().len(), 7);
         assert_eq!(json["behavior"]["start_engine_on_launch"], true);
+        assert_eq!(json["shortcuts"]["next_character"], "Ctrl+Shift+F10");
         assert!(json["ui"].as_object().unwrap().is_empty());
         assert!(json.get("muted").is_none(), "the mute is never persisted");
+    }
+
+    #[test]
+    fn old_settings_and_character_shortcuts_round_trip() {
+        let old = parse_text(
+            r#"{ "schema_version": 1,
+                 "audio": { "capture_device_id": "mic", "preset": "podcast" },
+                 "chain_order": ["denoise", "gate", "eq", "compressor", "deesser", "saturation", "limiter"] }"#,
+        );
+        assert_eq!(old.file.audio.character.as_deref(), Some("none"));
+        assert!(old.file.audio.fx_enabled);
+        assert_eq!(old.file.shortcuts, ShortcutBindings::default());
+
+        let null_char = parse_text(r#"{ "audio": { "character": null, "fx_enabled": false } }"#);
+        assert_eq!(null_char.file.audio.character, None);
+        assert!(!null_char.file.audio.fx_enabled);
+
+        let unknown_char = parse_text(r#"{ "audio": { "character": "wizard" } }"#);
+        assert_eq!(unknown_char.file.audio.character, None);
+
+        let mut custom = SettingsFile::default();
+        custom.audio.character = Some("robot".to_owned());
+        custom.audio.fx_enabled = false;
+        custom.shortcuts = ShortcutBindings {
+            next_character: Some("Ctrl+Shift+N".to_owned()),
+            prev_character: None,
+            toggle_fx: Some("F14".to_owned()),
+            hold_fx: Some("F15".to_owned()),
+        };
+        let bytes = serde_json::to_vec(&custom.to_json()).unwrap();
+        let restored = parse(&bytes).unwrap().file;
+        assert_eq!(restored.audio.character.as_deref(), Some("robot"));
+        assert!(!restored.audio.fx_enabled);
+        assert_eq!(restored.shortcuts, custom.shortcuts);
     }
 
     #[test]

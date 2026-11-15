@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ComingSoon from "$lib/screens/soon/ComingSoon.svelte";
+  import EffectsScreen from "$lib/screens/effects/EffectsScreen.svelte";
 </script>
 
-<ComingSoon id="effects" />
+<EffectsScreen />

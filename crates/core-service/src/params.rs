@@ -100,6 +100,8 @@ pub struct ParamDescriptor {
     pub default: ParamValue,
     /// The ids of the allowed values; choices only (empty otherwise).
     pub options: Vec<String>,
+    /// Granularity of a float measured from `min` (`1.0` = whole numbers); `None` = continuous.
+    pub step: Option<f32>,
 }
 
 impl ParamDescriptor {
@@ -110,9 +112,9 @@ impl ParamDescriptor {
             (ParamKind::Float, ParamValue::Float(number)) if number.is_nan() => {
                 Err(self.invalid("the value is not a number"))
             }
-            (ParamKind::Float, ParamValue::Float(number)) => {
-                Ok(ParamValue::Float(number.clamp(self.min, self.max)))
-            }
+            (ParamKind::Float, ParamValue::Float(number)) => Ok(ParamValue::Float(
+                self.snap(number.clamp(self.min, self.max)),
+            )),
             (ParamKind::Bool, ParamValue::Bool(_)) => Ok(value.clone()),
             (ParamKind::Choice, ParamValue::Choice(option)) => {
                 if self.options.iter().any(|candidate| candidate == option) {
@@ -122,6 +124,16 @@ impl ParamDescriptor {
                 }
             }
             _ => Err(self.invalid("the value has the wrong type")),
+        }
+    }
+
+    /// Rounds `value` to the nearest step counted from `min`; continuous parameters are unchanged.
+    fn snap(&self, value: f32) -> f32 {
+        match self.step {
+            Some(step) if step > 0.0 => {
+                (self.min + ((value - self.min) / step).round() * step).clamp(self.min, self.max)
+            }
+            _ => value,
         }
     }
 
@@ -140,6 +152,10 @@ pub struct ParamValues {
     pub values: BTreeMap<String, ParamValue>,
     /// A factory id or `user:<slug>`; `None` once anything was changed by hand.
     pub preset: Option<String>,
+    /// A factory character id (including `"none"`); `None` once any `fx_*` param was edited manually.
+    pub character: Option<String>,
+    /// Master switch for all voice-FX modules; `false` bypasses FX slots without editing `fx_*.enabled`.
+    pub fx_enabled: bool,
     /// The seven reorderable module ids, first to last.
     pub chain_order: Vec<String>,
 }
@@ -201,14 +217,14 @@ impl ParamTableBuilder {
         self.group = group;
     }
 
-    /// The module's on/off switch, enabled by default.
-    pub(crate) fn enabled(&mut self, processor: ProcessorId) {
+    /// The module's on/off switch with an explicit default state.
+    pub(crate) fn enabled_with_default(&mut self, processor: ProcessorId, default: bool) {
         self.push(
             ENABLED_PARAM_NAME,
             ParamKind::Bool,
             ParamUnit::Unitless,
             (0.0, 0.0),
-            ParamValue::Bool(true),
+            ParamValue::Bool(default),
             &[],
             ParamTarget::Enabled(processor),
         );
@@ -238,6 +254,20 @@ impl ParamTableBuilder {
             &[],
             ParamTarget::Float(param.clone()),
         );
+    }
+
+    /// A float that only takes whole multiples of `step` above its minimum (band counts).
+    pub(crate) fn float_stepped(
+        &mut self,
+        name: &str,
+        unit: ParamUnit,
+        param: &FloatParam,
+        step: f32,
+    ) {
+        self.float(name, unit, param);
+        if let Some(descriptor) = self.descriptors.last_mut() {
+            descriptor.step = Some(step);
+        }
     }
 
     pub(crate) fn boolean(&mut self, name: &str, param: &BoolParam) {
@@ -306,6 +336,7 @@ impl ParamTableBuilder {
             max,
             default,
             options: options.iter().map(|option| (*option).to_owned()).collect(),
+            step: None,
         });
         self.targets.push(target);
     }
@@ -327,6 +358,7 @@ mod tests {
             max: 10.0,
             default: ParamValue::Float(0.0),
             options: Vec::new(),
+            step: None,
         }
     }
 
@@ -372,6 +404,24 @@ mod tests {
         assert!(choice.coerce(&ParamValue::Choice("a".to_owned())).is_ok());
         assert!(choice.coerce(&ParamValue::Choice("b".to_owned())).is_err());
         assert!(choice.coerce(&ParamValue::Float(0.0)).is_err());
+    }
+
+    #[test]
+    fn stepped_floats_snap_to_the_nearest_step_inside_the_range() {
+        let param = FloatParam::new(24.0, 16.0, 32.0);
+        let mut builder = ParamTableBuilder::new();
+        builder.module("m");
+        builder.float_stepped("bands", ParamUnit::Unitless, &param, 1.0);
+        let (descriptors, _) = builder.finish();
+        let descriptor = &descriptors[0];
+        assert_eq!(descriptor.step, Some(1.0));
+        let cases = [(20.4, 20.0), (20.6, 21.0), (99.0, 32.0), (-3.0, 16.0)];
+        for (sent, stored) in cases {
+            assert_eq!(
+                descriptor.coerce(&ParamValue::Float(sent)).unwrap(),
+                ParamValue::Float(stored)
+            );
+        }
     }
 
     #[test]

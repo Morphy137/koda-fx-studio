@@ -19,7 +19,8 @@
       "yellow": "Yellow",
       "green": "Green",
       "blue": "Blue",
-      "purple": "Purple"
+      "purple": "Purple",
+      "custom": "Custom"
     },
     "motion": {
       "system": "System",
@@ -150,7 +151,10 @@
       "preset_name_conflict": "A preset with that name already exists.",
       "preset_read_only": "Built-in presets cannot be changed.",
       "invalid_ui_prefs": "The interface preferences could not be stored.",
-      "backend_unavailable": "The audio engine is not connected."
+      "unknown_character": "Selected voice character does not exist.",
+      "invalid_shortcut": "Invalid or duplicate global shortcut binding.",
+      "backend_unavailable": "The audio engine is not connected.",
+      "character_read_only": "Built-in characters cannot be changed."
     },
     "notice": {
       "settings_recovered": "Your settings file was damaged. It was set aside as a backup and the defaults were loaded.",
@@ -182,7 +186,15 @@
       "deesser": "De-esser",
       "saturation": "Saturation",
       "limiter": "Limiter",
-      "output_gain": "Output gain"
+      "output_gain": "Output gain",
+      "fx_autotune": "Auto-tune",
+      "fx_pitch": "Pitch & Formant",
+      "fx_vocoder": "Vocoder",
+      "fx_ringmod": "Ring Modulator",
+      "fx_bitcrusher": "Bitcrusher",
+      "fx_radio": "Radio / Walkie",
+      "fx_delay": "Delay / Echo",
+      "fx_reverb": "Reverb"
     },
     "preset": {
       "natural": "Natural",
@@ -197,6 +209,36 @@
       "radio": "Broadcast voice: warm low end, strong presence, heavy compression, light saturation.",
       "gaming": "For noisy desks: strong noise reduction and a tight gate.",
       "warm": "Rounder and softer: low-end warmth, calmer highs, light saturation."
+    },
+    "character": {
+      "none": "Clean (Off)",
+      "chipmunk": "Chipmunk",
+      "giant": "Giant",
+      "demon": "Demon",
+      "alien": "Alien",
+      "ghost": "Ghost",
+      "robot": "Robot",
+      "child": "Child",
+      "elder": "Elder",
+      "radio": "Radio",
+      "megaphone": "Megaphone",
+      "synth": "Synth",
+      "tuned": "Tuned"
+    },
+    "character_hint": {
+      "none": "Natural voice with all voice effects bypassed.",
+      "chipmunk": "High pitch and bright formant shift.",
+      "giant": "Deep booming voice with subtle room scale.",
+      "demon": "Subharmonic voice with dark modulation and cavern reverb.",
+      "alien": "Metallic ring modulation and stereo space echo.",
+      "ghost": "Ethereal spectral presence with long cavern reverb.",
+      "robot": "Synthetic ring modulation and subtle bitcrushing.",
+      "child": "Higher natural vocal pitch and formant.",
+      "elder": "Lowered voice with gentle vintage warmth.",
+      "radio": "Band-limited walkie-talkie with drive and static.",
+      "megaphone": "Punchy bullhorn projection with outdoor echo.",
+      "synth": "Robotic vocoder voice with a touch of room.",
+      "tuned": "Hard auto-tune snapped to C major."
     },
     "param": {
       "input_gain": {
@@ -253,6 +295,54 @@
       },
       "output_gain": {
         "gain_db": "Output gain"
+      },
+      "fx_autotune": {
+        "key": "Key",
+        "scale": "Scale",
+        "speed_ms": "Speed",
+        "amount": "Amount"
+      },
+      "fx_pitch": {
+        "pitch_semitones": "Pitch",
+        "formant_semitones": "Formant"
+      },
+      "fx_vocoder": {
+        "bands": "Bands",
+        "carrier_hz": "Carrier",
+        "noise": "Noise",
+        "release_ms": "Release",
+        "mix": "Mix"
+      },
+      "fx_ringmod": {
+        "carrier_hz": "Carrier",
+        "mix": "Mix"
+      },
+      "fx_bitcrusher": {
+        "bit_depth": "Bit depth",
+        "sample_rate_hz": "Sample rate",
+        "mix": "Mix"
+      },
+      "fx_radio": {
+        "low_cut_hz": "Low cut",
+        "high_cut_hz": "High cut",
+        "drive_db": "Drive",
+        "noise_level": "Static noise",
+        "beep_level": "Roger beep",
+        "mix": "Mix"
+      },
+      "fx_delay": {
+        "time_ms": "Time",
+        "feedback": "Feedback",
+        "damping_hz": "Damping",
+        "ping_pong": "Ping-pong",
+        "mix": "Mix"
+      },
+      "fx_reverb": {
+        "size": "Size",
+        "decay_time_s": "Decay",
+        "damping": "Damping",
+        "pre_delay_ms": "Pre-delay",
+        "mix": "Mix"
       }
     },
     "option": {
@@ -271,6 +361,29 @@
         "character": {
           "symmetric": "Symmetric",
           "asymmetric": "Asymmetric"
+        }
+      },
+      "fx_autotune": {
+        "key": {
+          "c": "C",
+          "c_sharp": "C♯",
+          "d": "D",
+          "d_sharp": "D♯",
+          "e": "E",
+          "f": "F",
+          "f_sharp": "F♯",
+          "g": "G",
+          "g_sharp": "G♯",
+          "a": "A",
+          "a_sharp": "A♯",
+          "b": "B"
+        },
+        "scale": {
+          "chromatic": "Chromatic",
+          "major": "Major",
+          "natural_minor": "Natural minor",
+          "pentatonic_major": "Major pentatonic",
+          "pentatonic_minor": "Minor pentatonic"
         }
       }
     },
@@ -793,7 +906,88 @@
       "drive_db": "Drive",
       "output_db": "Trim",
       "ceiling_db": "Ceiling",
-      "q": "Q"
+      "q": "Q",
+      "fx_bitcrusher": {
+        "bit_depth": "Bit depth",
+        "sample_rate_hz": "Sample rate"
+      },
+      "fx_radio": {
+        "noise_level": "Static",
+        "beep_level": "Beep"
+      },
+      "fx_delay": {
+        "feedback": "Feedback",
+        "damping_hz": "Damping"
+      },
+      "fx_reverb": {
+        "damping": "Damping",
+        "pre_delay_ms": "Pre-delay"
+      }
+    }
+  },
+  "effects": {
+    "master": {
+      "title": "Master FX",
+      "description": "Bypass or engage all voice effects at once.",
+      "active": "Active",
+      "bypassed": "Bypassed",
+      "off_badge": "Master off",
+      "toggle_label": "Master FX switch"
+    },
+    "monitor": {
+      "on": "Monitoring on",
+      "off": "Monitoring off",
+      "hint": "Hear your voice effects in your headphones while previewing."
+    },
+    "characters": {
+      "title": "Character voices",
+      "custom": "Custom",
+      "custom_hint": "Parameters were edited manually",
+      "favorite_add": "Favorite {name}",
+      "favorite_remove": "Unfavorite {name}",
+      "user_hint": "Your saved voice",
+      "save_tile": "Save current voice",
+      "save_custom": "Save as voice…",
+      "save_title": "Save current voice",
+      "rename_title": "Rename voice",
+      "name_label": "Name",
+      "name_placeholder": "My character",
+      "name_conflict": "A voice with that name already exists.",
+      "name_invalid": "Give the voice a name.",
+      "saved": "Saved “{name}”",
+      "renamed": "Renamed to “{name}”",
+      "apply": "Apply",
+      "rename": "Rename",
+      "delete": "Delete",
+      "delete_title": "Delete “{name}”?",
+      "delete_message": "This can't be undone.",
+      "deleted": "Deleted “{name}”"
+    },
+    "modules": {
+      "title": "FX chain",
+      "master_bypassed_hint": "Master FX is bypassed. You can still inspect and edit parameters.",
+      "reset": "Reset {module}",
+      "radio_ptt": "Test roger beep",
+      "latency_warning": "Auto-tune and Pitch & Formant each add 40 ms of delay. With both on, your voice arrives about 80 ms late."
+    },
+    "shortcuts": {
+      "title": "Global shortcuts",
+      "subtitle": "Trigger voice effects from anywhere on your PC.",
+      "unbound": "Unbound",
+      "record": "Record",
+      "recording": "Press keys…",
+      "recording_hint": "Press shortcut, Backspace/Delete to clear, Esc to cancel",
+      "record_label": "Record shortcut for {action}",
+      "clear": "Clear",
+      "clear_label": "Clear shortcut for {action}",
+      "reset": "Reset to defaults",
+      "warning_label": "Shortcut warning",
+      "actions": {
+        "next_character": "Next voice character",
+        "prev_character": "Previous voice character",
+        "toggle_fx": "Toggle voice FX",
+        "hold_fx": "Hold to enable voice FX (PTT)"
+      }
     }
   }
 }
