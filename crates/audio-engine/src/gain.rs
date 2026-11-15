@@ -27,14 +27,34 @@ impl SmoothedGain {
     }
 
     /// Multiplies `block` by the gain while moving it towards `target`.
+    #[cfg(test)]
     pub fn apply(&mut self, block: &mut [f32], target: f32) {
         for sample in block {
-            self.current += (target - self.current) * self.coefficient;
-            if (target - self.current).abs() < GAIN_SNAP_THRESHOLD {
-                self.current = target;
-            }
-            *sample *= self.current;
+            *sample *= self.advance(target);
         }
+    }
+
+    /// Multiplies both channels of `block` by the gain while moving it towards `target`.
+    pub fn apply_stereo(&mut self, block: &mut [[f32; 2]], target: f32) {
+        for frame in block {
+            let gain = self.advance(target);
+            frame[0] *= gain;
+            frame[1] *= gain;
+        }
+    }
+
+    /// Moves the gain one sample towards `target` and returns it.
+    pub fn advance(&mut self, target: f32) -> f32 {
+        self.current += (target - self.current) * self.coefficient;
+        if (target - self.current).abs() < GAIN_SNAP_THRESHOLD {
+            self.current = target;
+        }
+        self.current
+    }
+
+    /// Sets the gain at once, without a ramp.
+    pub fn jump_to(&mut self, value: f32) {
+        self.current = value;
     }
 
     /// True when the gain is exactly zero.

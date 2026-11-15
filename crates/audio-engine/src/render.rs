@@ -6,33 +6,33 @@
 //! Real-time rules for everything reachable from [`RenderLoop::service`]: no allocation, no
 //! locks, no logging, no panics.
 
-use crate::convert::{bytes_per_frame, write_mono_as_frames};
+use crate::convert::{bytes_per_frame, write_stereo_as_frames};
 use crate::drift::writable_frames;
 use crate::status::SampleFormat;
 use crate::streams::OpenedRender;
 use crate::sys::{RenderPacket, WaitOutcome};
 
-/// Produces mono audio for an output device.
-pub trait MonoSource {
+/// Produces stereo audio for an output device.
+pub trait StereoSource {
     /// Fills `out`; returns false when the block is silence (the packet is then flagged silent).
-    fn fill(&mut self, out: &mut [f32]) -> bool;
+    fn fill(&mut self, out: &mut [[f32; 2]]) -> bool;
 }
 
 pub struct RenderLoop {
     opened: OpenedRender,
-    scratch: Vec<f32>,
+    scratch: Vec<[f32; 2]>,
     format: SampleFormat,
     channels: usize,
     bytes_per_frame: usize,
 }
 
 impl RenderLoop {
-    /// Preallocates the mono scratch buffer: one whole device buffer.
+    /// Preallocates the stereo scratch buffer: one whole device buffer.
     pub fn new(opened: OpenedRender) -> Self {
         let format = opened.info.sample_format;
         let channels = usize::from(opened.info.channels);
         Self {
-            scratch: vec![0.0; opened.info.buffer_frames as usize],
+            scratch: vec![[0.0; 2]; opened.info.buffer_frames as usize],
             bytes_per_frame: bytes_per_frame(format, channels),
             format,
             channels,
@@ -75,25 +75,25 @@ impl RenderLoop {
     }
 
     /// Writes as many frames as the device wants after one buffer event.
-    pub fn service(&mut self, source: &mut impl MonoSource) -> windows::core::Result<()> {
+    pub fn service(&mut self, source: &mut impl StereoSource) -> windows::core::Result<()> {
         let frames = self.frames_to_write()?;
         if frames == 0 {
             return Ok(());
         }
         let mut packet = RenderPacket::acquire(&self.opened.service, frames)?;
-        let Some(mono) = self.scratch.get_mut(..frames as usize) else {
+        let Some(stereo) = self.scratch.get_mut(..frames as usize) else {
             packet.mark_silent();
             packet.bytes_mut(self.bytes_per_frame).fill(0);
             return Ok(());
         };
-        if !source.fill(mono) {
-            mono.fill(0.0);
+        if !source.fill(stereo) {
+            stereo.fill([0.0; 2]);
             packet.mark_silent();
         }
-        write_mono_as_frames(
+        write_stereo_as_frames(
             self.format,
             self.channels,
-            mono,
+            stereo,
             packet.bytes_mut(self.bytes_per_frame),
         );
         Ok(())

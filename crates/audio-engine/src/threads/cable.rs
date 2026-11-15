@@ -1,4 +1,5 @@
-//! Cable thread: plays the processed voice into the virtual cable (exclusive when possible).
+//! Cable thread: plays the processed voice and the post-chain mix into the virtual cable
+//! (exclusive when possible).
 
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -13,7 +14,7 @@ use crate::devices::DeviceInfo;
 use crate::drift::{CABLE_FILL_MARGIN_MS, DriftCompensator, DriftSettings};
 use crate::error::{EngineError, Result, hresult_bits};
 use crate::format::ENGINE_SAMPLE_RATE;
-use crate::render::{MonoSource, RenderLoop};
+use crate::render::{RenderLoop, StereoSource};
 use crate::shared::SharedState;
 use crate::signals::StreamSignals;
 use crate::status::StreamRole;
@@ -27,14 +28,14 @@ pub struct CableArgs {
     pub shared: Arc<SharedState>,
     pub signals: Arc<StreamSignals>,
     pub endpoint: DeviceInfo,
-    pub ring: Consumer<f32>,
+    pub ring: Consumer<[f32; 2]>,
     pub setup: SetupSender,
 }
 
 /// The cable thread. Joining it returns the ring, so the cable path can restart on its own
 /// while the capture thread keeps producing.
 pub struct CableThread {
-    pub handle: JoinHandle<Consumer<f32>>,
+    pub handle: JoinHandle<Consumer<[f32; 2]>>,
     pub signals: Arc<StreamSignals>,
 }
 
@@ -47,7 +48,7 @@ pub fn spawn(args: CableArgs) -> Result<CableThread> {
     Ok(CableThread { handle, signals })
 }
 
-fn thread_main(args: CableArgs) -> Consumer<f32> {
+fn thread_main(args: CableArgs) -> Consumer<[f32; 2]> {
     let _exit = ExitGuard::new(Arc::clone(&args.signals), StreamRole::Cable);
     let setup = args.setup.clone();
     match CableWorker::prepare(args) {
@@ -63,12 +64,12 @@ fn thread_main(args: CableArgs) -> Consumer<f32> {
 
 /// Reads the cable ring through the drift compensator.
 struct CableSource {
-    compensator: DriftCompensator,
+    compensator: DriftCompensator<[f32; 2]>,
     shared: Arc<SharedState>,
 }
 
-impl MonoSource for CableSource {
-    fn fill(&mut self, out: &mut [f32]) -> bool {
+impl StereoSource for CableSource {
+    fn fill(&mut self, out: &mut [[f32; 2]]) -> bool {
         let report = self.compensator.pull(out);
         self.shared
             .cable
@@ -87,7 +88,7 @@ struct CableWorker {
 }
 
 impl CableWorker {
-    fn prepare(args: CableArgs) -> std::result::Result<Self, SetupFailure<Consumer<f32>>> {
+    fn prepare(args: CableArgs) -> std::result::Result<Self, SetupFailure<Consumer<[f32; 2]>>> {
         let CableArgs {
             shared,
             signals,
@@ -136,7 +137,7 @@ impl CableWorker {
     }
 
     /// Runs until stopped and returns the ring.
-    fn run(mut self) -> Consumer<f32> {
+    fn run(mut self) -> Consumer<[f32; 2]> {
         if wait_for_start_gate(&self.signals) {
             self.stream_until_stopped();
         }

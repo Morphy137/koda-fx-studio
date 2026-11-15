@@ -1,4 +1,4 @@
-//! Real-time safe conversion of `f32` audio into the interleaved byte layout of a device.
+//! Real-time safe conversion of stereo `f32` audio into the interleaved byte layout of a device.
 
 use crate::status::SampleFormat;
 
@@ -44,37 +44,16 @@ pub fn bytes_per_frame(format: SampleFormat, channels: usize) -> usize {
     format.bytes_per_sample() * channels
 }
 
-/// Encodes left/right frames for a two-channel device, padding unused bytes with silence.
-/// Returns the number of complete frames written; never allocates or locks.
-pub fn write_stereo_frames(
-    format: SampleFormat,
-    stereo: &[[f32; 2]],
-    destination: &mut [u8],
-) -> usize {
-    let sample_bytes = format.bytes_per_sample();
-    let frame_bytes = sample_bytes * 2;
-    let mut frames = 0;
-    for (samples, frame) in stereo.iter().zip(destination.chunks_exact_mut(frame_bytes)) {
-        for (&sample, slot) in samples.iter().zip(frame.chunks_exact_mut(sample_bytes)) {
-            let encoded = encode_sample(format, sample);
-            slot.copy_from_slice(&encoded[..sample_bytes]);
-        }
-        frames += 1;
-    }
-    if let Some(tail) = destination.get_mut(frames * frame_bytes..) {
-        tail.fill(0);
-    }
-    frames
-}
-
-/// Writes `mono` into `destination` as interleaved frames, repeating the sample on every channel.
+/// Writes stereo frames into `destination` as interleaved device frames.
 ///
-/// Returns the number of frames written. Bytes of `destination` beyond the written frames are
-/// zeroed (silence in every supported format). Never allocates and never panics.
-pub fn write_mono_as_frames(
+/// Channel 0 carries the left sample and channel 1 the right one; a mono device gets their mean
+/// (identical channels survive bit for bit) and any further channel the mean too. Returns the
+/// number of frames written. Bytes of `destination` beyond the written frames are zeroed
+/// (silence in every supported format). Never allocates and never panics.
+pub fn write_stereo_as_frames(
     format: SampleFormat,
     channels: usize,
-    mono: &[f32],
+    stereo: &[[f32; 2]],
     destination: &mut [u8],
 ) -> usize {
     let sample_bytes = format.bytes_per_sample();
@@ -85,19 +64,21 @@ pub fn write_mono_as_frames(
     }
 
     let mut frames = 0;
-    let mut frame_slots = destination.chunks_exact_mut(frame_bytes);
-    for (&sample, frame) in mono.iter().zip(&mut frame_slots) {
-        let encoded = encode_sample(format, sample);
-        for channel_slot in frame.chunks_exact_mut(sample_bytes) {
-            channel_slot.copy_from_slice(&encoded[..sample_bytes]);
+    for (&[left, right], frame) in stereo.iter().zip(destination.chunks_exact_mut(frame_bytes)) {
+        let mean = (left + right) * 0.5;
+        for (channel, slot) in frame.chunks_exact_mut(sample_bytes).enumerate() {
+            let sample = match (channels, channel) {
+                (1, _) => mean,
+                (_, 0) => left,
+                (_, 1) => right,
+                _ => mean,
+            };
+            let encoded = encode_sample(format, sample);
+            slot.copy_from_slice(&encoded[..sample_bytes]);
         }
         frames += 1;
     }
-    for frame in frame_slots {
-        frame.fill(0);
-    }
-    let written_bytes = frames * frame_bytes;
-    if let Some(tail) = destination.get_mut(written_bytes..) {
+    if let Some(tail) = destination.get_mut(frames * frame_bytes..) {
         tail.fill(0);
     }
     frames
@@ -110,8 +91,9 @@ mod tests {
     #[test]
     fn stereo_pcm24_preserves_distinct_channels_and_zeros_tail() {
         let mut bytes = [0xAA; 13];
-        let frames = write_stereo_frames(
+        let frames = write_stereo_as_frames(
             SampleFormat::Pcm24Packed,
+            2,
             &[[1.0, -1.0], [0.0, 0.5]],
             &mut bytes,
         );
@@ -145,9 +127,14 @@ mod tests {
     }
 
     #[test]
-    fn mono_is_duplicated_on_both_channels_in_pcm16() {
+    fn identical_channels_are_written_unchanged_in_pcm16() {
         let mut bytes = [0xAAu8; 8];
-        let frames = write_mono_as_frames(SampleFormat::Pcm16, 2, &[1.0, -1.0], &mut bytes);
+        let frames = write_stereo_as_frames(
+            SampleFormat::Pcm16,
+            2,
+            &[[1.0, 1.0], [-1.0, -1.0]],
+            &mut bytes,
+        );
         assert_eq!(frames, 2);
         let positive = 32_767i16.to_le_bytes();
         let negative = (-32_767i16).to_le_bytes();
@@ -169,28 +156,57 @@ mod tests {
     #[test]
     fn pcm24_packed_uses_three_bytes_per_sample() {
         let mut bytes = [0u8; 6];
-        write_mono_as_frames(SampleFormat::Pcm24Packed, 2, &[1.0], &mut bytes);
+        write_stereo_as_frames(SampleFormat::Pcm24Packed, 2, &[[1.0, 1.0]], &mut bytes);
         // 8_388_607 = 0x7FFFFF little endian.
         assert_eq!(bytes, [0xFF, 0xFF, 0x7F, 0xFF, 0xFF, 0x7F]);
 
         let mut negative = [0u8; 3];
-        write_mono_as_frames(SampleFormat::Pcm24Packed, 1, &[-1.0], &mut negative);
+        write_stereo_as_frames(SampleFormat::Pcm24Packed, 1, &[[-1.0, -1.0]], &mut negative);
         // -8_388_607 = 0xFF800001 as i32, low three bytes 0x800001.
         assert_eq!(negative, [0x01, 0x00, 0x80]);
     }
 
     #[test]
-    fn float_output_is_clamped() {
+    fn a_mono_device_gets_the_mean_of_both_channels() {
         let mut bytes = [0u8; 8];
-        write_mono_as_frames(SampleFormat::Float32, 1, &[3.0, f32::NAN], &mut bytes);
+        write_stereo_as_frames(
+            SampleFormat::Float32,
+            1,
+            &[[1.0, 0.0], [0.25, 0.25]],
+            &mut bytes,
+        );
+        assert_eq!(&bytes[..4], &0.5f32.to_le_bytes());
+        assert_eq!(&bytes[4..], &0.25f32.to_le_bytes());
+    }
+
+    #[test]
+    fn extra_channels_of_a_wide_device_carry_the_mean() {
+        let mut bytes = [0u8; 12];
+        write_stereo_as_frames(SampleFormat::Float32, 3, &[[1.0, 0.0]], &mut bytes);
         assert_eq!(&bytes[..4], &1.0f32.to_le_bytes());
-        assert_eq!(&bytes[4..], &0.0f32.to_le_bytes());
+        assert_eq!(&bytes[4..8], &0.0f32.to_le_bytes());
+        assert_eq!(&bytes[8..], &0.5f32.to_le_bytes());
+    }
+
+    #[test]
+    fn float_output_is_clamped_and_sanitised_per_channel() {
+        let mut bytes = [0u8; 16];
+        write_stereo_as_frames(
+            SampleFormat::Float32,
+            2,
+            &[[3.0, f32::NAN], [-9.0, 0.5]],
+            &mut bytes,
+        );
+        assert_eq!(&bytes[..4], &1.0f32.to_le_bytes());
+        assert_eq!(&bytes[4..8], &0.0f32.to_le_bytes());
+        assert_eq!(&bytes[8..12], &(-1.0f32).to_le_bytes());
+        assert_eq!(&bytes[12..], &0.5f32.to_le_bytes());
     }
 
     #[test]
     fn missing_input_is_padded_with_silence() {
         let mut bytes = [0xFFu8; 12];
-        let frames = write_mono_as_frames(SampleFormat::Pcm16, 2, &[1.0], &mut bytes);
+        let frames = write_stereo_as_frames(SampleFormat::Pcm16, 2, &[[1.0, 1.0]], &mut bytes);
         assert_eq!(frames, 1);
         assert!(bytes[4..].iter().all(|byte| *byte == 0));
     }
@@ -198,7 +214,12 @@ mod tests {
     #[test]
     fn extra_input_is_ignored() {
         let mut bytes = [0u8; 4];
-        let frames = write_mono_as_frames(SampleFormat::Pcm16, 2, &[0.5, 0.5, 0.5], &mut bytes);
+        let frames = write_stereo_as_frames(
+            SampleFormat::Pcm16,
+            2,
+            &[[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]],
+            &mut bytes,
+        );
         assert_eq!(frames, 1);
     }
 
@@ -206,7 +227,7 @@ mod tests {
     fn zero_channels_writes_silence() {
         let mut bytes = [0xFFu8; 4];
         assert_eq!(
-            write_mono_as_frames(SampleFormat::Pcm16, 0, &[1.0], &mut bytes),
+            write_stereo_as_frames(SampleFormat::Pcm16, 0, &[[1.0, 1.0]], &mut bytes),
             0
         );
         assert_eq!(bytes, [0; 4]);

@@ -13,6 +13,7 @@ use crate::devices::DeviceInfo;
 use crate::error::{EngineError, Result};
 use crate::events::EngineEvent;
 use crate::plan::plan_devices;
+use crate::post_chain::{PostChainConfig, PostChainSource};
 use crate::published::{Published, status_snapshot};
 use crate::shared::SharedState;
 use crate::status::{EngineState, EngineStatus, MonitorUnavailableReason, StreamRole};
@@ -41,6 +42,17 @@ impl Engine {
     /// there. Likewise, once running, a lost or changed device never ends the engine: it
     /// reconnects, keeping `processor` (and its parameters) for every new session.
     pub fn start(config: EngineConfig, processor: Box<dyn Processor>) -> Result<Self> {
+        Self::start_with_source(config, processor, None)
+    }
+
+    /// Like [`Engine::start`], with an extra stereo `source` mixed after the voice chain into
+    /// the cable and the monitor (see [`PostChainSource`]). The source lives as long as the
+    /// engine and survives reconnections.
+    pub fn start_with_source(
+        config: EngineConfig,
+        processor: Box<dyn Processor>,
+        source: Option<Box<dyn PostChainSource>>,
+    ) -> Result<Self> {
         config.validate()?;
         reject_explicit_monitor_on_cable(&config, &list_devices()?)?;
 
@@ -48,6 +60,9 @@ impl Engine {
             config.monitor_enabled,
             config.monitor_gain_db,
         ));
+        if let Some(source) = source {
+            shared.post_source.put(source);
+        }
         let published = Arc::new(Published::default());
         let (event_sender, events) = mpsc::channel();
         let (wake_sender, wake_receiver) = mpsc::channel();
@@ -92,6 +107,19 @@ impl Engine {
     /// Sets the monitor gain, clamped to the accepted range.
     pub fn set_monitor_gain_db(&self, gain_db: f32) {
         self.shared.set_monitor_gain_db(gain_db);
+    }
+
+    /// Sets the gains, monitoring and ducking of the post-chain source. Values are clamped to
+    /// their ranges. Turning source monitoring on opens the monitor stream even while voice
+    /// monitoring is off (the voice is then not heard in it).
+    pub fn set_post_chain_config(&self, config: PostChainConfig) {
+        self.shared.set_post_chain_config(config);
+        let _ = self.wake.send(Wake::MonitorToggled);
+    }
+
+    /// The post-chain settings in force (after clamping).
+    pub fn post_chain_config(&self) -> PostChainConfig {
+        self.shared.post_chain_config()
     }
 
     /// Events from the supervisor; poll with `try_recv` or `recv_timeout`.

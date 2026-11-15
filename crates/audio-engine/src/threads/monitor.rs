@@ -1,7 +1,9 @@
-//! Monitor thread: plays the processed voice to the monitoring device (shared mode).
+//! Monitor thread: plays the processed voice and the post-chain source to the monitoring device
+//! (shared mode).
 //!
-//! The stream is opened only while monitoring is enabled and released again after the gain has
-//! faded to silence, so nothing is rendered to the monitoring device while monitoring is off.
+//! The stream is opened only while voice or source monitoring is enabled and released again
+//! after the gain has faded to silence, so nothing is rendered to the monitoring device while
+//! both are off.
 //! Opening and closing happen between streams (setup phase); the loop that services the device
 //! never allocates, locks or logs.
 
@@ -21,7 +23,7 @@ use crate::drift::{DriftCompensator, DriftSettings, MONITOR_FILL_MARGIN_MS};
 use crate::error::{EngineError, Result, hresult_bits};
 use crate::format::ENGINE_SAMPLE_RATE;
 use crate::gain::SmoothedGain;
-use crate::render::{MonoSource, RenderLoop};
+use crate::render::{RenderLoop, StereoSource};
 use crate::shared::SharedState;
 use crate::signals::StreamSignals;
 use crate::status::StreamRole;
@@ -30,6 +32,8 @@ use crate::sys::{WaitOutcome, create_enumerator};
 
 /// How often the idle thread checks whether monitoring was switched on.
 const IDLE_POLL: Duration = Duration::from_millis(50);
+/// Gain of the open monitor stream (the real gains are applied before the ring).
+const UNITY_GAIN: f32 = 1.0;
 /// Fill level used until the capture period is known (replaced when a stream starts).
 const PLACEHOLDER_FILL_FRAMES: usize = 1;
 
@@ -37,14 +41,14 @@ pub struct MonitorArgs {
     pub shared: Arc<SharedState>,
     pub signals: Arc<StreamSignals>,
     pub endpoint: DeviceInfo,
-    pub ring: Consumer<f32>,
+    pub ring: Consumer<[f32; 2]>,
     pub setup: SetupSender,
 }
 
 /// The monitor thread. Joining it returns the ring so the monitor path can restart (on the same
 /// or another device) without touching the capture thread that feeds it.
 pub struct MonitorThread {
-    pub handle: JoinHandle<Consumer<f32>>,
+    pub handle: JoinHandle<Consumer<[f32; 2]>>,
     pub signals: Arc<StreamSignals>,
 }
 
@@ -57,7 +61,7 @@ pub fn spawn(args: MonitorArgs) -> Result<MonitorThread> {
     Ok(MonitorThread { handle, signals })
 }
 
-fn thread_main(args: MonitorArgs) -> Consumer<f32> {
+fn thread_main(args: MonitorArgs) -> Consumer<[f32; 2]> {
     let _exit = ExitGuard::new(Arc::clone(&args.signals), StreamRole::Monitor);
     let setup = args.setup.clone();
     match MonitorWorker::prepare(args) {
@@ -71,9 +75,11 @@ fn thread_main(args: MonitorArgs) -> Consumer<f32> {
     }
 }
 
-/// Reads the monitor ring, applies the smoothed monitor gain and handles the on/off lifecycle.
+/// Reads the monitor ring and handles the on/off lifecycle. The voice and source gains are
+/// already in the ring (see the post-chain mix); the smoothed gain here only fades the whole
+/// stream in and out so opening and closing it never clicks.
 struct MonitorSource {
-    compensator: DriftCompensator,
+    compensator: DriftCompensator<[f32; 2]>,
     gain: SmoothedGain,
     shared: Arc<SharedState>,
 }
@@ -81,7 +87,7 @@ struct MonitorSource {
 impl MonitorSource {
     /// True once monitoring is off and the fade-out has reached silence.
     fn ready_to_close(&self) -> bool {
-        !self.shared.monitor_enabled() && self.gain.is_silent()
+        !self.shared.monitor_needed() && self.gain.is_silent()
     }
 
     /// Returns to the idle state: nothing queued, capture stops feeding the ring.
@@ -93,9 +99,9 @@ impl MonitorSource {
     }
 }
 
-impl MonoSource for MonitorSource {
-    fn fill(&mut self, out: &mut [f32]) -> bool {
-        let enabled = self.shared.monitor_enabled();
+impl StereoSource for MonitorSource {
+    fn fill(&mut self, out: &mut [[f32; 2]]) -> bool {
+        let enabled = self.shared.monitor_needed();
         if !enabled && self.gain.is_silent() {
             self.compensator.flush();
             self.shared.set_monitor_feed(false);
@@ -111,12 +117,8 @@ impl MonoSource for MonitorSource {
         if !report.audible {
             return false;
         }
-        let target = if enabled {
-            self.shared.monitor_gain_linear()
-        } else {
-            0.0
-        };
-        self.gain.apply(out, target);
+        let target = if enabled { UNITY_GAIN } else { 0.0 };
+        self.gain.apply_stereo(out, target);
         if report.underrun_frames > 0 {
             // Fade back in after the re-priming instead of jumping to the old gain.
             self.gain.reset_to_silence();
@@ -140,7 +142,7 @@ struct MonitorWorker {
 impl MonitorWorker {
     /// Opens the stream right away only if monitoring is already enabled; otherwise the thread
     /// idles without touching the device.
-    fn prepare(args: MonitorArgs) -> std::result::Result<Self, SetupFailure<Consumer<f32>>> {
+    fn prepare(args: MonitorArgs) -> std::result::Result<Self, SetupFailure<Consumer<[f32; 2]>>> {
         let MonitorArgs {
             shared,
             signals,
@@ -176,7 +178,7 @@ impl MonitorWorker {
             signals,
             _realtime: realtime,
         };
-        if worker.shared.monitor_enabled() {
+        if worker.shared.monitor_needed() {
             match worker.open_stream() {
                 Ok(render) => worker.pending = Some(render),
                 Err(error) => {
@@ -201,7 +203,7 @@ impl MonitorWorker {
     }
 
     /// Runs until stopped and returns the ring.
-    fn run(mut self) -> Consumer<f32> {
+    fn run(mut self) -> Consumer<[f32; 2]> {
         if wait_for_start_gate(&self.signals) {
             self.serve_until_stopped();
         }
@@ -223,7 +225,7 @@ impl MonitorWorker {
 
     /// Idles until monitoring is switched on, then opens the stream. `None` means "check again".
     fn open_when_enabled(&self) -> Option<RenderLoop> {
-        if !self.shared.monitor_enabled() {
+        if !self.shared.monitor_needed() {
             thread::park_timeout(IDLE_POLL);
             return None;
         }

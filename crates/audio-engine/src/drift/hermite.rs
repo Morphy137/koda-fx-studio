@@ -1,7 +1,10 @@
 //! 4-point, 3rd-order Hermite (Catmull-Rom) fractional resampler.
 //!
-//! The resampler reads one input sample at a time through a closure, so it works on top of a
-//! lock-free ring without any intermediate allocation.
+//! The resampler reads one input frame at a time through a closure, so it works on top of a
+//! lock-free ring without any intermediate allocation. It is generic over [`Frame`], so a stereo
+//! ring is resampled with one shared read position and phase (the channels cannot drift apart).
+
+use super::frame::Frame;
 
 /// Number of input samples the interpolator looks at.
 pub const HISTORY_LEN: usize = 4;
@@ -18,27 +21,27 @@ pub fn interpolate(history: &[f32; HISTORY_LEN], fraction: f32) -> f32 {
 /// Variable-rate reader: produces one output sample per call while consuming `ratio` input
 /// samples on average (`ratio > 1` reads faster than it writes).
 #[derive(Debug, Clone)]
-pub struct HermiteResampler {
-    history: [f32; HISTORY_LEN],
+pub struct HermiteResampler<F: Frame = f32> {
+    history: [F; HISTORY_LEN],
     phase: f64,
 }
 
-impl Default for HermiteResampler {
+impl<F: Frame> Default for HermiteResampler<F> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl HermiteResampler {
+impl<F: Frame> HermiteResampler<F> {
     pub fn new() -> Self {
         Self {
-            history: [0.0; HISTORY_LEN],
+            history: [F::SILENCE; HISTORY_LEN],
             phase: 0.0,
         }
     }
 
-    /// Loads the four-sample window from `pull`; returns false if the source ran dry.
-    pub fn preload(&mut self, mut pull: impl FnMut() -> Option<f32>) -> bool {
+    /// Loads the four-frame window from `pull`; returns false if the source ran dry.
+    pub fn preload(&mut self, mut pull: impl FnMut() -> Option<F>) -> bool {
         for slot in &mut self.history {
             match pull() {
                 Some(sample) => *slot = sample,
@@ -49,13 +52,9 @@ impl HermiteResampler {
         true
     }
 
-    /// Produces the next output sample, pulling input samples as the read position advances.
-    /// Returns `None` when the source cannot supply a needed sample (an underrun).
-    pub fn next_sample(
-        &mut self,
-        ratio: f64,
-        mut pull: impl FnMut() -> Option<f32>,
-    ) -> Option<f32> {
+    /// Produces the next output frame, pulling input frames as the read position advances.
+    /// Returns `None` when the source cannot supply a needed frame (an underrun).
+    pub fn next_sample(&mut self, ratio: f64, mut pull: impl FnMut() -> Option<F>) -> Option<F> {
         self.phase += ratio;
         while self.phase >= 1.0 {
             let sample = pull()?;
@@ -63,7 +62,7 @@ impl HermiteResampler {
             self.history[HISTORY_LEN - 1] = sample;
             self.phase -= 1.0;
         }
-        Some(interpolate(&self.history, self.phase as f32))
+        Some(F::interpolate(&self.history, self.phase as f32))
     }
 }
 

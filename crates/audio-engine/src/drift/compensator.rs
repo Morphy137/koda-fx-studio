@@ -6,6 +6,7 @@ use super::controller::{
     FILL_FILTER_TIME_CONSTANT_S, FillFilter, LOOP_DAMPING, LOOP_NATURAL_FREQUENCY_RAD_PER_S,
     MAX_RATIO_DEVIATION, PiController, PiGains,
 };
+use super::frame::Frame;
 use super::hermite::HermiteResampler;
 use super::policy::max_fill_frames;
 
@@ -62,14 +63,14 @@ impl PullReport {
     }
 }
 
-/// Reads mono samples from the ring at a steered rate.
+/// Reads frames (mono samples or stereo frames) from the ring at a steered rate.
 ///
 /// Playback starts only once the ring holds the target fill (anything above it is discarded as
 /// start-up backlog) and restarts the same way after an underrun. Everything here is
 /// allocation-free and lock-free after construction.
-pub struct DriftCompensator {
-    consumer: Consumer<f32>,
-    resampler: HermiteResampler,
+pub struct DriftCompensator<F: Frame = f32> {
+    consumer: Consumer<F>,
+    resampler: HermiteResampler<F>,
     controller: PiController,
     fill_filter: FillFilter,
     settings: DriftSettings,
@@ -77,8 +78,8 @@ pub struct DriftCompensator {
     primed: bool,
 }
 
-impl DriftCompensator {
-    pub fn new(consumer: Consumer<f32>, settings: DriftSettings) -> Self {
+impl<F: Frame> DriftCompensator<F> {
+    pub fn new(consumer: Consumer<F>, settings: DriftSettings) -> Self {
         let gains = PiGains::for_loop(
             settings.sample_rate,
             LOOP_NATURAL_FREQUENCY_RAD_PER_S,
@@ -109,7 +110,7 @@ impl DriftCompensator {
     }
 
     /// Gives the ring back, with whatever is still queued, so a later stream can reuse it.
-    pub fn into_consumer(self) -> Consumer<f32> {
+    pub fn into_consumer(self) -> Consumer<F> {
         self.consumer
     }
 
@@ -131,13 +132,13 @@ impl DriftCompensator {
     }
 
     /// Fills `out` with resampled audio, or with silence while priming.
-    pub fn pull(&mut self, out: &mut [f32]) -> PullReport {
+    pub fn pull(&mut self, out: &mut [F]) -> PullReport {
         let mut report = PullReport::priming();
         if !self.primed {
             let startup_discarded = match self.try_prime() {
                 Some(discarded) => discarded,
                 None => {
-                    out.fill(0.0);
+                    out.fill(F::SILENCE);
                     return report;
                 }
             };
@@ -194,7 +195,7 @@ impl DriftCompensator {
     }
 
     /// Resamples into `out`; returns the number of frames silenced by an underrun.
-    fn render(&mut self, out: &mut [f32], ratio: f64) -> usize {
+    fn render(&mut self, out: &mut [F], ratio: f64) -> usize {
         let consumer = &mut self.consumer;
         let mut starved_from = None;
         for (index, slot) in out.iter_mut().enumerate() {
@@ -210,7 +211,7 @@ impl DriftCompensator {
             return 0;
         };
         let silenced = out.get_mut(first_missing..).unwrap_or_default();
-        silenced.fill(0.0);
+        silenced.fill(F::SILENCE);
         silenced.len()
     }
 
@@ -511,5 +512,72 @@ mod tests {
         for phase in PULL_PHASES_S {
             assert_stable(0.0, phase);
         }
+    }
+
+    #[test]
+    fn a_stereo_ring_keeps_the_channels_aligned_through_fractional_resampling() {
+        let (mut producer, consumer) = RingBuffer::<[f32; 2]>::new(2_048);
+        for n in 0..1_024 {
+            let left = ((n as f32) * 0.07).sin();
+            assert!(producer.push([left, -0.5 * left]).is_ok());
+        }
+        let mut compensator =
+            DriftCompensator::<[f32; 2]>::new(consumer, DriftSettings::new(48_000, 256, 512));
+        let mut out = [[0.0f32; 2]; 73];
+        let mut fractional = false;
+        let mut audible_frames = 0;
+        for _ in 0..5 {
+            let report = compensator.pull(&mut out);
+            assert!(report.audible);
+            fractional |= (report.ratio - 1.0).abs() > 1e-9;
+            for [left, right] in out {
+                assert!((right + 0.5 * left).abs() < 1e-5);
+                audible_frames += usize::from(left.abs() > 0.1);
+            }
+        }
+        assert!(fractional && audible_frames > 0);
+    }
+
+    #[test]
+    fn a_stereo_ring_gives_exactly_the_mono_result_on_each_channel() {
+        let input: Vec<f32> = (0..2_000)
+            .map(|n| ((n * 37) % 101) as f32 / 101.0 - 0.5)
+            .collect();
+        let (mut mono_producer, mono_consumer) = RingBuffer::<f32>::new(4_096);
+        let (mut stereo_producer, stereo_consumer) = RingBuffer::<[f32; 2]>::new(4_096);
+        for &sample in &input {
+            assert!(mono_producer.push(sample).is_ok());
+            assert!(stereo_producer.push([sample, sample]).is_ok());
+        }
+        let settings = DriftSettings::new(48_000, 300, 400);
+        let mut mono = DriftCompensator::new(mono_consumer, settings);
+        let mut stereo = DriftCompensator::<[f32; 2]>::new(stereo_consumer, settings);
+        let mut mono_out = [0.0f32; 128];
+        let mut stereo_out = [[0.0f32; 2]; 128];
+        for _ in 0..6 {
+            mono.pull(&mut mono_out);
+            stereo.pull(&mut stereo_out);
+            for (sample, frame) in mono_out.iter().zip(stereo_out) {
+                assert_eq!(sample.to_bits(), frame[0].to_bits());
+                assert_eq!(sample.to_bits(), frame[1].to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn a_stereo_underrun_silences_whole_frames_and_reprimes() {
+        let (mut producer, consumer) = RingBuffer::<[f32; 2]>::new(128);
+        let mut compensator =
+            DriftCompensator::<[f32; 2]>::new(consumer, DriftSettings::new(48_000, 8, 16));
+        let mut out = [[1.0f32; 2]; 32];
+        assert!(!compensator.pull(&mut out).audible);
+        assert!(out.iter().all(|frame| *frame == [0.0, 0.0]));
+        for _ in 0..16 {
+            assert!(producer.push([0.25, -0.75]).is_ok());
+        }
+        let report = compensator.pull(&mut out);
+        assert!(report.just_primed && report.underrun_frames > 0);
+        assert!(!compensator.is_primed());
+        assert!(out.iter().all(|f| *f == [0.0, 0.0] || *f == [0.25, -0.75]));
     }
 }

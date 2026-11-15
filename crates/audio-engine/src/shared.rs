@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use crate::config::{clamp_monitor_gain_db, db_to_linear};
 use crate::drift::PullReport;
 use crate::meter::AtomicMeter;
+use crate::post_chain::{DuckSettings, PostChainConfig, PostMixSettings, PostSourceSlot};
 use crate::status::{EngineState, PathStatus};
 
 /// Counters and gauges of one output path, written by that path's thread.
@@ -77,6 +78,16 @@ pub struct SharedState {
     monitor_gain_db_bits: AtomicU32,
     monitor_gain_linear_bits: AtomicU32,
 
+    post_monitor_enabled: AtomicBool,
+    post_cable_gain_bits: AtomicU32,
+    post_monitor_gain_bits: AtomicU32,
+    duck_enabled: AtomicBool,
+    duck_depth_db_bits: AtomicU32,
+    duck_attack_ms_bits: AtomicU32,
+    duck_release_ms_bits: AtomicU32,
+    /// The external post-chain source while no capture thread owns it.
+    pub post_source: PostSourceSlot,
+
     hardware_muted: AtomicBool,
     capture_period_frames: AtomicU32,
     processor_latency_frames: AtomicU32,
@@ -100,6 +111,14 @@ impl SharedState {
             monitor_stream_open: AtomicBool::new(false),
             monitor_gain_db_bits: AtomicU32::new(0),
             monitor_gain_linear_bits: AtomicU32::new(0),
+            post_monitor_enabled: AtomicBool::new(false),
+            post_cable_gain_bits: AtomicU32::new(0),
+            post_monitor_gain_bits: AtomicU32::new(0),
+            duck_enabled: AtomicBool::new(false),
+            duck_depth_db_bits: AtomicU32::new(0),
+            duck_attack_ms_bits: AtomicU32::new(0),
+            duck_release_ms_bits: AtomicU32::new(0),
+            post_source: PostSourceSlot::default(),
             hardware_muted: AtomicBool::new(false),
             capture_period_frames: AtomicU32::new(0),
             processor_latency_frames: AtomicU32::new(0),
@@ -111,6 +130,7 @@ impl SharedState {
             monitor: PathCounters::default(),
         };
         state.set_monitor_gain_db(monitor_gain_db);
+        state.set_post_chain_config(PostChainConfig::default());
         state
     }
 
@@ -192,6 +212,69 @@ impl SharedState {
 
     pub fn monitor_gain_linear(&self) -> f32 {
         f32::from_bits(self.monitor_gain_linear_bits.load(Ordering::Relaxed))
+    }
+
+    /// True while the monitor stream must be open: voice monitoring or source monitoring is on.
+    pub fn monitor_needed(&self) -> bool {
+        self.monitor_enabled() || self.post_monitor_enabled.load(Ordering::Relaxed)
+    }
+
+    // --- post-chain mix ----------------------------------------------------------------------
+
+    pub fn set_post_chain_config(&self, config: PostChainConfig) {
+        let config = config.sanitised();
+        self.post_monitor_enabled
+            .store(config.monitor_enabled, Ordering::Relaxed);
+        self.post_cable_gain_bits
+            .store(config.cable_gain.to_bits(), Ordering::Relaxed);
+        self.post_monitor_gain_bits
+            .store(config.monitor_gain.to_bits(), Ordering::Relaxed);
+        self.duck_enabled
+            .store(config.duck_enabled, Ordering::Relaxed);
+        self.duck_depth_db_bits
+            .store(config.duck_depth_db.to_bits(), Ordering::Relaxed);
+        self.duck_attack_ms_bits
+            .store(config.duck_attack_ms.to_bits(), Ordering::Relaxed);
+        self.duck_release_ms_bits
+            .store(config.duck_release_ms.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn post_chain_config(&self) -> PostChainConfig {
+        let load = |bits: &AtomicU32| f32::from_bits(bits.load(Ordering::Relaxed));
+        PostChainConfig {
+            cable_gain: load(&self.post_cable_gain_bits),
+            monitor_gain: load(&self.post_monitor_gain_bits),
+            monitor_enabled: self.post_monitor_enabled.load(Ordering::Relaxed),
+            duck_enabled: self.duck_enabled.load(Ordering::Relaxed),
+            duck_depth_db: load(&self.duck_depth_db_bits),
+            duck_attack_ms: load(&self.duck_attack_ms_bits),
+            duck_release_ms: load(&self.duck_release_ms_bits),
+        }
+    }
+
+    /// The mix settings for the next block: the monitor gains are zero for whatever is not
+    /// being monitored.
+    pub fn post_mix_settings(&self) -> PostMixSettings {
+        let config = self.post_chain_config();
+        PostMixSettings {
+            cable_source_gain: config.cable_gain,
+            monitor_source_gain: if config.monitor_enabled {
+                config.monitor_gain
+            } else {
+                0.0
+            },
+            monitor_voice_gain: if self.monitor_enabled() {
+                self.monitor_gain_linear()
+            } else {
+                0.0
+            },
+            duck: DuckSettings {
+                enabled: config.duck_enabled,
+                gain: db_to_linear(-config.duck_depth_db),
+                attack_ms: config.duck_attack_ms,
+                release_ms: config.duck_release_ms,
+            },
+        }
     }
 
     // --- capture facts -----------------------------------------------------------------------
@@ -311,5 +394,63 @@ mod tests {
         assert_eq!(shared.cable_fallback_hresult(), Some(0x8889_000A));
         shared.clear_cable_fallback();
         assert_eq!(shared.cable_fallback_hresult(), None);
+    }
+
+    #[test]
+    fn the_monitor_is_needed_for_voice_or_source_monitoring() {
+        let shared = SharedState::new(false, 0.0);
+        assert!(!shared.monitor_needed());
+        shared.set_post_chain_config(PostChainConfig {
+            monitor_enabled: true,
+            ..PostChainConfig::default()
+        });
+        assert!(shared.monitor_needed());
+        assert!(!shared.monitor_enabled(), "voice monitoring stays off");
+        shared.set_post_chain_config(PostChainConfig::default());
+        assert!(!shared.monitor_needed());
+        shared.set_monitor_enabled(true);
+        assert!(shared.monitor_needed());
+    }
+
+    #[test]
+    fn mix_settings_zero_the_gain_of_whatever_is_not_monitored() {
+        let shared = SharedState::new(false, -6.0);
+        shared.set_post_chain_config(PostChainConfig {
+            cable_gain: 0.5,
+            monitor_gain: 2.0,
+            monitor_enabled: true,
+            duck_enabled: true,
+            duck_depth_db: 20.0,
+            ..PostChainConfig::default()
+        });
+        let settings = shared.post_mix_settings();
+        assert_eq!(settings.cable_source_gain, 0.5);
+        assert_eq!(settings.monitor_source_gain, 2.0);
+        assert_eq!(settings.monitor_voice_gain, 0.0);
+        assert!(settings.duck.enabled);
+        assert!((settings.duck.gain - 0.1).abs() < 1e-6);
+
+        shared.set_monitor_enabled(true);
+        shared.set_post_chain_config(PostChainConfig::default());
+        let settings = shared.post_mix_settings();
+        assert_eq!(settings.monitor_source_gain, 0.0);
+        assert!((settings.monitor_voice_gain - 0.501_187).abs() < 1e-4);
+        assert!(!settings.duck.enabled);
+    }
+
+    #[test]
+    fn the_post_chain_config_is_clamped_when_stored() {
+        let shared = SharedState::new(false, 0.0);
+        shared.set_post_chain_config(PostChainConfig {
+            cable_gain: 100.0,
+            duck_depth_db: f32::NAN,
+            ..PostChainConfig::default()
+        });
+        let stored = shared.post_chain_config();
+        assert_eq!(stored.cable_gain, crate::post_chain::MAX_SOURCE_GAIN);
+        assert_eq!(
+            stored.duck_depth_db,
+            PostChainConfig::default().duck_depth_db
+        );
     }
 }
