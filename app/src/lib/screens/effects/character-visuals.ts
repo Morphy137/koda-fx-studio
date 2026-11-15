@@ -1,4 +1,4 @@
-// Visual identity (icon and theme hue) for each factory character voice and clean state.
+// Visual identity (icon and theme hue) for each built-in character voice and the clean state.
 import type { CharacterEntry } from "$lib/audio";
 import type { Hue, IconName } from "$lib/ui";
 
@@ -9,6 +9,8 @@ export interface CharacterVisual {
 
 const CHARACTER_VISUALS: Record<string, CharacterVisual> = {
   none: { icon: "char-none", hue: "neutral" },
+  high: { icon: "char-high", hue: "blue" },
+  deep: { icon: "char-deep", hue: "orange" },
   chipmunk: { icon: "char-chipmunk", hue: "yellow" },
   giant: { icon: "char-giant", hue: "orange" },
   demon: { icon: "char-demon", hue: "red" },
