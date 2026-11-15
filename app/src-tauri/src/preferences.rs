@@ -1,0 +1,49 @@
+//! Commands for the persisted behaviour switches, the frontend's own preferences and quitting.
+
+use fs_core_service::{BehaviorPatch, BehaviorSettings, ServiceError};
+use serde_json::Value;
+use tauri::AppHandle;
+
+use crate::audio::{ServiceState, lock};
+use crate::{tray, window};
+
+/// The launch and window behaviour: `start_engine_on_launch`, `close_to_tray`,
+/// `start_minimized`.
+#[tauri::command]
+pub async fn behavior_get(service: ServiceState<'_>) -> Result<BehaviorSettings, ServiceError> {
+    Ok(lock(&service).behavior())
+}
+
+/// Updates the fields present in `patch` and returns the full behaviour.
+#[tauri::command]
+pub async fn behavior_update(
+    service: ServiceState<'_>,
+    patch: BehaviorPatch,
+) -> Result<BehaviorSettings, ServiceError> {
+    Ok(lock(&service).update_behavior(patch))
+}
+
+/// The frontend's preferences, a JSON object (`{}` until something was stored).
+#[tauri::command]
+pub async fn ui_prefs_get(service: ServiceState<'_>) -> Result<Value, ServiceError> {
+    Ok(lock(&service).ui_prefs())
+}
+
+/// Replaces the frontend's preferences. `value` must be a JSON object of at most 64 KiB.
+#[tauri::command]
+pub async fn ui_prefs_set(
+    app: AppHandle,
+    service: ServiceState<'_>,
+    value: Value,
+) -> Result<(), ServiceError> {
+    lock(&service).set_ui_prefs(value)?;
+    // The tray follows the language stored under `locale`.
+    tray::sync(&app);
+    Ok(())
+}
+
+/// Stops the engine, saves the settings and exits the application.
+#[tauri::command]
+pub async fn app_quit(app: AppHandle) {
+    window::quit(&app);
+}

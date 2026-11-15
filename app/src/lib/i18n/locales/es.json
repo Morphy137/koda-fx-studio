@@ -5,7 +5,42 @@
     "version": "Versión {version}"
   },
   "ui": {
-    "language": "Idioma"
+    "language": "Idioma",
+    "theme": {
+      "retro-cream": "Crema retro",
+      "midnight-mod": "Medianoche mod",
+      "mint-soda": "Soda de menta",
+      "sunset-tape": "Cinta del ocaso",
+      "mono-ink": "Tinta mono"
+    },
+    "accent": {
+      "orange": "Naranja",
+      "red": "Rojo",
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "blue": "Azul",
+      "purple": "Morado"
+    },
+    "motion": {
+      "system": "Sistema",
+      "full": "Completo",
+      "reduced": "Reducido"
+    }
+  },
+  "tray": {
+    "show_window": "Mostrar ventana",
+    "hide_window": "Ocultar ventana",
+    "mute": "Silenciar micrófono",
+    "presets": "Preajustes",
+    "start_engine": "Iniciar motor",
+    "stop_engine": "Detener motor",
+    "quit": "Salir de Fifine Studio",
+    "tooltip": {
+      "app": "Fifine Studio",
+      "engine_running": "Motor en marcha",
+      "engine_stopped": "Motor detenido",
+      "muted": "Silenciado"
+    }
   },
   "audio": {
     "engine": {
@@ -80,7 +115,13 @@
       "stream_error": "Falló un flujo de audio.",
       "device_lost": "Se desconectó un dispositivo de audio.",
       "hardware_mute_changed": "Cambió el estado de silencio del micrófono.",
-      "unknown": "Evento del motor: {type}"
+      "unknown": "Evento del motor: {type}",
+      "reconnecting": "El motor se está reconectando.",
+      "reconnected": "El motor se reconectó.",
+      "monitor_unavailable": "El monitoreo no está disponible.",
+      "monitor_restored": "El monitoreo volvió.",
+      "devices_changed": "La lista de dispositivos cambió.",
+      "cable_restored_to_exclusive": "El cable vuelve a ser exclusivo."
     },
     "error": {
       "dismiss": "Descartar",
@@ -99,8 +140,27 @@
       "invalid_param_value": "Ese valor no es válido: {message}",
       "unknown_preset": "Ese preajuste no existe.",
       "not_running": "Inicia primero el motor de audio.",
-      "gate_disabled": "Activa primero la puerta de ruido."
+      "gate_disabled": "Activa primero la puerta de ruido.",
+      "settings_io": "No se pudo leer o guardar tu configuración: {message}",
+      "invalid_chain_order": "Ese orden de módulos no es válido: {message}",
+      "invalid_preset_file": "Ese archivo no es un preajuste válido: {message}",
+      "unsupported_preset_version": "Ese preajuste fue creado con una versión más reciente de Fifine Studio.",
+      "preset_file_too_large": "Ese archivo de preajuste es demasiado grande.",
+      "invalid_preset_name": "Ponle un nombre al preajuste.",
+      "preset_name_conflict": "Ya existe un preajuste con ese nombre.",
+      "preset_read_only": "Los preajustes integrados no se pueden modificar.",
+      "invalid_ui_prefs": "No se pudieron guardar las preferencias de la interfaz.",
+      "backend_unavailable": "El motor de audio no está conectado."
     },
+    "notice": {
+      "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
+      "settings_newer_version": "Tu configuración fue guardada por una versión más reciente de Fifine Studio. Se conservó una copia de seguridad y se cargó lo que se pudo leer.",
+      "settings_unavailable": "La carpeta de configuración no está disponible, así que los cambios no se guardarán.",
+      "engine_autostart_failed": "El motor de audio no se pudo iniciar automáticamente.",
+      "action_failed": "No se pudo completar la acción del menú de la bandeja.",
+      "unknown": "Algo requiere tu atención."
+    },
+    "preset_file_filter": "Preajuste de Fifine Studio",
     "chain": {
       "title": "Cadena de voz",
       "loading": "Cargando controles…",
@@ -127,7 +187,7 @@
     "preset": {
       "natural": "Natural",
       "podcast": "Pódcast",
-      "radio": "Radio",
+      "radio": "Locutor",
       "gaming": "Gaming",
       "warm": "Cálido"
     },
@@ -257,6 +317,483 @@
         "gain": "Ganancia",
         "q": "Q"
       }
+    },
+    "stream": {
+      "capture": "Micrófono",
+      "cable": "Cable",
+      "monitor": "Monitoreo"
+    },
+    "reconnect": {
+      "device_missing": "Falta un dispositivo.",
+      "device_lost": "Se perdió un dispositivo.",
+      "stream_failed": "Falló un flujo de audio.",
+      "open_failed": "No se pudo abrir un flujo de audio.",
+      "devices_changed": "Cambiaron los dispositivos.",
+      "unknown": "Reconectando."
+    }
+  },
+  "common": {
+    "back": "Volver",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "copy": "Copiar",
+    "cut": "Cortar",
+    "paste": "Pegar",
+    "reload": "Recargar",
+    "dismiss": "Descartar",
+    "notifications": "Notificaciones",
+    "retry": "Reintentar",
+    "save": "Guardar",
+    "start": "Iniciar",
+    "stop": "Detener",
+    "type_value": "Escribir un valor"
+  },
+  "nav": {
+    "home": "Inicio",
+    "voice": "Voz",
+    "effects": "Efectos",
+    "soundboard": "Sonidos",
+    "mixer": "Mezclador",
+    "device": "Dispositivo",
+    "settings": "Ajustes"
+  },
+  "titlebar": {
+    "engine": "Motor: {state}",
+    "mute": "Silenciar micrófono",
+    "unmute": "Activar micrófono",
+    "live": "Activo",
+    "muted": "Silenciado",
+    "hardware_muted": "Silencio del micro",
+    "hardware_muted_hint": "El botón de silencio del propio micrófono está activado.",
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Cerrar"
+  },
+  "shell": {
+    "skip": "Saltar al contenido",
+    "content": "Contenido de la página",
+    "loading": "Cargando…",
+    "sidebar": {
+      "label": "Navegación principal",
+      "collapse": "Contraer barra lateral",
+      "expand": "Expandir barra lateral",
+      "menu": "Menú de la barra lateral"
+    },
+    "context": {
+      "label": "Acciones rápidas"
+    },
+    "unreachable": {
+      "title": "No se puede conectar con el motor de audio",
+      "browser": "Abre Fifine Studio desde la aplicación de escritorio para usarlo.",
+      "engine": "El servicio de audio no responde. Inténtalo de nuevo."
+    }
+  },
+  "home": {
+    "transport": {
+      "label": "Transporte"
+    },
+    "cable": {
+      "ready": "Cable listo",
+      "missing": "Sin cable"
+    },
+    "input": {
+      "title": "Entrada del micro",
+      "in": "Entrada",
+      "out": "Salida",
+      "reset_clip": "Restablecer indicador de clip"
+    },
+    "presets": {
+      "title": "Preajustes",
+      "custom": "Personalizado",
+      "save_tile": "Guardar actual…"
+    },
+    "live": {
+      "title": "En vivo",
+      "lanes": "Ondas en vivo",
+      "spectrum": "Espectro"
+    },
+    "lane": {
+      "input": "Micro",
+      "output": "Salida"
+    },
+    "chain": {
+      "title": "Cadena de voz",
+      "open": "Abrir {module} en Voz",
+      "short": {
+        "input_gain": "Entrada",
+        "denoise": "Ruido",
+        "gate": "Puerta",
+        "eq": "EQ",
+        "compressor": "Compresor",
+        "deesser": "De-esser",
+        "saturation": "Saturación",
+        "limiter": "Limitador",
+        "output_gain": "Salida"
+      }
+    }
+  },
+  "device": {
+    "kind": {
+      "k688": "FIFINE K688",
+      "virtual_cable": "Cable virtual",
+      "other": "Dispositivo de audio"
+    },
+    "k688": {
+      "title": "FIFINE K688",
+      "detected": "Detectado",
+      "missing": "No encontrado",
+      "unmuted": "Micro activo",
+      "modes": "Modos de flujo"
+    },
+    "gain": {
+      "title": "Ganancia de entrada",
+      "hint": "Apunta a la zona verde."
+    },
+    "gauge_label": "Nivel de entrada",
+    "diag": {
+      "title": "Diagnóstico",
+      "chain_latency": "Latencia de la cadena",
+      "underruns": "Subdesbordamientos",
+      "overruns": "Desbordamientos",
+      "reconnections": "Reconexiones",
+      "no_events": "Nada por ahora."
+    }
+  },
+  "presets": {
+    "apply": "Aplicar",
+    "rename": "Renombrar",
+    "overwrite": "Sobrescribir con el actual",
+    "export": "Exportar…",
+    "delete": "Eliminar",
+    "import": "Importar preajuste",
+    "save_title": "Guardar actual como…",
+    "rename_title": "Renombrar preajuste",
+    "name_label": "Nombre",
+    "name_placeholder": "Mi voz",
+    "saved": "Se guardó «{name}»",
+    "renamed": "Renombrado a «{name}»",
+    "overwrite_title": "¿Sobrescribir «{name}»?",
+    "overwrite_message": "El preajuste tomará los ajustes de voz actuales.",
+    "overwritten": "Se actualizó «{name}»",
+    "delete_title": "¿Eliminar «{name}»?",
+    "delete_message": "No se puede deshacer.",
+    "deleted": "Se eliminó «{name}»",
+    "exported": "Exportado a {path}",
+    "imported": "Se importó «{name}»",
+    "info": "Sobre este preajuste",
+    "info_label": "Sobre {name}"
+  },
+  "settings": {
+    "theme": "Tema",
+    "accent": "Acento",
+    "motion": "Movimiento",
+    "tabs": {
+      "appearance": "Aspecto",
+      "language": "Idioma",
+      "behavior": "Comportamiento",
+      "presets": "Preajustes",
+      "about": "Acerca de"
+    },
+    "language": {
+      "name": {
+        "en": "English",
+        "es": "Español"
+      }
+    },
+    "behavior": {
+      "start_engine": "Iniciar el motor al abrir",
+      "close_to_tray": "Cerrar a la bandeja",
+      "start_minimized": "Iniciar minimizado"
+    },
+    "presets": {
+      "empty_title": "Sin preajustes guardados",
+      "empty_hint": "Guarda tu voz actual para verla aquí.",
+      "active": "Activo"
+    },
+    "about": {
+      "quit": "Salir",
+      "dev": "Galerías de desarrollo",
+      "gallery_primitives": "Primitivas",
+      "gallery_audio": "Controles de audio"
+    }
+  },
+  "soon": {
+    "badge": "Próximamente",
+    "effects": {
+      "title": "Efectos de voz",
+      "description": "Cambiadores de voz: tono, robot, radio y más."
+    },
+    "soundboard": {
+      "title": "Tablero de sonidos",
+      "description": "Lanza tus sonidos con un toque o un atajo."
+    },
+    "mixer": {
+      "title": "Mezclador",
+      "description": "Equilibra tu voz, la música y los sonidos en una sola mesa."
+    }
+  },
+  "voice": {
+    "advanced": "Avanzado",
+    "strip": {
+      "label": "Cadena de voz",
+      "hint": "Arrastra un módulo para reordenarlo, o cógelo con Espacio, mþvelo con las flechas y suéltalo con Espacio.",
+      "item": "{module}, {state}, posición {position} de {total}"
+    },
+    "state": {
+      "on": "activado",
+      "off": "desactivado"
+    },
+    "announce": {
+      "pickup": "{module} recogido, posición {position} de {total}.",
+      "move": "{module}, posición {position} de {total}.",
+      "drop": "{module} colocado en la posición {position} de {total}.",
+      "cancel": "Movimiento cancelado. {module} sigue en la posición {position} de {total}."
+    },
+    "menu": {
+      "enable": "Activar",
+      "disable": "Desactivar",
+      "reset": "Restablecer valores",
+      "info": "Cómo funciona",
+      "move_left": "Mover a la izquierda",
+      "move_right": "Mover a la derecha"
+    },
+    "editor": {
+      "bypassed": "Omitido",
+      "reset": "Restablecer valores",
+      "info": "Cómo funciona"
+    },
+    "info": {
+      "what_title": "Qué hace",
+      "when_title": "Cuándo usarlo",
+      "controls_title": "Controles principales",
+      "input_gain": {
+        "what": "Ajusta el volumen de entrada del micrófono antes de que se aplique cualquier otro efecto a tu voz.",
+        "when": "Ajústalo al configurar tu micrófono o si tu voz suena demasiado baja o llega a la zona roja de recorte.",
+        "controls": {
+          "gain": {
+            "label": "Ganancia de entrada",
+            "desc": "Sube o baja el nivel del micrófono en dB (decibelios, una escala de volumen). Busca que al hablar normal la señal quede cómoda entre verde y amarillo sin tocar el tope."
+          },
+          "meter": {
+            "label": "Medidor de entrada y Señal",
+            "desc": "Observa el medidor y la forma de onda en vivo mientras hablas para comprobar que los picos fuertes no saturen."
+          }
+        }
+      },
+      "denoise": {
+        "what": "Separa tu voz de ruidos de fondo constantes como ventiladores del PC, aire acondicionado o zumbidos de la sala.",
+        "when": "Mantenlo activado siempre que haya un ruido ambiental continuo que recoja el micrófono.",
+        "controls": {
+          "mix": {
+            "label": "Mezcla",
+            "desc": "Combina tu voz sin procesar (0 %) con la señal limpia (100 %). Bájalo un poco si notas la voz algo robótica."
+          },
+          "reduction": {
+            "label": "Corte máx.",
+            "desc": "Limita cuánto ruido de fondo se puede atenuar en dB. Valores suaves (10–20 dB) conservan un ambiente natural; 100 dB elimina todo el ruido posible."
+          },
+          "voice_ring": {
+            "label": "Actividad de voz",
+            "desc": "Se ilumina al hablar para mostrar que el detector reconoce tu voz frente al ruido de fondo."
+          }
+        }
+      },
+      "gate": {
+        "what": "Silencia o atenúa el micrófono automáticamente cuando dejas de hablar, bloqueando teclas, clics y ruidos entre frases.",
+        "when": "Útil en escritorios ruidosos o si escribes mientras hablas en llamadas o directos.",
+        "controls": {
+          "threshold": {
+            "label": "Umbral (o arrastra la línea del visor)",
+            "desc": "Todo sonido por debajo de este nivel se atenúa. Colócalo justo por encima del ruido de la sala y por debajo de tu voz más suave."
+          },
+          "learn": {
+            "label": "Aprender silencio",
+            "desc": "Púlsalo, quédate en silencio unos segundos y vuelve a pulsarlo para ajustar el umbral automáticamente por encima del ruido ambiente."
+          },
+          "range": {
+            "label": "Rango",
+            "desc": "Cuánto baja el volumen al cerrarse la puerta. Entre -60 y -90 dB casi silencia el fondo; valores menores dejan una transición más natural."
+          },
+          "hold": {
+            "label": "Retención y Avanzado",
+            "desc": "Retención mantiene la puerta abierta brevemente al terminar de hablar para no cortar las últimas sílabas. En Avanzado puedes ajustar Ataque, Liberación, Histéresis y Relación."
+          }
+        }
+      },
+      "eq": {
+        "what": "Moldea el timbre de tu voz en 8 bandas ajustables subiendo o bajando graves, medios y agudos (frecuencias).",
+        "when": "Úsalo para quitar vibraciones graves de la mesa, reducir resonancias huecas o dar más claridad y calidez.",
+        "controls": {
+          "graph": {
+            "label": "Gráfica y pastillas de banda (1–8)",
+            "desc": "Arrastra cualquier punto numerado en la curva para mover su tono o volumen. Pulsa un número para elegir la banda o su punto de color para activarla o desactivarla."
+          },
+          "type_freq": {
+            "label": "Tipo y Frecuencia",
+            "desc": "Elige la forma del filtro (por ejemplo, Paso alto corta graves; Campana ajusta una zona concreta; Estante sube o baja todos los graves o agudos) y la frecuencia en Hz donde actúa."
+          },
+          "gain_q": {
+            "label": "Ganancia y Q",
+            "desc": "Ganancia sube o baja esa banda (se atenúa en filtros que solo cortan). Q controla si la curva es estrecha o ancha."
+          },
+          "flatten": {
+            "label": "Aplanar",
+            "desc": "Devuelve la ganancia de todas las bandas a 0 dB manteniendo tus tipos y frecuencias."
+          }
+        }
+      },
+      "compressor": {
+        "what": "Iguala tu volumen bajando suavemente los gritos o risas fuertes y manteniendo clara tu voz cuando hablas más bajo.",
+        "when": "Recomendado en casi cualquier configuración de voz para que quienes te escuchan no tengan que subir y bajar el volumen.",
+        "controls": {
+          "threshold": {
+            "label": "Umbral",
+            "desc": "El nivel a partir del cual empieza a comprimir. Bájalo hasta que el medidor de Reducción marque unos 3 a 6 dB al hablar normal."
+          },
+          "ratio": {
+            "label": "Relación",
+            "desc": "Con cuánta fuerza se reducen los picos que superan el umbral. De 2:1 a 3,5:1 suena natural; 6:1 o más da un sonido de locución firme."
+          },
+          "makeup": {
+            "label": "Ganancia",
+            "desc": "Vuelve a subir el volumen general después de haber reducido los picos más altos."
+          },
+          "advanced": {
+            "label": "Avanzado",
+            "desc": "Ajusta la rapidez de respuesta (Ataque y Liberación), la suavidad del cambio (Codo), la Compensación automática o la Mezcla paralela."
+          }
+        }
+      },
+      "deesser": {
+        "what": "Suaviza las «S», «SH» y «T» agudas e hirientes (llamadas sibilancia) sin apagar ni oscurecer el resto de tu voz.",
+        "when": "Actívalo si una ecualización brillante o hablar muy cerca del micro hace que las «S» resulten molestas en auriculares.",
+        "controls": {
+          "listen": {
+            "label": "Escuchar",
+            "desc": "Aísla temporalmente solo la banda aguda vigilada para localizar dónde suenan más fuertes las «S». Recuerda desactivarlo al terminar."
+          },
+          "frequency": {
+            "label": "Frec.",
+            "desc": "Elige la zona de tonos agudos en Hz (normalmente 5000–8000 Hz) donde aparecen tus «S» más marcadas."
+          },
+          "threshold": {
+            "label": "Umbral",
+            "desc": "Indica qué tan fuerte debe sonar una «S» para atenuarla. Bájalo pronunciando palabras con «S» hasta que el medidor de Reducción baje con suavidad."
+          },
+          "range": {
+            "label": "Rango y Avanzado",
+            "desc": "Limita la reducción máxima para que la voz no suene ceceante. En Avanzado puedes ajustar Relación, Ataque y Liberación."
+          }
+        }
+      },
+      "saturation": {
+        "what": "Añade calidez armónica y cuerpo —como los equipos analógicos de estudio— para que la voz suene más llena y presente.",
+        "when": "Ideal para voz de locución o si notas que tu micrófono suena un poco fino o frío.",
+        "controls": {
+          "drive": {
+            "label": "Empuje",
+            "desc": "Controla cuánta calidez y carácter se añade. Valores bajos (3–8 dB) aportan cuerpo sutil; valores altos añaden saturación audible."
+          },
+          "mix": {
+            "label": "Mezcla",
+            "desc": "Combina la señal saturada con tu voz limpia para dosificar el efecto con precisión."
+          },
+          "character": {
+            "label": "Carácter",
+            "desc": "Alterna entre Simétrico (calidez equilibrada) y Asimétrico (armónicos extra tipo válvula), visibles en la curva de Forma de onda."
+          },
+          "output_trim": {
+            "label": "Ajuste de salida (Avanzado)",
+            "desc": "Reduce el volumen de salida de este módulo si subir el Empuje aumenta demasiado tu nivel."
+          }
+        }
+      },
+      "limiter": {
+        "what": "Actúa como un tope infranqueable al final de la cadena para que un grito, tos o palmada repentina nunca distorsione.",
+        "when": "Déjalo activado como red de seguridad siempre que transmitas, grabes o hables fuerte.",
+        "controls": {
+          "ceiling": {
+            "label": "Techo",
+            "desc": "El nivel máximo de pico permitido. Alrededor de -1,0 dB deja margen seguro antes de la distorsión digital (0 dB)."
+          },
+          "release": {
+            "label": "Liberación",
+            "desc": "Qué tan rápido vuelve el volumen tras frenar un pico. Valores cortos recuperan enseguida; valores largos suenan más suaves ante picos seguidos."
+          },
+          "readouts": {
+            "label": "Reducción y Pico",
+            "desc": "Observa el indicador de Pico y el medidor de Reducción para ver cuándo actúa el limitador."
+          }
+        }
+      },
+      "output_gain": {
+        "what": "Define el volumen final de tu voz procesada que sale hacia Discord, OBS y el resto de aplicaciones.",
+        "when": "Ajústalo al final de todo para que tu volumen al hablar sea cómodo y constante para quienes te escuchan.",
+        "controls": {
+          "gain": {
+            "label": "Ganancia de salida",
+            "desc": "Sube o baja el nivel final en dB después de que hayan actuado todos los módulos."
+          },
+          "loudness": {
+            "label": "Sonoridad de salida",
+            "desc": "Mide el volumen percibido en LUFS (unidades de sonoridad). Apunta a unos −16 LUFS en la barra A corto plazo mientras hablas normal."
+          }
+        }
+      }
+    },
+    "gain": {
+      "signal": "Señal"
+    },
+    "output": {
+      "hint": "Apunta a unos −16 LUFS"
+    },
+    "gate": {
+      "level": "Nivel",
+      "listening": "Silencio…",
+      "floor": "Suelo {value} dB"
+    },
+    "compressor": {
+      "curve": "Curva de transferencia"
+    },
+    "saturation": {
+      "curve": "Forma de onda"
+    },
+    "deesser": {
+      "listen": "Escuchar",
+      "listen_warning": "La salida es solo la banda de sibilancia"
+    },
+    "limiter": {
+      "peak": "Pico"
+    },
+    "eq": {
+      "flatten": "Aplanar",
+      "flatten_title": "¿Aplanar el ecualizador?",
+      "flatten_message": "La ganancia de todas las bandas vuelve a 0 dB.",
+      "reset_band": "Restablecer banda"
+    },
+    "stopped": {
+      "hint": "El motor está detenido. Los ajustes se guardan y se aplican en cuanto arranque."
+    },
+    "short": {
+      "gain_reduction": "Reducción",
+      "gain_db": "Ganancia",
+      "mix": "Mezcla",
+      "attenuation_limit_db": "Corte máx.",
+      "threshold_db": "Umbral",
+      "ratio": "Ratio",
+      "makeup_db": "Ganancia",
+      "knee_db": "Codo",
+      "attack_ms": "Ataque",
+      "release_ms": "Liberación",
+      "hold_ms": "Retención",
+      "range_db": "Rango",
+      "hysteresis_db": "Histéresis",
+      "frequency_hz": "Frec.",
+      "drive_db": "Empuje",
+      "output_db": "Salida",
+      "ceiling_db": "Techo",
+      "q": "Q"
     }
   }
 }

@@ -1,3 +1,11 @@
+//! Tuning note (2026-11-11): the first version of these presets sounded almost
+//! alike on the owner's K688. Measured speech on that microphone peaks around
+//! -18 dBFS with an RMS near -34 dBFS, so compressor thresholds of -20 to
+//! -26 dBFS were hardly ever crossed. Thresholds now sit at -30 to -38 dBFS and
+//! the equaliser and saturation moves are deliberately bolder, so each preset
+//! has a clearly different character. "radio" is a broadcast-announcer voice
+//! (deep, dense, bright); the band-limited walkie-talkie effect belongs to the
+//! voice effects of a later phase.
 //! Factory presets (roadmap 2.10): named sets of parameter values, defined as data.
 //!
 //! A preset lists only the values that differ from the DSP defaults; resolving it starts from the
@@ -17,6 +25,8 @@
 //! Defaults worth remembering when reading the tables: the equaliser has eight bands, all enabled
 //! and flat: band 1 is an 80 Hz high-pass, bands 2-7 are peaking bells at 150, 350, 800, 1800,
 //! 3800 and 7000 Hz (Q 1) and band 8 is a high shelf at 10 kHz. Only the differences are listed.
+
+use serde::Serialize;
 
 use crate::error::ServiceError;
 use crate::modules::INPUT_GAIN_PARAM_ID;
@@ -52,8 +62,8 @@ struct Preset {
     values: &'static [(&'static str, Value)],
 }
 
-/// Parameters presets never overwrite.
-const PRESERVED_PARAMS: [&str; 1] = [INPUT_GAIN_PARAM_ID];
+/// Parameters presets never overwrite (and user presets never store).
+pub(crate) const PRESERVED_PARAMS: [&str; 1] = [INPUT_GAIN_PARAM_ID];
 
 /// Transparent: removes rumble and a little noise, tames dynamics gently, adds nothing else.
 /// 80 Hz high-pass, light denoise (at most 10 dB of reduction), 2:1 compression, limiter at -1 dBFS.
@@ -65,7 +75,7 @@ const NATURAL: Preset = Preset {
         ("gate.enabled", Bool(false)),
         ("eq.enabled", Bool(true)),
         ("compressor.enabled", Bool(true)),
-        ("compressor.threshold_db", Float(-20.0)),
+        ("compressor.threshold_db", Float(-30.0)),
         ("compressor.ratio", Float(2.0)),
         ("compressor.knee_db", Float(8.0)),
         ("compressor.attack_ms", Float(15.0)),
@@ -89,21 +99,22 @@ const PODCAST: Preset = Preset {
         ("gate.enabled", Bool(false)),
         ("eq.enabled", Bool(true)),
         ("eq.band1.frequency_hz", Float(90.0)),
-        ("eq.band2.gain_db", Float(-2.0)),
-        ("eq.band3.gain_db", Float(-3.0)),
+        ("eq.band2.gain_db", Float(1.5)),
+        ("eq.band3.gain_db", Float(-4.0)),
         ("eq.band3.q", Float(1.2)),
-        ("eq.band6.gain_db", Float(3.0)),
-        ("eq.band8.gain_db", Float(1.0)),
+        ("eq.band6.gain_db", Float(5.0)),
+        ("eq.band6.q", Float(0.9)),
+        ("eq.band8.gain_db", Float(3.0)),
         ("compressor.enabled", Bool(true)),
-        ("compressor.threshold_db", Float(-22.0)),
+        ("compressor.threshold_db", Float(-34.0)),
         ("compressor.ratio", Float(3.5)),
         ("compressor.knee_db", Float(6.0)),
         ("compressor.attack_ms", Float(10.0)),
         ("compressor.release_ms", Float(120.0)),
-        ("compressor.makeup_db", Float(4.0)),
+        ("compressor.makeup_db", Float(7.0)),
         ("deesser.enabled", Bool(true)),
         ("deesser.frequency_hz", Float(6_500.0)),
-        ("deesser.threshold_db", Float(-32.0)),
+        ("deesser.threshold_db", Float(-40.0)),
         ("deesser.ratio", Float(3.0)),
         ("deesser.range_db", Float(8.0)),
         ("saturation.enabled", Bool(false)),
@@ -122,30 +133,30 @@ const RADIO: Preset = Preset {
         ("denoise.attenuation_limit_db", Float(15.0)),
         ("gate.enabled", Bool(false)),
         ("eq.enabled", Bool(true)),
-        ("eq.band1.frequency_hz", Float(70.0)),
+        ("eq.band1.frequency_hz", Float(60.0)),
         ("eq.band2.kind", Choice("low_shelf")),
-        ("eq.band2.frequency_hz", Float(180.0)),
-        ("eq.band2.gain_db", Float(3.0)),
+        ("eq.band2.frequency_hz", Float(160.0)),
+        ("eq.band2.gain_db", Float(6.0)),
         ("eq.band2.q", Float(0.7)),
-        ("eq.band3.gain_db", Float(-2.0)),
-        ("eq.band6.gain_db", Float(4.0)),
+        ("eq.band3.gain_db", Float(-4.0)),
+        ("eq.band6.gain_db", Float(5.0)),
         ("eq.band6.q", Float(0.9)),
-        ("eq.band8.gain_db", Float(1.5)),
+        ("eq.band8.gain_db", Float(4.0)),
         ("compressor.enabled", Bool(true)),
-        ("compressor.threshold_db", Float(-26.0)),
+        ("compressor.threshold_db", Float(-38.0)),
         ("compressor.ratio", Float(6.0)),
         ("compressor.knee_db", Float(4.0)),
-        ("compressor.attack_ms", Float(5.0)),
-        ("compressor.release_ms", Float(90.0)),
-        ("compressor.makeup_db", Float(8.0)),
+        ("compressor.attack_ms", Float(3.0)),
+        ("compressor.release_ms", Float(80.0)),
+        ("compressor.makeup_db", Float(10.0)),
         ("deesser.enabled", Bool(true)),
         ("deesser.frequency_hz", Float(6_000.0)),
-        ("deesser.threshold_db", Float(-34.0)),
+        ("deesser.threshold_db", Float(-42.0)),
         ("deesser.ratio", Float(4.0)),
         ("deesser.range_db", Float(10.0)),
         ("saturation.enabled", Bool(true)),
-        ("saturation.drive_db", Float(4.0)),
-        ("saturation.mix", Float(0.3)),
+        ("saturation.drive_db", Float(8.0)),
+        ("saturation.mix", Float(0.5)),
         ("saturation.character", Choice("asymmetric")),
         ("limiter.enabled", Bool(true)),
         ("limiter.ceiling_db", Float(-1.0)),
@@ -201,26 +212,27 @@ const WARM: Preset = Preset {
         ("denoise.attenuation_limit_db", Float(10.0)),
         ("gate.enabled", Bool(false)),
         ("eq.enabled", Bool(true)),
-        ("eq.band1.frequency_hz", Float(70.0)),
+        ("eq.band1.frequency_hz", Float(60.0)),
         ("eq.band2.kind", Choice("low_shelf")),
-        ("eq.band2.frequency_hz", Float(180.0)),
-        ("eq.band2.gain_db", Float(3.0)),
+        ("eq.band2.frequency_hz", Float(200.0)),
+        ("eq.band2.gain_db", Float(5.0)),
         ("eq.band2.q", Float(0.7)),
-        ("eq.band3.gain_db", Float(-1.0)),
-        ("eq.band7.gain_db", Float(-2.0)),
-        ("eq.band8.frequency_hz", Float(8_000.0)),
-        ("eq.band8.gain_db", Float(-3.0)),
+        ("eq.band4.gain_db", Float(1.0)),
+        ("eq.band6.gain_db", Float(-2.0)),
+        ("eq.band7.gain_db", Float(-3.0)),
+        ("eq.band8.frequency_hz", Float(6_000.0)),
+        ("eq.band8.gain_db", Float(-6.0)),
         ("compressor.enabled", Bool(true)),
-        ("compressor.threshold_db", Float(-20.0)),
+        ("compressor.threshold_db", Float(-30.0)),
         ("compressor.ratio", Float(2.5)),
         ("compressor.knee_db", Float(10.0)),
         ("compressor.attack_ms", Float(20.0)),
         ("compressor.release_ms", Float(180.0)),
-        ("compressor.makeup_db", Float(2.5)),
+        ("compressor.makeup_db", Float(3.0)),
         ("deesser.enabled", Bool(false)),
         ("saturation.enabled", Bool(true)),
-        ("saturation.drive_db", Float(3.0)),
-        ("saturation.mix", Float(0.25)),
+        ("saturation.drive_db", Float(6.0)),
+        ("saturation.mix", Float(0.5)),
         ("saturation.character", Choice("asymmetric")),
         ("limiter.enabled", Bool(true)),
         ("limiter.ceiling_db", Float(-1.0)),
@@ -229,6 +241,37 @@ const WARM: Preset = Preset {
 
 /// Every factory preset, in the order the UI lists them.
 const PRESETS: [Preset; 5] = [NATURAL, PODCAST, RADIO, GAMING, WARM];
+
+/// Whether a preset ships with the application or was saved by the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PresetKind {
+    Factory,
+    User,
+}
+
+/// A preset in the list the UI shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PresetEntry {
+    /// A factory id (`natural`) or a user id (`user:my-voice`).
+    pub id: String,
+    pub kind: PresetKind,
+    /// The display name of a user preset; `None` for factory presets, whose names the UI
+    /// localises from the id.
+    pub name: Option<String>,
+}
+
+/// The factory presets as list entries, in display order.
+pub fn factory_entries() -> Vec<PresetEntry> {
+    PRESETS
+        .iter()
+        .map(|preset| PresetEntry {
+            id: preset.id.to_owned(),
+            kind: PresetKind::Factory,
+            name: None,
+        })
+        .collect()
+}
 
 /// The ids of the factory presets, in display order. Names are localised by the UI.
 pub fn list_presets() -> Vec<&'static str> {
@@ -261,6 +304,28 @@ pub(crate) fn resolve(id: &str, current: &ParamMap) -> Result<ParamMap, ServiceE
         values.insert((*param_id).to_owned(), coerced);
     }
     Ok(registry.sanitize(&values))
+}
+
+/// The complete parameter map a user preset produces when applied on top of `current`: the
+/// defaults, the [`PRESERVED_PARAMS`] of `current`, then the preset's values. Unknown ids and
+/// invalid values are ignored, floats are clamped. Like [`resolve`], but forgiving.
+pub(crate) fn resolve_user(values: &ParamMap, current: &ParamMap) -> ParamMap {
+    let registry = registry();
+    let mut resolved = registry.defaults();
+    for id in PRESERVED_PARAMS {
+        if let Some(value) = current.get(id) {
+            resolved.insert(id.to_owned(), value.clone());
+        }
+    }
+    for (id, value) in values {
+        if PRESERVED_PARAMS.contains(&id.as_str()) {
+            continue;
+        }
+        if let Ok((_, coerced)) = registry.validate(id, value) {
+            resolved.insert(id.clone(), coerced);
+        }
+    }
+    registry.sanitize(&resolved)
 }
 
 /// The settings a fresh installation starts with: the default preset on a default chain.
@@ -379,6 +444,41 @@ mod tests {
         for (id, values) in all_resolved() {
             assert_eq!(values["deesser.listen"], ParamValue::Bool(false), "{id}");
         }
+    }
+
+    #[test]
+    fn user_presets_resolve_like_factory_ones_but_forgivingly() {
+        let mut current = registry().defaults();
+        current.insert(INPUT_GAIN_PARAM_ID.to_owned(), ParamValue::Float(7.0));
+        let mut stored = ParamMap::new();
+        stored.insert(INPUT_GAIN_PARAM_ID.to_owned(), ParamValue::Float(-20.0));
+        stored.insert("compressor.ratio".to_owned(), ParamValue::Float(1.0e9));
+        stored.insert("gate.hold_ms".to_owned(), ParamValue::Bool(true));
+        stored.insert("bogus.id".to_owned(), ParamValue::Float(1.0));
+        let resolved = resolve_user(&stored, &current);
+        assert_eq!(resolved.len(), registry().descriptors().len());
+        assert_eq!(resolved[INPUT_GAIN_PARAM_ID], ParamValue::Float(7.0));
+        let ratio = &registry().descriptors()[registry().position("compressor.ratio").unwrap()];
+        assert_eq!(resolved["compressor.ratio"], ParamValue::Float(ratio.max));
+        assert_eq!(
+            resolved["gate.hold_ms"],
+            registry().defaults()["gate.hold_ms"]
+        );
+        assert!(!resolved.contains_key("bogus.id"));
+    }
+
+    #[test]
+    fn the_factory_entries_list_every_preset_without_names() {
+        let entries = factory_entries();
+        let ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+        assert_eq!(ids, list_presets());
+        assert!(
+            entries
+                .iter()
+                .all(|entry| entry.kind == PresetKind::Factory && entry.name.is_none())
+        );
+        let json = serde_json::to_value(&entries[0]).unwrap();
+        assert_eq!(json["kind"], "factory");
     }
 
     #[test]

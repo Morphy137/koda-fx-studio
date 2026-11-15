@@ -9,6 +9,24 @@ use thiserror::Error;
 /// Code used when an engine error has no dedicated code (new variants, Windows failures).
 const CODE_ENGINE_FAILED: &str = "audio.engine_failed";
 
+impl ServiceError {
+    /// A settings or preset file operation that failed with `error`.
+    pub(crate) fn io(action: &'static str, error: &std::io::Error) -> Self {
+        Self::SettingsIo {
+            action,
+            reason: error.to_string(),
+        }
+    }
+
+    /// A file operation that cannot run because the application has no data directory.
+    pub(crate) fn storage_unavailable(action: &'static str) -> Self {
+        Self::SettingsIo {
+            action,
+            reason: "the settings directory is unavailable".to_owned(),
+        }
+    }
+}
+
 /// Everything the audio service can fail with.
 #[derive(Debug, Error)]
 pub enum ServiceError {
@@ -26,6 +44,27 @@ pub enum ServiceError {
     NotRunning,
     #[error("the noise gate is switched off")]
     GateDisabled,
+    #[error("could not {action}: {reason}")]
+    SettingsIo {
+        action: &'static str,
+        reason: String,
+    },
+    #[error("invalid chain order: {0}")]
+    InvalidChainOrder(&'static str),
+    #[error("not a valid preset file: {0}")]
+    InvalidPresetFile(&'static str),
+    #[error("unsupported preset file version {0}")]
+    UnsupportedPresetVersion(u64),
+    #[error("the preset file is larger than {limit} bytes")]
+    PresetFileTooLarge { limit: u64 },
+    #[error("the preset name is empty")]
+    InvalidPresetName,
+    #[error("a preset named `{0}` already exists")]
+    PresetNameConflict(String),
+    #[error("factory presets cannot be changed")]
+    PresetReadOnly,
+    #[error("the UI preferences must be a JSON object of at most {limit} bytes")]
+    InvalidUiPrefs { limit: usize },
 }
 
 impl ServiceError {
@@ -39,6 +78,15 @@ impl ServiceError {
             Self::UnknownPreset(_) => "audio.unknown_preset",
             Self::NotRunning => "audio.not_running",
             Self::GateDisabled => "audio.gate_disabled",
+            Self::SettingsIo { .. } => "audio.settings_io",
+            Self::InvalidChainOrder(_) => "audio.invalid_chain_order",
+            Self::InvalidPresetFile(_) => "audio.invalid_preset_file",
+            Self::UnsupportedPresetVersion(_) => "audio.unsupported_preset_version",
+            Self::PresetFileTooLarge { .. } => "audio.preset_file_too_large",
+            Self::InvalidPresetName => "audio.invalid_preset_name",
+            Self::PresetNameConflict(_) => "audio.preset_name_conflict",
+            Self::PresetReadOnly => "audio.preset_read_only",
+            Self::InvalidUiPrefs { .. } => "audio.invalid_ui_prefs",
         }
     }
 }
@@ -112,6 +160,39 @@ mod tests {
             ),
             (ServiceError::NotRunning, "audio.not_running"),
             (ServiceError::GateDisabled, "audio.gate_disabled"),
+            (
+                ServiceError::SettingsIo {
+                    action: "save",
+                    reason: "disk full".to_owned(),
+                },
+                "audio.settings_io",
+            ),
+            (
+                ServiceError::InvalidChainOrder("duplicate"),
+                "audio.invalid_chain_order",
+            ),
+            (
+                ServiceError::InvalidPresetFile("bad"),
+                "audio.invalid_preset_file",
+            ),
+            (
+                ServiceError::UnsupportedPresetVersion(9),
+                "audio.unsupported_preset_version",
+            ),
+            (
+                ServiceError::PresetFileTooLarge { limit: 1 },
+                "audio.preset_file_too_large",
+            ),
+            (ServiceError::InvalidPresetName, "audio.invalid_preset_name"),
+            (
+                ServiceError::PresetNameConflict("x".to_owned()),
+                "audio.preset_name_conflict",
+            ),
+            (ServiceError::PresetReadOnly, "audio.preset_read_only"),
+            (
+                ServiceError::InvalidUiPrefs { limit: 1 },
+                "audio.invalid_ui_prefs",
+            ),
         ];
         for (error, code) in cases {
             assert_eq!(error.code(), code);

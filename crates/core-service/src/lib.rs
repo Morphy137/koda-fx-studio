@@ -1,31 +1,47 @@
 //! Orchestration, presets, settings and the API consumed by the UI.
 
+mod autosave;
+mod behavior;
 mod chain;
+mod chain_order;
 mod error;
+pub mod locale;
 mod loudness_tap;
 mod meters;
 mod modules;
+mod mute_stage;
 mod params;
 mod presets;
 mod registry;
 mod service;
 mod settings;
 mod snapshot;
+pub mod storage;
+mod ui_prefs;
+mod visual;
+mod visual_tap;
 
 use serde::Serialize;
 
+pub use behavior::{BehaviorPatch, BehaviorSettings};
 pub use chain::{ChainHandles, build_default_chain};
+pub use chain_order::{ChainOrder, REORDERABLE_MODULES};
 pub use error::ServiceError;
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
 pub use modules::{INPUT_GAIN_ID, INPUT_GAIN_PARAM_ID, MODULES, ModuleInfo, eq_param_id};
+pub use mute_stage::{MUTE_RAMP_SECONDS, MuteHandle, MuteStage};
 pub use params::{ParamDescriptor, ParamKind, ParamUnit, ParamValue, ParamValues};
-pub use presets::{DEFAULT_PRESET_ID, list_presets};
+pub use presets::{DEFAULT_PRESET_ID, PresetEntry, PresetKind, list_presets};
 pub use registry::ParamMap;
-pub use service::AudioService;
+pub use service::{AudioService, TraySummary};
 pub use settings::{
     AudioSettings, MAX_INPUT_GAIN_DB, MIN_INPUT_GAIN_DB, clamp_input_gain_db, clamp_monitor_gain_db,
 };
 pub use snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
+pub use storage::{PendingSave, StorageNotice};
+pub use ui_prefs::{LOCALE_KEY, MAX_UI_PREFS_BYTES};
+pub use visual::{VisualFrame, VisualLayout};
+pub use visual_tap::{TapReader, VisualTap, tap_pair};
 
 /// Static application metadata exposed to the UI.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 // Localised labels for open-ended backend values, with graceful fallbacks.
 import { t } from "$lib/i18n/index.svelte";
 import { formatNumber, type ParamDescriptor } from "./params";
-import type { AudioEvent, ServiceError } from "./types";
+import type { AppNotice, AudioEvent, PresetEntry, ReconnectReason, ServiceError } from "./types";
 
 /** Translates `key`, or `fallbackKey` when `key` has no translation. */
 function translateOr(key: string, fallbackKey: string, params: Record<string, string | number> = {}) {
@@ -64,6 +64,25 @@ export function presetHint(presetId: string): string | null {
   const key = `audio.preset_hint.${presetId}`;
   const text = t(key);
   return text === key ? null : text;
+}
+
+/** Display name of a preset entry: the localised name of a factory preset, the user's own name otherwise. */
+export function presetEntryLabel(entry: PresetEntry): string {
+  return entry.kind === "factory" ? presetLabel(entry.id) : (entry.name ?? entry.id);
+}
+
+/** Message of a backend notice (`audio.notice.<code>`), followed by the failure behind it if any. */
+export function noticeLabel(notice: AppNotice): string {
+  const base = translateOr(`audio.notice.${notice.code}`, "audio.notice.unknown");
+  return notice.error ? `${base} ${errorLabel(notice.error)}` : base;
+}
+
+export function reconnectReasonLabel(reason: ReconnectReason): string {
+  return translateOr(`audio.reconnect.${reason.kind}`, "audio.reconnect.unknown");
+}
+
+export function streamRoleLabel(role: string): string {
+  return translateFirst([`audio.stream.${role}`], role);
 }
 
 /** A float value with its unit, e.g. "-18.0 dB" or "3.0:1". */

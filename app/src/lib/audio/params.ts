@@ -30,6 +30,8 @@ export interface ParamDescriptor {
 export interface ParamValues {
   values: Record<string, ParamValue>;
   preset: string | null;
+  /** The seven reorderable modules, first to last. */
+  chain_order: string[];
 }
 
 /** The parameters of one module, in the order of the backend. */

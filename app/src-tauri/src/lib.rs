@@ -1,9 +1,32 @@
 mod audio;
+mod notices;
+mod preferences;
+mod presets;
+mod tray;
+mod window;
 
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 
 use fs_core_service::{AppInfo, AudioService};
-use tauri::{Manager, RunEvent};
+use tauri::{App, AppHandle, Manager, RunEvent};
+
+/// Name of the folder inside the roaming configuration directory (`%APPDATA%` on Windows).
+const DATA_DIR_NAME: &str = "FifineStudio";
+/// Notice code: the data directory could not be determined, so nothing will be saved.
+const NOTICE_SETTINGS_UNAVAILABLE: &str = "settings_unavailable";
+/// Notice code: the engine could not be started automatically at launch.
+const NOTICE_ENGINE_AUTOSTART_FAILED: &str = "engine_autostart_failed";
+
+/// What the load of the settings produced, handed to the setup hook (which runs once the event
+/// loop is up and is the first place where windows and the tray can be touched).
+struct Startup {
+    storage_notices: Vec<fs_core_service::StorageNotice>,
+    storage_available: bool,
+}
+
+type StartupSlot = Arc<Mutex<Option<Startup>>>;
 
 /// Returns static application metadata to the UI.
 #[tauri::command]
@@ -11,13 +34,95 @@ fn app_info() -> AppInfo {
     AppInfo::current()
 }
 
+/// The folder of the settings and the user presets, if the system tells where it is.
+fn data_dir(app: &App) -> Option<PathBuf> {
+    app.path()
+        .config_dir()
+        .ok()
+        .map(|dir| dir.join(DATA_DIR_NAME))
+}
+
+/// Loads the settings and manages the service, the notices and the tray cache. Done before the
+/// event loop starts, so no command can run without its state. Returns the notices of the load.
+fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
+    let (service, storage_notices, storage_available) = match data_dir(app) {
+        Some(dir) => {
+            let (service, notices) = AudioService::open(&dir);
+            (service, notices, true)
+        }
+        None => (AudioService::new(), Vec::new(), false),
+    };
+    app.manage(Mutex::new(service));
+    app.manage(notices::Notices::default());
+    app.manage(tray::TrayCache::default());
+    if !storage_available {
+        eprintln!("the roaming configuration directory is unknown: settings will not be saved");
+    }
+    storage_notices
+}
+
+/// Creates the tray, shows the window unless the application starts minimised, starts the
+/// engine if asked to and begins publishing.
+fn start_application(app: &AppHandle, startup: &Startup) {
+    let Startup {
+        storage_notices,
+        storage_available,
+    } = startup;
+    for notice in storage_notices {
+        notices::raise_storage(app, notice);
+    }
+    if !storage_available {
+        notices::raise(app, NOTICE_SETTINGS_UNAVAILABLE);
+    }
+    let behavior = audio::lock(&app.state::<Mutex<AudioService>>()).behavior();
+    let tray_created = match tray::create(app) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("could not create the tray icon: {error}");
+            false
+        }
+    };
+    // Without a tray icon a hidden window could never be brought back.
+    if !behavior.start_minimized || !tray_created {
+        window::show_main(app);
+    }
+    audio::spawn_publisher(app.clone());
+    if behavior.start_engine_on_launch {
+        start_engine_in_background(app.clone());
+    }
+}
+
+/// Starts the engine without delaying the window; a failure becomes a notice.
+fn start_engine_in_background(app: AppHandle) {
+    thread::spawn(move || {
+        let result = audio::lock(&app.state::<Mutex<AudioService>>()).start();
+        if let Err(error) = result {
+            notices::raise_failure(&app, NOTICE_ENGINE_AUTOSTART_FAILED, &error);
+        }
+        tray::sync(&app);
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let startup: StartupSlot = Arc::default();
+    let setup_slot = Arc::clone(&startup);
     let app = tauri::Builder::default()
+        // Must be first: a second launch must reach the running instance before anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            window::show_main(app);
+        }))
         .plugin(tauri_plugin_opener::init())
-        .manage(Mutex::new(AudioService::new()))
-        .setup(|app| {
-            audio::spawn_publisher(app.handle().clone());
+        .plugin(tauri_plugin_dialog::init())
+        .on_window_event(window::on_window_event)
+        .setup(move |app| {
+            let taken = setup_slot
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            if let Some(startup) = taken {
+                start_application(app.handle(), &startup);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -38,13 +143,38 @@ pub fn run() {
             audio::audio_apply_preset,
             audio::audio_gate_learn,
             audio::audio_eq_response,
+            audio::audio_set_muted,
+            audio::audio_get_chain_order,
+            audio::audio_set_chain_order,
+            audio::audio_set_visualizer,
+            audio::audio_visual_layout,
+            presets::audio_presets_list,
+            presets::audio_preset_save,
+            presets::audio_preset_overwrite,
+            presets::audio_preset_rename,
+            presets::audio_preset_delete,
+            presets::audio_preset_export,
+            presets::audio_preset_import,
+            preferences::behavior_get,
+            preferences::behavior_update,
+            preferences::ui_prefs_get,
+            preferences::ui_prefs_set,
+            preferences::app_quit,
+            notices::app_notices,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
+    let storage_available = data_dir(&app).is_some();
+    let storage_notices = manage_state(&app);
+    *startup.lock().unwrap_or_else(PoisonError::into_inner) = Some(Startup {
+        storage_notices,
+        storage_available,
+    });
+
     app.run(|handle, event| {
         if matches!(event, RunEvent::Exit) {
-            audio::stop_engine(&handle.state::<Mutex<AudioService>>());
+            audio::shutdown(&handle.state::<Mutex<AudioService>>());
         }
     });
 }

@@ -1,0 +1,138 @@
+// Preferences store: the opaque UI preferences (appearance, language, sidebar) and the behaviour
+// switches (launch and close behaviour).
+//
+// UI preferences are mirrored in `localStorage` (synchronously, so the theme and language apply
+// before the first paint, see `app.html`) and persisted in the backend with `ui_prefs_set`, which
+// replaces the whole object: every write is a debounced read-modify-write that keeps keys other
+// features may have stored. The backend copy wins at start-up. The `locale` key must stay current
+// because the tray menu follows it.
+import { audioApi, type UiPrefsObject } from "./api";
+import { attempt, reportError } from "./errors";
+import { DEFAULT_BEHAVIOR, type BehaviorPatch, type BehaviorSettings } from "./types";
+import { getLocale, isLocale, setLocale, type Locale } from "$lib/i18n/index.svelte";
+import { readStoredPrefs, writeStoredPrefs } from "$lib/i18n/stored-prefs";
+import { onAppearanceChange, setAppearance, type Appearance } from "$lib/ui/theme.svelte";
+
+/** Delay that merges a burst of changes (a theme click, a sidebar toggle) into one write. */
+const PERSIST_DEBOUNCE_MS = 400;
+const SIDEBAR_COLLAPSED_KEY = "sidebar_collapsed";
+const LOCALE_KEY = "locale";
+
+function appearanceFrom(prefs: UiPrefsObject): Partial<Appearance> {
+  return {
+    theme: prefs.theme as Appearance["theme"],
+    accent: prefs.accent as Appearance["accent"],
+    motion: prefs.motion as Appearance["motion"],
+  };
+}
+
+export class PreferencesStore {
+  sidebarCollapsed = $state(false);
+  behavior = $state<BehaviorSettings>({ ...DEFAULT_BEHAVIOR });
+
+  #known: UiPrefsObject = readStoredPrefs();
+  #pending: UiPrefsObject = {};
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #adopting = false;
+  #started = false;
+
+  constructor() {
+    // Runs at module load, before any component renders, so the controls start in sync.
+    this.#apply(this.#known);
+    onAppearanceChange((appearance) => {
+      if (!this.#adopting) this.#patch({ ...appearance });
+    });
+  }
+
+  /** Loads the backend copies; the first launch pushes the browser-side values to the backend. */
+  async init(): Promise<void> {
+    if (!this.#started) {
+      this.#started = true;
+      document.addEventListener("visibilitychange", this.#flushWhenHidden);
+    }
+    const [prefs, behavior] = await Promise.all([
+      attempt(() => audioApi.uiPrefsGet()),
+      attempt(() => audioApi.behaviorGet()),
+    ]);
+    if (behavior.ok) this.behavior = { ...DEFAULT_BEHAVIOR, ...behavior.value };
+    if (!prefs.ok) return;
+    if (Object.keys(prefs.value).length === 0) {
+      this.#patch({ ...this.#known, [LOCALE_KEY]: getLocale() });
+      return;
+    }
+    this.#known = { ...prefs.value };
+    writeStoredPrefs(this.#known);
+    this.#apply(this.#known);
+    // The tray follows the stored language, so it must exist even if it was never changed.
+    if (!isLocale(this.#known[LOCALE_KEY])) this.#patch({ [LOCALE_KEY]: getLocale() });
+  }
+
+  dispose(): void {
+    document.removeEventListener("visibilitychange", this.#flushWhenHidden);
+    this.#started = false;
+    void this.flush();
+  }
+
+  /** Changes the language, persists it and keeps the tray's `locale` key current. */
+  setLanguage(locale: Locale): void {
+    setLocale(locale);
+    this.#patch({ [LOCALE_KEY]: locale });
+  }
+
+  setSidebarCollapsed(collapsed: boolean): void {
+    this.sidebarCollapsed = collapsed;
+    this.#patch({ [SIDEBAR_COLLAPSED_KEY]: collapsed });
+  }
+
+  /** Optimistic update of a behaviour switch; reverts if the backend refuses. */
+  async updateBehavior(patch: BehaviorPatch): Promise<void> {
+    const previous = this.behavior;
+    this.behavior = { ...previous, ...patch };
+    const result = await attempt(() => audioApi.behaviorUpdate(patch));
+    if (result.ok) {
+      this.behavior = { ...DEFAULT_BEHAVIOR, ...result.value };
+      return;
+    }
+    this.behavior = previous;
+    reportError(result.error);
+  }
+
+  /** Writes pending preferences to the backend now. */
+  async flush(): Promise<void> {
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
+    const pending = this.#pending;
+    if (Object.keys(pending).length === 0) return;
+    this.#pending = {};
+    const latest = await attempt(() => audioApi.uiPrefsGet());
+    const merged = { ...(latest.ok ? latest.value : {}), ...pending };
+    const stored = await attempt(() => audioApi.uiPrefsSet(merged));
+    if (!stored.ok) reportError(stored.error);
+  }
+
+  #apply(prefs: UiPrefsObject): void {
+    this.#adopting = true;
+    try {
+      // Saved preferences are adopted, not chosen: no cross-fade (it would flash at start-up).
+      setAppearance(appearanceFrom(prefs), { fade: false });
+      if (isLocale(prefs[LOCALE_KEY])) setLocale(prefs[LOCALE_KEY]);
+      this.sidebarCollapsed = prefs[SIDEBAR_COLLAPSED_KEY] === true;
+    } finally {
+      this.#adopting = false;
+    }
+  }
+
+  #patch(partial: UiPrefsObject): void {
+    this.#known = { ...this.#known, ...partial };
+    this.#pending = { ...this.#pending, ...partial };
+    writeStoredPrefs(this.#known);
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => void this.flush(), PERSIST_DEBOUNCE_MS);
+  }
+
+  #flushWhenHidden = (): void => {
+    if (document.visibilityState === "hidden") void this.flush();
+  };
+}
+
+export const preferences = new PreferencesStore();

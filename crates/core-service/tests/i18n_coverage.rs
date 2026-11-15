@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use fs_core_service::locale::{BACKEND_KEYS, PRESET_FILTER_KEY};
 use fs_core_service::{AudioService, MODULES, ParamKind, ParamUnit};
 use serde_json::Value;
 
@@ -10,12 +11,29 @@ const EN: &str = include_str!("../../../app/src/lib/i18n/locales/en.json");
 const ES: &str = include_str!("../../../app/src/lib/i18n/locales/es.json");
 
 /// Error codes of this service the UI must be able to explain (without the `audio.` prefix).
-const ERROR_KEYS: [&str; 5] = [
+const ERROR_KEYS: [&str; 14] = [
     "unknown_param",
     "invalid_param_value",
     "unknown_preset",
     "not_running",
     "gate_disabled",
+    "settings_io",
+    "invalid_chain_order",
+    "invalid_preset_file",
+    "unsupported_preset_version",
+    "preset_file_too_large",
+    "invalid_preset_name",
+    "preset_name_conflict",
+    "preset_read_only",
+    "invalid_ui_prefs",
+];
+/// Notices the application raises at startup (`audio.notice.*`).
+const NOTICE_KEYS: [&str; 5] = [
+    "settings_recovered",
+    "settings_newer_version",
+    "settings_unavailable",
+    "engine_autostart_failed",
+    "action_failed",
 ];
 /// Labels of the loudness readout. The loudness tap is a meter of the chain output, deliberately
 /// not a module: it has no `audio.module.*` label and no parameters.
@@ -115,6 +133,13 @@ fn every_parameter_option_module_and_preset_has_a_label() {
         for code in ERROR_KEYS {
             check(format!("audio.error.{code}"));
         }
+        for code in NOTICE_KEYS {
+            check(format!("audio.notice.{code}"));
+        }
+        for key in BACKEND_KEYS {
+            check(key.to_owned());
+        }
+        check(PRESET_FILTER_KEY.to_owned());
     }
 }
 

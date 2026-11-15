@@ -5,17 +5,21 @@
 //! 2. applies every factory preset while running and requires the engine to stay `Running`, the
 //!    cable to stay in `Exclusive` mode and no underrun to appear after priming;
 //! 3. runs a short "learn silence" cycle on the noise gate;
-//! 4. stops the engine.
+//! 4. reorders the chain live, toggles the software mute and reads visualiser frames;
+//! 5. round-trips settings, a user preset and an export/import through a temporary directory
+//!    (never the real `%APPDATA%\FifineStudio`);
+//! 6. stops the engine.
 //!
 //! ```text
 //! cargo run -p fs-core-service --example smoke
 //! ```
 
+use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use fs_audio_engine::{EngineState, StreamMode};
-use fs_core_service::{AudioService, AudioSnapshot, ParamValue};
+use fs_core_service::{AudioService, AudioSnapshot, ParamValue, PresetKind};
 
 const PRIME_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -23,6 +27,10 @@ const DEFAULT_PRESET_WATCH: Duration = Duration::from_secs(3);
 const PRESET_SETTLE: Duration = Duration::from_millis(800);
 const GATE_LEARN_DURATION: Duration = Duration::from_millis(1_500);
 const GATE_LEARN_READBACK: Duration = Duration::from_millis(400);
+const MUTE_SETTLE: Duration = Duration::from_millis(300);
+const VISUAL_WATCH: Duration = Duration::from_millis(700);
+const VISUAL_POLL: Duration = Duration::from_millis(33);
+const SPECTRUM_BANDS: usize = 48;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -58,6 +66,10 @@ fn main() -> Outcome {
     }
 
     learn_gate_silence(&mut service, baseline_underruns)?;
+    reorder_live(&mut service, baseline_underruns)?;
+    mute_live(&mut service, baseline_underruns)?;
+    visualise_live(&mut service, baseline_underruns)?;
+    preset_library_live(&mut service, baseline_underruns)?;
 
     service.apply_preset("natural")?;
     thread::sleep(PRESET_SETTLE);
@@ -68,6 +80,160 @@ fn main() -> Outcome {
     service.stop();
     service.stop();
     println!("stopped: running={}", service.is_running());
+    persistence_round_trip()?;
+    Ok(())
+}
+
+fn reorder_live(service: &mut AudioService, baseline_underruns: u64) -> Outcome {
+    println!("-- live reorder");
+    let default_order = service.chain_order();
+    let latency_before = service.snapshot().meters.map(|m| m.latency_frames);
+    let reversed: Vec<String> = default_order.iter().rev().cloned().collect();
+    service.set_chain_order(&reversed)?;
+    thread::sleep(PRESET_SETTLE);
+    let snapshot = service.snapshot();
+    print_snapshot("reversed", &snapshot);
+    check_healthy(&snapshot, baseline_underruns)?;
+    if snapshot.chain_order != reversed {
+        return Err("the snapshot does not report the new order".into());
+    }
+    let latency_after = snapshot.meters.map(|m| m.latency_frames);
+    if latency_before != latency_after {
+        return Err(format!("latency changed: {latency_before:?} -> {latency_after:?}").into());
+    }
+    let invalid = service.set_chain_order(&reversed[1..]);
+    println!(
+        "   invalid order rejected: {:?}",
+        invalid.map_err(|error| error.code())
+    );
+    service.set_chain_order(&default_order)?;
+    thread::sleep(PRESET_SETTLE);
+    check_healthy(&service.snapshot(), baseline_underruns)
+}
+
+fn mute_live(service: &mut AudioService, baseline_underruns: u64) -> Outcome {
+    println!("-- software mute");
+    service.set_muted(true);
+    thread::sleep(MUTE_SETTLE);
+    let snapshot = service.snapshot();
+    print_snapshot("muted", &snapshot);
+    if !snapshot.muted {
+        return Err("the snapshot does not report the mute".into());
+    }
+    check_healthy(&snapshot, baseline_underruns)?;
+    service.set_muted(false);
+    thread::sleep(MUTE_SETTLE);
+    let snapshot = service.snapshot();
+    if snapshot.muted {
+        return Err("the mute did not release".into());
+    }
+    check_healthy(&snapshot, baseline_underruns)
+}
+
+fn visualise_live(service: &mut AudioService, baseline_underruns: u64) -> Outcome {
+    println!("-- visualiser");
+    if service.take_visual_frame().is_some() {
+        return Err("a frame was produced while the visualiser is off".into());
+    }
+    service.set_visualizer_enabled(true);
+    let started = Instant::now();
+    let (mut frames, mut buckets) = (0_usize, 0_usize);
+    let mut loudest_db = f32::NEG_INFINITY;
+    let mut last_dropped = None;
+    while started.elapsed() < VISUAL_WATCH {
+        thread::sleep(VISUAL_POLL);
+        let Some(frame) = service.take_visual_frame() else {
+            return Err("no visual frame while enabled".into());
+        };
+        if frame.input.spectrum.len() != SPECTRUM_BANDS
+            || frame.output.spectrum.len() != SPECTRUM_BANDS
+        {
+            return Err("unexpected spectrum size".into());
+        }
+        frames += 1;
+        buckets += frame.input.waveform.min.len();
+        loudest_db = frame
+            .input
+            .spectrum
+            .iter()
+            .fold(loudest_db, |loudest, band| loudest.max(*band));
+        last_dropped = Some(frame.dropped_samples);
+    }
+    println!(
+        "   {frames} frames, {buckets} input buckets, loudest input band {loudest_db:.1} dBFS, dropped {last_dropped:?}"
+    );
+    if frames == 0 || buckets == 0 {
+        return Err("the visualiser produced no data".into());
+    }
+    service.set_visualizer_enabled(false);
+    thread::sleep(VISUAL_POLL * 3);
+    if service.take_visual_frame().is_some() {
+        return Err("a frame was produced after disabling".into());
+    }
+    check_healthy(&service.snapshot(), baseline_underruns)
+}
+
+fn preset_library_live(service: &mut AudioService, baseline_underruns: u64) -> Outcome {
+    println!("-- preset library (service without a data directory)");
+    match service.save_preset("Smoke") {
+        Err(error) => println!("   saving without storage: {}", error.code()),
+        Ok(_) => return Err("a preset was saved without a data directory".into()),
+    }
+    let factory = service
+        .presets()
+        .iter()
+        .filter(|entry| entry.kind == PresetKind::Factory)
+        .count();
+    println!("   factory presets listed: {factory}");
+    check_healthy(&service.snapshot(), baseline_underruns)
+}
+
+/// Saves settings and a user preset into a temporary directory and loads them back.
+fn persistence_round_trip() -> Outcome {
+    println!("-- persistence round trip");
+    let dir: PathBuf = std::env::temp_dir().join(format!("fifine-smoke-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let reversed: Vec<String> = AudioService::new()
+        .chain_order()
+        .into_iter()
+        .rev()
+        .collect();
+    {
+        let (mut first, notices) = AudioService::open(&dir);
+        if !notices.is_empty() {
+            return Err(format!("unexpected notices: {notices:?}").into());
+        }
+        first.set_param("compressor.ratio", ParamValue::Float(6.5))?;
+        first.set_chain_order(&reversed)?;
+        let saved = first.save_preset("Smoke test")?;
+        first.set_muted(true);
+        first.flush()?;
+        println!(
+            "   saved preset {} and settings in {}",
+            saved.id,
+            dir.display()
+        );
+    }
+    let (mut second, notices) = AudioService::open(&dir);
+    let restored = second.param_values();
+    let matches = notices.is_empty()
+        && restored.values["compressor.ratio"] == ParamValue::Float(6.5)
+        && restored.chain_order == reversed
+        && restored.preset.as_deref() == Some("user:smoke-test")
+        && !second.is_muted();
+    if !matches {
+        return Err(format!("round trip mismatch: {restored:?}").into());
+    }
+    second.apply_preset("natural")?;
+    let applied = second.apply_preset("user:smoke-test")?;
+    if applied.chain_order != reversed {
+        return Err("the user preset did not restore its order".into());
+    }
+    let exported = dir.join("export").join("smoke.fspreset");
+    second.export_preset("user:smoke-test", &exported)?;
+    let imported = second.import_preset(&exported)?;
+    println!("   export/import ok: {:?}", imported.name);
+    let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
 
