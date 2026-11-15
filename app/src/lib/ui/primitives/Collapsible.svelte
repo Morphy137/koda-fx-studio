@@ -29,10 +29,18 @@
   }: Props = $props();
 
   const id = $props.id();
+  // Defer mounting collapsed children until first expand so hidden folds stay cheap on route mount,
+  // while keeping content alive after first open so close transitions remain smooth.
+  let hasOpened = $state(false);
+
+  $effect(() => {
+    if (open) hasOpened = true;
+  });
 
   function toggle() {
     if (disabled) return;
     open = !open;
+    if (open) hasOpened = true;
     onchange?.(open);
   }
 </script>
@@ -54,7 +62,11 @@
   </button>
   <div class="region" id="{id}-region" role="region" aria-labelledby="{id}-trigger" inert={!open}>
     <div class="clip">
-      <div class="content">{@render children()}</div>
+      <div class="content">
+        {#if open || hasOpened}
+          {@render children()}
+        {/if}
+      </div>
     </div>
   </div>
 </div>

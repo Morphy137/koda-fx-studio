@@ -73,8 +73,9 @@
   let primed = false;
   let rmsShown = -120;
   const peakMarker = new PeakHold(-120, PEAK_HOLD_MS, PEAK_FALL_DB_PER_S);
-  let cachedPalette: unknown;
-  let scaleFont = "";
+  let scaleCacheCanvas: HTMLCanvasElement | undefined;
+  let scaleCacheCtx: CanvasRenderingContext2D | null = null;
+  let scaleCacheKey = "";
 
   /** Fills [from, to] (0..1 along the meter) across the bar thickness. */
   function fillSpan(
@@ -96,29 +97,52 @@
     return db >= dangerDb ? view.palette.danger : db >= warnDb ? view.palette.warn : view.palette.ok;
   }
 
-  function drawScale(view: CanvasView, along: number, thick: number) {
-    const { ctx, palette } = view;
-    if (cachedPalette !== palette) {
-      cachedPalette = palette;
-      scaleFont = `${SCALE_FONT_PX}px ${palette.fontMono}`;
+  function ensureScaleCache(view: CanvasView, along: number, thick: number) {
+    if (!canvas) return;
+    const { palette } = view;
+    const nextKey = `${canvas.width}x${canvas.height}:${vertical}:${gutter}:${minDb}:${maxDb}:${palette.onSunkenSoft}:${palette.fontMono}:${scaleMarks.join(",")}:${scaleLabels.join("|")}`;
+    if (scaleCacheCanvas && scaleCacheKey === nextKey) return;
+
+    if (!scaleCacheCanvas) {
+      scaleCacheCanvas = document.createElement("canvas");
+      scaleCacheCtx = scaleCacheCanvas.getContext("2d");
     }
-    ctx.font = scaleFont;
-    ctx.fillStyle = palette.onSunkenSoft;
-    ctx.textBaseline = "middle";
+    if (!scaleCacheCtx) return;
+
+    scaleCacheKey = nextKey;
+    scaleCacheCanvas.width = canvas.width;
+    scaleCacheCanvas.height = canvas.height;
+    const ratio = canvas.width / Math.max(view.width, 1);
+    scaleCacheCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    scaleCacheCtx.clearRect(0, 0, view.width, view.height);
+
+    scaleCacheCtx.font = `${SCALE_FONT_PX}px ${palette.fontMono}`;
+    scaleCacheCtx.fillStyle = palette.onSunkenSoft;
+    scaleCacheCtx.textBaseline = "middle";
     const half = SCALE_FONT_PX / 2;
     for (let index = 0; index < scaleMarks.length; index++) {
       const position = dbToNorm(scaleMarks[index], minDb, maxDb) * along;
       if (vertical) {
         const y = Math.min(Math.max(along - position, half), along - half);
-        ctx.textAlign = "left";
-        ctx.fillRect(thick, along - position - 0.5, SCALE_TICK_PX, 1);
-        ctx.fillText(scaleLabels[index], thick + SCALE_TICK_PX + SCALE_LABEL_GAP_PX, y);
+        scaleCacheCtx.textAlign = "left";
+        scaleCacheCtx.fillRect(thick, along - position - 0.5, SCALE_TICK_PX, 1);
+        scaleCacheCtx.fillText(scaleLabels[index], thick + SCALE_TICK_PX + SCALE_LABEL_GAP_PX, y);
       } else {
-        ctx.textAlign = position < half * 3 ? "left" : position > along - half * 3 ? "right" : "center";
-        ctx.fillRect(position - 0.5, thick, 1, SCALE_TICK_PX);
-        ctx.fillText(scaleLabels[index], position, thick + SCALE_TICK_PX + SCALE_FONT_PX / 2 + 1);
+        scaleCacheCtx.textAlign =
+          position < half * 3 ? "left" : position > along - half * 3 ? "right" : "center";
+        scaleCacheCtx.fillRect(position - 0.5, thick, 1, SCALE_TICK_PX);
+        scaleCacheCtx.fillText(
+          scaleLabels[index],
+          position,
+          thick + SCALE_TICK_PX + SCALE_FONT_PX / 2 + 1,
+        );
       }
     }
+  }
+
+  function drawScale(view: CanvasView, along: number, thick: number) {
+    ensureScaleCache(view, along, thick);
+    if (scaleCacheCanvas) view.ctx.drawImage(scaleCacheCanvas, 0, 0, view.width, view.height);
   }
 
   function step(view: CanvasView, dtMs: number): boolean {
@@ -172,6 +196,9 @@
     return () => {
       created.dispose();
       handle = undefined;
+      scaleCacheCanvas = undefined;
+      scaleCacheCtx = null;
+      scaleCacheKey = "";
     };
   });
 

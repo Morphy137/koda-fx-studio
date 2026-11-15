@@ -35,6 +35,10 @@ export interface Palette {
 
 const WATCHED_ATTRIBUTES = ["data-theme", "data-accent"];
 
+let cachedPalette: Palette | null = null;
+let sharedObserver: MutationObserver | null = null;
+const paletteListeners = new Set<(palette: Palette) => void>();
+
 function readToken(style: CSSStyleDeclaration, name: string): string {
   return style.getPropertyValue(name).trim();
 }
@@ -48,8 +52,8 @@ function readHue(style: CSSStyleDeclaration, hue: Hue): HuePalette {
   };
 }
 
-export function readPalette(element: Element): Palette {
-  const style = getComputedStyle(element);
+function computeRootPalette(): Palette {
+  const style = getComputedStyle(document.documentElement);
   const hues = {} as Record<Hue, HuePalette>;
   for (const hue of HUES) hues[hue] = readHue(style, hue);
   return {
@@ -73,9 +77,27 @@ export function readPalette(element: Element): Palette {
   };
 }
 
+function ensureObserver(): void {
+  if (sharedObserver || typeof MutationObserver === "undefined" || typeof document === "undefined") return;
+  sharedObserver = new MutationObserver(() => {
+    cachedPalette = computeRootPalette();
+    for (const listener of paletteListeners) listener(cachedPalette);
+  });
+  sharedObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: WATCHED_ATTRIBUTES,
+  });
+}
+
+export function readPalette(_element?: Element): Palette {
+  ensureObserver();
+  cachedPalette ??= computeRootPalette();
+  return cachedPalette;
+}
+
 /** Calls `onChange` with a fresh palette whenever the theme or accent changes. Returns a disposer. */
-export function watchPalette(element: Element, onChange: (palette: Palette) => void): () => void {
-  const observer = new MutationObserver(() => onChange(readPalette(element)));
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: WATCHED_ATTRIBUTES });
-  return () => observer.disconnect();
+export function watchPalette(_element: Element, onChange: (palette: Palette) => void): () => void {
+  ensureObserver();
+  paletteListeners.add(onChange);
+  return () => paletteListeners.delete(onChange);
 }
