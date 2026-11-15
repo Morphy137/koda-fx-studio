@@ -12,6 +12,7 @@ export { attempt, guarded, reportError, toServiceError, type Result } from "./er
 export {
   moduleVisual,
   MODULE_VISUALS,
+  FX_MODULE_VISUALS,
   GAIN_REDUCTION_MODULES,
   type GainReductionModule,
   type ModuleVisual,

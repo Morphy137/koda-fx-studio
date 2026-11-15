@@ -12,6 +12,8 @@ import type {
   BehaviorPatch,
   BehaviorSettings,
   PresetEntry,
+  ShortcutBindings,
+  ShortcutsState,
   VisualFrame,
   VisualLayout,
 } from "./types";
@@ -21,6 +23,7 @@ export const PARAMS_EVENT = "audio://params";
 export const ENGINE_EVENT = "audio://event";
 export const VISUAL_EVENT = "audio://visual";
 export const NOTICE_EVENT = "app://notice";
+export const SHORTCUTS_EVENT = "shortcuts://changed";
 
 /** The frontend's opaque preferences object. */
 export type UiPrefsObject = Record<string, unknown>;
@@ -63,6 +66,18 @@ export const audioApi = {
   /** Opens a native open dialog; imports without applying. Null when cancelled. */
   presetImport: () => invoke<PresetEntry | null>("audio_preset_import"),
 
+  listCharacters: () => invoke<string[]>("audio_list_characters"),
+  applyCharacter: (id: string) => invoke<ParamValues>("audio_apply_character", { id }),
+  nextCharacter: () => invoke<ParamValues>("audio_next_character"),
+  prevCharacter: () => invoke<ParamValues>("audio_prev_character"),
+  setFxEnabled: (enabled: boolean) => invoke<ParamValues>("audio_set_fx_enabled", { enabled }),
+  radioPttStart: () => invoke<void>("audio_radio_ptt_start"),
+  radioPttEnd: () => invoke<void>("audio_radio_ptt_end"),
+
+  getShortcuts: () => invoke<ShortcutsState>("shortcuts_get"),
+  setShortcuts: (shortcuts: ShortcutBindings) => invoke<ShortcutsState>("shortcuts_set", { shortcuts }),
+  resetShortcuts: () => invoke<ShortcutsState>("shortcuts_reset"),
+
   behaviorGet: () => invoke<BehaviorSettings>("behavior_get"),
   behaviorUpdate: (patch: BehaviorPatch) => invoke<BehaviorSettings>("behavior_update", { patch }),
   uiPrefsGet: () => invoke<UiPrefsObject>("ui_prefs_get"),
@@ -89,4 +104,8 @@ export function onVisual(handler: (frame: VisualFrame) => void): Promise<Unliste
 
 export function onNotice(handler: (notice: AppNotice) => void): Promise<UnlistenFn> {
   return listen<AppNotice>(NOTICE_EVENT, handler);
+}
+
+export function onShortcuts(handler: (state: ShortcutsState) => void): Promise<UnlistenFn> {
+  return listen<ShortcutsState>(SHORTCUTS_EVENT, handler);
 }

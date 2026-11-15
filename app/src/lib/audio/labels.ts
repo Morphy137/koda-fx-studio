@@ -1,7 +1,14 @@
 // Localised labels for open-ended backend values, with graceful fallbacks.
 import { t } from "$lib/i18n/index.svelte";
 import { formatNumber, type ParamDescriptor } from "./params";
-import type { AppNotice, AudioEvent, PresetEntry, ReconnectReason, ServiceError } from "./types";
+import type {
+  AppNotice,
+  AudioEvent,
+  PresetEntry,
+  ReconnectReason,
+  ServiceError,
+  ShortcutAction,
+} from "./types";
 
 /** Translates `key`, or `fallbackKey` when `key` has no translation. */
 function translateOr(key: string, fallbackKey: string, params: Record<string, string | number> = {}) {
@@ -69,6 +76,21 @@ export function presetHint(presetId: string): string | null {
 /** Display name of a preset entry: the localised name of a factory preset, the user's own name otherwise. */
 export function presetEntryLabel(entry: PresetEntry): string {
   return entry.kind === "factory" ? presetLabel(entry.id) : (entry.name ?? entry.id);
+}
+
+export function characterLabel(characterId: string): string {
+  return translateFirst([`audio.character.${characterId}`], characterId);
+}
+
+/** Short description of a voice character, or null when it has none. */
+export function characterHint(characterId: string): string | null {
+  const key = `audio.character_hint.${characterId}`;
+  const text = t(key);
+  return text === key ? null : text;
+}
+
+export function shortcutActionLabel(action: ShortcutAction | (string & {})): string {
+  return translateFirst([`effects.shortcuts.actions.${action}`], action);
 }
 
 /** Message of a backend notice (`audio.notice.<code>`), followed by the failure behind it if any. */

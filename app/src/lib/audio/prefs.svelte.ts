@@ -17,6 +17,20 @@ import { onAppearanceChange, setAppearance, type Appearance } from "$lib/ui/them
 const PERSIST_DEBOUNCE_MS = 400;
 const SIDEBAR_COLLAPSED_KEY = "sidebar_collapsed";
 const LOCALE_KEY = "locale";
+const FAVORITE_CHARACTERS_KEY = "favorite_characters";
+
+function parseStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const entry of value) {
+    if (typeof entry === "string" && entry.length > 0 && !seen.has(entry)) {
+      seen.add(entry);
+      list.push(entry);
+    }
+  }
+  return list;
+}
 
 function appearanceFrom(prefs: UiPrefsObject): Partial<Appearance> {
   return {
@@ -29,6 +43,7 @@ function appearanceFrom(prefs: UiPrefsObject): Partial<Appearance> {
 export class PreferencesStore {
   sidebarCollapsed = $state(false);
   behavior = $state<BehaviorSettings>({ ...DEFAULT_BEHAVIOR });
+  favoriteCharacters = $state.raw<string[]>([]);
 
   #known: UiPrefsObject = readStoredPrefs();
   #pending: UiPrefsObject = {};
@@ -84,6 +99,18 @@ export class PreferencesStore {
     this.#patch({ [SIDEBAR_COLLAPSED_KEY]: collapsed });
   }
 
+  isFavoriteCharacter(id: string): boolean {
+    return this.favoriteCharacters.includes(id);
+  }
+
+  toggleFavoriteCharacter(id: string): void {
+    const next = this.isFavoriteCharacter(id)
+      ? this.favoriteCharacters.filter((entry) => entry !== id)
+      : [...this.favoriteCharacters, id];
+    this.favoriteCharacters = next;
+    this.#patch({ [FAVORITE_CHARACTERS_KEY]: next });
+  }
+
   /** Optimistic update of a behaviour switch; reverts if the backend refuses. */
   async updateBehavior(patch: BehaviorPatch): Promise<void> {
     const previous = this.behavior;
@@ -117,6 +144,7 @@ export class PreferencesStore {
       setAppearance(appearanceFrom(prefs), { fade: false });
       if (isLocale(prefs[LOCALE_KEY])) setLocale(prefs[LOCALE_KEY]);
       this.sidebarCollapsed = prefs[SIDEBAR_COLLAPSED_KEY] === true;
+      this.favoriteCharacters = parseStringList(prefs[FAVORITE_CHARACTERS_KEY]);
     } finally {
       this.#adopting = false;
     }

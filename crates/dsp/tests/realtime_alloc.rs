@@ -4,7 +4,10 @@
 //! The counter only counts on threads that opted in through [`count_allocations`],
 //! so tests running in parallel do not disturb each other.
 
+use fs_dsp::chain::{MAX_CHAIN_SLOTS, ProcessorChain, ProcessorId};
 use fs_dsp::denoise::{self, Denoiser, RESET_SPARE_STATES};
+use fs_dsp::gain::GainProcessor;
+use fs_dsp::limiter::Limiter;
 use fs_dsp::oversampling::Oversampler2x;
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
 use fs_dsp::saturation::{Character, Saturator};
@@ -281,6 +284,77 @@ fn oversampler_does_not_allocate() {
         oversampler.reset();
     });
     assert_eq!(activity, HeapActivity::NONE);
+}
+
+#[test]
+fn processor_chain_with_latency_slots_does_not_allocate_or_free_in_process() {
+    for channels in [1, 2] {
+        let (mut chain, mut controller) = ProcessorChain::new(spec(channels));
+        let denoise_id = ProcessorId(1);
+        let sat_id = ProcessorId(2);
+        let limiter_id = ProcessorId(3);
+        let gain_id = ProcessorId(4);
+
+        controller
+            .insert(denoise_id, 0, Box::new(Denoiser::new()))
+            .unwrap();
+        controller
+            .insert(sat_id, 1, Box::new(Saturator::new()))
+            .unwrap();
+        controller
+            .insert(limiter_id, 2, Box::new(Limiter::new()))
+            .unwrap();
+        controller
+            .insert(gain_id, 3, Box::new(GainProcessor::new(-3.0)))
+            .unwrap();
+        // Fill remaining slots up to 20 total slots (past the 19-slot voice-FX chain).
+        for slot in 5..=20 {
+            assert!(slot <= MAX_CHAIN_SLOTS as u32);
+            controller
+                .insert(
+                    ProcessorId(slot),
+                    (slot - 1) as usize,
+                    Box::new(GainProcessor::new(0.0)),
+                )
+                .unwrap();
+        }
+
+        let mut buffer = AudioBuffer::new(channels, MAX_FRAMES);
+        let mut drive_chain = |chain: &mut ProcessorChain, blocks: usize| {
+            for step in 0..blocks {
+                let block_size = BLOCK_SIZES[step % BLOCK_SIZES.len()];
+                buffer.set_frames(block_size);
+                fill_with_signal(&mut buffer, step);
+                let activity = count_allocations(|| chain.process(&mut buffer));
+                assert_eq!(activity, HeapActivity::NONE, "{channels} ch, step {step}");
+            }
+        };
+
+        // Steady active state (drains insert commands and keeps DryDelay lines fed).
+        drive_chain(&mut chain, 16);
+        assert!(chain.latency_frames() > 0);
+
+        // Fade-out of all latency slots through completion and reset.
+        controller.set_bypassed(denoise_id, true).unwrap();
+        controller.set_bypassed(sat_id, true).unwrap();
+        controller.set_bypassed(limiter_id, true).unwrap();
+        controller.set_bypassed(gain_id, true).unwrap();
+        drive_chain(&mut chain, 16);
+
+        // Fade-in, mid-fade reversal, and reset_all.
+        controller.set_bypassed(sat_id, false).unwrap();
+        controller.set_bypassed(limiter_id, false).unwrap();
+        drive_chain(&mut chain, 2);
+        controller.set_bypassed(sat_id, true).unwrap();
+        drive_chain(&mut chain, 10);
+        controller.reset_all().unwrap();
+        drive_chain(&mut chain, 4);
+
+        // Removing a latency slot must defer dropping both processor and DryDelay to controller.
+        controller.remove(sat_id).unwrap();
+        drive_chain(&mut chain, 2);
+        assert_eq!(controller.collect_garbage(), 1);
+    }
 }
 
 #[test]

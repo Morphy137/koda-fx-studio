@@ -26,10 +26,12 @@ export interface ParamDescriptor {
   options: string[];
 }
 
-/** Current values of every parameter and the preset they still match. */
+/** Current values of every parameter, the preset/character they match, and the master FX switch. */
 export interface ParamValues {
   values: Record<string, ParamValue>;
   preset: string | null;
+  character: string | null;
+  fx_enabled: boolean;
   /** The seven reorderable modules, first to last. */
   chain_order: string[];
 }
@@ -43,6 +45,12 @@ export interface ModuleView {
 }
 
 export const ENABLED_PARAM_NAME = "enabled";
+export const FX_MODULE_PREFIX = "fx_";
+
+/** True when `moduleId` belongs to the voice-FX block rather than the core voice chain. */
+export function isFxModule(moduleId: string): boolean {
+  return moduleId.startsWith(FX_MODULE_PREFIX);
+}
 
 /** Number of positions of the slider that edits a float parameter. */
 export const SLIDER_STEPS = 1000;

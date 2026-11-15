@@ -21,6 +21,8 @@ use fs_dsp::limiter::{Limiter, LimiterParams};
 use fs_dsp::loudness::LoudnessReader;
 use fs_dsp::processor::Processor;
 use fs_dsp::saturation::{Character, Saturator};
+use fs_voice_fx::effects::{Bitcrusher, Delay, Radio, RadioParams, Reverb, RingModulator};
+use fs_voice_fx::pitch::PitchFormantShifter;
 
 use crate::loudness_tap::{LOUDNESS_TAP_ID, LoudnessTap};
 use crate::meters::MeterSources;
@@ -38,32 +40,69 @@ pub struct ModuleInfo {
     pub processor_id: ProcessorId,
     /// Whether the module has an on/off switch (`<id>.enabled`). The gain stages do not.
     pub can_be_disabled: bool,
+    /// Whether the user can reorder this module in the chain.
+    pub is_reorderable: bool,
 }
 
-const fn module(id: &'static str, processor_id: u32, can_be_disabled: bool) -> ModuleInfo {
+const fn module(
+    id: &'static str,
+    processor_id: u32,
+    can_be_disabled: bool,
+    is_reorderable: bool,
+) -> ModuleInfo {
     ModuleInfo {
         id,
         processor_id: ProcessorId(processor_id),
         can_be_disabled,
+        is_reorderable,
     }
 }
 
-pub const INPUT_GAIN: ModuleInfo = module("input_gain", 1, false);
-pub const DENOISE: ModuleInfo = module("denoise", 2, true);
-pub const GATE: ModuleInfo = module("gate", 3, true);
-pub const EQ: ModuleInfo = module("eq", 4, true);
-pub const COMPRESSOR: ModuleInfo = module("compressor", 5, true);
-pub const SATURATION: ModuleInfo = module("saturation", 6, true);
+pub const INPUT_GAIN: ModuleInfo = module("input_gain", 1, false, false);
+pub const DENOISE: ModuleInfo = module("denoise", 2, true, true);
+pub const GATE: ModuleInfo = module("gate", 3, true, true);
+pub const EQ: ModuleInfo = module("eq", 4, true, true);
+pub const COMPRESSOR: ModuleInfo = module("compressor", 5, true, true);
+pub const SATURATION: ModuleInfo = module("saturation", 6, true, true);
 /// The de-esser got the next free id: ids are stable and never renumbered, so its chain position
 /// comes from [`MODULES`], not from the id.
-pub const DEESSER: ModuleInfo = module("deesser", 9, true);
-pub const LIMITER: ModuleInfo = module("limiter", 7, true);
-pub const OUTPUT_GAIN: ModuleInfo = module("output_gain", 8, false);
+pub const DEESSER: ModuleInfo = module("deesser", 9, true, true);
+pub const FX_PITCH: ModuleInfo = module("fx_pitch", 14, true, false);
+pub const FX_RINGMOD: ModuleInfo = module("fx_ringmod", 15, true, false);
+pub const FX_BITCRUSHER: ModuleInfo = module("fx_bitcrusher", 16, true, false);
+pub const FX_RADIO: ModuleInfo = module("fx_radio", 17, true, false);
+pub const FX_DELAY: ModuleInfo = module("fx_delay", 18, true, false);
+pub const FX_REVERB: ModuleInfo = module("fx_reverb", 19, true, false);
+pub const LIMITER: ModuleInfo = module("limiter", 7, true, true);
+pub const OUTPUT_GAIN: ModuleInfo = module("output_gain", 8, false, false);
+
+/// Number of fixed voice-FX modules kept directly before [`LIMITER`].
+pub const FX_COUNT: usize = 6;
+
+/// Fixed voice-FX modules in exact processing order, always placed immediately before [`LIMITER`].
+pub const FX_MODULES: [ModuleInfo; FX_COUNT] = [
+    FX_PITCH,
+    FX_RINGMOD,
+    FX_BITCRUSHER,
+    FX_RADIO,
+    FX_DELAY,
+    FX_REVERB,
+];
+
+/// Returns `true` when `module_id` names one of the voice-FX modules.
+pub fn is_fx_module(module_id: &str) -> bool {
+    FX_MODULES.iter().any(|info| info.id == module_id)
+}
+
+/// Returns `true` when `param_id` belongs to one of the voice-FX modules (`<fx_*>.<param>`).
+pub fn is_fx_param(param_id: &str) -> bool {
+    param_id.split('.').next().is_some_and(is_fx_module)
+}
 
 /// The modules in default chain order. The mute stage, the loudness tap and the visualiser taps
 /// also sit in the chain (see [`crate::chain_order::slot_ids`]); they are not modules: no
 /// parameters, no switch.
-pub const MODULES: [ModuleInfo; 9] = [
+pub const MODULES: [ModuleInfo; 15] = [
     INPUT_GAIN,
     DENOISE,
     GATE,
@@ -71,6 +110,12 @@ pub const MODULES: [ModuleInfo; 9] = [
     COMPRESSOR,
     DEESSER,
     SATURATION,
+    FX_PITCH,
+    FX_RINGMOD,
+    FX_BITCRUSHER,
+    FX_RADIO,
+    FX_DELAY,
+    FX_REVERB,
     LIMITER,
     OUTPUT_GAIN,
 ];
@@ -115,6 +160,7 @@ pub(crate) struct Assembly {
 /// Control-side ends of the chain's parameterless stages.
 pub(crate) struct ChainControls {
     pub(crate) mute: MuteHandle,
+    pub(crate) radio: RadioParams,
     pub(crate) input_tap: TapReader,
     pub(crate) output_tap: TapReader,
 }
@@ -131,6 +177,12 @@ pub(crate) fn assemble() -> Assembly {
     let compressor = assembler.compressor();
     let deesser = assembler.deesser();
     assembler.saturation();
+    assembler.fx_pitch();
+    assembler.fx_ringmod();
+    assembler.fx_bitcrusher();
+    let radio = assembler.fx_radio();
+    assembler.fx_delay();
+    assembler.fx_reverb();
     let limiter = assembler.limiter();
     assembler.output_gain();
     let mute = assembler.mute_stage();
@@ -151,6 +203,7 @@ pub(crate) fn assemble() -> Assembly {
         },
         controls: ChainControls {
             mute,
+            radio,
             input_tap,
             output_tap,
         },
@@ -177,7 +230,8 @@ impl Assembler {
         self.table.module(info.id);
         self.current = info.processor_id;
         if info.can_be_disabled {
-            self.table.enabled(info.processor_id);
+            self.table
+                .enabled_with_default(info.processor_id, !is_fx_module(info.id));
         }
     }
 
@@ -371,6 +425,93 @@ impl Assembler {
         self.push(processor);
         params
     }
+
+    fn fx_pitch(&mut self) {
+        self.begin(&FX_PITCH);
+        let processor = PitchFormantShifter::new();
+        let params = processor.params();
+        self.table.float(
+            "pitch_semitones",
+            ParamUnit::Unitless,
+            &params.pitch_semitones,
+        );
+        self.table.float(
+            "formant_semitones",
+            ParamUnit::Unitless,
+            &params.formant_semitones,
+        );
+        self.push(processor);
+    }
+
+    fn fx_ringmod(&mut self) {
+        self.begin(&FX_RINGMOD);
+        let processor = RingModulator::new();
+        let params = processor.params();
+        self.table
+            .float("carrier_hz", ParamUnit::Hz, &params.carrier_hz);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_bitcrusher(&mut self) {
+        self.begin(&FX_BITCRUSHER);
+        let processor = Bitcrusher::new();
+        let params = processor.params();
+        self.table
+            .float("bit_depth", ParamUnit::Unitless, &params.bit_depth);
+        self.table
+            .float("sample_rate_hz", ParamUnit::Hz, &params.sample_rate_hz);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_radio(&mut self) -> RadioParams {
+        self.begin(&FX_RADIO);
+        let processor = Radio::new();
+        let params = processor.params();
+        self.table
+            .float("low_cut_hz", ParamUnit::Hz, &params.low_cut_hz);
+        self.table
+            .float("high_cut_hz", ParamUnit::Hz, &params.high_cut_hz);
+        self.table
+            .float("drive_db", ParamUnit::Db, &params.drive_db);
+        self.table
+            .float("noise_level", ParamUnit::Percent, &params.noise_level);
+        self.table
+            .float("beep_level", ParamUnit::Percent, &params.beep_level);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+        params
+    }
+
+    fn fx_delay(&mut self) {
+        self.begin(&FX_DELAY);
+        let processor = Delay::new();
+        let params = processor.params();
+        self.table.float("time_ms", ParamUnit::Ms, &params.time_ms);
+        self.table
+            .float("feedback", ParamUnit::Percent, &params.feedback);
+        self.table
+            .float("damping_hz", ParamUnit::Hz, &params.damping_hz);
+        self.table.boolean("ping_pong", &params.ping_pong);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_reverb(&mut self) {
+        self.begin(&FX_REVERB);
+        let processor = Reverb::new();
+        let params = processor.params();
+        self.table.float("size", ParamUnit::Percent, &params.size);
+        self.table
+            .float("decay_time_s", ParamUnit::Unitless, &params.decay_time_s);
+        self.table
+            .float("damping", ParamUnit::Percent, &params.damping);
+        self.table
+            .float("pre_delay_ms", ParamUnit::Ms, &params.pre_delay_ms);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
 }
 
 fn kind_index(kind: BiquadFilterKind) -> usize {
@@ -476,6 +617,14 @@ mod tests {
         assert_eq!(INPUT_TAP_ID, ProcessorId(11));
         assert_eq!(OUTPUT_TAP_ID, ProcessorId(12));
         assert_eq!(MUTE_STAGE_ID, ProcessorId(13));
+        let fx_ids: Vec<u32> = FX_MODULES.iter().map(|info| info.processor_id.0).collect();
+        assert_eq!(fx_ids, [14, 15, 16, 17, 18, 19]);
+        assert!(
+            FX_MODULES
+                .iter()
+                .all(|info| !info.is_reorderable && info.can_be_disabled)
+        );
+        assert!(MODULES.iter().filter(|m| m.is_reorderable).count() == 7);
     }
 
     #[test]
