@@ -11,7 +11,7 @@ const EN: &str = include_str!("../../../app/src/lib/i18n/locales/en.json");
 const ES: &str = include_str!("../../../app/src/lib/i18n/locales/es.json");
 
 /// Error codes of this service the UI must be able to explain (without the `audio.` prefix).
-const ERROR_KEYS: [&str; 16] = [
+const ERROR_KEYS: [&str; 17] = [
     "unknown_param",
     "invalid_param_value",
     "unknown_preset",
@@ -26,6 +26,7 @@ const ERROR_KEYS: [&str; 16] = [
     "invalid_preset_name",
     "preset_name_conflict",
     "preset_read_only",
+    "character_read_only",
     "invalid_ui_prefs",
     "invalid_shortcut",
 ];

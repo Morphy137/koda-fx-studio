@@ -10,10 +10,12 @@
 //! nominal voiced-grain alignment: individual active-path events can move in
 //! time as a consequence of pitch-synchronous overlap-add.
 
+pub mod autotune;
 pub mod detect;
 mod formant;
 mod psola;
 
+pub use autotune::{AutoTune, AutoTuneParams};
 use detect::{PitchDetector, PitchEstimate};
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};

@@ -53,7 +53,7 @@ pub fn is_user_preset_id(id: &str) -> bool {
     parse_user_preset_id(id).is_some()
 }
 
-fn is_valid_slug(slug: &str) -> bool {
+pub(crate) fn is_valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= MAX_ID_SLUG_CHARS
         && slug.chars().all(|character| {
@@ -113,7 +113,7 @@ pub fn export_preset_file(preset: &PresetFile, destination: &Path) -> Result<(),
         .map_err(|error| ServiceError::io("export the preset", &error))
 }
 
-fn same_name(a: &str, b: &str) -> bool {
+pub(crate) fn same_name(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 

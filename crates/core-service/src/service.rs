@@ -12,7 +12,7 @@ use crate::autosave::AutosaveTracker;
 use crate::behavior::{BehaviorPatch, BehaviorSettings};
 use crate::chain::{ChainHandles, build_default_chain};
 use crate::chain_order::ChainOrder;
-use crate::characters;
+use crate::characters::{self, CharacterEntry};
 use crate::error::ServiceError;
 use crate::locale;
 use crate::modules::{
@@ -20,13 +20,16 @@ use crate::modules::{
 };
 use crate::params::{ParamDescriptor, ParamValue, ParamValues};
 use crate::presets::{self, PresetEntry, PresetKind};
-use crate::registry::registry;
+use crate::registry::{ParamMap, registry};
 use crate::settings::{AudioSettings, clamp_input_gain_db, clamp_monitor_gain_db};
 use crate::shortcuts::ShortcutBindings;
 use crate::snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
 use crate::storage::preset_file::PresetFile;
 use crate::storage::settings_file::SettingsFile;
 use crate::storage::timestamp::iso8601_utc;
+use crate::storage::user_characters::{
+    UserCharacterInfo, UserCharacterStore, is_user_character_id,
+};
 use crate::storage::user_presets::{
     UserPresetInfo, UserPresetStore, export_preset_file, is_user_preset_id,
 };
@@ -52,6 +55,7 @@ struct Session {
 struct Storage {
     settings: SettingsStore,
     presets: UserPresetStore,
+    characters: UserCharacterStore,
 }
 
 /// What the tray menu depends on, cheap to compute and to compare.
@@ -121,8 +125,10 @@ impl AudioService {
         service.storage = Some(Storage {
             settings: settings_store,
             presets: UserPresetStore::new(data_dir),
+            characters: UserCharacterStore::new(data_dir),
         });
         service.forget_a_missing_active_preset();
+        service.fall_back_from_a_missing_active_character();
         (service, loaded.notices)
     }
 
@@ -383,11 +389,27 @@ impl AudioService {
         characters::list_characters()
     }
 
-    /// Applies voice character `id`: modifies only `fx_*` parameters, resetting unused FX modules
-    /// to their defaults (`enabled = false`). Leaves voice-chain parameters, `preset`, and
-    /// `fx_enabled` untouched.
+    /// Every character the user can pick: the factory ones in display order, then the ones the
+    /// user saved, by name.
+    pub fn characters(&self) -> Vec<CharacterEntry> {
+        let mut entries = characters::factory_entries();
+        if let Some(storage) = &self.storage {
+            entries.extend(
+                storage
+                    .characters
+                    .list()
+                    .into_iter()
+                    .map(user_character_entry),
+            );
+        }
+        entries
+    }
+
+    /// Applies voice character `id` (factory, or user as `user:<slug>`): modifies only `fx_*`
+    /// parameters, resetting the ones the character does not set to their defaults
+    /// (`enabled = false`). Leaves voice-chain parameters, `preset`, and `fx_enabled` untouched.
     pub fn apply_character(&mut self, id: &str) -> Result<ParamValues, ServiceError> {
-        let resolved = characters::resolve(id, &self.settings.chain)?;
+        let resolved = self.resolve_character(id)?;
         for (position, descriptor) in registry().descriptors().iter().enumerate() {
             if is_fx_param(&descriptor.id)
                 && let Some(value) = resolved.get(&descriptor.id)
@@ -401,32 +423,75 @@ impl AudioService {
         Ok(self.param_values())
     }
 
-    /// Cycles to the next character preset (wrapping back to `"none"`). When custom FX edits have
-    /// cleared `character` to `None`, selects `"none"`.
-    pub fn next_character(&mut self) -> Result<ParamValues, ServiceError> {
-        let list = characters::list_characters();
-        let next = self
-            .settings
-            .character
-            .as_deref()
-            .and_then(|current| list.iter().position(|candidate| *candidate == current))
-            .map_or(list[0], |index| list[(index + 1) % list.len()]);
-        self.apply_character(next)
+    /// Saves the current `fx_*` values as a new user character called `name` and makes it the
+    /// active character. The name must not be taken by another user character.
+    pub fn save_character(&mut self, name: &str) -> Result<CharacterEntry, ServiceError> {
+        let created = self.characters_store("save the character")?.create(
+            name,
+            &self.settings.chain,
+            SystemTime::now(),
+        )?;
+        self.characters_changed();
+        self.settings.character = Some(created.id.clone());
+        Ok(user_character_entry(created))
     }
 
-    /// Cycles to the previous character preset (wrapping from `"none"` to `"megaphone"`). When
-    /// `character` is `None`, selects `"megaphone"`.
+    /// Changes the display name of user character `id` (the id stays).
+    pub fn rename_character(
+        &mut self,
+        id: &str,
+        name: &str,
+    ) -> Result<CharacterEntry, ServiceError> {
+        self.ensure_user_character(id)?;
+        let renamed = self
+            .characters_store("rename the character")?
+            .rename(id, name)?;
+        self.characters_changed();
+        Ok(user_character_entry(renamed))
+    }
+
+    /// Deletes user character `id`. If it was the active character, the `fx_*` values stay but
+    /// no character is active any more (the "custom" state).
+    pub fn delete_character(&mut self, id: &str) -> Result<(), ServiceError> {
+        self.ensure_user_character(id)?;
+        self.characters_store("delete the character")?.delete(id)?;
+        self.characters_changed();
+        if self.settings.character.as_deref() == Some(id) {
+            self.settings.character = None;
+        }
+        Ok(())
+    }
+
+    /// Cycles to the next character (factory ones, then user ones, wrapping back to `"none"`).
+    /// When no character is active, selects `"none"`.
+    pub fn next_character(&mut self) -> Result<ParamValues, ServiceError> {
+        self.cycle_character(1)
+    }
+
+    /// Cycles to the previous character (wrapping from `"none"` to the last user character, or
+    /// `"megaphone"` when there are none). When no character is active, selects the last one.
     pub fn prev_character(&mut self) -> Result<ParamValues, ServiceError> {
-        let list = characters::list_characters();
-        let prev = self
+        self.cycle_character(-1)
+    }
+
+    fn cycle_character(&mut self, step: isize) -> Result<ParamValues, ServiceError> {
+        let ids: Vec<String> = self
+            .characters()
+            .into_iter()
+            .map(|entry| entry.id)
+            .collect();
+        let current = self
             .settings
             .character
             .as_deref()
-            .and_then(|current| list.iter().position(|candidate| *candidate == current))
-            .map_or(list[list.len() - 1], |index| {
-                list[(index + list.len() - 1) % list.len()]
-            });
-        self.apply_character(prev)
+            .and_then(|current| ids.iter().position(|candidate| candidate == current));
+        let target = match current {
+            Some(index) => (index as isize + step).rem_euclid(ids.len() as isize) as usize,
+            None if step > 0 => 0,
+            None => ids.len() - 1,
+        };
+        let id = ids[target].clone();
+        self.apply_character(&id)
     }
 
     /// Switches the master FX bypass without modifying any `<fx_*>.enabled` parameters or the
@@ -779,6 +844,56 @@ impl AudioService {
         Ok(())
     }
 
+    fn characters_store(&self, action: &'static str) -> Result<&UserCharacterStore, ServiceError> {
+        self.storage
+            .as_ref()
+            .map(|storage| &storage.characters)
+            .ok_or_else(|| ServiceError::storage_unavailable(action))
+    }
+
+    /// Refuses factory characters for the operations that only make sense on user characters.
+    fn ensure_user_character(&self, id: &str) -> Result<(), ServiceError> {
+        if characters::is_character(id) {
+            return Err(ServiceError::CharacterReadOnly);
+        }
+        if !is_user_character_id(id) {
+            return Err(ServiceError::UnknownCharacter(id.to_owned()));
+        }
+        Ok(())
+    }
+
+    fn characters_changed(&mut self) {
+        self.params_changed = true;
+        self.touch();
+    }
+
+    /// The parameter values character `id` (factory or user) produces on the current chain.
+    fn resolve_character(&self, id: &str) -> Result<ParamMap, ServiceError> {
+        if characters::is_character(id) {
+            return characters::resolve(id, &self.settings.chain);
+        }
+        let Some(storage) = self.storage.as_ref().filter(|_| is_user_character_id(id)) else {
+            return Err(ServiceError::UnknownCharacter(id.to_owned()));
+        };
+        let file = storage.characters.load(id)?;
+        Ok(characters::resolve_user(&file.values, &self.settings.chain))
+    }
+
+    /// A stored active user character whose file is gone falls back to `"none"`.
+    fn fall_back_from_a_missing_active_character(&mut self) {
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        let missing = self
+            .settings
+            .character
+            .as_deref()
+            .is_some_and(|id| is_user_character_id(id) && !storage.characters.exists(id));
+        if missing {
+            self.settings.character = Some("none".to_owned());
+        }
+    }
+
     fn presets_changed(&mut self) {
         self.presets_revision += 1;
         self.params_changed = true;
@@ -905,6 +1020,14 @@ impl AudioService {
 
 fn user_entry(info: UserPresetInfo) -> PresetEntry {
     PresetEntry {
+        id: info.id,
+        kind: PresetKind::User,
+        name: Some(info.name),
+    }
+}
+
+fn user_character_entry(info: UserCharacterInfo) -> CharacterEntry {
+    CharacterEntry {
         id: info.id,
         kind: PresetKind::User,
         name: Some(info.name),
@@ -1832,6 +1955,245 @@ mod tests {
     }
 
     #[test]
+    fn user_characters_round_trip_and_set_only_fx_params() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.apply_character("giant").unwrap();
+        service
+            .set_param("fx_pitch.pitch_semitones", ParamValue::Float(-3.0))
+            .unwrap();
+        service
+            .set_param("gate.threshold_db", ParamValue::Float(-44.0))
+            .unwrap();
+        assert_eq!(service.param_values().character, None);
+
+        let saved = service.save_character("My Giant").unwrap();
+        assert_eq!(saved.id, "user:my-giant");
+        assert_eq!(saved.kind, PresetKind::User);
+        assert_eq!(saved.name.as_deref(), Some("My Giant"));
+        assert_eq!(
+            service.param_values().character.as_deref(),
+            Some("user:my-giant")
+        );
+        assert_eq!(
+            service.characters().len(),
+            characters::list_characters().len() + 1
+        );
+        assert_eq!(service.characters().last(), Some(&saved));
+        assert_eq!(
+            service.save_character("my giant").unwrap_err().code(),
+            "audio.preset_name_conflict"
+        );
+
+        // Applying it elsewhere restores the fx values and leaves the chain alone.
+        service.apply_character("none").unwrap();
+        service
+            .set_param("gate.threshold_db", ParamValue::Float(-20.0))
+            .unwrap();
+        let applied = service.apply_character("user:my-giant").unwrap();
+        assert_eq!(
+            applied.values["fx_pitch.pitch_semitones"],
+            ParamValue::Float(-3.0)
+        );
+        assert_eq!(applied.values["fx_reverb.enabled"], ParamValue::Bool(true));
+        assert_eq!(
+            applied.values["gate.threshold_db"],
+            ParamValue::Float(-20.0)
+        );
+        assert_eq!(applied.character.as_deref(), Some("user:my-giant"));
+
+        // Survives a restart.
+        save_now(&mut service);
+        let mut reopened = open(&dir);
+        assert_eq!(
+            reopened.param_values().character.as_deref(),
+            Some("user:my-giant")
+        );
+        assert_eq!(reopened.characters().last().unwrap().id, "user:my-giant");
+    }
+
+    #[test]
+    fn user_characters_are_renamed_deleted_and_factory_ones_are_read_only() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        let saved = service.save_character("Mine").unwrap();
+        let renamed = service.rename_character(&saved.id, "Yours").unwrap();
+        assert_eq!(renamed.id, saved.id);
+        assert_eq!(
+            service.characters().last().unwrap().name.as_deref(),
+            Some("Yours")
+        );
+
+        for id in ["none", "robot"] {
+            assert_eq!(
+                service.delete_character(id).unwrap_err().code(),
+                "audio.character_read_only"
+            );
+            assert_eq!(
+                service.rename_character(id, "x").unwrap_err().code(),
+                "audio.character_read_only"
+            );
+        }
+        for bad in ["user:../../x", "user:ghost", "wizard"] {
+            assert_eq!(
+                service.apply_character(bad).unwrap_err().code(),
+                "audio.unknown_character",
+                "{bad}"
+            );
+            assert_eq!(
+                service.delete_character(bad).unwrap_err().code(),
+                "audio.unknown_character",
+                "{bad}"
+            );
+        }
+
+        // Deleting the active character keeps the fx values but clears the active id.
+        assert_eq!(
+            service.param_values().character.as_deref(),
+            Some("user:mine")
+        );
+        service.delete_character("user:mine").unwrap();
+        assert_eq!(service.param_values().character, None);
+        assert_eq!(
+            service.characters().len(),
+            characters::list_characters().len()
+        );
+    }
+
+    #[test]
+    fn an_active_user_character_whose_file_is_gone_falls_back_to_none_at_load() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.save_character("Keeper").unwrap();
+        save_now(&mut service);
+        assert_eq!(
+            open(&dir).settings().character.as_deref(),
+            Some("user:keeper")
+        );
+        service.delete_character("user:keeper").unwrap();
+        std::fs::write(
+            data_dir(&dir).join("settings.json"),
+            serde_json::json!({ "audio": { "character": "user:keeper" } }).to_string(),
+        )
+        .unwrap();
+        assert_eq!(open(&dir).settings().character.as_deref(), Some("none"));
+    }
+
+    #[test]
+    fn a_corrupt_character_file_neither_crashes_nor_hides_other_characters() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.save_character("Good").unwrap();
+        let folder = data_dir(&dir).join("characters");
+        std::fs::write(folder.join("bad.fscharacter"), b"\0\0 garbage").unwrap();
+        let ids: Vec<String> = service.characters().into_iter().map(|c| c.id).collect();
+        assert_eq!(ids.len(), characters::list_characters().len() + 1);
+        assert!(ids.contains(&"user:good".to_owned()));
+        assert!(!ids.contains(&"user:bad".to_owned()));
+        assert!(service.apply_character("user:bad").is_err());
+        assert!(service.apply_character("robot").is_ok());
+    }
+
+    #[test]
+    fn a_user_character_missing_params_takes_defaults() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        let folder = data_dir(&dir).join("characters");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("sparse.fscharacter"),
+            serde_json::json!({
+                "format": "fscharacter", "version": 1, "name": "Sparse",
+                "values": { "fx_pitch.enabled": true, "fx_future.param": 3, "eq.band1.gain_db": 9.0 }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        service.apply_character("megaphone").unwrap();
+        let applied = service.apply_character("user:sparse").unwrap();
+        let defaults = registry().defaults();
+        assert_eq!(applied.values["fx_pitch.enabled"], ParamValue::Bool(true));
+        assert_eq!(applied.values["fx_radio.enabled"], ParamValue::Bool(false));
+        assert_eq!(
+            applied.values["fx_radio.drive_db"],
+            defaults["fx_radio.drive_db"]
+        );
+        assert_eq!(
+            applied.values["eq.band1.gain_db"],
+            defaults["eq.band1.gain_db"]
+        );
+    }
+
+    #[test]
+    fn a_character_saved_before_autotune_and_vocoder_existed_still_loads() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        let folder = data_dir(&dir).join("characters");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("legacy.fscharacter"),
+            serde_json::json!({
+                "format": "fscharacter", "version": 1, "name": "Legacy",
+                "values": {
+                    "fx_pitch.enabled": true, "fx_pitch.pitch_semitones": 4.0,
+                    "fx_reverb.enabled": true, "fx_reverb.mix": 0.3
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        service.apply_character("tuned").unwrap();
+        let applied = service.apply_character("user:legacy").unwrap();
+        let defaults = registry().defaults();
+        assert_eq!(applied.values["fx_pitch.enabled"], ParamValue::Bool(true));
+        assert_eq!(
+            applied.values["fx_autotune.enabled"],
+            ParamValue::Bool(false)
+        );
+        assert_eq!(
+            applied.values["fx_vocoder.enabled"],
+            ParamValue::Bool(false)
+        );
+        for id in [
+            "fx_autotune.key",
+            "fx_autotune.scale",
+            "fx_autotune.speed_ms",
+            "fx_vocoder.bands",
+            "fx_vocoder.carrier_hz",
+        ] {
+            assert_eq!(applied.values[id], defaults[id], "{id}");
+        }
+    }
+
+    #[test]
+    fn character_cycling_visits_factory_then_user_characters() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.save_character("Zeta").unwrap();
+        service
+            .set_param("fx_delay.mix", ParamValue::Float(0.5))
+            .unwrap();
+        service.save_character("Alpha").unwrap();
+        let ids: Vec<String> = service.characters().into_iter().map(|c| c.id).collect();
+        let factory = characters::list_characters().len();
+        assert_eq!(&ids[factory..], ["user:alpha", "user:zeta"]);
+
+        service.apply_character("tuned").unwrap();
+        let next = service.next_character().unwrap();
+        assert_eq!(next.character.as_deref(), Some("user:alpha"));
+        let next = service.next_character().unwrap();
+        assert_eq!(next.character.as_deref(), Some("user:zeta"));
+        let wrapped = service.next_character().unwrap();
+        assert_eq!(wrapped.character.as_deref(), Some("none"));
+        let prev = service.prev_character().unwrap();
+        assert_eq!(prev.character.as_deref(), Some("user:zeta"));
+        let prev = service.prev_character().unwrap();
+        assert_eq!(prev.character.as_deref(), Some("user:alpha"));
+        let prev = service.prev_character().unwrap();
+        assert_eq!(prev.character.as_deref(), Some("tuned"));
+    }
+
+    #[test]
     fn character_cycling_and_master_fx_switch_preserve_sub_switches() {
         let mut service = AudioService::new();
         assert_eq!(service.list_characters()[0], "none");
@@ -1844,7 +2206,7 @@ mod tests {
         assert_eq!(prev.values["fx_pitch.enabled"], ParamValue::Bool(false));
 
         let wrapped_prev = service.prev_character().unwrap();
-        assert_eq!(wrapped_prev.character.as_deref(), Some("megaphone"));
+        assert_eq!(wrapped_prev.character.as_deref(), Some("tuned"));
         let wrapped_next = service.next_character().unwrap();
         assert_eq!(wrapped_next.character.as_deref(), Some("none"));
 

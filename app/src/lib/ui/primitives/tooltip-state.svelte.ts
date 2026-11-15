@@ -1,7 +1,7 @@
 // `tooltip` action and the shared state behind the single tooltip layer.
 // Works on hover (mouse/pen) and keyboard focus, hides on Escape, press and scroll.
 // The tooltip layer is mounted into the layer root on first use.
-import { mount } from "svelte";
+import { mount, untrack } from "svelte";
 import type { Action } from "svelte/action";
 import { layerRoot } from "../layer/layers";
 import type { Placement } from "../layer/position";
@@ -97,10 +97,22 @@ export const tooltip: Action<HTMLElement, TooltipOptions | string> = (node, init
   return {
     update(next) {
       options = typeof next === "string" ? { text: next } : (next ?? { text: "" });
-      if (activeTooltip.current?.anchor === node) {
-        if (options.disabled || !options.text) hide(node);
-        else activeTooltip.current = { ...activeTooltip.current, text: options.text, shortcut: options.shortcut };
-      }
+      // Svelte runs `update` inside an effect: reading `activeTooltip.current` there would make the
+      // effect depend on the state it writes and loop. Read untracked, write only on a real change.
+      untrack(() => {
+        const active = activeTooltip.current;
+        if (active?.anchor !== node) return;
+        if (options.disabled || !options.text) {
+          hide(node);
+          return;
+        }
+        const placement = options.placement ?? active.placement;
+        const unchanged =
+          active.text === options.text && active.shortcut === options.shortcut && active.placement === placement;
+        if (!unchanged) {
+          activeTooltip.current = { ...active, text: options.text, shortcut: options.shortcut, placement };
+        }
+      });
     },
     destroy() {
       cancel();

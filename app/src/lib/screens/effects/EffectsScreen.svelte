@@ -1,7 +1,7 @@
 <script lang="ts">
   // Effects screen: Master FX and headphone monitoring controls, the Character Voices grid
   // (favourites pinned first), per-module FX controls and Global Shortcut bindings.
-  import { chain, engine } from "$lib/audio";
+  import { chain, characters, engine } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import StoppedHint from "$lib/screens/voice/StoppedHint.svelte";
   import PageHeader from "$lib/shell/PageHeader.svelte";
@@ -13,7 +13,7 @@
 
   const ENTER_DISTANCE_PX = 12;
 
-  const ready = $derived(chain.loaded && chain.characters.length > 0);
+  const ready = $derived(chain.loaded && characters.entries.length > 0);
 </script>
 
 <div class="effects">

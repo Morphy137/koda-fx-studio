@@ -9,6 +9,7 @@ import { audioApi } from "./api";
 import { backendMode, type BackendMode } from "./backend";
 import { attempt } from "./errors";
 import { chain } from "./chain.svelte";
+import { characters } from "./characters.svelte";
 import { engine } from "./engine.svelte";
 import { notices } from "./notices.svelte";
 import { preferences } from "./prefs.svelte";
@@ -39,6 +40,7 @@ export class AppStore {
       engine.init(),
       chain.init(),
       presets.init(),
+      characters.init(),
       visual.init(),
       notices.init(),
       this.#loadVersion(),
@@ -52,6 +54,7 @@ export class AppStore {
     engine.dispose();
     chain.dispose();
     presets.dispose();
+    characters.dispose();
     visual.dispose();
     notices.dispose();
     preferences.dispose();

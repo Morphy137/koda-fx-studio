@@ -46,24 +46,6 @@
     const duration = tokenMs("--dur-4");
     if (duration > 0) button?.animate(BOUNCE_FRAMES, { duration, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
   }
-
-  // Defer tooltip updates to hover/focus so mutating `favoriteLabel` never runs `tooltip.update()` inside `$effect`.
-  function starTooltip(node: HTMLElement, getText: () => string) {
-    let tip: ReturnType<typeof tooltip> | undefined;
-    const sync = () => {
-      tip?.update?.({ text: getText(), placement: "top" });
-    };
-    node.addEventListener("pointerenter", sync, { capture: true });
-    node.addEventListener("focus", sync, { capture: true });
-    tip = tooltip(node, { text: getText(), placement: "top" });
-    return {
-      destroy() {
-        node.removeEventListener("pointerenter", sync, { capture: true });
-        node.removeEventListener("focus", sync, { capture: true });
-        tip?.destroy?.();
-      },
-    };
-  }
 </script>
 
 <div class={["character-card", active && "active"]} style={hueStyle(hue)}>
@@ -95,11 +77,13 @@
     aria-pressed={favorite}
     onclick={(event) => {
       event.stopPropagation();
+      // Toggling reorders the grid, and moving this focused button fires `blur` mid-reconcile: hide
+      // the tooltip first so that blur finds nothing to hide (Svelte forbids that state write).
       event.currentTarget.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       onToggleFavorite?.();
     }}
     use:press
-    use:starTooltip={() => favoriteLabel}
+    use:tooltip={{ text: favoriteLabel, placement: "top" }}
   >
     <Icon name={favorite ? "star-filled" : "star"} size={STAR_SIZE} />
   </button>

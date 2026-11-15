@@ -30,7 +30,7 @@ export interface AudioSettings {
   input_gain_db: number;
   /** Id of the preset (`natural`, `user:<slug>`, ...) the chain still matches; null once edited. */
   preset: string | null;
-  /** Id of the voice character (`none`, `chipmunk`, ...) the FX block matches; null once edited. */
+  /** Id of the voice character (`none`, `chipmunk`, `user:<slug>`, ...) the FX block matches; null once edited. */
   character: string | null;
   /** Master voice FX switch; false bypasses all `fx_*` modules without changing parameters. */
   fx_enabled: boolean;
@@ -213,6 +213,15 @@ export interface PresetEntry {
   id: string;
   kind: PresetKind;
   /** Display name of a user preset; null for factory presets (localised from the id). */
+  name: string | null;
+}
+
+/** A voice character in the list: a factory one (localised from its id) or one the user saved. */
+export interface CharacterEntry {
+  /** A factory id (`robot`) or `user:<slug>`. */
+  id: string;
+  kind: PresetKind;
+  /** Display name of a user character; null for factory ones. */
   name: string | null;
 }
 

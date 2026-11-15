@@ -40,9 +40,7 @@ export class ChainStore {
   values = $state<Record<string, ParamValue>>({});
   /** Preset the voice chain values still match (`natural`, `user:<slug>`); null after a manual voice edit. */
   preset = $state<string | null>(null);
-  /** Ordered list of character ids returned by the backend. */
-  characters = $state.raw<string[]>([]);
-  /** Active voice character (`none`, `chipmunk`, ...); null after a manual FX edit. */
+  /** Active voice character (`none`, `chipmunk`, `user:<slug>`, ...); null after a manual FX edit. */
   activeCharacter = $state<string | null>(null);
   /** Master voice FX bypass switch; false smoothly bypasses all `fx_*` slots. */
   fxEnabled = $state(true);
@@ -79,13 +77,11 @@ export class ChainStore {
       return;
     }
     this.#unlisteners = listeners;
-    const [descriptors, characters, shortcuts] = await Promise.all([
+    const [descriptors, shortcuts] = await Promise.all([
       guarded(() => audioApi.describeParams()),
-      guarded(() => audioApi.listCharacters()),
       guarded(() => audioApi.getShortcuts()),
     ]);
     if (descriptors) this.descriptors = descriptors;
-    if (characters) this.characters = characters;
     if (shortcuts) this.acceptShortcuts(shortcuts);
     await this.refresh();
   }
@@ -164,7 +160,7 @@ export class ChainStore {
     return true;
   }
 
-  /** Applies a voice character by id (`none`, `chipmunk`, ...); false when the backend refused. */
+  /** Applies a voice character by id (`none`, `chipmunk`, `user:<slug>`, ...); false when the backend refused. */
   async applyCharacter(id: string): Promise<boolean> {
     const update = await guarded(() => audioApi.applyCharacter(id));
     if (!update) return false;

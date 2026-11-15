@@ -4,6 +4,7 @@ import { formatNumber, type ParamDescriptor } from "./params";
 import type {
   AppNotice,
   AudioEvent,
+  CharacterEntry,
   PresetEntry,
   ReconnectReason,
   ServiceError,
@@ -80,6 +81,11 @@ export function presetEntryLabel(entry: PresetEntry): string {
 
 export function characterLabel(characterId: string): string {
   return translateFirst([`audio.character.${characterId}`], characterId);
+}
+
+/** Display name of a character entry: the localised name of a factory one, the user's own name otherwise. */
+export function characterEntryLabel(entry: CharacterEntry): string {
+  return entry.kind === "factory" ? characterLabel(entry.id) : (entry.name ?? entry.id);
 }
 
 /** Short description of a voice character, or null when it has none. */

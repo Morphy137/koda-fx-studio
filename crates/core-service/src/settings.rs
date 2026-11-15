@@ -9,6 +9,7 @@ use crate::modules::INPUT_GAIN_PARAM_ID;
 use crate::params::ParamValue;
 use crate::presets::{self, DEFAULT_PRESET_ID};
 use crate::registry::{ParamMap, registry};
+use crate::storage::user_characters::is_user_character_id;
 use crate::storage::user_presets::is_user_preset_id;
 
 /// Lowest input gain offered to the user.
@@ -98,10 +99,9 @@ impl AudioSettings {
                 .preset
                 .clone()
                 .filter(|preset| presets::is_preset(preset) || is_user_preset_id(preset)),
-            character: self
-                .character
-                .clone()
-                .filter(|character| characters::is_character(character)),
+            character: self.character.clone().filter(|character| {
+                characters::is_character(character) || is_user_character_id(character)
+            }),
             ..self.clone()
         }
     }

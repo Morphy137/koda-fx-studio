@@ -28,7 +28,7 @@ use serde::Serialize;
 pub use behavior::{BehaviorPatch, BehaviorSettings};
 pub use chain::{ChainHandles, build_default_chain};
 pub use chain_order::{ChainOrder, REORDERABLE_MODULES};
-pub use characters::list_characters;
+pub use characters::{CharacterEntry, list_characters};
 pub use error::ServiceError;
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
 pub use modules::{
