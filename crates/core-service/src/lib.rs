@@ -18,6 +18,8 @@ mod service;
 mod settings;
 mod shortcuts;
 mod snapshot;
+pub mod soundboard;
+mod soundboard_audio;
 pub mod storage;
 mod ui_prefs;
 mod visual;
@@ -30,6 +32,7 @@ pub use chain::{ChainHandles, build_default_chain};
 pub use chain_order::{ChainOrder, REORDERABLE_MODULES};
 pub use characters::{CharacterEntry, list_characters};
 pub use error::ServiceError;
+pub use fs_audio_engine::PostChainConfig;
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
 pub use modules::{
     FX_COUNT, FX_MODULES, INPUT_GAIN_ID, INPUT_GAIN_PARAM_ID, MODULES, ModuleInfo, eq_param_id,
@@ -48,6 +51,11 @@ pub use shortcuts::{
     DEFAULT_TOGGLE_FX_SHORTCUT, ShortcutBindings,
 };
 pub use snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
+pub use soundboard::{
+    AddOutcome, MAX_LIBRARY_SOUNDS, MAX_SOUND_NAME_CHARS, MAX_SOUND_VOLUME, OVERVIEW_POINTS,
+    PlaybackInfo, PlaybackMonitor, PlaybackState, RejectedSound, SOUND_COLOURS, SOUND_EXTENSIONS,
+    SoundInfo, SoundMode, SoundShortcut, SoundState, SoundboardMix,
+};
 pub use storage::{PendingSave, StorageNotice};
 pub use ui_prefs::{LOCALE_KEY, MAX_UI_PREFS_BYTES};
 pub use visual::{VisualFrame, VisualLayout};

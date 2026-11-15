@@ -38,6 +38,18 @@ impl Default for ShortcutBindings {
 }
 
 impl ShortcutBindings {
+    /// The configured accelerators, unbound actions skipped.
+    pub(crate) fn bound(&self) -> impl Iterator<Item = &str> {
+        [
+            &self.next_character,
+            &self.prev_character,
+            &self.toggle_fx,
+            &self.hold_fx,
+        ]
+        .into_iter()
+        .filter_map(|binding| binding.as_deref())
+    }
+
     /// Validates and trims every non-`None` binding, rejecting invalid syntax and duplicate
     /// accelerators across actions.
     pub fn validated(self) -> Result<Self, ServiceError> {
@@ -117,7 +129,7 @@ fn binding_field(map: &Map<String, Value>, key: &str, fallback: Option<String>) 
     normalize_binding(parsed).unwrap_or(fallback)
 }
 
-fn normalize_binding(raw: Option<String>) -> Result<Option<String>, ServiceError> {
+pub(crate) fn normalize_binding(raw: Option<String>) -> Result<Option<String>, ServiceError> {
     let Some(text) = raw else {
         return Ok(None);
     };
@@ -168,7 +180,7 @@ fn is_modifier_token(token: &str) -> bool {
     )
 }
 
-fn canonical_binding_key(binding: &str) -> String {
+pub(crate) fn canonical_binding_key(binding: &str) -> String {
     let mut parts: Vec<String> = binding
         .split('+')
         .map(|part| match part.trim().to_ascii_lowercase().as_str() {

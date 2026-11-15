@@ -5,6 +5,7 @@ export { engine, EXCLUSIVE_MODE, SILENCE_FLOOR_DB, type DeviceField, type Logged
 export { chain, INPUT_GAIN_PARAM_ID, OUTPUT_GAIN_PARAM_ID } from "./chain.svelte";
 export { presets } from "./presets.svelte";
 export { characters } from "./characters.svelte";
+export { soundboard } from "./soundboard.svelte";
 export { visual, type VisualListener } from "./visual.svelte";
 export { notices } from "./notices.svelte";
 export { preferences } from "./prefs.svelte";

@@ -154,7 +154,22 @@
       "unknown_character": "Selected voice character does not exist.",
       "invalid_shortcut": "Invalid or duplicate global shortcut binding.",
       "backend_unavailable": "The audio engine is not connected.",
-      "character_read_only": "Built-in characters cannot be changed."
+      "character_read_only": "Built-in characters cannot be changed.",
+      "shortcut_conflict": "That shortcut is already used by another action or sound.",
+      "sound_not_found": "That sound is not in the library.",
+      "sound_not_ready": "That sound is still loading or its file is unavailable.",
+      "sound_limit_reached": "The soundboard is full. Remove a sound to add another.",
+      "sound_memory_budget": "There is not enough sound memory left for that sound. Remove another sound or trim it.",
+      "sound_file_missing": "The sound file was not found.",
+      "sound_file_unreadable": "The sound file could not be read.",
+      "sound_unsupported_format": "That file is not a supported audio format (WAV, MP3, OGG or FLAC).",
+      "sound_too_long": "That sound is longer than 60 seconds.",
+      "sound_file_too_large": "That sound file is larger than 64 MB.",
+      "sound_empty": "That file contains no audio.",
+      "sound_load_failed": "The sound could not be loaded.",
+      "sound_busy": "The sound player is busy. Try again.",
+      "invalid_sound_settings": "That sound setting is not valid: {message}",
+      "invalid_sound_order": "That sound order is not valid."
     },
     "notice": {
       "settings_recovered": "Your settings file was damaged. It was set aside as a backup and the defaults were loaded.",
@@ -162,9 +177,11 @@
       "settings_unavailable": "The settings folder is not available, so changes will not be saved.",
       "engine_autostart_failed": "The audio engine could not start automatically.",
       "action_failed": "The action from the tray menu could not be completed.",
+      "soundboard_recovered": "Your soundboard library was unreadable. It was set aside as a backup and an empty library was loaded.",
       "unknown": "Something needs your attention."
     },
     "preset_file_filter": "Fifine Studio preset",
+    "sound_file_filter": "Audio files",
     "chain": {
       "title": "Voice chain",
       "loading": "Loading controls…",
@@ -637,10 +654,6 @@
       "title": "Voice effects",
       "description": "Playful voice changers: pitch, robot, radio and more."
     },
-    "soundboard": {
-      "title": "Soundboard",
-      "description": "Trigger your sounds with a tap or a hotkey."
-    },
     "mixer": {
       "title": "Mixer",
       "description": "Balance your voice, music and sounds on one board."
@@ -988,6 +1001,122 @@
         "toggle_fx": "Toggle voice FX",
         "hold_fx": "Hold to enable voice FX (PTT)"
       }
+    }
+  },
+  "soundboard": {
+    "add": "Add sounds",
+    "stop_all": "Stop all",
+    "loading": "Loading your sounds",
+    "load_failed": "Your sounds could not be loaded.",
+    "stopped": {
+      "hint": "The engine is stopped, so sounds cannot play yet. Pads are ready as soon as it starts."
+    },
+    "empty": {
+      "title": "No sounds yet",
+      "description": "Add audio files (WAV, MP3, OGG or FLAC), or drop them anywhere on this window."
+    },
+    "mix": {
+      "title": "Soundboard mix",
+      "cable": "Audience volume",
+      "cable_info": "How loud your sounds are for the people who hear you: Discord, games, recordings.",
+      "monitor": "Headphones volume",
+      "monitor_toggle": "Hear sounds in my headphones",
+      "monitor_info": "Plays your sounds in your own headphones too, at their own volume. It never changes what your audience hears.",
+      "duck": "Lower my voice",
+      "duck_depth": "Voice reduction",
+      "duck_info": "While a sound plays, your voice is turned down by this amount so the sound stays clear.",
+      "volume_value": "{percent} %",
+      "depth_value": "{value} dB"
+    },
+    "pad": {
+      "label": "{name}, {mode}",
+      "play": "Play {name}",
+      "stop": "Stop {name}",
+      "playing": "Playing",
+      "loading": "Loading",
+      "unavailable": "Unavailable",
+      "reload": "Reload",
+      "reload_label": "Reload {name}",
+      "more": "Options for {name}",
+      "seconds": "{value} s",
+      "progress": "Playback of {name}",
+      "list": "Sounds"
+    },
+    "mode": {
+      "one_shot": "One shot",
+      "loop": "Loop",
+      "toggle": "Toggle"
+    },
+    "colour": {
+      "accent": "Theme accent",
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple"
+    },
+    "menu": {
+      "play": "Play",
+      "stop": "Stop",
+      "edit": "Edit sound",
+      "rename": "Rename",
+      "move_earlier": "Move earlier",
+      "move_later": "Move later",
+      "reload": "Reload file",
+      "remove": "Remove"
+    },
+    "editor": {
+      "title": "Edit sound",
+      "close": "Close",
+      "name": "Name",
+      "name_placeholder": "Name of the sound",
+      "name_info": "Press Enter or leave the field to save the name.",
+      "volume": "Volume",
+      "volume_info": "Volume of this sound alone, from silent up to 400 %. Double-click the slider to go back to 100 %.",
+      "mode": "When pressed",
+      "mode_info": "One shot plays once, and pressing again restarts it. Loop repeats until you stop it. Toggle plays once, and pressing again stops it.",
+      "trim": "Trim",
+      "trim_info": "Drag the handles, or focus one and use the arrow keys (Shift for bigger steps), to play only part of the file.",
+      "trim_start": "Start (seconds)",
+      "trim_end": "End (seconds)",
+      "step_up": "Increase",
+      "step_down": "Decrease",
+      "trim_reset": "Reset trim",
+      "trim_start_handle": "Trim start",
+      "trim_end_handle": "Trim end",
+      "handle_value": "{value} seconds",
+      "waveform": "Waveform of {name}",
+      "waveform_pending": "The waveform appears once the sound has loaded.",
+      "colour": "Colour",
+      "shortcut": "Shortcut",
+      "shortcut_info": "A global shortcut plays the sound from anywhere on your PC, even while a game is open.",
+      "unavailable": "This sound cannot play.",
+      "reload": "Reload file",
+      "remove": "Remove sound"
+    },
+    "shortcut": {
+      "unbound": "No shortcut",
+      "record": "Record",
+      "recording": "Press keys…",
+      "recording_hint": "Press the shortcut, Backspace or Delete to clear it, Esc to cancel.",
+      "clear": "Clear shortcut",
+      "warning_label": "Shortcut warning",
+      "keys": "Shortcut: {shortcut}"
+    },
+    "remove": {
+      "title": "Remove “{name}”?",
+      "message": "The sound leaves the soundboard. The audio file itself stays where it is.",
+      "confirm": "Remove",
+      "done": "Removed “{name}”"
+    },
+    "drop": {
+      "title": "Drop to add sounds",
+      "hint": "WAV, MP3, OGG or FLAC"
+    },
+    "add_result": {
+      "rejected": "{name}: {reason}",
+      "rejected_more": "{count} more files were not added."
     }
   }
 }

@@ -150,6 +150,24 @@ impl SettingsStore {
     }
 }
 
+/// Orders the writes of a document that is not the settings file (the soundboard library).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DocumentWriter {
+    order: Arc<WriteOrder>,
+}
+
+impl DocumentWriter {
+    /// A write of `bytes` to `path` that can run later, on any thread, without the service lock.
+    pub(crate) fn prepare(&self, path: &Path, bytes: Vec<u8>) -> PendingSave {
+        PendingSave {
+            path: path.to_path_buf(),
+            bytes,
+            generation: self.order.issued.fetch_add(1, Ordering::SeqCst) + 1,
+            order: Arc::clone(&self.order),
+        }
+    }
+}
+
 /// A serialised settings document waiting to be written.
 #[derive(Debug)]
 pub struct PendingSave {

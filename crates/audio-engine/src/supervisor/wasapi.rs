@@ -42,7 +42,7 @@ struct VoiceSession {
     cable: Option<CableThread>,
     cable_endpoint: DeviceInfo,
     /// The monitor ring's consumer while no monitor thread owns it.
-    monitor_ring: Option<Consumer<f32>>,
+    monitor_ring: Option<Consumer<[f32; 2]>>,
     monitor: Option<RunningMonitor>,
     setup: Receiver<SetupMessage>,
     setup_sender: SetupSender,

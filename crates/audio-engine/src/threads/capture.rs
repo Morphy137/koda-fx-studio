@@ -1,4 +1,5 @@
-//! Capture thread: reads the microphone, runs the processor and feeds the output rings.
+//! Capture thread: reads the microphone, runs the processor, mixes the post-chain source and
+//! feeds the stereo output rings.
 //!
 //! The processor reaches the thread through a hand-off channel after the thread started, so a
 //! failed spawn never drops it, and it leaves through the join handle when the thread ends.
@@ -28,8 +29,8 @@ pub struct CaptureArgs {
     pub shared: Arc<SharedState>,
     pub signals: Arc<StreamSignals>,
     pub endpoint: DeviceInfo,
-    pub cable: Producer<f32>,
-    pub monitor: Option<Producer<f32>>,
+    pub cable: Producer<[f32; 2]>,
+    pub monitor: Option<Producer<[f32; 2]>>,
     pub setup: SetupSender,
 }
 

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
-use fs_audio_engine::{ENGINE_SAMPLE_RATE, Engine, list_devices};
+use fs_audio_engine::{ENGINE_SAMPLE_RATE, Engine, PostChainConfig, list_devices};
 use fs_dsp::eq::ParametricEq;
 use serde_json::{Map, Value};
 
@@ -24,6 +24,8 @@ use crate::registry::{ParamMap, registry};
 use crate::settings::{AudioSettings, clamp_input_gain_db, clamp_monitor_gain_db};
 use crate::shortcuts::ShortcutBindings;
 use crate::snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
+use crate::soundboard::{LIBRARY_FILE_NAME, Soundboard, load_library};
+use crate::soundboard_audio::{SoundboardAudio, SoundboardSource};
 use crate::storage::preset_file::PresetFile;
 use crate::storage::settings_file::SettingsFile;
 use crate::storage::timestamp::iso8601_utc;
@@ -36,6 +38,8 @@ use crate::storage::user_presets::{
 use crate::storage::{PendingSave, SettingsStore, StorageNotice};
 use crate::ui_prefs::{self, LOCALE_KEY};
 use crate::visual::VisualFrame;
+
+mod soundboard_api;
 
 /// Time the audio thread is given to publish the threshold after a "learn silence" run ends
 /// (it applies the result at the start of its next block, a few milliseconds later).
@@ -51,7 +55,8 @@ struct Session {
     handles: ChainHandles,
 }
 
-/// Where the settings and the user presets live.
+/// Where the settings and the user presets live (the soundboard library has its own file,
+/// owned by [`Soundboard`]).
 struct Storage {
     settings: SettingsStore,
     presets: UserPresetStore,
@@ -95,6 +100,10 @@ pub struct AudioService {
     storage: Option<Storage>,
     autosave: AutosaveTracker,
     presets_revision: u64,
+    /// The soundboard player controller and mix settings; they outlive engine sessions.
+    soundboard_audio: SoundboardAudio,
+    /// The library of sound files, their loading and their persistence.
+    soundboard: Soundboard,
 }
 
 impl AudioService {
@@ -129,7 +138,17 @@ impl AudioService {
         });
         service.forget_a_missing_active_preset();
         service.fall_back_from_a_missing_active_character();
-        (service, loaded.notices)
+        let mut notices = loaded.notices;
+        let (library, library_notice) =
+            load_library(&data_dir.join(LIBRARY_FILE_NAME), SystemTime::now());
+        notices.extend(library_notice);
+        service.soundboard_audio.mix = library.mix.to_config();
+        service.soundboard = Soundboard::open(
+            data_dir.join(LIBRARY_FILE_NAME),
+            library,
+            &service.shortcuts,
+        );
+        (service, notices)
     }
 
     /// Lists the active audio endpoints.
@@ -154,7 +173,13 @@ impl AudioService {
         let (chain, mut handles) = build_default_chain(&self.settings, &self.chain_order)?;
         handles.set_muted(self.muted);
         handles.set_visualizer_enabled(self.visualizer_enabled);
-        let engine = Engine::start(self.settings.to_engine_config(), Box::new(chain))?;
+        let source = SoundboardSource::new(self.soundboard_audio.controller.attach_player());
+        let engine = Engine::start_with_source(
+            self.settings.to_engine_config(),
+            Box::new(chain),
+            Some(Box::new(source)),
+        )?;
+        engine.set_post_chain_config(self.soundboard_audio.mix);
         self.session = Some(Session { engine, handles });
         Ok(())
     }
@@ -542,6 +567,7 @@ impl AudioService {
         shortcuts: ShortcutBindings,
     ) -> Result<ShortcutBindings, ServiceError> {
         let validated = shortcuts.validated()?;
+        self.ensure_no_sound_uses(&validated)?;
         if self.shortcuts != validated {
             self.shortcuts = validated;
             self.touch();
@@ -794,6 +820,12 @@ impl AudioService {
 
     /// Writes any unsaved changes now, synchronously (used when the application exits).
     pub fn flush(&mut self) -> Result<(), ServiceError> {
+        let settings = self.flush_settings();
+        let library = self.flush_soundboard();
+        settings.and(library)
+    }
+
+    fn flush_settings(&mut self) -> Result<(), ServiceError> {
         if !self.autosave.is_dirty() {
             return Ok(());
         }
@@ -1037,6 +1069,39 @@ fn user_character_entry(info: UserCharacterInfo) -> CharacterEntry {
 impl Drop for AudioService {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+impl AudioService {
+    /// The soundboard player controller: load decoded sounds and play, stop, toggle, stop all and
+    /// change volume, trim and mode. It works with the engine stopped (commands are recorded and
+    /// the sounds are loaded again whenever the engine starts). Not real-time: control code only.
+    pub fn soundboard_controller(&mut self) -> &mut fs_soundboard::Controller {
+        &mut self.soundboard_audio.controller
+    }
+
+    /// A handle to read which sounds are playing and where, usable from any thread.
+    pub fn soundboard_playback(&self) -> fs_soundboard::PlaybackReader {
+        self.soundboard_audio.controller.playback()
+    }
+
+    /// The soundboard mix settings in force: gains on the cable and the monitor, source
+    /// monitoring and ducking (off by default).
+    pub fn soundboard_mix(&self) -> PostChainConfig {
+        self.soundboard_audio.mix
+    }
+
+    /// Sets the soundboard mix, clamped to its ranges, live. Turning soundboard monitoring on
+    /// opens the monitor stream even while voice monitoring is off.
+    pub fn set_soundboard_mix(&mut self, mix: PostChainConfig) -> PostChainConfig {
+        self.soundboard_audio.mix = mix.sanitised();
+        self.soundboard.mark_dirty();
+        if let Some(session) = &self.session {
+            session
+                .engine
+                .set_post_chain_config(self.soundboard_audio.mix);
+        }
+        self.soundboard_audio.mix
     }
 }
 
@@ -2268,5 +2333,61 @@ mod tests {
 
         let reset = reopened.reset_shortcuts().unwrap();
         assert_eq!(reset, ShortcutBindings::default());
+    }
+}
+
+#[cfg(test)]
+mod soundboard_audio_service_tests {
+    use super::*;
+    use fs_soundboard::{PlayMode, SoundSettings};
+
+    #[test]
+    fn the_controller_works_with_the_engine_stopped_and_nothing_plays() {
+        let mut service = AudioService::new();
+        let buffer: fs_soundboard::SoundBuffer = vec![[0.5, 0.5]; 4_800].into();
+        let controller = service.soundboard_controller();
+        controller
+            .load(
+                1,
+                buffer,
+                SoundSettings {
+                    mode: PlayMode::Loop,
+                    ..SoundSettings::default()
+                },
+            )
+            .unwrap();
+        controller.play(1).unwrap();
+        controller.stop_all().unwrap();
+        assert!(service.soundboard_controller().is_loaded(1));
+        assert!(!service.soundboard_playback().any_playing());
+    }
+
+    #[test]
+    fn the_mix_defaults_to_no_ducking_and_no_source_monitoring() {
+        let service = AudioService::new();
+        let mix = service.soundboard_mix();
+        assert!(!mix.duck_enabled);
+        assert!(!mix.monitor_enabled);
+        assert_eq!(mix.cable_gain, 1.0);
+    }
+
+    #[test]
+    fn the_mix_is_clamped_and_remembered_without_an_engine() {
+        let mut service = AudioService::new();
+        let applied = service.set_soundboard_mix(PostChainConfig {
+            cable_gain: 100.0,
+            monitor_gain: f32::NAN,
+            monitor_enabled: true,
+            duck_enabled: true,
+            duck_depth_db: 9.0,
+            ..PostChainConfig::default()
+        });
+        assert_eq!(applied.cable_gain, fs_audio_engine::MAX_SOURCE_GAIN);
+        assert_eq!(
+            applied.monitor_gain,
+            PostChainConfig::default().monitor_gain
+        );
+        assert_eq!(service.soundboard_mix(), applied);
+        assert!(applied.monitor_enabled && applied.duck_enabled);
     }
 }

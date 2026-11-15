@@ -14,6 +14,7 @@ import { engine } from "./engine.svelte";
 import { notices } from "./notices.svelte";
 import { preferences } from "./prefs.svelte";
 import { presets } from "./presets.svelte";
+import { soundboard } from "./soundboard.svelte";
 import { visual } from "./visual.svelte";
 
 export type AppPhase = "loading" | "ready" | "unreachable";
@@ -41,6 +42,7 @@ export class AppStore {
       chain.init(),
       presets.init(),
       characters.init(),
+      soundboard.init(),
       visual.init(),
       notices.init(),
       this.#loadVersion(),
@@ -55,6 +57,7 @@ export class AppStore {
     chain.dispose();
     presets.dispose();
     characters.dispose();
+    soundboard.dispose();
     visual.dispose();
     notices.dispose();
     preferences.dispose();

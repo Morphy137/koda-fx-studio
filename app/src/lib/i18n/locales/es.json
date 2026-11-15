@@ -154,7 +154,22 @@
       "unknown_character": "El personaje de voz seleccionado no existe.",
       "invalid_shortcut": "Atajo global no válido o duplicado.",
       "backend_unavailable": "El motor de audio no está conectado.",
-      "character_read_only": "Los personajes integrados no se pueden modificar."
+      "character_read_only": "Los personajes integrados no se pueden modificar.",
+      "shortcut_conflict": "Ese atajo ya lo usa otra acción u otro sonido.",
+      "sound_not_found": "Ese sonido no está en la biblioteca.",
+      "sound_not_ready": "Ese sonido aún se está cargando o su archivo no está disponible.",
+      "sound_limit_reached": "El tablero de sonidos está lleno. Elimina un sonido para añadir otro.",
+      "sound_memory_budget": "No queda memoria de sonido suficiente para ese sonido. Elimina otro sonido o recórtalo.",
+      "sound_file_missing": "No se encontró el archivo de sonido.",
+      "sound_file_unreadable": "No se pudo leer el archivo de sonido.",
+      "sound_unsupported_format": "Ese archivo no es un formato de audio compatible (WAV, MP3, OGG o FLAC).",
+      "sound_too_long": "Ese sonido dura más de 60 segundos.",
+      "sound_file_too_large": "Ese archivo de sonido pesa más de 64 MB.",
+      "sound_empty": "Ese archivo no contiene audio.",
+      "sound_load_failed": "No se pudo cargar el sonido.",
+      "sound_busy": "El reproductor de sonidos está ocupado. Inténtalo de nuevo.",
+      "invalid_sound_settings": "Ese ajuste del sonido no es válido: {message}",
+      "invalid_sound_order": "Ese orden de sonidos no es válido."
     },
     "notice": {
       "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
@@ -162,9 +177,11 @@
       "settings_unavailable": "La carpeta de configuración no está disponible, así que los cambios no se guardarán.",
       "engine_autostart_failed": "El motor de audio no se pudo iniciar automáticamente.",
       "action_failed": "No se pudo completar la acción del menú de la bandeja.",
+      "soundboard_recovered": "Tu biblioteca de sonidos no se pudo leer. Se guardó como copia de seguridad y se cargó una biblioteca vacía.",
       "unknown": "Algo requiere tu atención."
     },
     "preset_file_filter": "Preajuste de Fifine Studio",
+    "sound_file_filter": "Archivos de audio",
     "chain": {
       "title": "Cadena de voz",
       "loading": "Cargando controles…",
@@ -637,10 +654,6 @@
       "title": "Efectos de voz",
       "description": "Cambiadores de voz: tono, robot, radio y más."
     },
-    "soundboard": {
-      "title": "Tablero de sonidos",
-      "description": "Lanza tus sonidos con un toque o un atajo."
-    },
     "mixer": {
       "title": "Mezclador",
       "description": "Equilibra tu voz, la música y los sonidos en una sola mesa."
@@ -988,6 +1001,122 @@
         "toggle_fx": "Alternar efectos de voz",
         "hold_fx": "Mantener para activar efectos de voz"
       }
+    }
+  },
+  "soundboard": {
+    "add": "Añadir sonidos",
+    "stop_all": "Detener todo",
+    "loading": "Cargando tus sonidos",
+    "load_failed": "No se pudieron cargar tus sonidos.",
+    "stopped": {
+      "hint": "El motor está detenido, así que los sonidos aún no pueden sonar. Los pads funcionan en cuanto arranque."
+    },
+    "empty": {
+      "title": "Aún no hay sonidos",
+      "description": "Añade archivos de audio (WAV, MP3, OGG o FLAC), o suéltalos en cualquier parte de esta ventana."
+    },
+    "mix": {
+      "title": "Mezcla de sonidos",
+      "cable": "Volumen para tu audiencia",
+      "cable_info": "Qué tan fuertes se oyen tus sonidos para quienes te escuchan: Discord, juegos, grabaciones.",
+      "monitor": "Volumen en tus auriculares",
+      "monitor_toggle": "Oír los sonidos en mis auriculares",
+      "monitor_info": "Reproduce los sonidos también en tus propios auriculares, con su propio volumen. Nunca cambia lo que oye tu audiencia.",
+      "duck": "Bajar mi voz",
+      "duck_depth": "Reducción de voz",
+      "duck_info": "Mientras suena un sonido, tu voz baja esta cantidad para que el sonido se oiga con claridad.",
+      "volume_value": "{percent} %",
+      "depth_value": "{value} dB"
+    },
+    "pad": {
+      "label": "{name}, {mode}",
+      "play": "Reproducir {name}",
+      "stop": "Detener {name}",
+      "playing": "Sonando",
+      "loading": "Cargando",
+      "unavailable": "No disponible",
+      "reload": "Recargar",
+      "reload_label": "Recargar {name}",
+      "more": "Opciones de {name}",
+      "seconds": "{value} s",
+      "progress": "Reproducción de {name}",
+      "list": "Sonidos"
+    },
+    "mode": {
+      "one_shot": "Una vez",
+      "loop": "Bucle",
+      "toggle": "Alternar"
+    },
+    "colour": {
+      "accent": "Acento del tema",
+      "red": "Rojo",
+      "orange": "Naranja",
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "blue": "Azul",
+      "purple": "Morado"
+    },
+    "menu": {
+      "play": "Reproducir",
+      "stop": "Detener",
+      "edit": "Editar sonido",
+      "rename": "Renombrar",
+      "move_earlier": "Mover antes",
+      "move_later": "Mover después",
+      "reload": "Recargar archivo",
+      "remove": "Quitar"
+    },
+    "editor": {
+      "title": "Editar sonido",
+      "close": "Cerrar",
+      "name": "Nombre",
+      "name_placeholder": "Nombre del sonido",
+      "name_info": "Pulsa Intro o sal del campo para guardar el nombre.",
+      "volume": "Volumen",
+      "volume_info": "Volumen de este sonido solo, desde silencio hasta el 400 %. Haz doble clic en el control para volver al 100 %.",
+      "mode": "Al pulsar",
+      "mode_info": "Una vez suena una sola vez y, si pulsas de nuevo, se reinicia. Bucle se repite hasta que lo detengas. Alternar suena una vez y, si pulsas de nuevo, se detiene.",
+      "trim": "Recorte",
+      "trim_info": "Arrastra los tiradores, o enfoca uno y usa las flechas (con Mayús, pasos mayores), para reproducir solo una parte del archivo.",
+      "trim_start": "Inicio (segundos)",
+      "trim_end": "Fin (segundos)",
+      "step_up": "Aumentar",
+      "step_down": "Disminuir",
+      "trim_reset": "Restablecer recorte",
+      "trim_start_handle": "Inicio del recorte",
+      "trim_end_handle": "Fin del recorte",
+      "handle_value": "{value} segundos",
+      "waveform": "Forma de onda de {name}",
+      "waveform_pending": "La forma de onda aparece cuando el sonido termina de cargarse.",
+      "colour": "Color",
+      "shortcut": "Atajo",
+      "shortcut_info": "Un atajo global reproduce el sonido desde cualquier parte de tu PC, incluso con un juego abierto.",
+      "unavailable": "Este sonido no se puede reproducir.",
+      "reload": "Recargar archivo",
+      "remove": "Quitar sonido"
+    },
+    "shortcut": {
+      "unbound": "Sin atajo",
+      "record": "Grabar",
+      "recording": "Pulsa las teclas…",
+      "recording_hint": "Pulsa el atajo, Retroceso o Supr para borrarlo, Esc para cancelar.",
+      "clear": "Borrar atajo",
+      "warning_label": "Advertencia de atajo",
+      "keys": "Atajo: {shortcut}"
+    },
+    "remove": {
+      "title": "¿Quitar «{name}»?",
+      "message": "El sonido sale del soundboard. El archivo de audio se queda donde está.",
+      "confirm": "Quitar",
+      "done": "«{name}» quitado"
+    },
+    "drop": {
+      "title": "Suelta para añadir sonidos",
+      "hint": "WAV, MP3, OGG o FLAC"
+    },
+    "add_result": {
+      "rejected": "{name}: {reason}",
+      "rejected_more": "{count} archivos más no se añadieron."
     }
   }
 }

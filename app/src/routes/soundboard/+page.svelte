@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ComingSoon from "$lib/screens/soon/ComingSoon.svelte";
+  import SoundboardScreen from "$lib/screens/soundboard/SoundboardScreen.svelte";
 </script>
 
-<ComingSoon id="soundboard" />
+<SoundboardScreen />

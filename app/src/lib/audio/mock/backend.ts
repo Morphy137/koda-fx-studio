@@ -43,6 +43,7 @@ import {
 } from "./fixtures";
 import { bandsFrom, responseDb } from "./eq";
 import { SignalSimulator, type SimControls, type SimOutput } from "./signal";
+import { SoundboardMock } from "./soundboard";
 
 type Handler = (payload: never) => void;
 type Args = Record<string, unknown>;
@@ -140,7 +141,7 @@ function canonicalBindingKey(binding: string): string {
   return parts.join("+");
 }
 
-function validateBinding(value: unknown, action: ShortcutAction): string | null {
+function validateBinding(value: unknown, action: string): string | null {
   if (value === null) return null;
   if (typeof value !== "string") throw fail("audio.invalid_shortcut", action);
   const trimmed = value.trim();
@@ -223,6 +224,13 @@ export class MockBackend {
   #listeners = new Map<string, Set<Handler>>();
   #sim = new SignalSimulator();
   #notices: AppNotice[] = [];
+  #soundboard = new SoundboardMock({
+    emit: (event, payload) => this.#emit(event, payload),
+    isEngineRunning: () => this.#engineState === "running",
+    normaliseBinding: (binding) => validateBinding(binding, "sound") ?? binding,
+    isActionBinding: (candidate) =>
+      Object.values(this.#state.shortcuts).some((binding) => binding !== null && canonicalBindingKey(binding) === canonicalBindingKey(candidate)),
+  });
 
   #running: boolean;
   #engineState: EngineState;
@@ -366,6 +374,8 @@ export class MockBackend {
       shortcuts_get: () => this.#shortcutsState(),
       shortcuts_set: (args) => this.#setShortcuts(args.shortcuts),
       shortcuts_reset: () => this.#resetShortcuts(),
+
+      ...this.#soundboard.commands(),
 
       behavior_get: () => this.#state.behavior,
       behavior_update: (args) => {
@@ -934,7 +944,7 @@ export class MockBackend {
   }
 
   #shortcutsState(): ShortcutsState {
-    return { bindings: { ...this.#state.shortcuts }, warnings: {} };
+    return { bindings: { ...this.#state.shortcuts }, warnings: this.#soundboard.shortcutWarnings() };
   }
 
   #setShortcuts(raw: unknown): ShortcutsState {
