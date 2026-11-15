@@ -154,7 +154,7 @@
       "unknown_character": "El personaje de voz seleccionado no existe.",
       "invalid_shortcut": "Atajo global no válido o duplicado.",
       "backend_unavailable": "El motor de audio no está conectado.",
-      "character_read_only": "Los personajes integrados no se pueden modificar.",
+      "character_read_only": "La voz Limpia no se puede modificar.",
       "shortcut_conflict": "Ese atajo ya lo usa otra acción u otro sonido.",
       "sound_not_found": "Ese sonido no está en la biblioteca.",
       "sound_not_ready": "Ese sonido aún se está cargando o su archivo no está disponible.",
@@ -229,6 +229,8 @@
     },
     "character": {
       "none": "Limpio (desactivado)",
+      "high": "Voz aguda",
+      "deep": "Voz grave",
       "chipmunk": "Ardilla",
       "giant": "Gigante",
       "demon": "Demonio",
@@ -244,6 +246,8 @@
     },
     "character_hint": {
       "none": "Voz natural con todos los efectos de voz desactivados.",
+      "high": "Una voz natural, algo más aguda.",
+      "deep": "Una voz natural, algo más grave.",
       "chipmunk": "Tono agudo y desplazamiento brillante de formantes.",
       "giant": "Voz grave y potente con reverberación sutil de sala.",
       "demon": "Voz subarmónica con modulación oscura y reverberación cavernosa.",
@@ -252,7 +256,7 @@
       "robot": "Modulación sintética y reducción sutil de bits.",
       "child": "Tono y formante vocales más agudos y naturales.",
       "elder": "Voz más grave con ligera calidez vintage.",
-      "radio": "Walkie-talkie de banda limitada con saturación y estática.",
+      "radio": "Walkie-talkie de banda limitada con saturación y pitido Roger.",
       "megaphone": "Proyección potente de megáfono con eco exterior.",
       "synth": "Voz robótica de vocoder con un toque de sala.",
       "tuned": "Auto-tune duro ajustado a Do mayor."

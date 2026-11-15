@@ -549,7 +549,7 @@ mod tests {
             ShortcutState::Pressed,
         )
         .unwrap();
-        assert_eq!(next.character.as_deref(), Some("chipmunk"));
+        assert_eq!(next.character.as_deref(), Some("high"));
         assert!(
             execute_action(
                 &runtime,

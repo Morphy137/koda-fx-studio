@@ -154,7 +154,7 @@
       "unknown_character": "Selected voice character does not exist.",
       "invalid_shortcut": "Invalid or duplicate global shortcut binding.",
       "backend_unavailable": "The audio engine is not connected.",
-      "character_read_only": "Built-in characters cannot be changed.",
+      "character_read_only": "The Clean voice cannot be changed.",
       "shortcut_conflict": "That shortcut is already used by another action or sound.",
       "sound_not_found": "That sound is not in the library.",
       "sound_not_ready": "That sound is still loading or its file is unavailable.",
@@ -229,6 +229,8 @@
     },
     "character": {
       "none": "Clean (Off)",
+      "high": "High voice",
+      "deep": "Deep voice",
       "chipmunk": "Chipmunk",
       "giant": "Giant",
       "demon": "Demon",
@@ -244,6 +246,8 @@
     },
     "character_hint": {
       "none": "Natural voice with all voice effects bypassed.",
+      "high": "A natural, slightly higher voice.",
+      "deep": "A natural, slightly deeper voice.",
       "chipmunk": "High pitch and bright formant shift.",
       "giant": "Deep booming voice with subtle room scale.",
       "demon": "Subharmonic voice with dark modulation and cavern reverb.",
@@ -252,7 +256,7 @@
       "robot": "Synthetic ring modulation and subtle bitcrushing.",
       "child": "Higher natural vocal pitch and formant.",
       "elder": "Lowered voice with gentle vintage warmth.",
-      "radio": "Band-limited walkie-talkie with drive and static.",
+      "radio": "Band-limited walkie-talkie with drive and a roger beep.",
       "megaphone": "Punchy bullhorn projection with outdoor echo.",
       "synth": "Robotic vocoder voice with a touch of room.",
       "tuned": "Hard auto-tune snapped to C major."

@@ -12,7 +12,7 @@ use crate::autosave::AutosaveTracker;
 use crate::behavior::{BehaviorPatch, BehaviorSettings};
 use crate::chain::{ChainHandles, build_default_chain};
 use crate::chain_order::ChainOrder;
-use crate::characters::{self, CharacterEntry};
+use crate::characters::{self, CharacterEntry, NONE_ID};
 use crate::error::ServiceError;
 use crate::locale;
 use crate::modules::{
@@ -26,7 +26,8 @@ use crate::shortcuts::ShortcutBindings;
 use crate::snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
 use crate::soundboard::{LIBRARY_FILE_NAME, Soundboard, load_library};
 use crate::soundboard_audio::{SoundboardAudio, SoundboardSource};
-use crate::storage::preset_file::PresetFile;
+use crate::storage::factory_characters::FactoryCharacterStore;
+use crate::storage::preset_file::{PresetFile, normalize_name};
 use crate::storage::settings_file::SettingsFile;
 use crate::storage::timestamp::iso8601_utc;
 use crate::storage::user_characters::{
@@ -61,6 +62,7 @@ struct Storage {
     settings: SettingsStore,
     presets: UserPresetStore,
     characters: UserCharacterStore,
+    factory_characters: FactoryCharacterStore,
 }
 
 /// What the tray menu depends on, cheap to compute and to compare.
@@ -99,6 +101,9 @@ pub struct AudioService {
     gate_learn_finished_at: Option<Instant>,
     storage: Option<Storage>,
     autosave: AutosaveTracker,
+    /// The `fx_*` values the active character has saved, to tell whether the chain was edited.
+    /// `None` until needed and after anything that may change them.
+    character_baseline: Option<ParamMap>,
     presets_revision: u64,
     /// The soundboard player controller and mix settings; they outlive engine sessions.
     soundboard_audio: SoundboardAudio,
@@ -135,9 +140,10 @@ impl AudioService {
             settings: settings_store,
             presets: UserPresetStore::new(data_dir),
             characters: UserCharacterStore::new(data_dir),
+            factory_characters: FactoryCharacterStore::new(data_dir),
         });
         service.forget_a_missing_active_preset();
-        service.fall_back_from_a_missing_active_character();
+        service.load_active_character();
         let mut notices = loaded.notices;
         let (library, library_notice) =
             load_library(&data_dir.join(LIBRARY_FILE_NAME), SystemTime::now());
@@ -282,10 +288,12 @@ impl AudioService {
     /// The current value of every parameter, with the active preset, character, FX switch, and module order.
     pub fn param_values(&mut self) -> ParamValues {
         self.settle_gate_learning();
+        let character_modified = self.character_is_modified();
         ParamValues {
             values: self.settings.chain.clone(),
             preset: self.settings.preset.clone(),
             character: self.settings.character.clone(),
+            character_modified,
             fx_enabled: self.settings.fx_enabled,
             chain_order: self.chain_order.ids(),
         }
@@ -294,15 +302,11 @@ impl AudioService {
     /// Sets one parameter. The id and the value's kind are validated, floats are clamped, and
     /// the value is applied live to the running chain (or stored for the next start). Returns
     /// the value that was stored. Changing a voice-chain parameter clears `preset`; changing an
-    /// `fx_*` parameter clears `character`.
+    /// `fx_*` parameter keeps the active character, which then reads as modified.
     pub fn set_param(&mut self, id: &str, value: ParamValue) -> Result<ParamValue, ServiceError> {
         let (position, value) = registry().validate(id, &value)?;
-        if self.store_and_apply(position, value.clone())? {
-            if is_fx_param(id) {
-                self.settings.character = None;
-            } else {
-                self.settings.preset = None;
-            }
+        if self.store_and_apply(position, value.clone())? && !is_fx_param(id) {
+            self.settings.preset = None;
         }
         self.sync_input_gain_mirror();
         Ok(value)
@@ -319,24 +323,16 @@ impl AudioService {
             .map(|(id, value)| registry().validate(id, value))
             .collect::<Result<Vec<_>, _>>()?;
         let mut non_fx_changed = false;
-        let mut fx_changed = false;
         let descriptors = registry().descriptors();
         let result = validated.into_iter().try_for_each(|(position, value)| {
             let changed = self.store_and_apply(position, value)?;
-            if changed {
-                if is_fx_param(&descriptors[position].id) {
-                    fx_changed = true;
-                } else {
-                    non_fx_changed = true;
-                }
+            if changed && !is_fx_param(&descriptors[position].id) {
+                non_fx_changed = true;
             }
             Ok::<(), ServiceError>(())
         });
         if non_fx_changed {
             self.settings.preset = None;
-        }
-        if fx_changed {
-            self.settings.character = None;
         }
         self.sync_input_gain_mirror();
         result?;
@@ -409,15 +405,39 @@ impl AudioService {
         Ok(user_entry(created))
     }
 
-    /// Factory character preset ids in display order (`"none"` first).
+    /// Built-in character ids in display order (`"none"` first), deleted ones included.
     pub fn list_characters(&self) -> &'static [&'static str] {
         characters::list_characters()
     }
 
-    /// Every character the user can pick: the factory ones in display order, then the ones the
-    /// user saved, by name.
+    /// Every character the user can pick, in grid order: the built-in ones that were not
+    /// deleted, in display order, then the ones the user saved, by name.
     pub fn characters(&self) -> Vec<CharacterEntry> {
-        let mut entries = characters::factory_entries();
+        let (overrides, hidden) = self
+            .storage
+            .as_ref()
+            .map_or_else(Default::default, |storage| {
+                let store = &storage.factory_characters;
+                let overrides: BTreeMap<String, String> = characters::CHARACTER_IDS
+                    .iter()
+                    .filter_map(|id| store.load(id).map(|file| ((*id).to_owned(), file.name)))
+                    .collect();
+                (overrides, store.hidden())
+            });
+        let mut entries: Vec<CharacterEntry> = characters::CHARACTER_IDS
+            .iter()
+            .filter(|id| **id == NONE_ID || !hidden.contains(**id))
+            .map(|id| {
+                let custom = overrides.get(*id);
+                CharacterEntry {
+                    id: (*id).to_owned(),
+                    kind: PresetKind::Factory,
+                    // A built-in is localised from its id until the user renames it.
+                    name: custom.filter(|name| name.as_str() != *id).cloned(),
+                    overridden: custom.is_some(),
+                }
+            })
+            .collect();
         if let Some(storage) = &self.storage {
             entries.extend(
                 storage
@@ -430,9 +450,10 @@ impl AudioService {
         entries
     }
 
-    /// Applies voice character `id` (factory, or user as `user:<slug>`): modifies only `fx_*`
-    /// parameters, resetting the ones the character does not set to their defaults
-    /// (`enabled = false`). Leaves voice-chain parameters, `preset`, and `fx_enabled` untouched.
+    /// Applies voice character `id` (built-in or user as `user:<slug>`) with its saved values:
+    /// modifies only `fx_*` parameters, resetting the ones the character does not set to their
+    /// defaults (`enabled = false`). Any unsaved edit is discarded. Leaves voice-chain
+    /// parameters, `preset`, and `fx_enabled` untouched.
     pub fn apply_character(&mut self, id: &str) -> Result<ParamValues, ServiceError> {
         let resolved = self.resolve_character(id)?;
         for (position, descriptor) in registry().descriptors().iter().enumerate() {
@@ -443,6 +464,7 @@ impl AudioService {
             }
         }
         self.settings.character = Some(id.to_owned());
+        self.character_baseline = None;
         self.params_changed = true;
         self.touch();
         Ok(self.param_values())
@@ -458,16 +480,46 @@ impl AudioService {
         )?;
         self.characters_changed();
         self.settings.character = Some(created.id.clone());
+        self.character_baseline = None;
         Ok(user_character_entry(created))
     }
 
-    /// Changes the display name of user character `id` (the id stays).
+    /// Overwrites the active character with the current `fx_*` values. A built-in is saved as an
+    /// override of the factory values; the clean voice cannot be saved over.
+    pub fn save_active_character(&mut self) -> Result<ParamValues, ServiceError> {
+        let id = self
+            .settings
+            .character
+            .clone()
+            .unwrap_or_else(|| NONE_ID.to_owned());
+        self.ensure_editable_character(&id)?;
+        if characters::is_character(&id) {
+            self.factory_store("save the character")?.save(
+                &id,
+                None,
+                &self.settings.chain,
+                SystemTime::now(),
+            )?;
+        } else {
+            self.characters_store("save the character")?
+                .overwrite(&id, &self.settings.chain)?;
+        }
+        self.characters_changed();
+        self.character_baseline = None;
+        Ok(self.param_values())
+    }
+
+    /// Changes the display name of character `id` (the id stays). Renaming a built-in saves it
+    /// as an override that keeps its values.
     pub fn rename_character(
         &mut self,
         id: &str,
         name: &str,
     ) -> Result<CharacterEntry, ServiceError> {
-        self.ensure_user_character(id)?;
+        self.ensure_editable_character(id)?;
+        if characters::is_character(id) {
+            return self.rename_factory_character(id, name);
+        }
         let renamed = self
             .characters_store("rename the character")?
             .rename(id, name)?;
@@ -475,26 +527,69 @@ impl AudioService {
         Ok(user_character_entry(renamed))
     }
 
-    /// Deletes user character `id`. If it was the active character, the `fx_*` values stay but
-    /// no character is active any more (the "custom" state).
-    pub fn delete_character(&mut self, id: &str) -> Result<(), ServiceError> {
-        self.ensure_user_character(id)?;
-        self.characters_store("delete the character")?.delete(id)?;
+    fn rename_factory_character(
+        &mut self,
+        id: &str,
+        name: &str,
+    ) -> Result<CharacterEntry, ServiceError> {
+        let name = normalize_name(name).ok_or(ServiceError::InvalidPresetName)?;
+        self.characters_store("rename the character")?
+            .ensure_name_is_free(&name, None)?;
+        let values = self.saved_character_values(id)?;
+        let file = self.factory_store("rename the character")?.save(
+            id,
+            Some(&name),
+            &values,
+            SystemTime::now(),
+        )?;
         self.characters_changed();
-        if self.settings.character.as_deref() == Some(id) {
-            self.settings.character = None;
-        }
-        Ok(())
+        Ok(CharacterEntry {
+            id: id.to_owned(),
+            kind: PresetKind::Factory,
+            name: Some(file.name),
+            overridden: true,
+        })
     }
 
-    /// Cycles to the next character (factory ones, then user ones, wrapping back to `"none"`).
-    /// When no character is active, selects `"none"`.
+    /// Deletes character `id`. A built-in is hidden rather than removed, and can come back with
+    /// [`restore_factory_characters`](Self::restore_factory_characters). If it was the active
+    /// character, the clean voice takes over.
+    pub fn delete_character(&mut self, id: &str) -> Result<ParamValues, ServiceError> {
+        self.ensure_editable_character(id)?;
+        if characters::is_character(id) {
+            self.factory_store("delete the character")?.hide(id)?;
+        } else {
+            self.characters_store("delete the character")?.delete(id)?;
+        }
+        self.characters_changed();
+        if self.settings.character.as_deref() == Some(id) {
+            return self.apply_character(NONE_ID);
+        }
+        Ok(self.param_values())
+    }
+
+    /// Removes every override of the built-in characters and brings the deleted ones back. User
+    /// characters are untouched. A built-in that is active is applied again with its factory
+    /// values, discarding unsaved edits.
+    pub fn restore_factory_characters(&mut self) -> Result<ParamValues, ServiceError> {
+        self.factory_store("restore the characters")?
+            .restore_all()?;
+        self.characters_changed();
+        match self.settings.character.clone() {
+            Some(id) if characters::is_character(&id) => self.apply_character(&id),
+            _ => {
+                self.character_baseline = None;
+                Ok(self.param_values())
+            }
+        }
+    }
+
+    /// Cycles to the next visible character (grid order, wrapping back to `"none"`).
     pub fn next_character(&mut self) -> Result<ParamValues, ServiceError> {
         self.cycle_character(1)
     }
 
-    /// Cycles to the previous character (wrapping from `"none"` to the last user character, or
-    /// `"megaphone"` when there are none). When no character is active, selects the last one.
+    /// Cycles to the previous visible character (wrapping from `"none"` to the last one).
     pub fn prev_character(&mut self) -> Result<ParamValues, ServiceError> {
         self.cycle_character(-1)
     }
@@ -883,12 +978,19 @@ impl AudioService {
             .ok_or_else(|| ServiceError::storage_unavailable(action))
     }
 
-    /// Refuses factory characters for the operations that only make sense on user characters.
-    fn ensure_user_character(&self, id: &str) -> Result<(), ServiceError> {
-        if characters::is_character(id) {
+    fn factory_store(&self, action: &'static str) -> Result<&FactoryCharacterStore, ServiceError> {
+        self.storage
+            .as_ref()
+            .map(|storage| &storage.factory_characters)
+            .ok_or_else(|| ServiceError::storage_unavailable(action))
+    }
+
+    /// Accepts every character but the clean voice, and refuses ids that name nothing.
+    fn ensure_editable_character(&self, id: &str) -> Result<(), ServiceError> {
+        if id == NONE_ID {
             return Err(ServiceError::CharacterReadOnly);
         }
-        if !is_user_character_id(id) {
+        if !characters::is_character(id) && !is_user_character_id(id) {
             return Err(ServiceError::UnknownCharacter(id.to_owned()));
         }
         Ok(())
@@ -899,10 +1001,20 @@ impl AudioService {
         self.touch();
     }
 
-    /// The parameter values character `id` (factory or user) produces on the current chain.
+    /// The parameter values character `id` (built-in or user) produces on the current chain.
     fn resolve_character(&self, id: &str) -> Result<ParamMap, ServiceError> {
         if characters::is_character(id) {
-            return characters::resolve(id, &self.settings.chain);
+            if id != NONE_ID && self.is_hidden_factory(id) {
+                return Err(ServiceError::UnknownCharacter(id.to_owned()));
+            }
+            let overridden = self
+                .storage
+                .as_ref()
+                .and_then(|storage| storage.factory_characters.load(id));
+            return match overridden {
+                Some(file) => Ok(characters::resolve_user(&file.values, &self.settings.chain)),
+                None => characters::resolve(id, &self.settings.chain),
+            };
         }
         let Some(storage) = self.storage.as_ref().filter(|_| is_user_character_id(id)) else {
             return Err(ServiceError::UnknownCharacter(id.to_owned()));
@@ -911,19 +1023,51 @@ impl AudioService {
         Ok(characters::resolve_user(&file.values, &self.settings.chain))
     }
 
-    /// A stored active user character whose file is gone falls back to `"none"`.
-    fn fall_back_from_a_missing_active_character(&mut self) {
-        let Some(storage) = &self.storage else {
-            return;
+    fn is_hidden_factory(&self, id: &str) -> bool {
+        self.storage
+            .as_ref()
+            .is_some_and(|storage| storage.factory_characters.hidden().contains(id))
+    }
+
+    /// The `fx_*` values character `id` has saved, as a full parameter map.
+    fn saved_character_values(&self, id: &str) -> Result<ParamMap, ServiceError> {
+        let mut resolved = self.resolve_character(id)?;
+        resolved.retain(|param_id, _| is_fx_param(param_id));
+        Ok(resolved)
+    }
+
+    /// True when the `fx_*` values differ from what the active character has saved.
+    fn character_is_modified(&mut self) -> bool {
+        if self.character_baseline.is_none() {
+            let id = self.settings.character.as_deref().unwrap_or(NONE_ID);
+            self.character_baseline = self.saved_character_values(id).ok();
+        }
+        let Some(baseline) = &self.character_baseline else {
+            return false;
         };
-        let missing = self
+        baseline
+            .iter()
+            .any(|(id, saved)| self.settings.chain.get(id) != Some(saved))
+    }
+
+    /// At startup the active character's saved values replace the stored `fx_*` ones, so edits
+    /// that were never saved do not come back. A character that is gone, deleted or unknown
+    /// falls back to `"none"`.
+    fn load_active_character(&mut self) {
+        let wanted = self
             .settings
             .character
-            .as_deref()
-            .is_some_and(|id| is_user_character_id(id) && !storage.characters.exists(id));
-        if missing {
-            self.settings.character = Some("none".to_owned());
+            .clone()
+            .unwrap_or_else(|| NONE_ID.to_owned());
+        let (id, resolved) = match self.resolve_character(&wanted) {
+            Ok(resolved) => (wanted, Some(resolved)),
+            Err(_) => (NONE_ID.to_owned(), self.resolve_character(NONE_ID).ok()),
+        };
+        if let Some(resolved) = resolved {
+            self.settings.chain = resolved;
         }
+        self.settings.character = Some(id);
+        self.character_baseline = None;
     }
 
     fn presets_changed(&mut self) {
@@ -1063,6 +1207,7 @@ fn user_character_entry(info: UserCharacterInfo) -> CharacterEntry {
         id: info.id,
         kind: PresetKind::User,
         name: Some(info.name),
+        overridden: false,
     }
 }
 
@@ -2000,23 +2145,27 @@ mod tests {
         assert_eq!(after_voice_edit.preset, None);
         assert_eq!(after_voice_edit.character.as_deref(), Some("chipmunk"));
 
-        // Re-applying preset then editing an `fx_*` param clears `character` only, and preset still matches.
+        // Re-applying preset then editing an `fx_*` param keeps the character (now modified), and
+        // the preset still matches.
         service.apply_preset("radio").unwrap();
         service
             .set_param("fx_pitch.pitch_semitones", ParamValue::Float(3.5))
             .unwrap();
         let after_fx_edit = service.param_values();
         assert_eq!(after_fx_edit.preset.as_deref(), Some("radio"));
-        assert_eq!(after_fx_edit.character, None);
+        assert_eq!(after_fx_edit.character.as_deref(), Some("chipmunk"));
+        assert!(after_fx_edit.character_modified);
         assert!(service.preset_matches("radio").unwrap());
 
-        // `set_params` touching only FX clears only `character`; touching both clears both.
+        // `set_params` touching only FX keeps the preset and the character, which reads modified.
         service.apply_character("demon").unwrap();
+        assert!(!service.param_values().character_modified);
         let mut fx_only = BTreeMap::new();
         fx_only.insert("fx_reverb.mix".to_owned(), ParamValue::Float(0.1));
         let values = service.set_params(&fx_only).unwrap();
         assert_eq!(values.preset.as_deref(), Some("radio"));
-        assert_eq!(values.character, None);
+        assert_eq!(values.character.as_deref(), Some("demon"));
+        assert!(values.character_modified);
     }
 
     #[test]
@@ -2030,9 +2179,11 @@ mod tests {
         service
             .set_param("gate.threshold_db", ParamValue::Float(-44.0))
             .unwrap();
-        assert_eq!(service.param_values().character, None);
+        assert_eq!(service.param_values().character.as_deref(), Some("giant"));
+        assert!(service.param_values().character_modified);
 
         let saved = service.save_character("My Giant").unwrap();
+        assert!(!service.param_values().character_modified);
         assert_eq!(saved.id, "user:my-giant");
         assert_eq!(saved.kind, PresetKind::User);
         assert_eq!(saved.name.as_deref(), Some("My Giant"));
@@ -2078,7 +2229,7 @@ mod tests {
     }
 
     #[test]
-    fn user_characters_are_renamed_deleted_and_factory_ones_are_read_only() {
+    fn user_characters_are_renamed_deleted_and_only_the_clean_voice_is_read_only() {
         let dir = TempDir::new();
         let mut service = open(&dir);
         let saved = service.save_character("Mine").unwrap();
@@ -2089,16 +2240,14 @@ mod tests {
             Some("Yours")
         );
 
-        for id in ["none", "robot"] {
-            assert_eq!(
-                service.delete_character(id).unwrap_err().code(),
-                "audio.character_read_only"
-            );
-            assert_eq!(
-                service.rename_character(id, "x").unwrap_err().code(),
-                "audio.character_read_only"
-            );
-        }
+        assert_eq!(
+            service.delete_character("none").unwrap_err().code(),
+            "audio.character_read_only"
+        );
+        assert_eq!(
+            service.rename_character("none", "x").unwrap_err().code(),
+            "audio.character_read_only"
+        );
         for bad in ["user:../../x", "user:ghost", "wizard"] {
             assert_eq!(
                 service.apply_character(bad).unwrap_err().code(),
@@ -2112,13 +2261,13 @@ mod tests {
             );
         }
 
-        // Deleting the active character keeps the fx values but clears the active id.
+        // Deleting the active character hands over to the clean voice.
         assert_eq!(
             service.param_values().character.as_deref(),
             Some("user:mine")
         );
-        service.delete_character("user:mine").unwrap();
-        assert_eq!(service.param_values().character, None);
+        let after = service.delete_character("user:mine").unwrap();
+        assert_eq!(after.character.as_deref(), Some("none"));
         assert_eq!(
             service.characters().len(),
             characters::list_characters().len()
@@ -2264,7 +2413,7 @@ mod tests {
         assert_eq!(service.list_characters()[0], "none");
 
         let next = service.next_character().unwrap();
-        assert_eq!(next.character.as_deref(), Some("chipmunk"));
+        assert_eq!(next.character.as_deref(), Some("high"));
 
         let prev = service.prev_character().unwrap();
         assert_eq!(prev.character.as_deref(), Some("none"));
@@ -2292,15 +2441,234 @@ mod tests {
             ParamValue::Bool(true)
         );
 
-        // When manual FX edit cleared character, `next_character` goes to `none`.
+        // A manual FX edit keeps the character, and cycling moves on from it, dropping the edit.
         service
             .set_param("fx_ringmod.mix", ParamValue::Float(0.2))
             .unwrap();
-        assert_eq!(service.param_values().character, None);
+        assert_eq!(service.param_values().character.as_deref(), Some("robot"));
+        let next = service.next_character().unwrap();
+        assert_eq!(next.character.as_deref(), Some("child"));
+        assert!(!next.character_modified);
+    }
+
+    #[test]
+    fn editing_marks_the_voice_modified_and_revert_restores_its_saved_values() {
+        let mut service = AudioService::new();
+        service.apply_character("chipmunk").unwrap();
+        assert!(!service.param_values().character_modified);
+
+        service
+            .set_param("fx_pitch.pitch_semitones", ParamValue::Float(1.0))
+            .unwrap();
+        let edited = service.param_values();
+        assert_eq!(edited.character.as_deref(), Some("chipmunk"));
+        assert!(edited.character_modified);
+
+        // Editing back to the saved value is no longer a modification.
+        service
+            .set_param("fx_pitch.pitch_semitones", ParamValue::Float(7.0))
+            .unwrap();
+        assert!(!service.param_values().character_modified);
+
+        service
+            .set_param("fx_reverb.enabled", ParamValue::Bool(true))
+            .unwrap();
+        assert!(service.param_values().character_modified);
+        let reverted = service.apply_character("chipmunk").unwrap();
+        assert!(!reverted.character_modified);
         assert_eq!(
-            service.next_character().unwrap().character.as_deref(),
-            Some("none")
+            reverted.values["fx_reverb.enabled"],
+            ParamValue::Bool(false)
         );
+
+        // Edits on the clean voice are modifications of it too.
+        service.apply_character("none").unwrap();
+        service
+            .set_param("fx_delay.enabled", ParamValue::Bool(true))
+            .unwrap();
+        assert!(service.param_values().character_modified);
+    }
+
+    #[test]
+    fn saving_overwrites_the_active_user_voice_and_a_built_in_through_an_override() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.apply_character("giant").unwrap();
+        let saved = service.save_character("Mine").unwrap();
+        service
+            .set_param("fx_pitch.pitch_semitones", ParamValue::Float(-2.0))
+            .unwrap();
+        let after = service.save_active_character().unwrap();
+        assert!(!after.character_modified);
+        assert_eq!(after.character.as_deref(), Some(saved.id.as_str()));
+        service.apply_character("none").unwrap();
+        let applied = service.apply_character(&saved.id).unwrap();
+        assert_eq!(
+            applied.values["fx_pitch.pitch_semitones"],
+            ParamValue::Float(-2.0)
+        );
+
+        // A built-in is overridden in place: same id, new values, flagged as overridden.
+        service.apply_character("robot").unwrap();
+        service
+            .set_param("fx_ringmod.mix", ParamValue::Float(0.3))
+            .unwrap();
+        let after = service.save_active_character().unwrap();
+        assert!(!after.character_modified);
+        let robot = service
+            .characters()
+            .into_iter()
+            .find(|entry| entry.id == "robot")
+            .unwrap();
+        assert!(robot.overridden);
+        assert_eq!(robot.name, None);
+        service.apply_character("none").unwrap();
+        let applied = service.apply_character("robot").unwrap();
+        assert_eq!(applied.values["fx_ringmod.mix"], ParamValue::Float(0.3));
+        // The override survives a restart.
+        save_now(&mut service);
+        let mut reopened = open(&dir);
+        assert_eq!(
+            reopened.param_values().values["fx_ringmod.mix"],
+            ParamValue::Float(0.3)
+        );
+
+        // The clean voice cannot be saved over.
+        service.apply_character("none").unwrap();
+        assert_eq!(
+            service.save_active_character().unwrap_err().code(),
+            "audio.character_read_only"
+        );
+    }
+
+    #[test]
+    fn built_in_voices_can_be_renamed_deleted_and_restored() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        let renamed = service.rename_character("ghost", "Casper").unwrap();
+        assert_eq!(renamed.id, "ghost");
+        assert_eq!(renamed.name.as_deref(), Some("Casper"));
+        assert!(renamed.overridden);
+        // The rename keeps the factory values.
+        let applied = service.apply_character("ghost").unwrap();
+        assert_eq!(applied.values["fx_reverb.enabled"], ParamValue::Bool(true));
+        service.save_character("Mine").unwrap();
+        assert_eq!(
+            service
+                .rename_character("ghost", "mine")
+                .unwrap_err()
+                .code(),
+            "audio.preset_name_conflict"
+        );
+
+        service.apply_character("ghost").unwrap();
+        let after = service.delete_character("ghost").unwrap();
+        assert_eq!(after.character.as_deref(), Some("none"));
+        let ids: Vec<String> = service.characters().into_iter().map(|c| c.id).collect();
+        assert!(!ids.contains(&"ghost".to_owned()));
+        assert!(ids.contains(&"user:mine".to_owned()));
+        assert_eq!(
+            service.apply_character("ghost").unwrap_err().code(),
+            "audio.unknown_character"
+        );
+
+        service.apply_character("robot").unwrap();
+        service
+            .set_param("fx_ringmod.mix", ParamValue::Float(0.3))
+            .unwrap();
+        service.save_active_character().unwrap();
+        service
+            .set_param("fx_ringmod.mix", ParamValue::Float(0.1))
+            .unwrap();
+        let restored = service.restore_factory_characters().unwrap();
+        // Active built-in goes back to its factory values, edits dropped.
+        assert_eq!(restored.character.as_deref(), Some("robot"));
+        assert!(!restored.character_modified);
+        assert_ne!(restored.values["fx_ringmod.mix"], ParamValue::Float(0.3));
+        let entries = service.characters();
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|entry| entry.kind == PresetKind::Factory)
+                .count(),
+            characters::list_characters().len()
+        );
+        assert!(entries.iter().all(|entry| !entry.overridden));
+        assert!(entries.iter().any(|entry| entry.id == "user:mine"));
+        assert!(service.apply_character("ghost").is_ok());
+    }
+
+    #[test]
+    fn cycling_skips_hidden_built_ins() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.delete_character("high").unwrap();
+        service.delete_character("chipmunk").unwrap();
+        let next = service.next_character().unwrap();
+        assert_eq!(next.character.as_deref(), Some("deep"));
+        let next = service.next_character().unwrap();
+        assert_eq!(next.character.as_deref(), Some("giant"));
+        let prev = service.prev_character().unwrap();
+        assert_eq!(prev.character.as_deref(), Some("deep"));
+        let prev = service.prev_character().unwrap();
+        assert_eq!(prev.character.as_deref(), Some("none"));
+    }
+
+    #[test]
+    fn unsaved_edits_are_not_restored_at_startup() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.apply_character("chipmunk").unwrap();
+        service
+            .set_param("fx_pitch.pitch_semitones", ParamValue::Float(-4.0))
+            .unwrap();
+        service
+            .set_param("fx_reverb.enabled", ParamValue::Bool(true))
+            .unwrap();
+        assert!(service.param_values().character_modified);
+        save_now(&mut service);
+
+        let mut reopened = open(&dir);
+        let values = reopened.param_values();
+        assert_eq!(values.character.as_deref(), Some("chipmunk"));
+        assert!(!values.character_modified);
+        assert_eq!(
+            values.values["fx_pitch.pitch_semitones"],
+            ParamValue::Float(7.0)
+        );
+        assert_eq!(values.values["fx_reverb.enabled"], ParamValue::Bool(false));
+    }
+
+    #[test]
+    fn old_settings_with_no_active_voice_and_old_character_files_still_load() {
+        let dir = TempDir::new();
+        let folder = data_dir(&dir).join("characters");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("old.fscharacter"),
+            serde_json::json!({
+                "format": "fscharacter", "version": 1, "name": "Old",
+                "values": { "fx_pitch.enabled": true, "fx_pitch.pitch_semitones": 2.0 },
+            })
+            .to_string(),
+        )
+        .unwrap();
+        // The "custom" state of the previous version: no active voice and edited fx values.
+        std::fs::write(
+            data_dir(&dir).join("settings.json"),
+            serde_json::json!({ "audio": {
+                "character": null,
+                "chain": { "fx_pitch.enabled": true, "fx_pitch.pitch_semitones": 9.0 },
+            }})
+            .to_string(),
+        )
+        .unwrap();
+        let mut service = open(&dir);
+        let values = service.param_values();
+        assert_eq!(values.character.as_deref(), Some("none"));
+        assert_eq!(values.values["fx_pitch.enabled"], ParamValue::Bool(false));
+        assert!(service.characters().iter().any(|c| c.id == "user:old"));
+        assert!(service.apply_character("user:old").is_ok());
     }
 
     #[test]

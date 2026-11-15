@@ -33,8 +33,10 @@ struct CharacterPreset {
 }
 
 /// Exact character ids in UI display order.
-pub const CHARACTER_IDS: [&str; 13] = [
+pub const CHARACTER_IDS: [&str; 15] = [
     "none",
+    "high",
+    "deep",
     "chipmunk",
     "giant",
     "demon",
@@ -49,10 +51,26 @@ pub const CHARACTER_IDS: [&str; 13] = [
     "tuned",
 ];
 
-const CHARACTERS: [CharacterPreset; 13] = [
+const CHARACTERS: [CharacterPreset; 15] = [
     CharacterPreset {
         id: "none",
         overrides: &[],
+    },
+    CharacterPreset {
+        id: "high",
+        overrides: &[
+            ("fx_pitch.enabled", Val::Bool(true)),
+            ("fx_pitch.pitch_semitones", Val::Float(3.0)),
+            ("fx_pitch.formant_semitones", Val::Float(2.0)),
+        ],
+    },
+    CharacterPreset {
+        id: "deep",
+        overrides: &[
+            ("fx_pitch.enabled", Val::Bool(true)),
+            ("fx_pitch.pitch_semitones", Val::Float(-3.0)),
+            ("fx_pitch.formant_semitones", Val::Float(-2.0)),
+        ],
     },
     CharacterPreset {
         id: "chipmunk",
@@ -93,7 +111,7 @@ const CHARACTERS: [CharacterPreset; 13] = [
             ("fx_delay.mix", Val::Float(0.18)),
             ("fx_reverb.enabled", Val::Bool(true)),
             ("fx_reverb.size", Val::Float(0.85)),
-            ("fx_reverb.decay_time_s", Val::Float(2.6)),
+            ("fx_reverb.decay_time_s", Val::Float(2.0)),
             ("fx_reverb.damping", Val::Float(0.7)),
             ("fx_reverb.pre_delay_ms", Val::Float(20.0)),
             ("fx_reverb.mix", Val::Float(0.35)),
@@ -130,7 +148,7 @@ const CHARACTERS: [CharacterPreset; 13] = [
             ("fx_delay.mix", Val::Float(0.28)),
             ("fx_reverb.enabled", Val::Bool(true)),
             ("fx_reverb.size", Val::Float(0.92)),
-            ("fx_reverb.decay_time_s", Val::Float(4.2)),
+            ("fx_reverb.decay_time_s", Val::Float(3.0)),
             ("fx_reverb.damping", Val::Float(0.45)),
             ("fx_reverb.pre_delay_ms", Val::Float(55.0)),
             ("fx_reverb.mix", Val::Float(0.55)),
@@ -188,7 +206,7 @@ const CHARACTERS: [CharacterPreset; 13] = [
             ("fx_radio.low_cut_hz", Val::Float(380.0)),
             ("fx_radio.high_cut_hz", Val::Float(2900.0)),
             ("fx_radio.drive_db", Val::Float(12.0)),
-            ("fx_radio.noise_level", Val::Float(0.14)),
+            ("fx_radio.noise_level", Val::Float(0.0)),
             ("fx_radio.beep_level", Val::Float(0.55)),
             ("fx_radio.mix", Val::Float(1.0)),
         ],
@@ -200,7 +218,7 @@ const CHARACTERS: [CharacterPreset; 13] = [
             ("fx_radio.low_cut_hz", Val::Float(520.0)),
             ("fx_radio.high_cut_hz", Val::Float(3600.0)),
             ("fx_radio.drive_db", Val::Float(18.0)),
-            ("fx_radio.noise_level", Val::Float(0.05)),
+            ("fx_radio.noise_level", Val::Float(0.0)),
             ("fx_radio.beep_level", Val::Float(0.0)),
             ("fx_radio.mix", Val::Float(1.0)),
             ("fx_delay.enabled", Val::Bool(true)),
@@ -223,7 +241,7 @@ const CHARACTERS: [CharacterPreset; 13] = [
             ("fx_vocoder.enabled", Val::Bool(true)),
             ("fx_vocoder.bands", Val::Float(24.0)),
             ("fx_vocoder.carrier_hz", Val::Float(130.0)),
-            ("fx_vocoder.noise", Val::Float(0.25)),
+            ("fx_vocoder.noise", Val::Float(0.1)),
             ("fx_vocoder.release_ms", Val::Float(25.0)),
             ("fx_vocoder.mix", Val::Float(1.0)),
             ("fx_reverb.enabled", Val::Bool(true)),
@@ -255,19 +273,14 @@ pub struct CharacterEntry {
     /// The display name of a user character; `None` for factory ones, whose names the UI
     /// localises from the id.
     pub name: Option<String>,
+    /// True for a built-in the user has saved over (its values and maybe its name differ from the
+    /// factory ones); always false for user characters.
+    pub overridden: bool,
 }
 
-/// The factory characters as list entries, in display order.
-pub fn factory_entries() -> Vec<CharacterEntry> {
-    CHARACTER_IDS
-        .iter()
-        .map(|id| CharacterEntry {
-            id: (*id).to_owned(),
-            kind: PresetKind::Factory,
-            name: None,
-        })
-        .collect()
-}
+/// The id of the character that switches every effect off. It is the only one that cannot be
+/// edited, renamed or deleted.
+pub const NONE_ID: &str = "none";
 
 /// Factory character ids in UI display order.
 pub fn list_characters() -> &'static [&'static str] {
@@ -334,6 +347,8 @@ mod tests {
             list_characters(),
             &[
                 "none",
+                "high",
+                "deep",
                 "chipmunk",
                 "giant",
                 "demon",
@@ -435,6 +450,52 @@ mod tests {
             registry().defaults()["fx_ringmod.carrier_hz"]
         );
         assert_eq!(chipmunk["gate.threshold_db"], ParamValue::Float(-55.0));
+    }
+
+    #[test]
+    fn high_and_deep_only_shift_pitch_and_formant_moderately() {
+        for (id, sign) in [("high", 1.0_f32), ("deep", -1.0_f32)] {
+            let preset = CHARACTERS.iter().find(|c| c.id == id).unwrap();
+            let params: Vec<&str> = preset.overrides.iter().map(|(param, _)| *param).collect();
+            assert_eq!(
+                params,
+                [
+                    "fx_pitch.enabled",
+                    "fx_pitch.pitch_semitones",
+                    "fx_pitch.formant_semitones"
+                ],
+                "{id}"
+            );
+            let resolved = resolve(id, &registry().defaults()).unwrap();
+            for param in ["fx_pitch.pitch_semitones", "fx_pitch.formant_semitones"] {
+                let ParamValue::Float(semitones) = resolved[param] else {
+                    panic!("{id}.{param} is not a float");
+                };
+                assert!(
+                    semitones * sign > 0.0 && semitones.abs() <= 4.0,
+                    "{id}.{param}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_character_sets_static_and_its_default_is_zero() {
+        assert_eq!(
+            registry().defaults()["fx_radio.noise_level"],
+            ParamValue::Float(0.0)
+        );
+        for preset in CHARACTERS {
+            for &(param_id, value) in preset.overrides {
+                if param_id == "fx_radio.noise_level" {
+                    assert!(
+                        matches!(value, Val::Float(amount) if amount == 0.0),
+                        "{}",
+                        preset.id
+                    );
+                }
+            }
+        }
     }
 
     #[test]

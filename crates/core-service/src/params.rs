@@ -152,8 +152,11 @@ pub struct ParamValues {
     pub values: BTreeMap<String, ParamValue>,
     /// A factory id or `user:<slug>`; `None` once anything was changed by hand.
     pub preset: Option<String>,
-    /// A factory character id (including `"none"`); `None` once any `fx_*` param was edited manually.
+    /// The active voice character (a factory id including `"none"`, or `user:<slug>`). Editing an
+    /// `fx_*` parameter keeps it and sets `character_modified` instead.
     pub character: Option<String>,
+    /// True while the `fx_*` values differ from what the active character has saved.
+    pub character_modified: bool,
     /// Master switch for all voice-FX modules; `false` bypasses FX slots without editing `fx_*.enabled`.
     pub fx_enabled: bool,
     /// The seven reorderable module ids, first to last.
