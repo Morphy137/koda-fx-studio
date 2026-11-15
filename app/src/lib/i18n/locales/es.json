@@ -686,12 +686,46 @@
       "reset": "Restablecer valores",
       "info": "Cómo funciona",
       "move_left": "Mover a la izquierda",
-      "move_right": "Mover a la derecha"
+      "move_right": "Mover a la derecha",
+      "remove": "Quitar de la cadena"
     },
     "editor": {
       "bypassed": "Omitido",
       "reset": "Restablecer valores",
-      "info": "Cómo funciona"
+      "info": "Cómo funciona",
+      "remove": "Quitar de la cadena"
+    },
+    "empty": {
+      "title": "No hay filtros en uso",
+      "description": "Tu voz solo pasa por la ganancia de entrada, el limitador de seguridad y la ganancia de salida. Añade supresión de ruido, un ecualizador o un compresor para darle forma."
+    },
+    "add": {
+      "button": "Añadir filtro",
+      "title": "Añadir filtro",
+      "lead": "Elige un filtro para ponerlo en tu cadena de voz con sus ajustes actuales. Los filtros que ya usas aparecen marcados.",
+      "added": "{module} añadido a la cadena.",
+      "removed": "{module} quitado de la cadena.",
+      "in_use": "En uso",
+      "always_on": "Siempre activo",
+      "action_add": "Añadir a la cadena",
+      "action_show": "Mostrar en la cadena",
+      "info": "Cómo funciona {module}",
+      "group": {
+        "cleanup": "Limpieza",
+        "tone": "Tono",
+        "dynamics": "Dinámica",
+        "other": "Otros"
+      },
+      "desc": {
+        "denoise": "Elimina el ruido de fondo constante, como siseo, ventiladores y zumbido de la sala, parecido a la supresión de ruido de las apps de chat de voz.",
+        "gate": "Cierra el micrófono cuando dejas de hablar, para que los clics del teclado y los sonidos de la sala no se cuelen entre frases.",
+        "eq": "Da forma al tono con ocho bandas, con un filtro paso alto que corta los graves molestos.",
+        "deesser": "Suaviza las \"s\" y \"t\" estridentes que la compresión y el brillo pueden exagerar.",
+        "saturation": "Aporta calidez y densidad con una distorsión armónica suave.",
+        "compressor": "Iguala las palabras fuertes y suaves para que tu voz mantenga un nivel estable.",
+        "limiter": "Red de seguridad que evita que los picos saturen. No se puede quitar.",
+        "unknown": "Un filtro adicional en tu cadena de voz."
+      }
     },
     "info": {
       "what_title": "Qué hace",

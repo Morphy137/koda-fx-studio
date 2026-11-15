@@ -209,7 +209,7 @@ export const PRESERVED_PARAM_IDS = ["input_gain.gain_db"];
 export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
   natural: {
     "denoise.enabled": true,
-    "denoise.attenuation_limit_db": 10,
+    "denoise.attenuation_limit_db": 30,
     "gate.enabled": false,
     "eq.enabled": true,
     "compressor.enabled": true,
@@ -226,7 +226,7 @@ export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
   },
   podcast: {
     "denoise.enabled": true,
-    "denoise.attenuation_limit_db": 12,
+    "denoise.attenuation_limit_db": 40,
     "gate.enabled": false,
     "eq.enabled": true,
     "eq.band1.frequency_hz": 90,
@@ -254,7 +254,7 @@ export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
   },
   radio: {
     "denoise.enabled": true,
-    "denoise.attenuation_limit_db": 15,
+    "denoise.attenuation_limit_db": 40,
     "gate.enabled": false,
     "eq.enabled": true,
     "eq.band1.frequency_hz": 60,
@@ -319,7 +319,7 @@ export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
   },
   warm: {
     "denoise.enabled": true,
-    "denoise.attenuation_limit_db": 10,
+    "denoise.attenuation_limit_db": 30,
     "gate.enabled": false,
     "eq.enabled": true,
     "eq.band1.frequency_hz": 60,

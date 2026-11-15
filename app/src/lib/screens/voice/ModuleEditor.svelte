@@ -16,9 +16,9 @@
   import { ESSENTIAL_IDS } from "./editors/param-ids";
   import SaturationEditor from "./editors/SaturationEditor.svelte";
   import EqEditor from "./eq/EqEditor.svelte";
-  import { resetModule } from "./module-actions";
-  import ModuleInfoModal, { moduleInfo } from "./ModuleInfoModal.svelte";
-  import { controlHue, INPUT_MODULE, OUTPUT_MODULE } from "./modules";
+  import { removeModule, resetModule, switchModule } from "./module-actions";
+  import { moduleInfo } from "./ModuleInfoModal.svelte";
+  import { controlHue, INPUT_MODULE, isRemovableModule, OUTPUT_MODULE } from "./modules";
 
   interface Props {
     moduleId: string;
@@ -56,7 +56,17 @@
       label={t("voice.editor.reset")}
       onclick={() => resetModule(moduleId)}
     />
-    <ModuleSwitch {moduleId} />
+    {#if isRemovableModule(moduleId)}
+      <IconButton
+        icon="trash"
+        variant="solid"
+        hue="ink"
+        size="sm"
+        label={t("voice.editor.remove")}
+        onclick={() => removeModule(moduleId)}
+      />
+    {/if}
+    <ModuleSwitch {moduleId} onchange={(on) => switchModule(moduleId, on)} />
   </header>
 
   <div class={["body", bypassed && "bypassed"]}>
@@ -87,10 +97,6 @@
     {/if}
   </div>
 </section>
-
-{#if moduleInfo.moduleId === moduleId}
-  <ModuleInfoModal {moduleId} />
-{/if}
 
 <style>
   .editor {

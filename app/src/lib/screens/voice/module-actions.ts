@@ -1,6 +1,10 @@
 // Actions on a whole module that the tile menu and the editor header share.
-import { chain } from "$lib/audio";
-import { isFixedModule } from "./modules";
+import { chain, moduleLabel } from "$lib/audio";
+import { t } from "$lib/i18n/index.svelte";
+import { addFilterPanel } from "./add-filter.svelte";
+import { INPUT_MODULE, isFixedModule, isRemovableModule, mergeVisibleOrder } from "./modules";
+import { selection } from "./selection.svelte";
+import { visibleOrder } from "./visible-modules.svelte";
 
 const ENABLED_NAME = "enabled";
 
@@ -14,13 +18,44 @@ export function resetModule(moduleId: string): void {
   }
 }
 
-/** Moves a reorderable module one place towards the start (-1) or the end (1) of the chain. */
+/** Moves a reorderable module one place towards the start (-1) or the end (1) of the visible chain. */
 export function moveModule(moduleId: string, direction: -1 | 1): void {
   if (isFixedModule(moduleId)) return;
-  const order = [...chain.chainOrder];
-  const from = order.indexOf(moduleId);
+  const visible = visibleOrder();
+  const from = visible.indexOf(moduleId);
   const to = from + direction;
-  if (from < 0 || to < 0 || to >= order.length) return;
-  [order[from], order[to]] = [order[to], order[from]];
-  void chain.setChainOrder(order);
+  if (from < 0 || to < 0 || to >= visible.length) return;
+  [visible[from], visible[to]] = [visible[to], visible[from]];
+  reorderVisible(visible);
+}
+
+/** Applies a new order of the visible modules; hidden ones keep their slots. */
+export function reorderVisible(visible: string[]): void {
+  void chain.setChainOrder(mergeVisibleOrder(chain.chainOrder, visible));
+}
+
+/** The on/off switch as the Voice screen uses it: a module switched off stays on screen for now. */
+export function switchModule(moduleId: string, enabled: boolean): void {
+  if (!enabled) selection.pin(moduleId);
+  chain.setModuleEnabled(moduleId, enabled);
+}
+
+/** Puts a module into the chain with its current values, shows it and selects it for editing. */
+export function addModule(moduleId: string): void {
+  selection.pin(moduleId);
+  chain.setModuleEnabled(moduleId, true);
+  selection.select(moduleId);
+  selection.liveMessage = t("voice.add.added", { module: moduleLabel(moduleId) });
+  addFilterPanel.open = false;
+}
+
+/** Switches a module off and hides it; the selection moves to the module before it. */
+export function removeModule(moduleId: string): void {
+  if (!isRemovableModule(moduleId)) return;
+  const visible = visibleOrder();
+  const neighbour = visible[visible.indexOf(moduleId) - 1] ?? visible[visible.indexOf(moduleId) + 1];
+  selection.unpin(moduleId);
+  chain.setModuleEnabled(moduleId, false);
+  if (selection.moduleId === moduleId) selection.select(neighbour ?? INPUT_MODULE);
+  selection.liveMessage = t("voice.add.removed", { module: moduleLabel(moduleId) });
 }
