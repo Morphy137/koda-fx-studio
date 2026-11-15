@@ -177,12 +177,22 @@ Toda la Fase 2 se controla desde la UI; uso de CPU de la UI en reposo < 2 %.
 ## Fase 4 — Voice FX (`crates/voice-fx`)
 **Objetivo:** reemplazar Voicemod para bromear.
 
+> **Decisiones del dueño (2026-11-14):**
+> - **Pitch en Rust puro con PSOLA propio** (sin dependencia de C++): se prefiere rendimiento y baja latencia a calidad en cambios extremos. Signalsmith Stretch queda como plan B si la medición de 4.1 no convence.
+> - **Posición en la cadena:** los efectos de voz van después del compresor y antes del limitador, para que reciban una voz limpia y el limitador siga protegiendo la salida.
+> - **Reverb algorítmica** (red de retardos realimentados) con ajustes de fábrica, generada por código y sin archivos. La reverb por convolución con archivos del usuario pasa a la tarea 5.6.
+> - **Optimización de CPU y latencia al final**, con mediciones. Las reglas del hilo de audio no se aplazan.
+>
+> **Estructura del crate:** `crates/voice-fx/src/pitch/` (detección de tono, PSOLA, formantes) y `crates/voice-fx/src/effects/` (robot, radio, eco, reverb). Cada efecto implementa `fs_dsp::Processor`.
+>
+> **Forma de trabajo:** la implementación se reparte entre dos agentes en ramas separadas con archivos disjuntos (`feature/voice-fx-pitch` y `feature/voice-fx-effects`, ambas desde `feature/voice-fx`), un tercer agente revisa cada rama y la revisión final e integración se hace en `feature/voice-fx`.
+
 ### Tareas
 - [ ] **4.1 Pitch shift** en tiempo real, de −12 a +12 semitonos. Empezar midiendo la latencia y la calidad de Signalsmith Stretch (MIT, vía binding C++ con `cc`) con bloques cortos frente a un PSOLA propio, y elegir con esos datos: la configuración por defecto de Signalsmith usa bloques largos, pensados para música.
 - [ ] **4.2 Formantes** independientes del pitch (envolvente espectral por LPC o cepstrum).
 - [ ] **4.3 Robot / Dalek** (modulación en anillo + bitcrusher).
 - [ ] **4.4 Radio / teléfono / walkie** (paso banda + distorsión + estática + "beep" de PTT).
-- [ ] **4.5 Reverb por convolución** (particionada, FFT con `realfft`) con IRs incluidas: cueva, catedral, baño, sala.
+- [ ] **4.5 Reverb algorítmica** (red de retardos realimentados, sin archivos) con ajustes de fábrica: cueva, catedral, baño, sala. _(Antes: convolución con IRs incluidas; cambiado el 2026-11-14.)_
 - [ ] **4.6 Delay / eco** con feedback y ping-pong.
 - [ ] **4.7 Vocoder** (16–32 bandas con portadora interna) y **auto-tune** (detección YIN + corrección a escala).
 - [ ] **4.8 Presets de personajes:** ardilla, gigante, demonio, alien, fantasma, robot, niño, anciano, radio, megáfono… con iconos.
@@ -202,6 +212,7 @@ Cambio de preset sin cortes (crossfade); latencia agregada por el pitch shift de
 - [ ] **5.2 Reproductor polifónico** mezclado en el micrófono virtual **y** en tu monitoreo; volumen por sonido; modos uno, repetir y detener.
 - [ ] **5.3 Ducking** de la voz mientras suena un sonido (opcional).
 - [ ] **5.4 Atajos por sonido** y pantalla Soundboard (cuadrícula, arrastrar archivos, recortar inicio y fin).
+- [ ] **5.6 Reverb con archivos del usuario (opcional):** cargar una respuesta de impulso propia (WAV) y aplicarla por convolución particionada (`realfft`). La app no incluye ni distribuye archivos: el usuario elige los suyos. La lectura del archivo usa el decodificador de 5.1, fuera de `voice-fx`, que solo recibe las muestras ya cargadas.
 - [ ] **5.5 Monitoreo, pulido:** mezcla de monitoreo independiente (voz y soundboard con volúmenes separados) y aviso de realimentación. El monitoreo básico ya existe desde la tarea 1.8.
 
 ### Criterio de aceptación
@@ -304,3 +315,4 @@ Una semana de uso diario sin fallos.
 | 2026-11-11 | 1 | Monitoreo y mute táctil verificados por el dueño. Motor supervisado con reconexión automática y avisos de dispositivos (`IMMNotificationClient`); el monitoreo ya no puede cortar la voz. `AudioService` en `core-service`, comandos y eventos de Tauri, y panel mínimo funcional (en/es). Rama `feature/audio-engine` fusionada a `development` | Pruebas manuales de la Fase 1 (ventana, desenchufar, 30 min en Discord); después la Fase 2 (cadena de voz) en `feature/voice-chain` |
 | 2026-11-11 | 2 | Corregido: el motor ya no elige `CABLE Output` como micrófono automático. Fase 2 implementada en `feature/voice-chain`: biquads, EQ de 8 bandas, puerta con "aprender silencio", compresor, de-esser, saturación con sobremuestreo, limitador, RNNoise (10 ms), medidor LUFS; registro de parámetros, presets de fábrica, medidores y panel generado (en/es) | Probar la app y afinar de oído; repetir las pruebas de reconexión con la app cerrada; fusionar a `development`; después la Fase 3 (UI visual) |
 | 2026-11-14 | 3 | Presets de fábrica reajustados para que se diferencien ("Radio" pasa a llamarse "Locutor"). Fase 3 implementada en `feature/ui-foundation`: sistema de diseño Retro-Mod Flat con cinco temas, primitivas y controles de audio propios, estructura de la app y pantallas Inicio, Voz, Dispositivo y Ajustes; backend de persistencia, presets de usuario, cadena reordenable, mute, visualizadores, bandeja e instancia única | Probar la app real (ventana, bandeja, guardado, CPU); decidir contraste de texto y monitoreo al inicio; commit y fusión a `development`; después la Fase 4 (cambiador de voz) |
+| 2026-11-14 | 3 / 4 | Correcciones visuales de la Fase 3 (texto claro sobre colores, monitoreo siempre apagado al iniciar, paneles de información, lecturas de ancho fijo, perillas con cursor bloqueado, fundido único al cambiar de tema, contraste de tarjetas anidadas, menú lateral, área de scroll, menú contextual propio). Decisiones de la Fase 4: PSOLA en Rust, reverb algorítmica, efectos entre compresor y limitador | Fusionar `feature/ui-foundation` a `development`; crear `feature/voice-fx` con el esqueleto del crate; primera ronda en paralelo: pitch (4.1, 4.2) y efectos simples (4.3 a 4.6) |
