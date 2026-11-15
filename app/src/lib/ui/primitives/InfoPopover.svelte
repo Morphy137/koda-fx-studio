@@ -27,8 +27,8 @@
 </Popover>
 
 <style>
-  /* The popover element is portalled out of this component, hence :global. */
-  :global(.info-popover) {
+  /* The popover element is portalled out of this component, hence :global; the selectors out-rank Popover's own. */
+  :global(div.popover.info-popover) {
     width: max-content;
     max-width: min(320px, calc(100vw - var(--s-5)));
     padding: 0;
@@ -36,7 +36,7 @@
     box-shadow: none;
   }
 
-  :global(.info-popover .arrow) {
+  :global(div.popover.info-popover > .arrow) {
     background: var(--c);
   }
 
