@@ -45,14 +45,18 @@
   style="{hueStyle(hue)}--fraction: {fraction};{style ?? ''}"
   {...rest}
 >
-  <div class="fill">
-    {#if showValue && !indeterminate && size !== "sm"}<span class="value">{format(value)}</span>{/if}
+  <div class="well">
+    <div class="fill">
+      {#if showValue && !indeterminate && size !== "sm"}<span class="value">{format(value)}</span>{/if}
+    </div>
   </div>
 </div>
 
 <style>
   .progress {
     --height: 16px;
+    /* Same treatment as the audio meters: the fill sits inside the track with a uniform inset. */
+    --inset: 3px;
     position: relative;
     height: var(--height);
     border-radius: var(--r-pill);
@@ -66,11 +70,19 @@
   }
 
   .sm {
-    --height: 8px;
+    --height: 10px;
+    --inset: 2px;
   }
 
   .lg {
     --height: 26px;
+  }
+
+  .well {
+    position: absolute;
+    inset: var(--inset);
+    border-radius: var(--r-pill);
+    overflow: hidden;
   }
 
   .fill {
