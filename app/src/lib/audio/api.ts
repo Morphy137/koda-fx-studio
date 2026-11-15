@@ -4,6 +4,7 @@ import { invoke, listen, type UnlistenFn } from "./backend";
 import type { ParamDescriptor, ParamValue, ParamValues } from "./params";
 import type {
   AppInfo,
+  AddOutcome,
   AppNotice,
   AudioDevice,
   AudioEvent,
@@ -12,7 +13,13 @@ import type {
   BehaviorPatch,
   BehaviorSettings,
   CharacterEntry,
+  PlaybackState,
   PresetEntry,
+  SoundColour,
+  SoundInfo,
+  SoundMode,
+  SoundShortcutOutcome,
+  SoundboardMix,
   ShortcutBindings,
   ShortcutsState,
   VisualFrame,
@@ -25,6 +32,9 @@ export const ENGINE_EVENT = "audio://event";
 export const VISUAL_EVENT = "audio://visual";
 export const NOTICE_EVENT = "app://notice";
 export const SHORTCUTS_EVENT = "shortcuts://changed";
+export const SOUNDBOARD_LIBRARY_EVENT = "soundboard://library";
+export const SOUNDBOARD_SOUND_EVENT = "soundboard://sound";
+export const SOUNDBOARD_PLAYBACK_EVENT = "soundboard://playback";
 
 /** The frontend's opaque preferences object. */
 export type UiPrefsObject = Record<string, unknown>;
@@ -89,6 +99,34 @@ export const audioApi = {
   notices: () => invoke<AppNotice[]>("app_notices"),
 };
 
+export const soundboardApi = {
+  list: () => invoke<SoundInfo[]>("soundboard_list"),
+  /** Opens a native file dialog; resolves with the chosen paths (empty when cancelled). */
+  pickFiles: () => invoke<string[]>("soundboard_pick_files"),
+  /** Returns at once; the new sounds are `loading` and arrive as sound events when decoded. */
+  add: (paths: string[]) => invoke<AddOutcome>("soundboard_add", { paths }),
+  remove: (id: string) => invoke<void>("soundboard_remove", { id }),
+  rename: (id: string, name: string) => invoke<SoundInfo>("soundboard_rename", { id, name }),
+  /** `ids` must list every sound exactly once. */
+  reorder: (ids: string[]) => invoke<SoundInfo[]>("soundboard_reorder", { ids }),
+  setVolume: (id: string, volume: number) => invoke<SoundInfo>("soundboard_set_volume", { id, volume }),
+  setTrim: (id: string, startMs: number, endMs: number | null) =>
+    invoke<SoundInfo>("soundboard_set_trim", { id, startMs, endMs }),
+  setMode: (id: string, mode: SoundMode) => invoke<SoundInfo>("soundboard_set_mode", { id, mode }),
+  setColour: (id: string, colour: SoundColour) => invoke<SoundInfo>("soundboard_set_colour", { id, colour }),
+  setShortcut: (id: string, shortcut: string | null) =>
+    invoke<SoundShortcutOutcome>("soundboard_set_shortcut", { id, shortcut }),
+  reload: (id: string) => invoke<SoundInfo>("soundboard_reload", { id }),
+  /** What a pad does: starts, retriggers or stops the sound according to its mode. */
+  trigger: (id: string) => invoke<void>("soundboard_trigger", { id }),
+  toggle: (id: string) => invoke<void>("soundboard_toggle", { id }),
+  stop: (id: string) => invoke<void>("soundboard_stop", { id }),
+  stopAll: () => invoke<void>("soundboard_stop_all"),
+  playback: () => invoke<PlaybackState>("soundboard_playback"),
+  mixGet: () => invoke<SoundboardMix>("soundboard_mix_get"),
+  mixSet: (mix: SoundboardMix) => invoke<SoundboardMix>("soundboard_mix_set", { mix }),
+};
+
 export function onSnapshot(handler: (snapshot: AudioSnapshot) => void): Promise<UnlistenFn> {
   return listen<AudioSnapshot>(SNAPSHOT_EVENT, handler);
 }
@@ -112,4 +150,16 @@ export function onNotice(handler: (notice: AppNotice) => void): Promise<Unlisten
 
 export function onShortcuts(handler: (state: ShortcutsState) => void): Promise<UnlistenFn> {
   return listen<ShortcutsState>(SHORTCUTS_EVENT, handler);
+}
+
+export function onSoundboardLibrary(handler: (sounds: SoundInfo[]) => void): Promise<UnlistenFn> {
+  return listen<SoundInfo[]>(SOUNDBOARD_LIBRARY_EVENT, handler);
+}
+
+export function onSoundboardSound(handler: (sound: SoundInfo) => void): Promise<UnlistenFn> {
+  return listen<SoundInfo>(SOUNDBOARD_SOUND_EVENT, handler);
+}
+
+export function onSoundboardPlayback(handler: (state: PlaybackState) => void): Promise<UnlistenFn> {
+  return listen<PlaybackState>(SOUNDBOARD_PLAYBACK_EVENT, handler);
 }

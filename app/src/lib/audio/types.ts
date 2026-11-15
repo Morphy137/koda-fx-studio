@@ -290,7 +290,8 @@ export interface ShortcutBindings {
 
 export interface ShortcutsState {
   bindings: ShortcutBindings;
-  warnings: Partial<Record<ShortcutAction, string>>;
+  /** Registration warnings, by action or `sound:<id>` for a sound's shortcut. */
+  warnings: Partial<Record<ShortcutAction | `sound:${string}`, string>>;
 }
 
 export const DEFAULT_SHORTCUT_BINDINGS: ShortcutBindings = {
@@ -304,3 +305,76 @@ export const DEFAULT_SHORTCUTS_STATE: ShortcutsState = {
   bindings: { ...DEFAULT_SHORTCUT_BINDINGS },
   warnings: {},
 };
+
+/* ---------------------------------------- Soundboard ---------------------------------------- */
+
+export type SoundState = "loading" | "ready" | "unavailable";
+export type SoundMode = "one_shot" | "loop" | "toggle";
+export type SoundColour = "accent" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
+
+export const SOUND_MODES: readonly SoundMode[] = ["one_shot", "loop", "toggle"];
+export const SOUND_COLOURS: readonly SoundColour[] = ["accent", "red", "orange", "yellow", "green", "blue", "purple"];
+
+export interface SoundInfo {
+  id: string;
+  name: string;
+  path: string;
+  state: SoundState;
+  /** Error code (`audio.sound_*`) when `state` is `unavailable`. */
+  error: string | null;
+  duration_ms: number | null;
+  /** Linear gain, 0..4 (1 is unity). */
+  volume: number;
+  trim_start_ms: number;
+  /** `null` plays to the end of the file. */
+  trim_end_ms: number | null;
+  mode: SoundMode;
+  colour: Open<SoundColour>;
+  shortcut: string | null;
+  /** Peaks 0..1 of up to 200 slices of the file; empty until decoded. */
+  overview: number[];
+}
+
+export interface RejectedSound {
+  path: string;
+  code: string;
+  message: string;
+}
+
+export interface AddOutcome {
+  added: SoundInfo[];
+  rejected: RejectedSound[];
+}
+
+export interface SoundShortcutOutcome {
+  sound: SoundInfo;
+  /** Why the operating system refused the hotkey (the binding itself is kept). */
+  warning: string | null;
+}
+
+export interface SoundboardMix {
+  /** Linear gain of the soundboard on the cable, 0..4. */
+  cable_volume: number;
+  /** Linear gain of the soundboard in the headphones, 0..4. */
+  monitor_volume: number;
+  monitor_enabled: boolean;
+  duck_enabled: boolean;
+  /** How much the voice is lowered while a sound plays, 0..40 dB. */
+  duck_depth_db: number;
+}
+
+export interface PlaybackInfo {
+  id: string;
+  /** Time played since the trim start. */
+  position_ms: number;
+  /** Time between the trim start and the trim end. */
+  length_ms: number;
+}
+
+export interface PlaybackState {
+  playing: PlaybackInfo[];
+}
+
+export const MAX_SOUND_VOLUME = 4;
+export const MAX_DUCK_DEPTH_DB = 40;
+export const MAX_SOUND_NAME_CHARS = 64;
