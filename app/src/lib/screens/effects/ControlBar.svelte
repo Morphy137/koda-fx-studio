@@ -3,10 +3,9 @@
   // (icon, title, status chip, info popover and switch).
   import { chain, engine } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
-  import { Badge, Icon, IconButton, Panel, Popover, Toggle, hueStyle } from "$lib/ui";
+  import { Badge, Icon, IconButton, InfoPopover, Panel, Toggle, hueStyle } from "$lib/ui";
 
   const ICON_SIZE = 24;
-  const POPOVER_ICON_SIZE = 18;
 
   const monitoring = $derived(engine.settings.monitor_enabled);
   const fxEnabled = $derived(chain.fxEnabled);
@@ -57,23 +56,14 @@
         />
       </div>
 
-      <Popover
+      <InfoPopover
         bind:open={masterInfoOpen}
         anchor={masterInfoAnchor ?? null}
-        placement="bottom-end"
-        arrow
         label={t("presets.info_label", { name: t("effects.master.title") })}
+        title={t("effects.master.title")}
       >
-        <div class="info-popover">
-          <div class="popover-head" style={hueStyle("purple")}>
-            <span class="popover-icon" aria-hidden="true">
-              <Icon name="fx-master" size={POPOVER_ICON_SIZE} />
-            </span>
-            <span class="display popover-title">{t("effects.master.title")}</span>
-          </div>
-          <p class="popover-desc">{t("effects.master.description")}</p>
-        </div>
-      </Popover>
+        {t("effects.master.description")}
+      </InfoPopover>
     </div>
 
     <div class="block">
@@ -112,23 +102,14 @@
         />
       </div>
 
-      <Popover
+      <InfoPopover
         bind:open={monitorInfoOpen}
         anchor={monitorInfoAnchor ?? null}
-        placement="bottom-end"
-        arrow
         label={t("presets.info_label", { name: t("audio.monitor.enabled") })}
+        title={t("audio.monitor.enabled")}
       >
-        <div class="info-popover">
-          <div class="popover-head" style={hueStyle("blue")}>
-            <span class="popover-icon" aria-hidden="true">
-              <Icon name="headphones" size={POPOVER_ICON_SIZE} />
-            </span>
-            <span class="display popover-title">{t("audio.monitor.enabled")}</span>
-          </div>
-          <p class="popover-desc">{t("effects.monitor.hint")}</p>
-        </div>
-      </Popover>
+        {t("effects.monitor.hint")}
+      </InfoPopover>
     </div>
   </div>
 </Panel>
@@ -185,41 +166,6 @@
     flex: none;
     align-items: center;
     gap: var(--s-2);
-  }
-
-  .info-popover {
-    display: grid;
-    gap: var(--s-3);
-    min-width: 220px;
-    max-width: 280px;
-  }
-
-  .popover-head {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s-2);
-    justify-self: start;
-    padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
-    border-radius: var(--r-pill);
-    background: var(--c);
-    color: var(--on-c);
-  }
-
-  .popover-icon {
-    display: grid;
-    place-items: center;
-    flex: none;
-  }
-
-  .popover-title {
-    padding-top: 0.15em;
-    font-size: var(--fs-md);
-  }
-
-  .popover-desc {
-    font-size: var(--fs-sm);
-    line-height: 1.45;
-    color: var(--ink);
   }
 
   @media (max-width: 900px) {
