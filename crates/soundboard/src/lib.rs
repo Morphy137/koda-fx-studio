@@ -16,7 +16,7 @@ pub use decode::{DecodedAudio, decode_file};
 pub use error::DecodeError;
 pub use player::{
     ControlError, Controller, MAX_SOUNDS, MAX_VOICES, MAX_VOLUME, PlayMode, PlaybackReader,
-    PlaybackState, Player, SoundBuffer, SoundId, SoundSettings, player,
+    PlaybackState, Player, SoundBuffer, SoundId, SoundSettings, controller, player,
 };
 
 /// Sample rate of every decoded sound and of the player: the engine rate.

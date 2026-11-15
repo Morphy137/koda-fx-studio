@@ -108,10 +108,15 @@ pub(crate) enum Command {
     SetMode(SoundId, PlayMode),
 }
 
+/// A controller with no player yet: it records loads and settings, and
+/// [`Controller::attach_player`] later creates a player that starts with all of them.
+pub fn controller() -> Controller {
+    Controller::new(Arc::new(PlaybackShared::new()))
+}
+
 /// Creates the two halves of a player. Construct outside the audio callback.
 pub fn player() -> (Controller, Player) {
-    let shared = Arc::new(PlaybackShared::new());
-    let mut controller = Controller::new(Arc::clone(&shared));
+    let mut controller = controller();
     let player = controller.attach_player();
     (controller, player)
 }

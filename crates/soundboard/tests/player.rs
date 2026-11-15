@@ -1,7 +1,7 @@
 use fs_soundboard::player::{COMMAND_QUEUE_CAPACITY, FADE_FRAMES};
 use fs_soundboard::{
     BYTES_PER_FRAME, ControlError, Controller, MAX_SOUND_FRAMES, MAX_SOUNDS, MAX_TOTAL_SOUND_BYTES,
-    MAX_VOICES, MAX_VOLUME, PlayMode, Player, SoundBuffer, SoundSettings, player,
+    MAX_VOICES, MAX_VOLUME, PlayMode, Player, SoundBuffer, SoundSettings, controller, player,
 };
 use std::sync::Arc;
 
@@ -554,4 +554,38 @@ fn output_is_always_finite() {
             .iter()
             .all(|f| f[0].is_finite() && f[1].is_finite())
     );
+}
+
+#[test]
+fn a_controller_without_a_player_records_everything_and_never_fills_a_queue() {
+    let mut controller = controller();
+    controller
+        .load(1, constant(48_000, 0.5), settings(PlayMode::Loop))
+        .unwrap();
+    for _ in 0..3 * COMMAND_QUEUE_CAPACITY {
+        controller.play(1).unwrap();
+        controller.stop(1).unwrap();
+    }
+    controller.set_volume(1, 0.5).unwrap();
+    assert!(controller.is_loaded(1));
+    // The player attached later starts with the recorded sound and settings.
+    let mut player = controller.attach_player();
+    controller.play(1).unwrap();
+    let out = render(&mut player, 4_800);
+    assert!((out.last().unwrap()[0] - 0.25).abs() < 1e-3);
+}
+
+#[test]
+fn commands_after_the_player_is_dropped_are_recorded_not_queued() {
+    let (mut controller, player) = rig_with(1, constant(1_000, 0.5), PlayMode::OneShot);
+    drop(player);
+    for _ in 0..3 * COMMAND_QUEUE_CAPACITY {
+        controller.play(1).unwrap();
+    }
+    controller.set_volume(1, 0.3).unwrap();
+    assert_eq!(controller.settings(1).unwrap().volume, 0.3);
+    let mut again = controller.attach_player();
+    controller.play(1).unwrap();
+    render(&mut again, 960);
+    assert!(controller.playback().is_playing(1));
 }

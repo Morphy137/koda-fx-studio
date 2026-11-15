@@ -58,7 +58,8 @@ struct CatalogEntry {
 /// Controls a [`Player`] from a non-real-time thread. Every call is non-blocking.
 ///
 /// The controller keeps the loaded buffers and settings, so [`Controller::attach_player`] can
-/// give a fresh player the same sounds (the engine consumes the player when it stops).
+/// give a fresh player the same sounds (the engine consumes the player when it stops). While no
+/// player is attached, commands only update that record.
 pub struct Controller {
     commands: Producer<Command>,
     garbage: Consumer<SoundBuffer>,
@@ -265,6 +266,11 @@ impl Controller {
     }
 
     fn send(&mut self, command: Command) -> Result<(), ControlError> {
+        if self.commands.is_abandoned() {
+            // No player is listening (not attached yet, or the engine that owned it stopped).
+            // The catalog still records the change; `attach_player` replays it.
+            return Ok(());
+        }
         self.commands
             .push(command)
             .map_err(|_| ControlError::QueueFull)
