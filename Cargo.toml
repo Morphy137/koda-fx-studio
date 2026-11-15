@@ -36,6 +36,21 @@ debug = "line-tables-only"
 debug = false
 opt-level = 2 # DSP dependencies must be fast enough for real-time even in debug builds.
 
+# `package."*"` above covers dependencies only. The workspace crates that run on the audio
+# thread need optimising too, or effects such as the pitch shifter miss their deadline in
+# `tauri dev` and the output glitches.
+[profile.dev.package.fs-dsp]
+opt-level = 3
+
+[profile.dev.package.fs-voice-fx]
+opt-level = 3
+
+[profile.dev.package.fs-audio-engine]
+opt-level = 3
+
+[profile.dev.package.fs-soundboard]
+opt-level = 3
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1
