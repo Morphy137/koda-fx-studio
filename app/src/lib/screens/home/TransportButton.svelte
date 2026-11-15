@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A big square transport key in the reference's style (the Record / Play / Stop squares): a flat
+  // A square transport key in the reference's style (the Record / Play / Stop squares): a flat
   // coloured block on a hard shadow with its caption underneath.
   import type { HTMLButtonAttributes } from "svelte/elements";
   import { Icon, Spinner, hueStyle, press, type Hue, type IconName } from "$lib/ui";
@@ -14,8 +14,8 @@
     pressed?: boolean;
   }
 
-  const ICON_SIZE = 44;
-  const SPINNER_SIZE = 36;
+  const ICON_SIZE = 32;
+  const SPINNER_SIZE = 28;
 
   let { icon, hue, caption, loading = false, pressed, onclick, class: className, style, ...rest }: Props = $props();
 </script>
@@ -46,20 +46,20 @@
   .transport {
     display: grid;
     justify-items: center;
-    gap: var(--s-3);
+    gap: var(--s-2);
     padding: 0;
-    border-radius: var(--r-xl);
+    border-radius: var(--r-lg);
   }
 
   .face {
     display: grid;
     place-items: center;
-    width: 96px;
-    height: 96px;
-    border-radius: var(--r-xl);
+    width: 64px;
+    height: 64px;
+    border-radius: var(--r-lg);
     background: var(--c);
     color: var(--on-c);
-    --lift: var(--lift-3);
+    --lift: var(--lift-2);
   }
 
   .transport[data-pressed="true"] .face {
@@ -84,7 +84,7 @@
   .caption {
     padding-top: 1px;
     color: var(--ink);
-    font-size: var(--fs-md);
+    font-size: var(--fs-sm);
     letter-spacing: 0.08em;
   }
 

@@ -18,7 +18,7 @@
   import { onDestroy } from "svelte";
   import { moduleLabel, moduleVisual } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
-  import { Icon, Modal } from "$lib/ui";
+  import { Callout, Icon, Modal } from "$lib/ui";
 
   interface Props {
     moduleId: string;
@@ -61,15 +61,8 @@
   {/snippet}
 
   <div class="guide">
-    <section class="block">
-      <h3 class="eyebrow">{t("voice.info.what_title")}</h3>
-      <p class="body-text">{t(`voice.info.${moduleId}.what`)}</p>
-    </section>
-
-    <section class="block">
-      <h3 class="eyebrow">{t("voice.info.when_title")}</h3>
-      <p class="body-text">{t(`voice.info.${moduleId}.when`)}</p>
-    </section>
+    <Callout variant="info" title={t("voice.info.what_title")}>{t(`voice.info.${moduleId}.what`)}</Callout>
+    <Callout variant="info" title={t("voice.info.when_title")}>{t(`voice.info.${moduleId}.when`)}</Callout>
 
     <section class="block">
       <h3 class="eyebrow">{t("voice.info.controls_title")}</h3>
@@ -110,12 +103,6 @@
   .block {
     display: grid;
     gap: var(--s-2);
-  }
-
-  .body-text {
-    font-size: var(--fs-md);
-    line-height: 1.5;
-    color: var(--ink);
   }
 
   .controls {

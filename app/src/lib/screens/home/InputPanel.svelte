@@ -9,51 +9,53 @@
   import { LevelMeter, LoudnessBar } from "$lib/ui/audio";
 
   const TARGET_LUFS = -16;
-  const METER_LENGTH = "132px";
+  const GAUGE_SIZE = 132;
 
   let inputClipped = $state(false);
   let outputClipped = $state(false);
 </script>
 
-<Panel padding="lg" class="input-panel" aria-label={t("home.input.title")}>
+<Panel padding="md" class="input-panel" aria-label={t("home.input.title")}>
   <h2 class="display section">{t("home.input.title")}</h2>
   <div class="dials">
-    <MicGauge size={210} />
+    <MicGauge size={GAUGE_SIZE} />
     <div class="meters">
       <div class="meter">
+        <span class="display-sm caption">{t("home.input.in")}</span>
         <LevelMeter
-          style="--length: {METER_LENGTH}"
+          orientation="horizontal"
+          style="--length: 100%"
           rmsDb={engine.inputRmsDb}
           peakDb={engine.inputPeakDb}
           bind:clipped={inputClipped}
           clipLabel={t("home.input.reset_clip")}
           aria-label={t("home.input.in")}
         />
-        <span class="display-sm caption">{t("home.input.in")}</span>
       </div>
       <div class="meter">
+        <span class="display-sm caption">{t("home.input.out")}</span>
         <LevelMeter
-          style="--length: {METER_LENGTH}"
+          orientation="horizontal"
+          style="--length: 100%"
           rmsDb={engine.outputRmsDb}
           peakDb={engine.outputPeakDb}
           bind:clipped={outputClipped}
           clipLabel={t("home.input.reset_clip")}
           aria-label={t("home.input.out")}
         />
-        <span class="display-sm caption">{t("home.input.out")}</span>
+      </div>
+      <div class="loudness">
+        <LoudnessBar
+          style="--length: 100%"
+          shortTermLufs={engine.shortTermLufs}
+          momentaryLufs={engine.momentaryLufs}
+          target={TARGET_LUFS}
+          shortLabel={t("audio.loudness.short_term")}
+          momentaryLabel={t("audio.loudness.momentary")}
+          ariaLabel={t("audio.loudness.title")}
+        />
       </div>
     </div>
-  </div>
-  <div class="loudness">
-    <LoudnessBar
-      style="--length: 100%"
-      shortTermLufs={engine.shortTermLufs}
-      momentaryLufs={engine.momentaryLufs}
-      target={TARGET_LUFS}
-      shortLabel={t("audio.loudness.short_term")}
-      momentaryLabel={t("audio.loudness.momentary")}
-      ariaLabel={t("audio.loudness.title")}
-    />
   </div>
 </Panel>
 
@@ -63,25 +65,26 @@
   }
 
   .section {
-    margin-bottom: var(--s-3);
+    margin-bottom: var(--s-2);
   }
 
   .dials {
     display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--s-4);
-    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-5);
   }
 
   .meters {
-    display: flex;
-    gap: var(--s-4);
+    display: grid;
+    flex: 1;
+    gap: var(--s-3);
+    min-width: 0;
   }
 
   .meter {
     display: grid;
-    justify-items: center;
+    grid-template-columns: 2.4em minmax(0, 1fr);
+    align-items: center;
     gap: var(--s-2);
   }
 
@@ -90,6 +93,6 @@
   }
 
   .loudness {
-    margin-top: var(--s-4);
+    margin-top: var(--s-1);
   }
 </style>

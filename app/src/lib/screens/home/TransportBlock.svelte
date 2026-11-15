@@ -21,8 +21,8 @@
   const monitoring = $derived(engine.settings.monitor_enabled);
 </script>
 
-<Panel padding="lg" class="hero-block" aria-label={t("home.transport.label")}>
-  <div class="keys">
+<Panel padding="md" class="hero-block" aria-label={t("home.transport.label")}>
+  <div class="row">
     <TransportButton
       icon={engine.running ? "stop" : "play"}
       hue={engine.running ? "blue" : "green"}
@@ -48,74 +48,75 @@
         {cableReady ? t("home.cable.ready") : t("home.cable.missing")}
       </Chip>
     </div>
+    <div class="monitor">
+      <IconButton
+        icon="headphones"
+        label={t("audio.monitor.enabled")}
+        pressed={monitoring}
+        hue="blue"
+        variant={monitoring ? "solid" : "soft"}
+        size="md"
+        onclick={() => void engine.setMonitorEnabled(!monitoring)}
+      />
+      <Knob
+        size="sm"
+        wheel={false}
+        hue="blue"
+        min={MONITOR_MIN_DB}
+        max={MONITOR_MAX_DB}
+        step={MONITOR_STEP_DB}
+        defaultValue={MONITOR_DEFAULT_DB}
+        bipolar
+        origin={MONITOR_DEFAULT_DB}
+        value={engine.settings.monitor_gain_db}
+        disabled={!monitoring}
+        ariaLabel={t("audio.monitor.volume")}
+        editLabel={t("common.type_value")}
+        format={(db) => db.toFixed(0)}
+        oninput={(db) => engine.setMonitorGainDb(db)}
+      />
+    </div>
   </div>
 
   {#if engine.cableNotExclusive}
     <Callout variant="warn" class="cable-warning">{t("audio.warning.shared_cable")}</Callout>
   {/if}
-
-  <div class="monitor">
-    <IconButton
-      icon="headphones"
-      label={t("audio.monitor.enabled")}
-      pressed={monitoring}
-      hue="blue"
-      variant={monitoring ? "solid" : "soft"}
-      size="lg"
-      onclick={() => void engine.setMonitorEnabled(!monitoring)}
-    />
-    <Knob
-      size="sm"
-      wheel={false}
-      hue="blue"
-      min={MONITOR_MIN_DB}
-      max={MONITOR_MAX_DB}
-      step={MONITOR_STEP_DB}
-      defaultValue={MONITOR_DEFAULT_DB}
-      bipolar
-      origin={MONITOR_DEFAULT_DB}
-      value={engine.settings.monitor_gain_db}
-      disabled={!monitoring}
-      ariaLabel={t("audio.monitor.volume")}
-      editLabel={t("common.type_value")}
-      format={(db) => db.toFixed(0)}
-      oninput={(db) => engine.setMonitorGainDb(db)}
-    />
-  </div>
 </Panel>
 
 <style>
   :global(.hero-block) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     height: 100%;
   }
 
-  .keys {
+  /* One row: keys, engine state, then monitoring pushed to the end; it wraps before it clips. */
+  .row {
     display: flex;
-    align-items: flex-start;
-    gap: var(--s-5);
+    align-items: center;
     flex-wrap: wrap;
+    gap: var(--s-3) var(--s-4);
   }
 
   .state {
     display: grid;
     flex: 1;
-    gap: var(--s-3);
-    align-content: start;
+    gap: var(--s-2);
     justify-items: start;
-    min-width: 120px;
-    padding-top: var(--s-2);
+    min-width: 112px;
   }
 
   .state-word {
     display: flex;
     align-items: center;
     gap: var(--s-2);
-    font-size: var(--fs-2xl);
+    font-size: var(--fs-xl);
   }
 
   .dot {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     border-radius: var(--r-pill);
     background: var(--ink-faint);
     transition: background-color var(--dur-3) var(--ease-out);
@@ -136,18 +137,18 @@
   }
 
   :global(.cable-warning) {
-    margin-top: var(--s-4);
+    margin-top: var(--s-3);
   }
 
   .monitor {
     display: flex;
     align-items: flex-start;
-    gap: var(--s-3);
-    margin-top: var(--s-4);
+    gap: var(--s-2);
+    margin-left: auto;
   }
 
   .monitor :global(.knob) {
-    /* Align the dial's centre with the lg IconButton's centre; the readout hangs below. */
-    margin-top: calc((var(--ctl-lg) - var(--dial)) / 2);
+    /* Align the dial's centre with the IconButton's centre; the readout hangs below. */
+    margin-top: calc((var(--ctl-md) - var(--dial)) / 2);
   }
 </style>

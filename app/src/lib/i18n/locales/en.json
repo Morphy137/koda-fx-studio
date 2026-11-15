@@ -19,7 +19,8 @@
       "yellow": "Yellow",
       "green": "Green",
       "blue": "Blue",
-      "purple": "Purple"
+      "purple": "Purple",
+      "custom": "Custom"
     },
     "motion": {
       "system": "System",

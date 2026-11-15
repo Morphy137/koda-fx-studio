@@ -33,7 +33,7 @@ export interface Palette {
   hues: Record<Hue, HuePalette>;
 }
 
-const WATCHED_ATTRIBUTES = ["data-theme", "data-accent"];
+const WATCHED_ATTRIBUTES = ["data-theme", "data-accent", "style"];
 
 let cachedPalette: Palette | null = null;
 let sharedObserver: MutationObserver | null = null;

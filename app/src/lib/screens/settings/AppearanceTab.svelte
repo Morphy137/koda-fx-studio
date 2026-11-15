@@ -5,6 +5,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import {
     ACCENTS,
+    CUSTOM_ACCENT,
     ColorSwatchPicker,
     MOTION_PREFERENCES,
     Panel,
@@ -20,6 +21,12 @@
   } from "$lib/ui";
 
   const accentOptions = $derived(ACCENTS.map((id) => ({ value: id, label: t(`ui.accent.${id}`) })));
+  const customAccent = $derived({
+    value: CUSTOM_ACCENT,
+    color: appearance.customAccent,
+    label: t("ui.accent.custom"),
+    onpick: (color: string) => setAppearance({ accent: CUSTOM_ACCENT, customAccent: color }),
+  });
   const motionOptions = $derived(MOTION_PREFERENCES.map((id) => ({ value: id, label: t(`ui.motion.${id}`) })));
 </script>
 
@@ -48,6 +55,7 @@
         aria-label={t("settings.accent")}
         value={appearance.accent}
         options={accentOptions}
+        custom={customAccent}
         onchange={(value) => setAppearance({ accent: value as AccentId })}
       />
     </Panel>
