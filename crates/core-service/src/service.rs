@@ -12,13 +12,17 @@ use crate::autosave::AutosaveTracker;
 use crate::behavior::{BehaviorPatch, BehaviorSettings};
 use crate::chain::{ChainHandles, build_default_chain};
 use crate::chain_order::ChainOrder;
+use crate::characters;
 use crate::error::ServiceError;
 use crate::locale;
-use crate::modules::{GATE, GATE_THRESHOLD_PARAM_ID, INPUT_GAIN_PARAM_ID, eq_band_settings};
+use crate::modules::{
+    GATE, GATE_THRESHOLD_PARAM_ID, INPUT_GAIN_PARAM_ID, eq_band_settings, is_fx_param,
+};
 use crate::params::{ParamDescriptor, ParamValue, ParamValues};
 use crate::presets::{self, PresetEntry, PresetKind};
 use crate::registry::registry;
 use crate::settings::{AudioSettings, clamp_input_gain_db, clamp_monitor_gain_db};
+use crate::shortcuts::ShortcutBindings;
 use crate::snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
 use crate::storage::preset_file::PresetFile;
 use crate::storage::settings_file::SettingsFile;
@@ -72,6 +76,7 @@ pub struct AudioService {
     settings: AudioSettings,
     chain_order: ChainOrder,
     behavior: BehaviorSettings,
+    shortcuts: ShortcutBindings,
     ui_prefs: Map<String, Value>,
     /// The software mute. Deliberately not persisted: a mute that survives a restart is the
     /// classic "why can nobody hear me" trap, so the application always starts unmuted.
@@ -104,12 +109,14 @@ impl AudioService {
             audio,
             chain_order,
             behavior,
+            shortcuts,
             ui,
         } = loaded.file;
         let mut service = Self::default();
         service.settings = audio;
         service.chain_order = chain_order;
         service.behavior = behavior;
+        service.shortcuts = shortcuts;
         service.ui_prefs = ui;
         service.storage = Some(Storage {
             settings: settings_store,
@@ -172,6 +179,8 @@ impl AudioService {
             .then(|| clamp_input_gain_db(requested.input_gain_db));
         next.chain = self.settings.chain.clone();
         next.preset = self.settings.preset.clone();
+        next.character = self.settings.character.clone();
+        next.fx_enabled = self.settings.fx_enabled;
         next.input_gain_db = self.settings.input_gain_db;
         let restart = self.session.is_some() && self.settings.requires_restart(&next);
         if restart {
@@ -239,23 +248,30 @@ impl AudioService {
         registry().descriptors().to_vec()
     }
 
-    /// The current value of every parameter, with the active preset and the module order.
+    /// The current value of every parameter, with the active preset, character, FX switch, and module order.
     pub fn param_values(&mut self) -> ParamValues {
         self.settle_gate_learning();
         ParamValues {
             values: self.settings.chain.clone(),
             preset: self.settings.preset.clone(),
+            character: self.settings.character.clone(),
+            fx_enabled: self.settings.fx_enabled,
             chain_order: self.chain_order.ids(),
         }
     }
 
     /// Sets one parameter. The id and the value's kind are validated, floats are clamped, and
     /// the value is applied live to the running chain (or stored for the next start). Returns
-    /// the value that was stored. A change clears the active preset.
+    /// the value that was stored. Changing a voice-chain parameter clears `preset`; changing an
+    /// `fx_*` parameter clears `character`.
     pub fn set_param(&mut self, id: &str, value: ParamValue) -> Result<ParamValue, ServiceError> {
         let (position, value) = registry().validate(id, &value)?;
         if self.store_and_apply(position, value.clone())? {
-            self.settings.preset = None;
+            if is_fx_param(id) {
+                self.settings.character = None;
+            } else {
+                self.settings.preset = None;
+            }
         }
         self.sync_input_gain_mirror();
         Ok(value)
@@ -271,13 +287,25 @@ impl AudioService {
             .iter()
             .map(|(id, value)| registry().validate(id, value))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut changed = false;
+        let mut non_fx_changed = false;
+        let mut fx_changed = false;
+        let descriptors = registry().descriptors();
         let result = validated.into_iter().try_for_each(|(position, value)| {
-            changed |= self.store_and_apply(position, value)?;
+            let changed = self.store_and_apply(position, value)?;
+            if changed {
+                if is_fx_param(&descriptors[position].id) {
+                    fx_changed = true;
+                } else {
+                    non_fx_changed = true;
+                }
+            }
             Ok::<(), ServiceError>(())
         });
-        if changed {
+        if non_fx_changed {
             self.settings.preset = None;
+        }
+        if fx_changed {
+            self.settings.character = None;
         }
         self.sync_input_gain_mirror();
         result?;
@@ -348,6 +376,117 @@ impl AudioService {
         self.presets_changed();
         self.settings.preset = Some(created.id.clone());
         Ok(user_entry(created))
+    }
+
+    /// Factory character preset ids in display order (`"none"` first).
+    pub fn list_characters(&self) -> &'static [&'static str] {
+        characters::list_characters()
+    }
+
+    /// Applies voice character `id`: modifies only `fx_*` parameters, resetting unused FX modules
+    /// to their defaults (`enabled = false`). Leaves voice-chain parameters, `preset`, and
+    /// `fx_enabled` untouched.
+    pub fn apply_character(&mut self, id: &str) -> Result<ParamValues, ServiceError> {
+        let resolved = characters::resolve(id, &self.settings.chain)?;
+        for (position, descriptor) in registry().descriptors().iter().enumerate() {
+            if is_fx_param(&descriptor.id)
+                && let Some(value) = resolved.get(&descriptor.id)
+            {
+                self.store_and_apply(position, value.clone())?;
+            }
+        }
+        self.settings.character = Some(id.to_owned());
+        self.params_changed = true;
+        self.touch();
+        Ok(self.param_values())
+    }
+
+    /// Cycles to the next character preset (wrapping back to `"none"`). When custom FX edits have
+    /// cleared `character` to `None`, selects `"none"`.
+    pub fn next_character(&mut self) -> Result<ParamValues, ServiceError> {
+        let list = characters::list_characters();
+        let next = self
+            .settings
+            .character
+            .as_deref()
+            .and_then(|current| list.iter().position(|candidate| *candidate == current))
+            .map_or(list[0], |index| list[(index + 1) % list.len()]);
+        self.apply_character(next)
+    }
+
+    /// Cycles to the previous character preset (wrapping from `"none"` to `"megaphone"`). When
+    /// `character` is `None`, selects `"megaphone"`.
+    pub fn prev_character(&mut self) -> Result<ParamValues, ServiceError> {
+        let list = characters::list_characters();
+        let prev = self
+            .settings
+            .character
+            .as_deref()
+            .and_then(|current| list.iter().position(|candidate| *candidate == current))
+            .map_or(list[list.len() - 1], |index| {
+                list[(index + list.len() - 1) % list.len()]
+            });
+        self.apply_character(prev)
+    }
+
+    /// Switches the master FX bypass without modifying any `<fx_*>.enabled` parameters or the
+    /// active character. Uses smooth DSP bypass crossfades when live.
+    pub fn set_fx_enabled(&mut self, enabled: bool) -> Result<ParamValues, ServiceError> {
+        if self.settings.fx_enabled != enabled {
+            if let Some(session) = &mut self.session {
+                session
+                    .handles
+                    .set_fx_enabled(enabled, &self.settings.chain)?;
+            }
+            self.settings.fx_enabled = enabled;
+            self.params_changed = true;
+            self.touch();
+        }
+        Ok(self.param_values())
+    }
+
+    /// Triggers the radio PTT start chime on the running audio chain (no-op when stopped).
+    pub fn trigger_radio_ptt_start(&self) {
+        if let Some(session) = &self.session {
+            session.handles.trigger_radio_ptt_start();
+        }
+    }
+
+    /// Triggers the radio PTT release chime on the running audio chain (no-op when stopped).
+    pub fn trigger_radio_ptt_end(&self) {
+        if let Some(session) = &self.session {
+            session.handles.trigger_radio_ptt_end();
+        }
+    }
+
+    /// True if the active voice chain parameters (ignoring input gain and `fx_*`) and order
+    /// still match preset `id`.
+    pub fn preset_matches(&self, id: &str) -> Result<bool, ServiceError> {
+        let (expected, order) = self.resolve_preset(id)?;
+        Ok(self.chain_order == order && presets::preset_matches(&expected, &self.settings.chain))
+    }
+
+    /// Persisted global shortcut bindings.
+    pub fn shortcuts(&self) -> &ShortcutBindings {
+        &self.shortcuts
+    }
+
+    /// Validates, stores, and schedules persistence for updated global shortcut bindings.
+    pub fn set_shortcuts(
+        &mut self,
+        shortcuts: ShortcutBindings,
+    ) -> Result<ShortcutBindings, ServiceError> {
+        let validated = shortcuts.validated()?;
+        if self.shortcuts != validated {
+            self.shortcuts = validated;
+            self.touch();
+        }
+        Ok(self.shortcuts.clone())
+    }
+
+    /// Resets global shortcut bindings to defaults and schedules persistence.
+    pub fn reset_shortcuts(&mut self) -> Result<ShortcutBindings, ServiceError> {
+        self.set_shortcuts(ShortcutBindings::default())
     }
 
     /// Replaces the values and order of user preset `id` with the current ones and makes it the
@@ -617,6 +756,7 @@ impl AudioService {
             audio: self.settings.clone(),
             chain_order: self.chain_order.clone(),
             behavior: self.behavior,
+            shortcuts: self.shortcuts.clone(),
             ui: self.ui_prefs.clone(),
         }))
     }
@@ -1626,5 +1766,145 @@ mod tests {
         assert_eq!(service.tray_summary().locale, "es");
         service.apply_preset("warm").unwrap();
         assert_eq!(service.tray_summary().preset.as_deref(), Some("warm"));
+    }
+
+    #[test]
+    fn character_presets_and_chain_presets_are_independent_domains() {
+        let mut service = AudioService::new();
+        assert_eq!(service.param_values().preset.as_deref(), Some("natural"));
+        assert_eq!(service.param_values().character.as_deref(), Some("none"));
+        assert!(service.param_values().fx_enabled);
+
+        // Applying a character sets fx_* without clearing `preset` or changing non-FX params.
+        service
+            .set_param("gate.threshold_db", ParamValue::Float(-48.0))
+            .unwrap();
+        let after_char = service.apply_character("chipmunk").unwrap();
+        assert_eq!(after_char.character.as_deref(), Some("chipmunk"));
+        assert_eq!(after_char.preset, None);
+        assert_eq!(
+            after_char.values["gate.threshold_db"],
+            ParamValue::Float(-48.0)
+        );
+        assert_eq!(
+            after_char.values["fx_pitch.enabled"],
+            ParamValue::Bool(true)
+        );
+
+        // Applying a factory preset preserves `character` and all `fx_*` params.
+        let after_preset = service.apply_preset("podcast").unwrap();
+        assert_eq!(after_preset.preset.as_deref(), Some("podcast"));
+        assert_eq!(after_preset.character.as_deref(), Some("chipmunk"));
+        assert_eq!(
+            after_preset.values["fx_pitch.enabled"],
+            ParamValue::Bool(true)
+        );
+        assert_eq!(
+            after_preset.values["fx_pitch.pitch_semitones"],
+            ParamValue::Float(7.0)
+        );
+
+        // Changing a non-FX param clears `preset` only.
+        service
+            .set_param("compressor.ratio", ParamValue::Float(6.0))
+            .unwrap();
+        let after_voice_edit = service.param_values();
+        assert_eq!(after_voice_edit.preset, None);
+        assert_eq!(after_voice_edit.character.as_deref(), Some("chipmunk"));
+
+        // Re-applying preset then editing an `fx_*` param clears `character` only, and preset still matches.
+        service.apply_preset("radio").unwrap();
+        service
+            .set_param("fx_pitch.pitch_semitones", ParamValue::Float(3.5))
+            .unwrap();
+        let after_fx_edit = service.param_values();
+        assert_eq!(after_fx_edit.preset.as_deref(), Some("radio"));
+        assert_eq!(after_fx_edit.character, None);
+        assert!(service.preset_matches("radio").unwrap());
+
+        // `set_params` touching only FX clears only `character`; touching both clears both.
+        service.apply_character("demon").unwrap();
+        let mut fx_only = BTreeMap::new();
+        fx_only.insert("fx_reverb.mix".to_owned(), ParamValue::Float(0.1));
+        let values = service.set_params(&fx_only).unwrap();
+        assert_eq!(values.preset.as_deref(), Some("radio"));
+        assert_eq!(values.character, None);
+    }
+
+    #[test]
+    fn character_cycling_and_master_fx_switch_preserve_sub_switches() {
+        let mut service = AudioService::new();
+        assert_eq!(service.list_characters()[0], "none");
+
+        let next = service.next_character().unwrap();
+        assert_eq!(next.character.as_deref(), Some("chipmunk"));
+
+        let prev = service.prev_character().unwrap();
+        assert_eq!(prev.character.as_deref(), Some("none"));
+        assert_eq!(prev.values["fx_pitch.enabled"], ParamValue::Bool(false));
+
+        let wrapped_prev = service.prev_character().unwrap();
+        assert_eq!(wrapped_prev.character.as_deref(), Some("megaphone"));
+        let wrapped_next = service.next_character().unwrap();
+        assert_eq!(wrapped_next.character.as_deref(), Some("none"));
+
+        service.apply_character("robot").unwrap();
+        let disabled = service.set_fx_enabled(false).unwrap();
+        assert!(!disabled.fx_enabled);
+        assert_eq!(disabled.character.as_deref(), Some("robot"));
+        assert_eq!(
+            disabled.values["fx_ringmod.enabled"],
+            ParamValue::Bool(true)
+        );
+
+        let reenabled = service.set_fx_enabled(true).unwrap();
+        assert!(reenabled.fx_enabled);
+        assert_eq!(reenabled.character.as_deref(), Some("robot"));
+        assert_eq!(
+            reenabled.values["fx_ringmod.enabled"],
+            ParamValue::Bool(true)
+        );
+
+        // When manual FX edit cleared character, `next_character` goes to `none`.
+        service
+            .set_param("fx_ringmod.mix", ParamValue::Float(0.2))
+            .unwrap();
+        assert_eq!(service.param_values().character, None);
+        assert_eq!(
+            service.next_character().unwrap().character.as_deref(),
+            Some("none")
+        );
+    }
+
+    #[test]
+    fn shortcuts_validate_persist_and_reset() {
+        let dir = TempDir::new();
+        {
+            let mut service = open(&dir);
+            assert_eq!(service.shortcuts(), &ShortcutBindings::default());
+
+            let custom = ShortcutBindings {
+                next_character: Some("Ctrl+Alt+F2".to_owned()),
+                prev_character: None,
+                toggle_fx: Some("F10".to_owned()),
+                hold_fx: Some("Ctrl+Shift+H".to_owned()),
+            };
+            assert_eq!(service.set_shortcuts(custom.clone()).unwrap(), custom);
+            service.apply_character("ghost").unwrap();
+            service.set_fx_enabled(false).unwrap();
+            save_now(&mut service);
+        }
+
+        let mut reopened = open(&dir);
+        assert_eq!(
+            reopened.shortcuts().next_character.as_deref(),
+            Some("Ctrl+Alt+F2")
+        );
+        assert_eq!(reopened.shortcuts().prev_character, None);
+        assert_eq!(reopened.param_values().character.as_deref(), Some("ghost"));
+        assert!(!reopened.param_values().fx_enabled);
+
+        let reset = reopened.reset_shortcuts().unwrap();
+        assert_eq!(reset, ShortcutBindings::default());
     }
 }

@@ -16,6 +16,21 @@ export const DEFAULT_CHAIN_ORDER = [
 ];
 export const FACTORY_PRESET_IDS = ["natural", "podcast", "radio", "gaming", "warm"] as const;
 export const DEFAULT_PRESET_ID = "natural";
+export const CHARACTER_IDS = [
+  "none",
+  "chipmunk",
+  "giant",
+  "demon",
+  "alien",
+  "ghost",
+  "robot",
+  "child",
+  "elder",
+  "radio",
+  "megaphone",
+] as const;
+export const DEFAULT_CHARACTER_ID = "none";
+export const DEFAULT_FX_ENABLED = true;
 
 const EQ_BAND_COUNT = 8;
 const EQ_BAND_KINDS = ["low_pass", "high_pass", "band_pass", "notch", "peaking", "low_shelf", "high_shelf"];
@@ -53,6 +68,7 @@ const bool = (module: string, name: string, defaultValue: boolean, group: string
   descriptor(module, group, name, "bool", "none", 0, 0, defaultValue);
 
 const enabledSwitch = (module: string) => bool(module, "enabled", true);
+const disabledSwitch = (module: string) => bool(module, "enabled", false);
 
 function eqBandDescriptors(index: number): ParamDescriptor[] {
   const group = `band${index + 1}`;
@@ -115,6 +131,41 @@ export function buildDescriptors(): ParamDescriptor[] {
     float("saturation", "output_db", "db", -24, 0, 0),
     descriptor("saturation", null, "character", "choice", "none", 0, 0, "symmetric", ["symmetric", "asymmetric"]),
 
+    disabledSwitch("fx_pitch"),
+    float("fx_pitch", "pitch_semitones", "none", -12, 12, 0),
+    float("fx_pitch", "formant_semitones", "none", -12, 12, 0),
+
+    disabledSwitch("fx_ringmod"),
+    float("fx_ringmod", "carrier_hz", "hz", 10, 2000, 50),
+    float("fx_ringmod", "mix", "percent", 0, 1, 1),
+
+    disabledSwitch("fx_bitcrusher"),
+    float("fx_bitcrusher", "bit_depth", "none", 1, 24, 8),
+    float("fx_bitcrusher", "sample_rate_hz", "hz", 500, 192_000, 8000),
+    float("fx_bitcrusher", "mix", "percent", 0, 1, 1),
+
+    disabledSwitch("fx_radio"),
+    float("fx_radio", "low_cut_hz", "hz", 100, 1500, 300),
+    float("fx_radio", "high_cut_hz", "hz", 1000, 8000, 3200),
+    float("fx_radio", "drive_db", "db", 0, 24, 10),
+    float("fx_radio", "noise_level", "percent", 0, 1, 0),
+    float("fx_radio", "beep_level", "percent", 0, 1, 0.5),
+    float("fx_radio", "mix", "percent", 0, 1, 1),
+
+    disabledSwitch("fx_delay"),
+    float("fx_delay", "time_ms", "ms", 1, 2000, 250),
+    float("fx_delay", "feedback", "percent", 0, 0.95, 0.4),
+    float("fx_delay", "damping_hz", "hz", 500, 20_000, 5000),
+    bool("fx_delay", "ping_pong", false),
+    float("fx_delay", "mix", "percent", 0, 1, 0.3),
+
+    disabledSwitch("fx_reverb"),
+    float("fx_reverb", "size", "percent", 0, 1, 0.45),
+    float("fx_reverb", "decay_time_s", "none", 0.1, 10, 0.9),
+    float("fx_reverb", "damping", "percent", 0, 1, 0.45),
+    float("fx_reverb", "pre_delay_ms", "ms", 0, 200, 12),
+    float("fx_reverb", "mix", "percent", 0, 1, 0.25),
+
     enabledSwitch("limiter"),
     float("limiter", "ceiling_db", "db", -12, 0, -1),
     float("limiter", "release_ms", "ms", 10, 500, 80),
@@ -122,6 +173,8 @@ export function buildDescriptors(): ParamDescriptor[] {
     float("output_gain", "gain_db", "db", -GAIN_LIMIT_DB, GAIN_LIMIT_DB, 0),
   ];
 }
+
+export const PARAM_DESCRIPTORS: ParamDescriptor[] = buildDescriptors();
 
 /** Every parameter at its DSP default. */
 export function defaultValues(descriptors: ParamDescriptor[]): Record<string, ParamValue> {
@@ -272,6 +325,144 @@ export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
     "saturation.character": "asymmetric",
     "limiter.enabled": true,
     "limiter.ceiling_db": -1,
+  },
+};
+
+/** The `fx_*` values each voice character sets on top of the reset FX defaults. */
+export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
+  none: {},
+  chipmunk: {
+    "fx_pitch.enabled": true,
+    "fx_pitch.pitch_semitones": 7.0,
+    "fx_pitch.formant_semitones": 6.0,
+  },
+  giant: {
+    "fx_pitch.enabled": true,
+    "fx_pitch.pitch_semitones": -6.0,
+    "fx_pitch.formant_semitones": -5.5,
+    "fx_reverb.enabled": true,
+    "fx_reverb.size": 0.65,
+    "fx_reverb.decay_time_s": 1.4,
+    "fx_reverb.damping": 0.65,
+    "fx_reverb.pre_delay_ms": 25.0,
+    "fx_reverb.mix": 0.22,
+  },
+  demon: {
+    "fx_pitch.enabled": true,
+    "fx_pitch.pitch_semitones": -5.5,
+    "fx_pitch.formant_semitones": -4.5,
+    "fx_ringmod.enabled": true,
+    "fx_ringmod.carrier_hz": 32.0,
+    "fx_ringmod.mix": 0.35,
+    "fx_delay.enabled": true,
+    "fx_delay.time_ms": 45.0,
+    "fx_delay.feedback": 0.25,
+    "fx_delay.damping_hz": 2500.0,
+    "fx_delay.ping_pong": true,
+    "fx_delay.mix": 0.18,
+    "fx_reverb.enabled": true,
+    "fx_reverb.size": 0.85,
+    "fx_reverb.decay_time_s": 2.6,
+    "fx_reverb.damping": 0.7,
+    "fx_reverb.pre_delay_ms": 20.0,
+    "fx_reverb.mix": 0.35,
+  },
+  alien: {
+    "fx_pitch.enabled": true,
+    "fx_pitch.pitch_semitones": 2.5,
+    "fx_pitch.formant_semitones": -5.0,
+    "fx_ringmod.enabled": true,
+    "fx_ringmod.carrier_hz": 135.0,
+    "fx_ringmod.mix": 0.55,
+    "fx_delay.enabled": true,
+    "fx_delay.time_ms": 90.0,
+    "fx_delay.feedback": 0.45,
+    "fx_delay.damping_hz": 6500.0,
+    "fx_delay.ping_pong": true,
+    "fx_delay.mix": 0.25,
+  },
+  ghost: {
+    "fx_pitch.enabled": true,
+    "fx_pitch.pitch_semitones": -1.5,
+    "fx_pitch.formant_semitones": 2.5,
+    "fx_delay.enabled": true,
+    "fx_delay.time_ms": 220.0,
+    "fx_delay.feedback": 0.48,
+    "fx_delay.damping_hz": 2800.0,
+    "fx_delay.ping_pong": true,
+    "fx_delay.mix": 0.28,
+    "fx_reverb.enabled": true,
+    "fx_reverb.size": 0.92,
+    "fx_reverb.decay_time_s": 4.2,
+    "fx_reverb.damping": 0.45,
+    "fx_reverb.pre_delay_ms": 55.0,
+    "fx_reverb.mix": 0.55,
+  },
+  robot: {
+    "fx_ringmod.enabled": true,
+    "fx_ringmod.carrier_hz": 75.0,
+    "fx_ringmod.mix": 0.72,
+    "fx_bitcrusher.enabled": true,
+    "fx_bitcrusher.bit_depth": 7.0,
+    "fx_bitcrusher.sample_rate_hz": 11025.0,
+    "fx_bitcrusher.mix": 0.45,
+    "fx_delay.enabled": true,
+    "fx_delay.time_ms": 18.0,
+    "fx_delay.feedback": 0.35,
+    "fx_delay.damping_hz": 4000.0,
+    "fx_delay.ping_pong": false,
+    "fx_delay.mix": 0.22,
+  },
+  child: {
+    "fx_pitch.enabled": true,
+    "fx_pitch.pitch_semitones": 4.5,
+    "fx_pitch.formant_semitones": 5.0,
+  },
+  elder: {
+    "fx_pitch.enabled": true,
+    "fx_pitch.pitch_semitones": -2.5,
+    "fx_pitch.formant_semitones": -1.5,
+    "fx_radio.enabled": true,
+    "fx_radio.low_cut_hz": 180.0,
+    "fx_radio.high_cut_hz": 5200.0,
+    "fx_radio.drive_db": 4.0,
+    "fx_radio.noise_level": 0.0,
+    "fx_radio.beep_level": 0.0,
+    "fx_radio.mix": 0.45,
+  },
+  radio: {
+    "fx_bitcrusher.enabled": true,
+    "fx_bitcrusher.bit_depth": 10.0,
+    "fx_bitcrusher.sample_rate_hz": 12000.0,
+    "fx_bitcrusher.mix": 0.25,
+    "fx_radio.enabled": true,
+    "fx_radio.low_cut_hz": 380.0,
+    "fx_radio.high_cut_hz": 2900.0,
+    "fx_radio.drive_db": 12.0,
+    "fx_radio.noise_level": 0.14,
+    "fx_radio.beep_level": 0.55,
+    "fx_radio.mix": 1.0,
+  },
+  megaphone: {
+    "fx_radio.enabled": true,
+    "fx_radio.low_cut_hz": 520.0,
+    "fx_radio.high_cut_hz": 3600.0,
+    "fx_radio.drive_db": 18.0,
+    "fx_radio.noise_level": 0.05,
+    "fx_radio.beep_level": 0.0,
+    "fx_radio.mix": 1.0,
+    "fx_delay.enabled": true,
+    "fx_delay.time_ms": 85.0,
+    "fx_delay.feedback": 0.22,
+    "fx_delay.damping_hz": 3500.0,
+    "fx_delay.ping_pong": false,
+    "fx_delay.mix": 0.25,
+    "fx_reverb.enabled": true,
+    "fx_reverb.size": 0.55,
+    "fx_reverb.decay_time_s": 1.1,
+    "fx_reverb.damping": 0.4,
+    "fx_reverb.pre_delay_ms": 18.0,
+    "fx_reverb.mix": 0.2,
   },
 };
 

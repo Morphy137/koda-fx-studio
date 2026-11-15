@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use crate::chain_order::ChainOrder;
 use crate::error::ServiceError;
 use crate::params::ParamValue;
-use crate::presets::PRESERVED_PARAMS;
+use crate::presets::is_preserved_param;
 use crate::registry::{ParamMap, registry};
 
 /// Value of the `format` field.
@@ -156,9 +156,7 @@ fn check_version(map: &Map<String, Value>) -> Result<(), ServiceError> {
 }
 
 fn values_without_preserved(mut values: ParamMap) -> ParamMap {
-    for id in PRESERVED_PARAMS {
-        values.remove(id);
-    }
+    values.retain(|id, _| !is_preserved_param(id));
     values
 }
 
@@ -226,19 +224,38 @@ mod tests {
         assert_eq!(preset.created_at, "2026-11-11T10:20:30Z");
         assert_eq!(preset.values["compressor.ratio"], ParamValue::Float(6.0));
         let defaults = registry().defaults();
+        let expected_count = defaults.keys().filter(|id| !is_preserved_param(id)).count();
         assert_eq!(preset.values["gate.hold_ms"], defaults["gate.hold_ms"]);
         assert_eq!(
             preset.values.len(),
-            defaults.len() - PRESERVED_PARAMS.len(),
-            "complete, without the input gain"
+            expected_count,
+            "complete, without input gain or fx_* params"
         );
         assert_eq!(&preset.chain_order.ids()[..2], ["limiter", "gate"]);
     }
 
     #[test]
-    fn the_input_gain_is_never_part_of_a_preset() {
-        let preset = parse(json!({ "values": { INPUT_GAIN_PARAM_ID: 12.0 } })).unwrap();
+    fn the_input_gain_and_fx_params_are_never_part_of_a_preset() {
+        let preset = parse(json!({
+            "values": {
+                INPUT_GAIN_PARAM_ID: 12.0,
+                "fx_pitch.enabled": true,
+                "fx_pitch.pitch_semitones": 6.0,
+            }
+        }))
+        .unwrap();
         assert!(!preset.values.contains_key(INPUT_GAIN_PARAM_ID));
+        assert!(!preset.values.keys().any(|id| is_preserved_param(id)));
+
+        let mut source = registry().defaults();
+        source.insert("fx_reverb.enabled".to_owned(), ParamValue::Bool(true));
+        let captured = PresetFile::new(
+            "Clean Capture".to_owned(),
+            "2026-11-15T00:00:00Z".to_owned(),
+            &source,
+            ChainOrder::default(),
+        );
+        assert!(!captured.values.keys().any(|id| is_preserved_param(id)));
     }
 
     #[test]

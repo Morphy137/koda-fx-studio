@@ -30,6 +30,10 @@ export interface AudioSettings {
   input_gain_db: number;
   /** Id of the preset (`natural`, `user:<slug>`, ...) the chain still matches; null once edited. */
   preset: string | null;
+  /** Id of the voice character (`none`, `chipmunk`, ...) the FX block matches; null once edited. */
+  character: string | null;
+  /** Master voice FX switch; false bypasses all `fx_*` modules without changing parameters. */
+  fx_enabled: boolean;
 }
 
 export interface StreamInfo {
@@ -247,10 +251,47 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   monitor_gain_db: 0,
   input_gain_db: 0,
   preset: null,
+  character: "none",
+  fx_enabled: true,
 };
 
 export const DEFAULT_BEHAVIOR: BehaviorSettings = {
   start_engine_on_launch: true,
   close_to_tray: true,
   start_minimized: false,
+};
+
+/* -------------------------------- Voice FX & shortcuts -------------------------------- */
+
+export type ShortcutAction = "next_character" | "prev_character" | "toggle_fx" | "hold_fx";
+
+export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
+  "next_character",
+  "prev_character",
+  "toggle_fx",
+  "hold_fx",
+];
+
+export interface ShortcutBindings {
+  next_character: string | null;
+  prev_character: string | null;
+  toggle_fx: string | null;
+  hold_fx: string | null;
+}
+
+export interface ShortcutsState {
+  bindings: ShortcutBindings;
+  warnings: Partial<Record<ShortcutAction, string>>;
+}
+
+export const DEFAULT_SHORTCUT_BINDINGS: ShortcutBindings = {
+  next_character: "Ctrl+Shift+F10",
+  prev_character: "Ctrl+Shift+F9",
+  toggle_fx: "Ctrl+Shift+F11",
+  hold_fx: "Ctrl+Shift+F12",
+};
+
+export const DEFAULT_SHORTCUTS_STATE: ShortcutsState = {
+  bindings: { ...DEFAULT_SHORTCUT_BINDINGS },
+  warnings: {},
 };

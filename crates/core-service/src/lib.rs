@@ -4,6 +4,7 @@ mod autosave;
 mod behavior;
 mod chain;
 mod chain_order;
+mod characters;
 mod error;
 pub mod locale;
 mod loudness_tap;
@@ -15,6 +16,7 @@ mod presets;
 mod registry;
 mod service;
 mod settings;
+mod shortcuts;
 mod snapshot;
 pub mod storage;
 mod ui_prefs;
@@ -26,16 +28,24 @@ use serde::Serialize;
 pub use behavior::{BehaviorPatch, BehaviorSettings};
 pub use chain::{ChainHandles, build_default_chain};
 pub use chain_order::{ChainOrder, REORDERABLE_MODULES};
+pub use characters::list_characters;
 pub use error::ServiceError;
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
-pub use modules::{INPUT_GAIN_ID, INPUT_GAIN_PARAM_ID, MODULES, ModuleInfo, eq_param_id};
+pub use modules::{
+    FX_COUNT, FX_MODULES, INPUT_GAIN_ID, INPUT_GAIN_PARAM_ID, MODULES, ModuleInfo, eq_param_id,
+    is_fx_module, is_fx_param,
+};
 pub use mute_stage::{MUTE_RAMP_SECONDS, MuteHandle, MuteStage};
 pub use params::{ParamDescriptor, ParamKind, ParamUnit, ParamValue, ParamValues};
-pub use presets::{DEFAULT_PRESET_ID, PresetEntry, PresetKind, list_presets};
+pub use presets::{DEFAULT_PRESET_ID, PresetEntry, PresetKind, list_presets, preset_matches};
 pub use registry::ParamMap;
 pub use service::{AudioService, TraySummary};
 pub use settings::{
     AudioSettings, MAX_INPUT_GAIN_DB, MIN_INPUT_GAIN_DB, clamp_input_gain_db, clamp_monitor_gain_db,
+};
+pub use shortcuts::{
+    DEFAULT_HOLD_FX_SHORTCUT, DEFAULT_NEXT_CHARACTER_SHORTCUT, DEFAULT_PREV_CHARACTER_SHORTCUT,
+    DEFAULT_TOGGLE_FX_SHORTCUT, ShortcutBindings,
 };
 pub use snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
 pub use storage::{PendingSave, StorageNotice};

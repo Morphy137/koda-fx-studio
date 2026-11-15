@@ -9,12 +9,13 @@
 // sent at once; the value shows immediately and the active preset is cleared).
 // Meters of the modules live in `engine.meters`; the equaliser curve through `eqResponse` and
 // `eqRevision` (it increases whenever the equaliser may have changed).
-import { onParams, audioApi } from "./api";
+import { onParams, onShortcuts, audioApi } from "./api";
 import type { UnlistenFn } from "./backend";
-import { attempt, guarded, reportError } from "./errors";
+import { attempt, guarded, reportError, type Result } from "./errors";
 import {
   groupByModule,
   isFloat,
+  isFxModule,
   numericValue,
   type ModuleView,
   type ParamDescriptor,
@@ -22,6 +23,11 @@ import {
   type ParamValues,
 } from "./params";
 import { createThrottle, SLIDER_SEND_INTERVAL_MS } from "./throttle";
+import {
+  DEFAULT_SHORTCUT_BINDINGS,
+  type ShortcutBindings,
+  type ShortcutsState,
+} from "./types";
 
 /** Parameters whose change redraws the equaliser curve. */
 const EQ_PARAM_PREFIX = "eq.";
@@ -32,41 +38,62 @@ const ENABLED_SUFFIX = ".enabled";
 export class ChainStore {
   descriptors = $state.raw<ParamDescriptor[]>([]);
   values = $state<Record<string, ParamValue>>({});
-  /** Preset the values still match (`natural`, `user:<slug>`); null after a manual change. */
+  /** Preset the voice chain values still match (`natural`, `user:<slug>`); null after a manual voice edit. */
   preset = $state<string | null>(null);
+  /** Ordered list of character ids returned by the backend. */
+  characters = $state.raw<string[]>([]);
+  /** Active voice character (`none`, `chipmunk`, ...); null after a manual FX edit. */
+  activeCharacter = $state<string | null>(null);
+  /** Master voice FX bypass switch; false smoothly bypasses all `fx_*` slots. */
+  fxEnabled = $state(true);
   /** The seven reorderable modules, first to last (`input_gain` and `output_gain` are fixed). */
   chainOrder = $state.raw<string[]>([]);
+  /** Global shortcut bindings and any OS registration warnings from the desktop shell. */
+  shortcuts = $state.raw<ShortcutsState>({
+    bindings: { ...DEFAULT_SHORTCUT_BINDINGS },
+    warnings: {},
+  });
   /** Incremented whenever the equaliser settings may have changed on the backend. */
   eqRevision = $state(0);
 
   modules = $derived<ModuleView[]>(groupByModule(this.descriptors));
+  fxModules = $derived<ModuleView[]>(this.modules.filter((module) => isFxModule(module.id)));
   loaded = $derived(this.descriptors.length > 0);
   inputGainDb = $derived(numericValue(this.values[INPUT_GAIN_PARAM_ID], 0));
   outputGainDb = $derived(numericValue(this.values[OUTPUT_GAIN_PARAM_ID], 0));
 
   #byId = $derived(new Map(this.descriptors.map((descriptor) => [descriptor.id, descriptor])));
   #throttles = new Map<string, (value: ParamValue) => void>();
-  #unlisten: UnlistenFn | null = null;
+  #unlisteners: UnlistenFn[] = [];
   #disposed = false;
 
   /** Loads descriptors and values, and follows changes the backend makes by itself. */
   async init(): Promise<void> {
     this.#disposed = false;
-    const unlisten = await onParams((update) => this.acceptValues(update));
+    const listeners = await Promise.all([
+      onParams((update) => this.acceptValues(update)),
+      onShortcuts((state) => this.acceptShortcuts(state)),
+    ]);
     if (this.#disposed) {
-      unlisten();
+      listeners.forEach((unlisten) => unlisten());
       return;
     }
-    this.#unlisten = unlisten;
-    const descriptors = await guarded(() => audioApi.describeParams());
+    this.#unlisteners = listeners;
+    const [descriptors, characters, shortcuts] = await Promise.all([
+      guarded(() => audioApi.describeParams()),
+      guarded(() => audioApi.listCharacters()),
+      guarded(() => audioApi.getShortcuts()),
+    ]);
     if (descriptors) this.descriptors = descriptors;
+    if (characters) this.characters = characters;
+    if (shortcuts) this.acceptShortcuts(shortcuts);
     await this.refresh();
   }
 
   dispose(): void {
     this.#disposed = true;
-    this.#unlisten?.();
-    this.#unlisten = null;
+    this.#unlisteners.forEach((unlisten) => unlisten());
+    this.#unlisteners = [];
   }
 
   async refresh(): Promise<void> {
@@ -74,12 +101,21 @@ export class ChainStore {
     if (update) this.acceptValues(update);
   }
 
-  /** Replaces every value, e.g. after a preset or an `audio://params` event. */
+  /** Replaces every value, e.g. after a preset, character or `audio://params` event. */
   acceptValues(update: ParamValues): void {
     this.values = { ...update.values };
     this.preset = update.preset;
+    this.activeCharacter = update.character ?? null;
+    this.fxEnabled = update.fx_enabled ?? true;
     this.chainOrder = [...update.chain_order];
     this.eqRevision += 1;
+  }
+
+  acceptShortcuts(state: ShortcutsState): void {
+    this.shortcuts = {
+      bindings: { ...state.bindings },
+      warnings: { ...state.warnings },
+    };
   }
 
   descriptor(id: string): ParamDescriptor | undefined {
@@ -110,7 +146,8 @@ export class ChainStore {
   /** Shows the value at once and sends it to the backend (floats are throttled). */
   setParam(descriptor: ParamDescriptor, value: ParamValue): void {
     this.values[descriptor.id] = value;
-    this.preset = null;
+    if (isFxModule(descriptor.module)) this.activeCharacter = null;
+    else this.preset = null;
     if (descriptor.id.startsWith(EQ_PARAM_PREFIX)) this.eqRevision += 1;
     if (isFloat(descriptor)) {
       this.#throttleFor(descriptor.id)(value);
@@ -124,6 +161,64 @@ export class ChainStore {
     const update = await guarded(() => audioApi.applyPreset(id));
     if (!update) return false;
     this.acceptValues(update);
+    return true;
+  }
+
+  /** Applies a voice character by id (`none`, `chipmunk`, ...); false when the backend refused. */
+  async applyCharacter(id: string): Promise<boolean> {
+    const update = await guarded(() => audioApi.applyCharacter(id));
+    if (!update) return false;
+    this.acceptValues(update);
+    return true;
+  }
+
+  async nextCharacter(): Promise<boolean> {
+    const update = await guarded(() => audioApi.nextCharacter());
+    if (!update) return false;
+    this.acceptValues(update);
+    return true;
+  }
+
+  async prevCharacter(): Promise<boolean> {
+    const update = await guarded(() => audioApi.prevCharacter());
+    if (!update) return false;
+    this.acceptValues(update);
+    return true;
+  }
+
+  /** Enables or bypasses the entire FX block without changing character or FX parameter values. */
+  async setFxEnabled(enabled: boolean): Promise<boolean> {
+    const previous = this.fxEnabled;
+    this.fxEnabled = enabled;
+    const result = await attempt(() => audioApi.setFxEnabled(enabled));
+    if (result.ok) {
+      this.acceptValues(result.value);
+      return true;
+    }
+    this.fxEnabled = previous;
+    reportError(result.error);
+    return false;
+  }
+
+  async radioPttStart(): Promise<void> {
+    await guarded(() => audioApi.radioPttStart());
+  }
+
+  async radioPttEnd(): Promise<void> {
+    await guarded(() => audioApi.radioPttEnd());
+  }
+
+  /** Validates, saves and registers global shortcuts; returns the error without losing bindings on failure. */
+  async updateShortcuts(shortcuts: ShortcutBindings): Promise<Result<ShortcutsState>> {
+    const result = await attempt(() => audioApi.setShortcuts(shortcuts));
+    if (result.ok) this.acceptShortcuts(result.value);
+    return result;
+  }
+
+  async resetShortcuts(): Promise<boolean> {
+    const next = await guarded(() => audioApi.resetShortcuts());
+    if (!next) return false;
+    this.acceptShortcuts(next);
     return true;
   }
 

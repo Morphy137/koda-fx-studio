@@ -140,6 +140,10 @@ pub struct ParamValues {
     pub values: BTreeMap<String, ParamValue>,
     /// A factory id or `user:<slug>`; `None` once anything was changed by hand.
     pub preset: Option<String>,
+    /// A factory character id (including `"none"`); `None` once any `fx_*` param was edited manually.
+    pub character: Option<String>,
+    /// Master switch for all voice-FX modules; `false` bypasses FX slots without editing `fx_*.enabled`.
+    pub fx_enabled: bool,
     /// The seven reorderable module ids, first to last.
     pub chain_order: Vec<String>,
 }
@@ -201,14 +205,14 @@ impl ParamTableBuilder {
         self.group = group;
     }
 
-    /// The module's on/off switch, enabled by default.
-    pub(crate) fn enabled(&mut self, processor: ProcessorId) {
+    /// The module's on/off switch with an explicit default state.
+    pub(crate) fn enabled_with_default(&mut self, processor: ProcessorId, default: bool) {
         self.push(
             ENABLED_PARAM_NAME,
             ParamKind::Bool,
             ParamUnit::Unitless,
             (0.0, 0.0),
-            ParamValue::Bool(true),
+            ParamValue::Bool(default),
             &[],
             ParamTarget::Enabled(processor),
         );

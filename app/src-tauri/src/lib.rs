@@ -2,6 +2,7 @@ mod audio;
 mod notices;
 mod preferences;
 mod presets;
+mod shortcuts;
 mod tray;
 mod window;
 
@@ -54,6 +55,7 @@ fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     };
     app.manage(Mutex::new(service));
     app.manage(notices::Notices::default());
+    app.manage(shortcuts::ShortcutsRuntime::default());
     app.manage(tray::TrayCache::default());
     if !storage_available {
         eprintln!("the roaming configuration directory is unknown: settings will not be saved");
@@ -87,6 +89,7 @@ fn start_application(app: &AppHandle, startup: &Startup) {
         window::show_main(app);
     }
     audio::spawn_publisher(app.clone());
+    shortcuts::init_from_service(app);
     if behavior.start_engine_on_launch {
         start_engine_in_background(app.clone());
     }
@@ -114,6 +117,11 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(shortcuts::handle_event)
+                .build(),
+        )
         .on_window_event(window::on_window_event)
         .setup(move |app| {
             let taken = setup_slot
@@ -148,6 +156,16 @@ pub fn run() {
             audio::audio_set_chain_order,
             audio::audio_set_visualizer,
             audio::audio_visual_layout,
+            audio::audio_list_characters,
+            audio::audio_apply_character,
+            audio::audio_next_character,
+            audio::audio_prev_character,
+            audio::audio_set_fx_enabled,
+            audio::audio_radio_ptt_start,
+            audio::audio_radio_ptt_end,
+            audio::shortcuts_get,
+            audio::shortcuts_set,
+            audio::shortcuts_reset,
             presets::audio_presets_list,
             presets::audio_preset_save,
             presets::audio_preset_overwrite,
@@ -174,6 +192,7 @@ pub fn run() {
 
     app.run(|handle, event| {
         if matches!(event, RunEvent::Exit) {
+            shortcuts::shutdown(handle);
             audio::shutdown(&handle.state::<Mutex<AudioService>>());
         }
     });

@@ -7,10 +7,11 @@ use std::time::{Duration, Instant};
 
 use fs_core_service::{
     AudioDevice, AudioService, AudioSettings, AudioSnapshot, ParamDescriptor, ParamValue,
-    ParamValues, ServiceError, VisualLayout,
+    ParamValues, ServiceError, ShortcutBindings, VisualLayout,
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::shortcuts::{self, ShortcutsState};
 use crate::tray;
 
 /// Event carrying an `AudioSnapshot`.
@@ -33,6 +34,10 @@ pub(crate) type ServiceState<'a> = State<'a, Mutex<AudioService>>;
 
 pub(crate) fn lock(service: &Mutex<AudioService>) -> MutexGuard<'_, AudioService> {
     service.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn emit_params(app: &AppHandle, values: &ParamValues) {
+    let _ = app.emit(PARAMS_EVENT, values);
 }
 
 /// Stops the engine and writes any unsaved settings; used when the application exits.
@@ -67,7 +72,7 @@ fn publish_forever(app: &AppHandle) {
             let _ = app.emit(ENGINE_EVENT, event);
         }
         if let Some(values) = &changed_params {
-            let _ = app.emit(PARAMS_EVENT, values);
+            emit_params(app, values);
         }
         if let Some(frame) = &visual {
             let _ = app.emit(VISUAL_EVENT, frame);
@@ -286,4 +291,114 @@ pub async fn audio_set_visualizer(
 #[tauri::command]
 pub async fn audio_visual_layout() -> Result<VisualLayout, ServiceError> {
     Ok(VisualLayout::current())
+}
+
+/// Factory character preset ids in display order (`"none"` first).
+#[tauri::command]
+pub async fn audio_list_characters(service: ServiceState<'_>) -> Result<Vec<String>, ServiceError> {
+    Ok(lock(&service)
+        .list_characters()
+        .iter()
+        .map(|&id| id.to_owned())
+        .collect())
+}
+
+/// Applies voice character preset `id` (`fx_*` parameters only) and broadcasts `audio://params`.
+#[tauri::command]
+pub async fn audio_apply_character(
+    app: AppHandle,
+    service: ServiceState<'_>,
+    id: String,
+) -> Result<ParamValues, ServiceError> {
+    let values = lock(&service).apply_character(&id)?;
+    emit_params(&app, &values);
+    Ok(values)
+}
+
+/// Cycles forward through character presets and broadcasts `audio://params`.
+#[tauri::command]
+pub async fn audio_next_character(
+    app: AppHandle,
+    service: ServiceState<'_>,
+) -> Result<ParamValues, ServiceError> {
+    let values = lock(&service).next_character()?;
+    emit_params(&app, &values);
+    Ok(values)
+}
+
+/// Cycles backward through character presets and broadcasts `audio://params`.
+#[tauri::command]
+pub async fn audio_prev_character(
+    app: AppHandle,
+    service: ServiceState<'_>,
+) -> Result<ParamValues, ServiceError> {
+    let values = lock(&service).prev_character()?;
+    emit_params(&app, &values);
+    Ok(values)
+}
+
+/// Switches the master FX bypass without altering individual `<fx_*>.enabled` states or the
+/// active character, and broadcasts `audio://params`.
+#[tauri::command]
+pub async fn audio_set_fx_enabled(
+    app: AppHandle,
+    service: ServiceState<'_>,
+    enabled: bool,
+) -> Result<ParamValues, ServiceError> {
+    let values = lock(&service).set_fx_enabled(enabled)?;
+    emit_params(&app, &values);
+    Ok(values)
+}
+
+/// Triggers the radio PTT start chime when the audio engine is running.
+#[tauri::command]
+pub async fn audio_radio_ptt_start(service: ServiceState<'_>) -> Result<(), ServiceError> {
+    lock(&service).trigger_radio_ptt_start();
+    Ok(())
+}
+
+/// Triggers the radio PTT release chime when the audio engine is running.
+#[tauri::command]
+pub async fn audio_radio_ptt_end(service: ServiceState<'_>) -> Result<(), ServiceError> {
+    lock(&service).trigger_radio_ptt_end();
+    Ok(())
+}
+
+/// Returns the persisted global shortcut bindings together with any OS registration warnings.
+#[tauri::command]
+pub async fn shortcuts_get(
+    app: AppHandle,
+    service: ServiceState<'_>,
+) -> Result<ShortcutsState, ServiceError> {
+    let bindings = lock(&service).shortcuts().clone();
+    Ok(shortcuts::state_for(&app, bindings))
+}
+
+/// Validates and saves new global shortcut bindings, re-registers them with the OS (recording
+/// per-action warnings on failure without aborting), and emits `shortcuts://changed`.
+#[tauri::command]
+pub async fn shortcuts_set(
+    app: AppHandle,
+    service: ServiceState<'_>,
+    shortcuts: ShortcutBindings,
+) -> Result<ShortcutsState, ServiceError> {
+    let bindings = lock(&service).set_shortcuts(shortcuts)?;
+    Ok(apply_and_emit_shortcuts(&app, bindings))
+}
+
+/// Resets global shortcut bindings to defaults, re-registers them with the OS, and emits
+/// `shortcuts://changed`.
+#[tauri::command]
+pub async fn shortcuts_reset(
+    app: AppHandle,
+    service: ServiceState<'_>,
+) -> Result<ShortcutsState, ServiceError> {
+    let bindings = lock(&service).reset_shortcuts()?;
+    Ok(apply_and_emit_shortcuts(&app, bindings))
+}
+
+fn apply_and_emit_shortcuts(app: &AppHandle, bindings: ShortcutBindings) -> ShortcutsState {
+    let state = shortcuts::apply(app, bindings);
+    shortcuts::emit_changed(app, &state);
+    state
 }
