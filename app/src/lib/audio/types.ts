@@ -308,7 +308,12 @@ export const DEFAULT_SHORTCUTS_STATE: ShortcutsState = {
 
 /* ---------------------------------------- Soundboard ---------------------------------------- */
 
-export type SoundState = "loading" | "ready" | "unavailable";
+/**
+ * `loading`: being analysed; `ready`: in memory; `on_demand`: a long sound that is known but not in
+ * memory (pressing it loads it first); `preparing`: a long sound being decoded because it was
+ * pressed (it plays as soon as it is ready; pressing it again cancels); `unavailable`: see `error`.
+ */
+export type SoundState = "loading" | "ready" | "on_demand" | "preparing" | "unavailable";
 export type SoundMode = "one_shot" | "loop" | "toggle";
 export type SoundColour = "accent" | "red" | "orange" | "yellow" | "green" | "blue" | "purple";
 
@@ -320,6 +325,8 @@ export interface SoundInfo {
   name: string;
   path: string;
   state: SoundState;
+  /** Longer than 60 s: loads on demand and is released from memory after 10 minutes unused. */
+  long: boolean;
   /** Error code (`audio.sound_*`) when `state` is `unavailable`. */
   error: string | null;
   duration_ms: number | null;
@@ -331,7 +338,7 @@ export interface SoundInfo {
   mode: SoundMode;
   colour: Open<SoundColour>;
   shortcut: string | null;
-  /** Peaks 0..1 of up to 200 slices of the file; empty until decoded. */
+  /** Peaks 0..1 of up to 200 slices of the file; empty until the file was analysed. */
   overview: number[];
 }
 

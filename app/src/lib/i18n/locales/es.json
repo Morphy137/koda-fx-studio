@@ -163,7 +163,7 @@
       "sound_file_missing": "No se encontró el archivo de sonido.",
       "sound_file_unreadable": "No se pudo leer el archivo de sonido.",
       "sound_unsupported_format": "Ese archivo no es un formato de audio compatible (WAV, MP3, OGG o FLAC).",
-      "sound_too_long": "Ese sonido dura más de 60 segundos.",
+      "sound_too_long": "Ese sonido dura más de 15 minutos.",
       "sound_file_too_large": "Ese archivo de sonido pesa más de 64 MB.",
       "sound_empty": "Ese archivo no contiene audio.",
       "sound_load_failed": "No se pudo cargar el sonido.",
@@ -1034,6 +1034,9 @@
       "stop": "Detener {name}",
       "playing": "Sonando",
       "loading": "Cargando",
+      "preparing": "Preparando…",
+      "long": "Largo · bajo demanda",
+      "long_label": "Sonido largo: se carga al pulsarlo",
       "unavailable": "No disponible",
       "reload": "Recargar",
       "reload_label": "Recargar {name}",
@@ -1091,6 +1094,9 @@
       "colour": "Color",
       "shortcut": "Atajo",
       "shortcut_info": "Un atajo global reproduce el sonido desde cualquier parte de tu PC, incluso con un juego abierto.",
+      "long": "Sonido largo",
+      "long_info": "Los sonidos de más de 60 segundos no se mantienen en memoria. La primera pulsación tarda un momento mientras el sonido se carga y después suena solo; púlsalo de nuevo en ese momento para cancelar. Se libera de la memoria tras 10 minutos sin usarlo. El recorte, el volumen y el modo se pueden editar en cualquier momento.",
+      "long_summary": "Se carga bajo demanda y se libera tras 10 minutos sin usarse.",
       "unavailable": "Este sonido no se puede reproducir.",
       "reload": "Recargar archivo",
       "remove": "Quitar sonido"
@@ -1116,7 +1122,8 @@
     },
     "add_result": {
       "rejected": "{name}: {reason}",
-      "rejected_more": "{count} archivos más no se añadieron."
+      "rejected_more": "{count} archivos más no se añadieron.",
+      "long": "«{name}» dura más de 60 segundos. Se carga al pulsarlo y se libera tras 10 minutos sin usarse."
     }
   }
 }
