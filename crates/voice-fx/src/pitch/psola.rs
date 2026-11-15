@@ -5,7 +5,7 @@
 //! fixed at construction and all indexing is relative to an absolute timeline.
 
 use super::formant::FormantResampler;
-use fs_dsp::smoothing::SmoothedValue;
+
 use std::f32::consts::PI;
 
 pub(super) struct Psola {
@@ -17,8 +17,16 @@ pub(super) struct Psola {
     latency: usize,
     max_period: usize,
     channels: usize,
-    wet: SmoothedValue,
     last_period: f32,
+    default_period: f32,
+    hangover_frames: usize,
+    hangover_remaining: usize,
+    output_active: bool,
+    release_remaining: usize,
+    transition_frames: usize,
+    transition_remaining: usize,
+    transition_offset: [f32; 2],
+    previous_output: [f32; 2],
     polarity: f32,
     formant_ratio: f32,
     resampler: FormantResampler,
@@ -36,8 +44,6 @@ impl Psola {
         let latency = (rate * 0.04).round() as usize;
         let max_period = (rate / 60.0).ceil() as usize;
         let size = latency + 6 * max_period + 16;
-        let mut wet = SmoothedValue::new(0.0, 0.015);
-        wet.prepare(rate);
         Self {
             input: [vec![0.0; size], vec![0.0; size]],
             sum: [vec![0.0; size], vec![0.0; size]],
@@ -47,8 +53,16 @@ impl Psola {
             latency,
             max_period,
             channels: channels.clamp(1, 2),
-            wet,
-            last_period: max_period as f32,
+            last_period: rate / 160.0,
+            default_period: rate / 160.0,
+            hangover_frames: (rate * 0.08).round() as usize,
+            hangover_remaining: 0,
+            output_active: false,
+            release_remaining: (rate * 0.02).round() as usize,
+            transition_frames: (rate * 0.008).round().max(1.0) as usize,
+            transition_remaining: 0,
+            transition_offset: [0.0; 2],
+            previous_output: [0.0; 2],
             polarity: 0.0,
             formant_ratio: 1.0,
             resampler: FormantResampler::new(),
@@ -84,9 +98,13 @@ impl Psola {
         self.weight.fill(0.0);
         self.cursor = 0;
         self.next_center = 0.0;
-        self.wet.set_target(0.0);
-        self.wet.snap_to_target();
-        self.last_period = self.max_period as f32;
+        self.last_period = self.default_period;
+        self.hangover_remaining = 0;
+        self.output_active = false;
+        self.release_remaining = 0;
+        self.transition_remaining = 0;
+        self.transition_offset = [0.0; 2];
+        self.previous_output = [0.0; 2];
         self.polarity = 0.0;
         self.formant_ratio = 1.0;
         self.grain_valid.fill(false);
@@ -108,20 +126,26 @@ impl Psola {
         for (ch, sample) in samples.iter().enumerate().take(self.channels) {
             self.input[ch][write] = *sample;
         }
-        if active {
+        // period=1 means the latest analysis is unvoiced. Keep a valid pitch
+        // briefly across consonants, then use the bounded 160 Hz fallback.
+        if period >= 2.0 {
             self.last_period = period;
+            self.hangover_remaining = self.hangover_frames;
+        } else if self.hangover_remaining > 0 {
+            self.hangover_remaining -= 1;
+        } else {
+            self.last_period = self.default_period;
         }
         let period = self.last_period;
         let p = (period.round() as usize).clamp(2, self.max_period);
-        let ready = t >= self.latency as u64 + p as u64;
-        self.wet.set_target(if active && ready { 1.0 } else { 0.0 });
-        let wet = self.wet.next();
-        let synthesizing = active || wet > 0.0;
+        let ready = t >= self.latency as u64;
         // As the pitch goes down, synthesis epochs spread apart. Widen each
         // grain to cover the gap rather than dropping entire spans of speech.
         // The ratio is clamped by the public parameter to 0.5..=2.0.
         let radius = ((p as f32 / (2.0 * ratio.min(1.0))).ceil() as usize).clamp(1, p);
-        if synthesizing && ready {
+        // Keep synthesized history warm even when the controls are neutral.
+        // The dry output below remains bit-exact in the settled neutral state.
+        if ready {
             if self.next_center < t as f64 {
                 self.next_center = t.saturating_add(radius as u64) as f64;
             }
@@ -227,11 +251,10 @@ impl Psola {
                 }
                 self.next_center += (period / ratio) as f64;
             }
-        } else if !synthesizing {
-            self.next_center = 0.0;
-            self.polarity = 0.0;
         }
         let mut out = [0.0; 2];
+        let mut direct = [0.0; 2];
+        let mut transformed = [0.0; 2];
         for (ch, output) in out.iter_mut().enumerate().take(self.channels) {
             let dry = if t >= self.latency as u64 {
                 self.input[ch][(t as usize - self.latency) % len]
@@ -269,16 +292,46 @@ impl Psola {
                 1.0
             };
             self.compensation[ch] += self.gain_step * (target - self.compensation[ch]);
-            let processed = processed * self.compensation[ch];
-            *output = if wet <= 0.0 {
-                dry
-            } else if wet >= 1.0 {
-                processed
-            } else {
-                dry + (processed - dry) * wet
-            };
+            direct[ch] = dry;
+            transformed[ch] = processed * self.compensation[ch];
+            *output = transformed[ch];
             self.sum[ch][write] = 0.0;
         }
+        let entering = active && !self.output_active;
+        if active {
+            self.output_active = true;
+            self.release_remaining = self.hangover_frames / 4;
+        } else if self.output_active {
+            // Once the smoothed controls reach neutral, switch to the exact
+            // delayed input at a nearby low-discontinuity sample, bounded by
+            // 20 ms. No dry signal is mixed while controls remain active.
+            let continuous =
+                (0..self.channels).all(|ch| (direct[ch] - self.previous_output[ch]).abs() < 0.05);
+            if continuous || self.release_remaining == 0 {
+                self.output_active = false;
+                self.transition_remaining = 0;
+            } else {
+                self.release_remaining -= 1;
+            }
+        }
+        // Fade only the discontinuity offset when entering the active path;
+        // unlike a wet/dry crossfade this does not mix in current dry audio.
+        if entering {
+            self.transition_remaining = self.transition_frames;
+            for (ch, &sample) in transformed.iter().enumerate().take(self.channels) {
+                self.transition_offset[ch] = self.previous_output[ch] - sample;
+            }
+        }
+        for (ch, output) in out.iter_mut().enumerate().take(self.channels) {
+            *output = if self.output_active {
+                let scale = self.transition_remaining as f32 / self.transition_frames as f32;
+                transformed[ch] + self.transition_offset[ch] * scale
+            } else {
+                direct[ch]
+            };
+            self.previous_output[ch] = *output;
+        }
+        self.transition_remaining = self.transition_remaining.saturating_sub(1);
         self.weight[write] = 0.0;
         self.cursor = self.cursor.wrapping_add(1);
         out

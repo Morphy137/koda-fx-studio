@@ -92,6 +92,53 @@ fn process_and_reset_never_allocate_or_free() {
 }
 
 #[test]
+fn sustained_active_processing_does_not_allocate_or_free() {
+    for channels in [1, 2] {
+        let mut shifter = PitchFormantShifter::new();
+        let params = shifter.params();
+        params.pitch_semitones.set(7.0);
+        params.formant_semitones.set(-7.0);
+        shifter.prepare(&ProcessSpec {
+            sample_rate: 48_000.0,
+            max_block_frames: 480,
+            channels,
+        });
+        let latency = shifter.latency_frames();
+        let mut buffer = AudioBuffer::new(channels, 480);
+        let before = (
+            ALLOCS.load(Ordering::Relaxed),
+            FREES.load(Ordering::Relaxed),
+        );
+        let mut difference = 0.0_f64;
+        for block in 0..120 {
+            for channel in 0..channels {
+                for (i, sample) in buffer.channel_mut(channel).iter_mut().enumerate() {
+                    *sample = 0.3
+                        * (std::f32::consts::TAU * 160.0 * (block * 480 + i) as f32 / 48_000.0)
+                            .sin();
+                }
+            }
+            COUNTING.with(|flag| flag.set(true));
+            shifter.process(&mut buffer);
+            COUNTING.with(|flag| flag.set(false));
+            if block >= 60 {
+                for (i, &sample) in buffer.channel(0).iter().enumerate() {
+                    let n = block * 480 + i - latency;
+                    let dry = 0.3 * (std::f32::consts::TAU * 160.0 * n as f32 / 48_000.0).sin();
+                    difference += f64::from((sample - dry).abs());
+                }
+            }
+        }
+        let after = (
+            ALLOCS.load(Ordering::Relaxed),
+            FREES.load(Ordering::Relaxed),
+        );
+        assert!(difference > 1.0, "active path was not exercised");
+        assert_eq!(before, after, "{channels} channels");
+    }
+}
+
+#[test]
 #[ignore = "timing; run in release with --ignored --nocapture"]
 fn processing_cost_on_harmonic_signal() {
     const BLOCKS: usize = 1_000;

@@ -381,19 +381,22 @@ fn changing_pitch_and_voiced_unvoiced_transitions_recover() {
         );
     }
     let start = 2 * 48_000 + 24_000;
-    let error = output[start + latency..3 * 48_000]
+    let actual = &output[start + latency..3 * 48_000];
+    let source = &noise[24_000..24_000 + actual.len()];
+    let power: f64 = source.iter().map(|&x| f64::from(x).powi(2)).sum();
+    let error: f64 = actual
         .iter()
-        .zip(&noise[24_000..])
-        .map(|(a, b)| (a - b).abs())
-        .fold(0.0_f32, f32::max);
+        .zip(source)
+        .map(|(&a, &b)| f64::from(a - b).powi(2))
+        .sum();
     assert!(
-        error < 1.0e-5,
-        "unvoiced transition did not settle: {error}"
+        error > power * 0.04,
+        "unvoiced transition leaked the delayed input: {error}"
     );
 }
 
 #[test]
-fn unvoiced_noise_passes_through_at_extreme_pitch() {
+fn unvoiced_noise_is_transformed_at_extreme_pitch() {
     let mut state = 2_u32;
     let input: Vec<f32> = (0..48_000)
         .map(|_| {
@@ -403,12 +406,24 @@ fn unvoiced_noise_passes_through_at_extreme_pitch() {
         .collect();
     for pitch in [-12.0, 12.0] {
         let (output, latency) = run(&input, pitch, 0.0);
-        let error = output[latency + 12_000..]
+        let actual = &output[latency + 12_000..];
+        let source = &input[12_000..12_000 + actual.len()];
+        let source_power: f64 = source.iter().map(|&x| f64::from(x).powi(2)).sum();
+        let output_power: f64 = actual.iter().map(|&x| f64::from(x).powi(2)).sum();
+        let error: f64 = actual
             .iter()
-            .zip(&input[12_000..])
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0_f32, f32::max);
-        assert!(error < 1.0e-5, "pitch {pitch}, noise error {error}");
+            .zip(source)
+            .map(|(&a, &b)| f64::from(a - b).powi(2))
+            .sum();
+        assert!(
+            error > 0.04 * source_power,
+            "pitch {pitch}, noise error {error}"
+        );
+        assert!(
+            (0.0625..=6.25).contains(&(output_power / source_power)),
+            "pitch {pitch}, noise power ratio {}",
+            output_power / source_power
+        );
     }
 }
 

@@ -3,7 +3,9 @@
 //! Pitch and formant controls are separate, with bounded grain-local resampling
 //! and smoothed parameter changes. Each channel has an independent detector;
 //! stereo channels with matching pitch share grain timing. Neutral controls
-//! use a latency-matched dry path.
+//! use a latency-matched dry path. While either control is active, unvoiced
+//! input is synthesized too; a recent voiced period is held briefly before
+//! falling back to a fixed period.
 //! The reported 40 ms at 48 kHz is the exact neutral-path delay and the
 //! nominal voiced-grain alignment: individual active-path events can move in
 //! time as a consequence of pitch-synchronous overlap-add.
@@ -90,13 +92,16 @@ impl Processor for PitchFormantShifter {
             return;
         };
         let semitones = self.params.pitch_semitones.get();
+        let formant_semitones = self.params.formant_semitones.get();
+        let requested_active = semitones != 0.0 || formant_semitones != 0.0;
         self.pitch_ratio.set_target(2.0_f32.powf(semitones / 12.0));
         self.formant_ratio
-            .set_target(2.0_f32.powf(self.params.formant_semitones.get() / 12.0));
+            .set_target(2.0_f32.powf(formant_semitones / 12.0));
         let (left, right) = buffer.split_stereo_mut();
         for (n, left_sample) in left.iter_mut().enumerate() {
             let ratio = self.pitch_ratio.next();
             let formant = self.formant_ratio.next();
+            let active = requested_active || effect_active(ratio, formant);
             let left_input = sanitize(*left_sample);
             let left_estimate = detectors[0].process_sample(left_input);
             let left_output = shift_sample(
@@ -106,6 +111,7 @@ impl Processor for PitchFormantShifter {
                 self.rate,
                 ratio,
                 formant,
+                active,
             );
             if let Some(right_sample) = right.get_mut(n) {
                 let right_input = sanitize(*right_sample);
@@ -117,6 +123,7 @@ impl Processor for PitchFormantShifter {
                     self.rate,
                     ratio,
                     formant,
+                    active,
                 );
                 if let Some(linked) = &mut self.linked_stereo {
                     let matched = left_estimate.voiced
@@ -130,7 +137,7 @@ impl Processor for PitchFormantShifter {
                         [left_input, right_input],
                         period_for(left_estimate, self.rate),
                         ratio,
-                        effect_active(left_estimate, ratio, formant),
+                        active,
                     );
                     *left_sample = sanitize(left_output + (shared[0] - left_output) * blend);
                     *right_sample = sanitize(right_output + (shared[1] - right_output) * blend);
@@ -180,14 +187,10 @@ fn shift_sample(
     rate: f32,
     ratio: f32,
     formant: f32,
+    active: bool,
 ) -> f32 {
     psola.set_formant_ratio(formant);
-    let output = psola.tick(
-        [sample, 0.0],
-        period_for(estimate, rate),
-        ratio,
-        effect_active(estimate, ratio, formant),
-    )[0];
+    let output = psola.tick([sample, 0.0], period_for(estimate, rate), ratio, active)[0];
     sanitize(output)
 }
 
@@ -199,8 +202,8 @@ fn sanitize(sample: f32) -> f32 {
     }
 }
 
-fn effect_active(estimate: PitchEstimate, ratio: f32, formant: f32) -> bool {
-    estimate.voiced && ((ratio - 1.0).abs() > 0.0001 || (formant - 1.0).abs() > 0.0001)
+fn effect_active(ratio: f32, formant: f32) -> bool {
+    ratio != 1.0 || formant != 1.0
 }
 
 fn period_for(estimate: PitchEstimate, rate: f32) -> f32 {
