@@ -19,6 +19,8 @@ const CHARACTER_VISUALS: Record<string, CharacterVisual> = {
   elder: { icon: "char-elder", hue: "orange" },
   radio: { icon: "char-radio", hue: "red" },
   megaphone: { icon: "char-megaphone", hue: "blue" },
+  synth: { icon: "char-synth", hue: "green" },
+  tuned: { icon: "char-tuned", hue: "purple" },
 };
 
 const FALLBACK_VISUAL: CharacterVisual = { icon: "wand", hue: "accent" };

@@ -28,6 +28,8 @@ export const CHARACTER_IDS = [
   "elder",
   "radio",
   "megaphone",
+  "synth",
+  "tuned",
 ] as const;
 export const DEFAULT_CHARACTER_ID = "none";
 export const DEFAULT_FX_ENABLED = true;
@@ -49,9 +51,10 @@ function descriptor(
   max: number,
   defaultValue: ParamValue,
   options: string[] = [],
+  step: number | null = null,
 ): ParamDescriptor {
   const id = group ? `${module}.${group}.${name}` : `${module}.${name}`;
-  return { id, module, group, name, kind, unit, min, max, default: defaultValue, options };
+  return { id, module, group, name, kind, unit, min, max, default: defaultValue, options, step };
 }
 
 const float = (
@@ -63,6 +66,9 @@ const float = (
   defaultValue: number,
   group: string | null = null,
 ) => descriptor(module, group, name, "float", unit, min, max, defaultValue);
+
+const AUTOTUNE_KEYS = ["c", "c_sharp", "d", "d_sharp", "e", "f", "f_sharp", "g", "g_sharp", "a", "a_sharp", "b"];
+const AUTOTUNE_SCALES = ["chromatic", "major", "natural_minor", "pentatonic_major", "pentatonic_minor"];
 
 const bool = (module: string, name: string, defaultValue: boolean, group: string | null = null) =>
   descriptor(module, group, name, "bool", "none", 0, 0, defaultValue);
@@ -131,9 +137,22 @@ export function buildDescriptors(): ParamDescriptor[] {
     float("saturation", "output_db", "db", -24, 0, 0),
     descriptor("saturation", null, "character", "choice", "none", 0, 0, "symmetric", ["symmetric", "asymmetric"]),
 
+    disabledSwitch("fx_autotune"),
+    descriptor("fx_autotune", null, "key", "choice", "none", 0, 0, "c", AUTOTUNE_KEYS),
+    descriptor("fx_autotune", null, "scale", "choice", "none", 0, 0, "major", AUTOTUNE_SCALES),
+    float("fx_autotune", "speed_ms", "ms", 0, 400, 30),
+    float("fx_autotune", "amount", "percent", 0, 1, 1),
+
     disabledSwitch("fx_pitch"),
     float("fx_pitch", "pitch_semitones", "none", -12, 12, 0),
     float("fx_pitch", "formant_semitones", "none", -12, 12, 0),
+
+    disabledSwitch("fx_vocoder"),
+    descriptor("fx_vocoder", null, "bands", "float", "none", 16, 32, 24, [], 1),
+    float("fx_vocoder", "carrier_hz", "hz", 50, 500, 110),
+    float("fx_vocoder", "noise", "percent", 0, 1, 0.2),
+    float("fx_vocoder", "release_ms", "ms", 5, 200, 30),
+    float("fx_vocoder", "mix", "percent", 0, 1, 1),
 
     disabledSwitch("fx_ringmod"),
     float("fx_ringmod", "carrier_hz", "hz", 10, 2000, 50),
@@ -463,6 +482,27 @@ export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
     "fx_reverb.damping": 0.4,
     "fx_reverb.pre_delay_ms": 18.0,
     "fx_reverb.mix": 0.2,
+  },
+  synth: {
+    "fx_vocoder.enabled": true,
+    "fx_vocoder.bands": 24.0,
+    "fx_vocoder.carrier_hz": 130.0,
+    "fx_vocoder.noise": 0.25,
+    "fx_vocoder.release_ms": 25.0,
+    "fx_vocoder.mix": 1.0,
+    "fx_reverb.enabled": true,
+    "fx_reverb.size": 0.35,
+    "fx_reverb.decay_time_s": 0.8,
+    "fx_reverb.damping": 0.5,
+    "fx_reverb.pre_delay_ms": 10.0,
+    "fx_reverb.mix": 0.12,
+  },
+  tuned: {
+    "fx_autotune.enabled": true,
+    "fx_autotune.key": "c",
+    "fx_autotune.scale": "major",
+    "fx_autotune.speed_ms": 0.0,
+    "fx_autotune.amount": 1.0,
   },
 };
 

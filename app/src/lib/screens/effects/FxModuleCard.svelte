@@ -1,11 +1,13 @@
 <script lang="ts">
   // Editor card for a single FX module: coloured header band with icon, name, status badge, reset
-  // and ModuleSwitch, a fixed single-row primary knob area for uniform collapsed card height, and
-  // an Advanced fold for secondary parameters (plus Radio's PTT trigger).
-  import { chain, moduleLabel, moduleVisual, type ModuleView, type ParamDescriptor } from "$lib/audio";
+  // and ModuleSwitch, a fixed single-row primary control area for uniform collapsed card height
+  // (choices stack in one column beside the knobs), and an Advanced fold for secondary parameters
+  // (plus Radio's PTT trigger).
+  import { chain, isChoice, moduleLabel, moduleVisual, type ModuleView, type ParamDescriptor } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import AdvancedParams from "$lib/screens/voice/controls/AdvancedParams.svelte";
   import ModuleSwitch from "$lib/screens/voice/controls/ModuleSwitch.svelte";
+  import ParamField from "$lib/screens/voice/controls/ParamField.svelte";
   import ParamKnob from "$lib/screens/voice/controls/ParamKnob.svelte";
   import { controlHue } from "$lib/screens/voice/modules";
   import { Badge, Button, Icon, IconButton, hueStyle } from "$lib/ui";
@@ -20,6 +22,8 @@
 
   // Primary controls shown in every card's collapsed body (most audible first; mix always primary).
   const PRIMARY_PARAMS: Record<string, readonly string[]> = {
+    fx_autotune: ["fx_autotune.key", "fx_autotune.scale", "fx_autotune.speed_ms"],
+    fx_vocoder: ["fx_vocoder.carrier_hz", "fx_vocoder.bands", "fx_vocoder.mix"],
     fx_pitch: ["fx_pitch.pitch_semitones", "fx_pitch.formant_semitones"],
     fx_ringmod: ["fx_ringmod.carrier_hz", "fx_ringmod.mix"],
     fx_bitcrusher: ["fx_bitcrusher.bit_depth", "fx_bitcrusher.sample_rate_hz", "fx_bitcrusher.mix"],
@@ -46,6 +50,8 @@
       .map((id) => byId.get(id))
       .filter((descriptor): descriptor is ParamDescriptor => descriptor !== undefined);
   });
+  const primaryChoices = $derived(primaryParams.filter(isChoice));
+  const primaryKnobs = $derived(primaryParams.filter((descriptor) => !isChoice(descriptor)));
   const hasAdvanced = $derived(
     module.id === RADIO_MODULE ||
       module.params.some((descriptor) => !primaryIds.includes(descriptor.id)),
@@ -105,7 +111,14 @@
   <div class={["body", visuallyMuted && "bypassed"]}>
     {#if primaryParams.length > 0}
       <div class="knobs">
-        {#each primaryParams as descriptor (descriptor.id)}
+        {#if primaryChoices.length > 0}
+          <div class="choices">
+            {#each primaryChoices as descriptor (descriptor.id)}
+              <ParamField {descriptor} hue={knobHue} uiHue={visual.hue} />
+            {/each}
+          </div>
+        {/if}
+        {#each primaryKnobs as descriptor (descriptor.id)}
           <ParamKnob id={descriptor.id} size="md" hue={knobHue} />
         {/each}
       </div>
@@ -204,6 +217,18 @@
     align-items: flex-start;
     min-height: 120px;
     gap: var(--s-4) var(--s-5);
+  }
+
+  .choices {
+    display: grid;
+    flex: none;
+    align-content: start;
+    gap: var(--s-2);
+    width: 9.5rem;
+  }
+
+  .choices :global(button) {
+    width: 100%;
   }
 
   .body :global(.ptt-button) {

@@ -24,6 +24,8 @@ export interface ParamDescriptor {
   default: ParamValue;
   /** Allowed ids of a choice. */
   options: string[];
+  /** Granularity of a float counted from `min` (1 = whole numbers), or null/absent when continuous. */
+  step?: number | null;
 }
 
 /** Current values of every parameter, the preset/character they match, and the master FX switch. */
@@ -119,8 +121,14 @@ export function positionToValue(descriptor: ParamDescriptor, position: number): 
   return Number(value.toFixed(SENT_DECIMALS));
 }
 
+/** True for a float that only takes whole numbers (a band count), which never shows decimals. */
+export function isWholeStepped(descriptor: ParamDescriptor): boolean {
+  return typeof descriptor.step === "number" && Number.isInteger(descriptor.step) && descriptor.step >= 1;
+}
+
 /** Decimals shown for a float parameter. */
 export function decimalsFor(descriptor: ParamDescriptor): number {
+  if (isWholeStepped(descriptor)) return 0;
   switch (descriptor.unit) {
     case "hz":
     case "percent":
@@ -142,7 +150,8 @@ export function toDisplay(descriptor: ParamDescriptor, value: number): number {
 
 /** Converts a number typed by the user back to the stored value. */
 export function fromDisplay(descriptor: ParamDescriptor, displayed: number): number {
-  const value = descriptor.unit === "percent" ? displayed / PERCENT_FACTOR : displayed;
+  const typed = descriptor.unit === "percent" ? displayed / PERCENT_FACTOR : displayed;
+  const value = isWholeStepped(descriptor) ? Math.round(typed) : typed;
   return Number(Math.min(descriptor.max, Math.max(descriptor.min, value)).toFixed(SENT_DECIMALS));
 }
 

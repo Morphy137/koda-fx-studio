@@ -63,6 +63,8 @@ const LEARN_MARGIN_DB = 7;
 const GATE_THRESHOLD_ID = "gate.threshold_db";
 const MAX_PREFS_BYTES = 64 * 1024;
 const SAMPLE_RATE = 48_000;
+const DENOISER_LATENCY_FRAMES = 480;
+const PSOLA_LATENCY_FRAMES = 1920;
 const BAND_COUNT = 48;
 const BAND_MIN_HZ = 40;
 const BAND_MAX_HZ = 20_000;
@@ -534,7 +536,7 @@ export class MockBackend {
       monitor_path: path(0),
       captured_frames: Math.round(performance.now() * (SAMPLE_RATE / 1000)),
       capture_discontinuities: 0,
-      processor_latency_frames: this.#flag("denoise.enabled") ? 480 : 0,
+      processor_latency_frames: this.#processorLatencyFrames(),
       latency: {
         cable_ms: alive ? 21.5 : null,
         monitor_ms: alive && this.#monitorEnabled ? 18.2 : null,
@@ -581,6 +583,13 @@ export class MockBackend {
       hardwareMuted: this.#hardwareMuted,
       gateLearning: this.#gateLearning,
     };
+  }
+
+  /** Denoiser plus the two PSOLA-based FX (auto-tune and pitch), each 40 ms at 48 kHz. */
+  #processorLatencyFrames(): number {
+    const fxActive = this.#state.fxEnabled;
+    const psola = ["fx_autotune.enabled", "fx_pitch.enabled"].filter((id) => fxActive && this.#flag(id)).length;
+    return (this.#flag("denoise.enabled") ? DENOISER_LATENCY_FRAMES : 0) + psola * PSOLA_LATENCY_FRAMES;
   }
 
   #flag(id: string): boolean {
@@ -630,7 +639,9 @@ export class MockBackend {
     let stored: ParamValue;
     if (descriptor.kind === "float") {
       if (typeof value !== "number" || !Number.isFinite(value)) throw fail("audio.invalid_param_value", id);
-      stored = Math.min(descriptor.max, Math.max(descriptor.min, value));
+      const clamped = Math.min(descriptor.max, Math.max(descriptor.min, value));
+      const step = descriptor.step ?? 0;
+      stored = step > 0 ? Math.min(descriptor.max, descriptor.min + Math.round((clamped - descriptor.min) / step) * step) : clamped;
     } else if (descriptor.kind === "bool") {
       if (typeof value !== "boolean") throw fail("audio.invalid_param_value", id);
       stored = value;
