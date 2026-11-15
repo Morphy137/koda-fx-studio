@@ -11,6 +11,7 @@ import type {
   AudioSnapshot,
   BehaviorPatch,
   BehaviorSettings,
+  CharacterEntry,
   PresetEntry,
   ShortcutBindings,
   ShortcutsState,
@@ -66,7 +67,10 @@ export const audioApi = {
   /** Opens a native open dialog; imports without applying. Null when cancelled. */
   presetImport: () => invoke<PresetEntry | null>("audio_preset_import"),
 
-  listCharacters: () => invoke<string[]>("audio_list_characters"),
+  listCharacters: () => invoke<CharacterEntry[]>("audio_list_characters"),
+  characterSave: (name: string) => invoke<CharacterEntry>("audio_character_save", { name }),
+  characterRename: (id: string, name: string) => invoke<CharacterEntry>("audio_character_rename", { id, name }),
+  characterDelete: (id: string) => invoke<void>("audio_character_delete", { id }),
   applyCharacter: (id: string) => invoke<ParamValues>("audio_apply_character", { id }),
   nextCharacter: () => invoke<ParamValues>("audio_next_character"),
   prevCharacter: () => invoke<ParamValues>("audio_prev_character"),

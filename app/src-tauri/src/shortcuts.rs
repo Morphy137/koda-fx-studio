@@ -6,7 +6,7 @@
 //! / `audio://params` when bindings change or hotkeys fire.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use fs_core_service::{AudioService, ParamValues, ServiceError, ShortcutBindings};
@@ -45,12 +45,19 @@ pub struct ShortcutsState {
     pub warnings: BTreeMap<String, String>,
 }
 
+/// The hold-FX key is not held.
+const HOLD_IDLE: u8 = 0;
+/// The hold-FX key is held and master FX was off when it was pressed: release switches it off.
+const HOLD_RESTORE_OFF: u8 = 1;
+/// The hold-FX key is held and master FX was already on: release leaves it on.
+const HOLD_RESTORE_ON: u8 = 2;
+
 /// Managed runtime state tracking currently registered global hotkey IDs, warnings, and
-/// whether the hold-to-enable FX shortcut is currently held down.
+/// whether (and over which prior FX state) the hold-FX shortcut is held down.
 #[derive(Default)]
 pub struct ShortcutsRuntime {
     inner: Mutex<RuntimeInner>,
-    hold_fx_active: AtomicBool,
+    hold_fx: AtomicU8,
 }
 
 #[derive(Default)]
@@ -103,7 +110,7 @@ fn apply_with(
     bindings: ShortcutBindings,
 ) -> ShortcutsState {
     let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
-    runtime.hold_fx_active.store(false, Ordering::Release);
+    runtime.hold_fx.store(HOLD_IDLE, Ordering::Release);
     if let Err(err) = backend.unregister_all() {
         eprintln!("could not unregister existing global shortcuts: {err}");
     }
@@ -143,8 +150,21 @@ pub fn init_from_service(app: &AppHandle) {
 /// Replaces all OS shortcut registrations with `bindings`, returning the new state and warnings.
 pub fn apply(app: &AppHandle, bindings: ShortcutBindings) -> ShortcutsState {
     let runtime = app.state::<ShortcutsRuntime>();
+    release_held_hold_fx(app, &runtime);
     let backend = TauriHotkeyBackend(app);
     apply_with(&runtime, &backend, bindings)
+}
+
+/// Re-registering unregisters the hold-FX key, so its release event would never arrive: end a
+/// hold in progress now so master FX returns to the state it had before the press.
+fn release_held_hold_fx(app: &AppHandle, runtime: &ShortcutsRuntime) {
+    let Some(service) = app.try_state::<Mutex<AudioService>>() else {
+        return;
+    };
+    let restored = end_hold_fx(runtime, &mut audio::lock(&service));
+    if let Some(values) = restored {
+        emit_params(app, &values);
+    }
 }
 
 /// Returns `bindings` combined with the warnings recorded by the most recent registration pass.
@@ -167,7 +187,7 @@ pub fn emit_changed(app: &AppHandle, state: &ShortcutsState) {
 /// Unregisters all global shortcuts and clears runtime hotkey state on exit.
 pub fn shutdown(app: &AppHandle) {
     if let Some(runtime) = app.try_state::<ShortcutsRuntime>() {
-        runtime.hold_fx_active.store(false, Ordering::Release);
+        runtime.hold_fx.store(HOLD_IDLE, Ordering::Release);
         runtime
             .inner
             .lock()
@@ -217,28 +237,41 @@ fn execute_action(
             report_if_err(action, guard.set_fx_enabled(next))
         }
         (ShortcutAction::HoldFx, ShortcutState::Pressed) => {
-            // Ignore OS key-repeat events while the hold-FX hotkey is already held down.
-            if runtime.hold_fx_active.swap(true, Ordering::AcqRel) {
-                return None;
-            }
             let mut guard = audio::lock(service);
-            if guard.param_values().fx_enabled {
+            // Ignore OS key-repeat events while the hold-FX hotkey is already held down.
+            if runtime.hold_fx.load(Ordering::Acquire) != HOLD_IDLE {
                 return None;
             }
+            if guard.param_values().fx_enabled {
+                runtime.hold_fx.store(HOLD_RESTORE_ON, Ordering::Release);
+                return None;
+            }
+            runtime.hold_fx.store(HOLD_RESTORE_OFF, Ordering::Release);
             let values = report_if_err(action, guard.set_fx_enabled(true));
             if values.is_none() {
-                runtime.hold_fx_active.store(false, Ordering::Release);
+                runtime.hold_fx.store(HOLD_IDLE, Ordering::Release);
             }
             values
         }
         (ShortcutAction::HoldFx, ShortcutState::Released) => {
-            if !runtime.hold_fx_active.swap(false, Ordering::AcqRel) {
-                return None;
-            }
-            report_if_err(action, audio::lock(service).set_fx_enabled(false))
+            end_hold_fx(runtime, &mut audio::lock(service))
         }
         _ => None,
     }
+}
+
+/// Ends a hold: master FX goes back to what it was before the key went down. `None` when no hold
+/// was active or nothing needs to change.
+fn end_hold_fx(runtime: &ShortcutsRuntime, service: &mut AudioService) -> Option<ParamValues> {
+    let restore_on = match runtime.hold_fx.swap(HOLD_IDLE, Ordering::AcqRel) {
+        HOLD_IDLE => return None,
+        HOLD_RESTORE_ON => true,
+        _ => false,
+    };
+    if service.param_values().fx_enabled == restore_on {
+        return None;
+    }
+    report_if_err(ShortcutAction::HoldFx, service.set_fx_enabled(restore_on))
 }
 
 fn report_if_err(
@@ -430,28 +463,64 @@ mod tests {
     }
 
     #[test]
-    fn hold_fx_when_already_enabled_avoids_redundant_press_and_disables_on_release() {
+    fn hold_fx_when_already_enabled_changes_nothing_on_press_or_release() {
         let runtime = ShortcutsRuntime::default();
         let service = Mutex::new(AudioService::new());
         assert!(service.lock().unwrap().param_values().fx_enabled);
 
+        let press = |state| execute_action(&runtime, &service, ShortcutAction::HoldFx, state);
+        assert!(press(ShortcutState::Pressed).is_none());
+        // Key repeat while held is ignored.
+        assert!(press(ShortcutState::Pressed).is_none());
+        // Releasing restores the state before the press: FX were on, so they stay on.
+        assert!(press(ShortcutState::Released).is_none());
+        assert!(service.lock().unwrap().param_values().fx_enabled);
+        assert_eq!(runtime.hold_fx.load(Ordering::Acquire), HOLD_IDLE);
+    }
+
+    #[test]
+    fn hold_fx_release_restores_on_even_if_fx_were_toggled_off_during_the_hold() {
+        let runtime = ShortcutsRuntime::default();
+        let service = Mutex::new(AudioService::new());
+        let press = |action, state| execute_action(&runtime, &service, action, state);
+
+        press(ShortcutAction::HoldFx, ShortcutState::Pressed);
+        let toggled = press(ShortcutAction::ToggleFx, ShortcutState::Pressed).unwrap();
+        assert!(!toggled.fx_enabled);
+        let released = press(ShortcutAction::HoldFx, ShortcutState::Released).unwrap();
+        assert!(released.fx_enabled);
+    }
+
+    #[test]
+    fn ending_a_hold_in_progress_restores_fx_that_were_off() {
+        let runtime = ShortcutsRuntime::default();
+        let service = Mutex::new(AudioService::new());
+        service.lock().unwrap().set_fx_enabled(false).unwrap();
+
+        let pressed = execute_action(
+            &runtime,
+            &service,
+            ShortcutAction::HoldFx,
+            ShortcutState::Pressed,
+        )
+        .unwrap();
+        assert!(pressed.fx_enabled);
+
+        // What re-applying the bindings does while the key is down.
+        let restored = end_hold_fx(&runtime, &mut service.lock().unwrap()).unwrap();
+        assert!(!restored.fx_enabled);
+        assert!(end_hold_fx(&runtime, &mut service.lock().unwrap()).is_none());
+        // The release that never arrives (or arrives late) is ignored.
         assert!(
             execute_action(
                 &runtime,
                 &service,
                 ShortcutAction::HoldFx,
-                ShortcutState::Pressed,
+                ShortcutState::Released,
             )
             .is_none()
         );
-        let released = execute_action(
-            &runtime,
-            &service,
-            ShortcutAction::HoldFx,
-            ShortcutState::Released,
-        )
-        .unwrap();
-        assert!(!released.fx_enabled);
+        assert!(!service.lock().unwrap().param_values().fx_enabled);
     }
 
     #[test]
@@ -463,12 +532,12 @@ mod tests {
         let with_warning = apply_with(&runtime, &failing_backend, ShortcutBindings::default());
         assert!(with_warning.warnings.contains_key("prev_character"));
 
-        runtime.hold_fx_active.store(true, Ordering::Release);
+        runtime.hold_fx.store(HOLD_RESTORE_OFF, Ordering::Release);
         let clean_backend = FakeHotkeyBackend::new(None);
         let cleared = apply_with(&runtime, &clean_backend, ShortcutBindings::default());
 
         assert!(cleared.warnings.is_empty());
-        assert!(!runtime.hold_fx_active.load(Ordering::Acquire));
+        assert_eq!(runtime.hold_fx.load(Ordering::Acquire), HOLD_IDLE);
 
         let json = serde_json::to_value(&with_warning).unwrap();
         assert!(json["bindings"]["next_character"].is_string());

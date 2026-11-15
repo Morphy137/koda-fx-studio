@@ -175,6 +175,13 @@ export const ICONS = {
   "fx-pitch": {
     stroke: "M4.5 10v4M8 6.5v11M11.5 9.5v5M17.5 5v14M15 7.5 17.5 5 20 7.5M15 16.5 17.5 19 20 16.5",
   },
+  "fx-autotune": {
+    stroke: "M10.1 17.5V6l8-2v12M10.1 9.6l8-2",
+    fill: `${circle(7.8, 17.5, 2.3)}${circle(15.8, 16, 2.3)}`,
+  },
+  "fx-vocoder": {
+    stroke: "M3 19l4.2-9v9l4.2-9v9l4.2-9v9l4.2-9M6 3.5v3M10 4.5v1.5M14 3v4M18 4v2",
+  },
   "fx-ringmod": {
     stroke: `${circle(9.2, 12, 5.5)}${circle(14.8, 12, 5.5)}`,
     fill: circle(12, 12, 1.1),
@@ -234,6 +241,12 @@ export const ICONS = {
   },
   "char-megaphone": {
     stroke: "M4 10.5v3l10.5 4.5V6zM7.5 14l1.5 5h2.5l-1.2-4.2M17.5 9.5a3.8 3.8 0 0 1 0 5M19.8 7.5a6.8 6.8 0 0 1 0 9",
+  },
+  "char-synth": {
+    stroke: `${rect(3.5, 6, 17, 12, 2.5)}M3.5 14h17M7.5 14v4M11 14v4M14.5 14v4M17.5 14v4M7 10h2.5M13 10h4`,
+  },
+  "char-tuned": {
+    stroke: "M8.5 3.5v8a3.5 3.5 0 0 0 7 0v-8M12 15v5.5M10 20.5h4",
   },
 } satisfies Record<string, IconShape>;
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Global keyboard shortcuts section: displays each binding as Retro-Mod keycaps, supports inline
-  // capture recording (Esc cancels, Backspace/Delete unbinds), Reset to defaults, validation
+  // capture recording (Esc and Tab cancel, Backspace/Delete unbinds), Reset to defaults, validation
   // feedback and per-action OS registration warnings.
   import {
     SHORTCUT_ACTIONS,
@@ -14,7 +14,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { Badge, Button, Callout, Icon, IconButton, Kbd, Panel } from "$lib/ui";
   import {
-    acceleratorFromKeyEvent,
+    interpretCaptureKey,
     liveModifiersFromEvent,
     splitShortcutTokens,
   } from "./shortcut-capture";
@@ -74,28 +74,35 @@
     const activeAction = recordingAction;
     if (!activeAction) return;
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      if (event.repeat) return;
+    // The listeners go away in the effect cleanup, which runs after this tick: a second keydown
+    // arriving before that must neither commit nor cancel again.
+    let finished = false;
 
-      const hasModifiers = event.ctrlKey || event.altKey || event.shiftKey || event.metaKey;
-      if (!hasModifiers) {
-        if (event.key === "Escape") {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const outcome = interpretCaptureKey(event);
+      const passThrough = outcome.kind === "cancel" && outcome.passThrough;
+      if (!passThrough) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+      }
+      if (finished || event.repeat) return;
+
+      switch (outcome.kind) {
+        case "cancel":
+          finished = true;
           stopRecording();
           return;
-        }
-        if (event.key === "Backspace" || event.key === "Delete") {
+        case "unbind":
+          finished = true;
           void commitBinding(activeAction, null);
           return;
-        }
-      }
-
-      liveModifiers = liveModifiersFromEvent(event);
-      const accelerator = acceleratorFromKeyEvent(event);
-      if (accelerator) {
-        void commitBinding(activeAction, accelerator);
+        case "commit":
+          finished = true;
+          void commitBinding(activeAction, outcome.accelerator);
+          return;
+        case "wait":
+          liveModifiers = liveModifiersFromEvent(event);
       }
     };
 

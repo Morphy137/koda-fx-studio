@@ -14,6 +14,7 @@ import type {
   BehaviorSettings,
   EngineState,
   EngineStatus,
+  CharacterEntry,
   PresetEntry,
   ReconnectReason,
   ServiceError,
@@ -62,6 +63,8 @@ const LEARN_MARGIN_DB = 7;
 const GATE_THRESHOLD_ID = "gate.threshold_db";
 const MAX_PREFS_BYTES = 64 * 1024;
 const SAMPLE_RATE = 48_000;
+const DENOISER_LATENCY_FRAMES = 480;
+const PSOLA_LATENCY_FRAMES = 1920;
 const BAND_COUNT = 48;
 const BAND_MIN_HZ = 40;
 const BAND_MAX_HZ = 20_000;
@@ -80,6 +83,13 @@ interface UserPreset {
   chain_order: string[];
 }
 
+interface UserCharacter {
+  id: string;
+  name: string;
+  /** Only `fx_*` parameter values. */
+  values: Record<string, ParamValue>;
+}
+
 interface Persisted {
   settings: AudioSettings;
   values: Record<string, ParamValue>;
@@ -88,6 +98,7 @@ interface Persisted {
   fxEnabled: boolean;
   chainOrder: string[];
   userPresets: UserPreset[];
+  userCharacters: UserCharacter[];
   behavior: BehaviorSettings;
   shortcuts: ShortcutBindings;
   uiPrefs: Record<string, unknown>;
@@ -167,11 +178,27 @@ function validateShortcuts(raw: unknown): ShortcutBindings {
   return validated;
 }
 
-function normalizeCharacter(value: unknown): string | null {
+function normalizeCharacter(value: unknown, userIds: readonly string[]): string | null {
   if (value === undefined) return DEFAULT_CHARACTER_ID;
   if (value === null) return null;
-  if (typeof value === "string" && Object.hasOwn(FACTORY_CHARACTERS, value)) return value;
-  return null;
+  if (typeof value !== "string") return null;
+  if (Object.hasOwn(FACTORY_CHARACTERS, value)) return value;
+  // An active user character whose data is gone falls back to "none", like the real backend.
+  return userIds.includes(value) ? value : DEFAULT_CHARACTER_ID;
+}
+
+function normalizeUserCharacters(value: unknown): UserCharacter[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is UserCharacter =>
+      typeof entry === "object" &&
+      entry !== null &&
+      typeof entry.id === "string" &&
+      entry.id.startsWith(USER_PRESET_PREFIX) &&
+      typeof entry.name === "string" &&
+      typeof entry.values === "object" &&
+      entry.values !== null,
+  );
 }
 
 function normalizeShortcuts(value: unknown): ShortcutBindings {
@@ -325,7 +352,10 @@ export class MockBackend {
       audio_preset_export: (args) => this.#exportPreset(String(args.id)),
       audio_preset_import: () => this.#importPreset(),
 
-      audio_list_characters: () => [...CHARACTER_IDS],
+      audio_list_characters: () => this.#characterEntries(),
+      audio_character_save: (args) => this.#saveCharacter(String(args.name)),
+      audio_character_rename: (args) => this.#renameCharacter(String(args.id), String(args.name)),
+      audio_character_delete: (args) => this.#deleteCharacter(String(args.id)),
       audio_apply_character: (args) => this.#applyCharacter(String(args.id)),
       audio_next_character: () => this.#cycleCharacter(1),
       audio_prev_character: () => this.#cycleCharacter(-1),
@@ -506,7 +536,7 @@ export class MockBackend {
       monitor_path: path(0),
       captured_frames: Math.round(performance.now() * (SAMPLE_RATE / 1000)),
       capture_discontinuities: 0,
-      processor_latency_frames: this.#flag("denoise.enabled") ? 480 : 0,
+      processor_latency_frames: this.#processorLatencyFrames(),
       latency: {
         cable_ms: alive ? 21.5 : null,
         monitor_ms: alive && this.#monitorEnabled ? 18.2 : null,
@@ -553,6 +583,13 @@ export class MockBackend {
       hardwareMuted: this.#hardwareMuted,
       gateLearning: this.#gateLearning,
     };
+  }
+
+  /** Denoiser plus the two PSOLA-based FX (auto-tune and pitch), each 40 ms at 48 kHz. */
+  #processorLatencyFrames(): number {
+    const fxActive = this.#state.fxEnabled;
+    const psola = ["fx_autotune.enabled", "fx_pitch.enabled"].filter((id) => fxActive && this.#flag(id)).length;
+    return (this.#flag("denoise.enabled") ? DENOISER_LATENCY_FRAMES : 0) + psola * PSOLA_LATENCY_FRAMES;
   }
 
   #flag(id: string): boolean {
@@ -602,7 +639,9 @@ export class MockBackend {
     let stored: ParamValue;
     if (descriptor.kind === "float") {
       if (typeof value !== "number" || !Number.isFinite(value)) throw fail("audio.invalid_param_value", id);
-      stored = Math.min(descriptor.max, Math.max(descriptor.min, value));
+      const clamped = Math.min(descriptor.max, Math.max(descriptor.min, value));
+      const step = descriptor.step ?? 0;
+      stored = step > 0 ? Math.min(descriptor.max, descriptor.min + Math.round((clamped - descriptor.min) / step) * step) : clamped;
     } else if (descriptor.kind === "bool") {
       if (typeof value !== "boolean") throw fail("audio.invalid_param_value", id);
       stored = value;
@@ -800,27 +839,92 @@ export class MockBackend {
 
   /* -------------------------------- characters, shortcuts -------------------------------- */
 
+  #characterValues(id: string): Record<string, ParamValue> {
+    if (Object.hasOwn(FACTORY_CHARACTERS, id)) return FACTORY_CHARACTERS[id];
+    const user = this.#state.userCharacters.find((entry) => entry.id === id);
+    if (!user) throw fail("audio.unknown_character", id);
+    return user.values;
+  }
+
   #applyCharacter(id: string): ParamValues {
-    if (!Object.hasOwn(FACTORY_CHARACTERS, id)) throw fail("audio.unknown_character", id);
+    const overrides = this.#characterValues(id);
     for (const descriptor of this.#descriptors) {
       if (isFxModule(descriptor.module)) this.#state.values[descriptor.id] = descriptor.default;
     }
-    Object.entries(FACTORY_CHARACTERS[id]).forEach(([paramId, value]) => this.#setValue(paramId, value));
+    Object.entries(overrides).forEach(([paramId, value]) => {
+      if (isFxModule(paramId)) this.#setValue(paramId, value);
+    });
     this.#state.character = id;
     this.#queueSave();
     return this.#paramValues();
   }
 
+  #characterEntries(): CharacterEntry[] {
+    const factory = CHARACTER_IDS.map((id): CharacterEntry => ({ id, kind: "factory", name: null }));
+    const user = [...this.#state.userCharacters]
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+      .map((entry): CharacterEntry => ({ id: entry.id, kind: "user", name: entry.name }));
+    return [...factory, ...user];
+  }
+
   #cycleCharacter(delta: 1 | -1): ParamValues {
+    const ids = this.#characterEntries().map((entry) => entry.id);
     const current = this.#state.character;
-    const index = current === null ? -1 : (CHARACTER_IDS as readonly string[]).indexOf(current);
+    const index = current === null ? -1 : ids.indexOf(current);
     const targetIndex =
-      index === -1
-        ? delta > 0
-          ? 0
-          : CHARACTER_IDS.length - 1
-        : (index + delta + CHARACTER_IDS.length) % CHARACTER_IDS.length;
-    return this.#applyCharacter(CHARACTER_IDS[targetIndex]);
+      index === -1 ? (delta > 0 ? 0 : ids.length - 1) : (index + delta + ids.length) % ids.length;
+    return this.#applyCharacter(ids[targetIndex]);
+  }
+
+  #validCharacterName(name: string, ignoreId?: string): { name: string; id: string } {
+    const trimmed = name.trim();
+    const slug = slugify(trimmed);
+    if (!slug) throw fail("audio.invalid_preset_name");
+    const taken = this.#state.userCharacters.some(
+      (entry) => entry.id !== ignoreId && entry.name.toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (taken) throw fail("audio.preset_name_conflict", trimmed);
+    let id = `${USER_PRESET_PREFIX}${slug}`;
+    let suffix = 2;
+    while (id !== ignoreId && this.#state.userCharacters.some((entry) => entry.id === id)) {
+      id = `${USER_PRESET_PREFIX}${slug}-${suffix}`;
+      suffix += 1;
+    }
+    return { name: trimmed, id };
+  }
+
+  #userCharacter(id: string): UserCharacter {
+    if (Object.hasOwn(FACTORY_CHARACTERS, id)) throw fail("audio.character_read_only", id);
+    const entry = this.#state.userCharacters.find((candidate) => candidate.id === id);
+    if (!entry) throw fail("audio.unknown_character", id);
+    return entry;
+  }
+
+  #saveCharacter(name: string): CharacterEntry {
+    const valid = this.#validCharacterName(name);
+    const values = Object.fromEntries(Object.entries(this.#state.values).filter(([id]) => isFxModule(id)));
+    this.#state.userCharacters.push({ id: valid.id, name: valid.name, values });
+    this.#state.character = valid.id;
+    this.#queueSave();
+    this.#emitParams();
+    return { id: valid.id, kind: "user", name: valid.name };
+  }
+
+  #renameCharacter(id: string, name: string): CharacterEntry {
+    const entry = this.#userCharacter(id);
+    const valid = this.#validCharacterName(name, id);
+    entry.name = valid.name;
+    this.#queueSave();
+    this.#emitParams();
+    return { id, kind: "user", name: valid.name };
+  }
+
+  #deleteCharacter(id: string): void {
+    this.#userCharacter(id);
+    this.#state.userCharacters = this.#state.userCharacters.filter((entry) => entry.id !== id);
+    if (this.#state.character === id) this.#state.character = null;
+    this.#queueSave();
+    this.#emitParams();
   }
 
   #setFxEnabled(enabled: boolean): ParamValues {
@@ -888,6 +992,7 @@ export class MockBackend {
       fxEnabled: DEFAULT_FX_ENABLED,
       chainOrder: [...DEFAULT_CHAIN_ORDER],
       userPresets: [],
+      userCharacters: [],
       behavior: { ...DEFAULT_BEHAVIOR },
       shortcuts: { ...DEFAULT_SHORTCUT_BINDINGS },
       uiPrefs: {},
@@ -900,9 +1005,11 @@ export class MockBackend {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return fresh;
       const stored = JSON.parse(raw) as Partial<Persisted>;
+      const userCharacters = normalizeUserCharacters(stored.userCharacters);
       return {
         ...fresh,
         ...stored,
+        userCharacters,
         settings: {
           ...fresh.settings,
           ...stored.settings,
@@ -910,7 +1017,10 @@ export class MockBackend {
           monitor_enabled: false,
         },
         values: { ...fresh.values, ...stored.values },
-        character: normalizeCharacter(stored.character),
+        character: normalizeCharacter(
+          stored.character,
+          userCharacters.map((entry) => entry.id),
+        ),
         fxEnabled: typeof stored.fxEnabled === "boolean" ? stored.fxEnabled : DEFAULT_FX_ENABLED,
         behavior: { ...fresh.behavior, ...stored.behavior },
         shortcuts: normalizeShortcuts(stored.shortcuts),

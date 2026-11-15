@@ -19,10 +19,11 @@ use fs_dsp::gain::{GAIN_MAX_DB, GainProcessor};
 use fs_dsp::gate::{NoiseGate, NoiseGateParams};
 use fs_dsp::limiter::{Limiter, LimiterParams};
 use fs_dsp::loudness::LoudnessReader;
+use fs_dsp::param::FloatParam;
 use fs_dsp::processor::Processor;
 use fs_dsp::saturation::{Character, Saturator};
-use fs_voice_fx::effects::{Bitcrusher, Delay, Radio, RadioParams, Reverb, RingModulator};
-use fs_voice_fx::pitch::PitchFormantShifter;
+use fs_voice_fx::effects::{Bitcrusher, Delay, Radio, RadioParams, Reverb, RingModulator, Vocoder};
+use fs_voice_fx::pitch::{AutoTune, PitchFormantShifter};
 
 use crate::loudness_tap::{LOUDNESS_TAP_ID, LoudnessTap};
 use crate::meters::MeterSources;
@@ -67,6 +68,10 @@ pub const SATURATION: ModuleInfo = module("saturation", 6, true, true);
 /// The de-esser got the next free id: ids are stable and never renumbered, so its chain position
 /// comes from [`MODULES`], not from the id.
 pub const DEESSER: ModuleInfo = module("deesser", 9, true, true);
+/// Auto-tune and the vocoder arrived after the first six FX and got the next free ids; their
+/// chain position comes from [`FX_MODULES`], not from the id.
+pub const FX_AUTOTUNE: ModuleInfo = module("fx_autotune", 20, true, false);
+pub const FX_VOCODER: ModuleInfo = module("fx_vocoder", 21, true, false);
 pub const FX_PITCH: ModuleInfo = module("fx_pitch", 14, true, false);
 pub const FX_RINGMOD: ModuleInfo = module("fx_ringmod", 15, true, false);
 pub const FX_BITCRUSHER: ModuleInfo = module("fx_bitcrusher", 16, true, false);
@@ -77,11 +82,13 @@ pub const LIMITER: ModuleInfo = module("limiter", 7, true, true);
 pub const OUTPUT_GAIN: ModuleInfo = module("output_gain", 8, false, false);
 
 /// Number of fixed voice-FX modules kept directly before [`LIMITER`].
-pub const FX_COUNT: usize = 6;
+pub const FX_COUNT: usize = 8;
 
 /// Fixed voice-FX modules in exact processing order, always placed immediately before [`LIMITER`].
 pub const FX_MODULES: [ModuleInfo; FX_COUNT] = [
+    FX_AUTOTUNE,
     FX_PITCH,
+    FX_VOCODER,
     FX_RINGMOD,
     FX_BITCRUSHER,
     FX_RADIO,
@@ -102,7 +109,7 @@ pub fn is_fx_param(param_id: &str) -> bool {
 /// The modules in default chain order. The mute stage, the loudness tap and the visualiser taps
 /// also sit in the chain (see [`crate::chain_order::slot_ids`]); they are not modules: no
 /// parameters, no switch.
-pub const MODULES: [ModuleInfo; 15] = [
+pub const MODULES: [ModuleInfo; 17] = [
     INPUT_GAIN,
     DENOISE,
     GATE,
@@ -110,7 +117,9 @@ pub const MODULES: [ModuleInfo; 15] = [
     COMPRESSOR,
     DEESSER,
     SATURATION,
+    FX_AUTOTUNE,
     FX_PITCH,
+    FX_VOCODER,
     FX_RINGMOD,
     FX_BITCRUSHER,
     FX_RADIO,
@@ -147,6 +156,23 @@ pub const EQ_KIND_IDS: [&str; 7] = [
 const SATURATION_CHARACTER_IDS: [&str; 2] = ["symmetric", "asymmetric"];
 const SATURATION_CHARACTERS: [Character; 2] = [Character::Symmetric, Character::Asymmetric];
 
+/// Option ids of the auto-tune keys (pitch classes, C = 0), in semitone order.
+pub const AUTOTUNE_KEY_IDS: [&str; 12] = [
+    "c", "c_sharp", "d", "d_sharp", "e", "f", "f_sharp", "g", "g_sharp", "a", "a_sharp", "b",
+];
+
+/// Option ids of the auto-tune scales, indexed by the DSP's `SCALE_*` constants.
+pub const AUTOTUNE_SCALE_IDS: [&str; 5] = [
+    "chromatic",
+    "major",
+    "natural_minor",
+    "pentatonic_major",
+    "pentatonic_minor",
+];
+
+/// Whole steps of the vocoder band count.
+const VOCODER_BANDS_STEP: f32 = 1.0;
+
 /// Everything [`assemble`] produces, index-aligned: `descriptors[i]` describes `targets[i]`.
 pub(crate) struct Assembly {
     /// Processors in chain order.
@@ -177,7 +203,9 @@ pub(crate) fn assemble() -> Assembly {
     let compressor = assembler.compressor();
     let deesser = assembler.deesser();
     assembler.saturation();
+    assembler.fx_autotune();
     assembler.fx_pitch();
+    assembler.fx_vocoder();
     assembler.fx_ringmod();
     assembler.fx_bitcrusher();
     let radio = assembler.fx_radio();
@@ -426,6 +454,49 @@ impl Assembler {
         params
     }
 
+    fn fx_autotune(&mut self) {
+        self.begin(&FX_AUTOTUNE);
+        let processor = AutoTune::new();
+        let params = processor.params();
+        self.index_choice("key", &AUTOTUNE_KEY_IDS, &params.key);
+        self.index_choice("scale", &AUTOTUNE_SCALE_IDS, &params.scale);
+        self.table
+            .float("speed_ms", ParamUnit::Ms, &params.speed_ms);
+        self.table
+            .float("amount", ParamUnit::Percent, &params.amount);
+        self.push(processor);
+    }
+
+    fn fx_vocoder(&mut self) {
+        self.begin(&FX_VOCODER);
+        let processor = Vocoder::new();
+        let params = processor.params();
+        self.table.float_stepped(
+            "bands",
+            ParamUnit::Unitless,
+            &params.bands,
+            VOCODER_BANDS_STEP,
+        );
+        self.table
+            .float("carrier_hz", ParamUnit::Hz, &params.carrier_hz);
+        self.table.float("noise", ParamUnit::Percent, &params.noise);
+        self.table
+            .float("release_ms", ParamUnit::Ms, &params.release_ms);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    /// A choice whose option `i` is the integer `i` of a [`FloatParam`] that counts from zero.
+    fn index_choice(&mut self, name: &str, options: &'static [&'static str], param: &FloatParam) {
+        let (read, write) = (param.clone(), param.clone());
+        self.table.choice(
+            name,
+            options,
+            move || read.get().round().max(0.0) as usize,
+            move |option| write.set(option as f32),
+        );
+    }
+
     fn fx_pitch(&mut self) {
         self.begin(&FX_PITCH);
         let processor = PitchFormantShifter::new();
@@ -618,7 +689,7 @@ mod tests {
         assert_eq!(OUTPUT_TAP_ID, ProcessorId(12));
         assert_eq!(MUTE_STAGE_ID, ProcessorId(13));
         let fx_ids: Vec<u32> = FX_MODULES.iter().map(|info| info.processor_id.0).collect();
-        assert_eq!(fx_ids, [14, 15, 16, 17, 18, 19]);
+        assert_eq!(fx_ids, [20, 14, 21, 15, 16, 17, 18, 19]);
         assert!(
             FX_MODULES
                 .iter()
@@ -663,6 +734,41 @@ mod tests {
         assert_eq!(SATURATION_CHARACTER_IDS.len(), SATURATION_CHARACTERS.len());
         for (id, character) in SATURATION_CHARACTER_IDS.iter().zip(SATURATION_CHARACTERS) {
             assert_eq!(*id, to_snake_case(&format!("{character:?}")));
+        }
+    }
+
+    #[test]
+    fn autotune_choices_follow_the_dsp_scales_and_keys() {
+        use fs_voice_fx::pitch::autotune::{SCALE_MAX, SCALE_PENTATONIC_MINOR};
+        assert_eq!(AUTOTUNE_SCALE_IDS.len(), usize::from(SCALE_MAX) + 1);
+        assert_eq!(
+            AUTOTUNE_SCALE_IDS[usize::from(SCALE_PENTATONIC_MINOR)],
+            "pentatonic_minor"
+        );
+        let params = AutoTune::new().params();
+        assert_eq!(AUTOTUNE_KEY_IDS.len() as f32, params.key.max() + 1.0);
+    }
+
+    #[test]
+    fn the_fx_block_is_autotune_first_and_the_new_modules_start_disabled() {
+        let order: Vec<&str> = FX_MODULES.iter().map(|info| info.id).collect();
+        assert_eq!(
+            order,
+            [
+                "fx_autotune",
+                "fx_pitch",
+                "fx_vocoder",
+                "fx_ringmod",
+                "fx_bitcrusher",
+                "fx_radio",
+                "fx_delay",
+                "fx_reverb"
+            ]
+        );
+        let assembly = assemble();
+        for id in ["fx_autotune.enabled", "fx_vocoder.enabled"] {
+            let descriptor = assembly.descriptors.iter().find(|d| d.id == id).unwrap();
+            assert_eq!(descriptor.default, ParamValue::Bool(false), "{id}");
         }
     }
 

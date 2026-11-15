@@ -1,15 +1,20 @@
 //! Factory voice-character presets, an independent preset domain that controls only `fx_*`
 //! parameters without touching the user's voice chain or input gain.
 
+use serde::Serialize;
+
 use crate::error::ServiceError;
 use crate::modules::is_fx_param;
 use crate::params::ParamValue;
+use crate::presets::PresetKind;
 use crate::registry::{ParamMap, registry};
 
 #[derive(Clone, Copy)]
 enum Val {
     Float(f32),
     Bool(bool),
+    /// The id of one of a choice parameter's options.
+    Choice(&'static str),
 }
 
 impl From<Val> for ParamValue {
@@ -17,6 +22,7 @@ impl From<Val> for ParamValue {
         match value {
             Val::Float(v) => Self::Float(v),
             Val::Bool(v) => Self::Bool(v),
+            Val::Choice(id) => Self::Choice(id.to_owned()),
         }
     }
 }
@@ -27,7 +33,7 @@ struct CharacterPreset {
 }
 
 /// Exact character ids in UI display order.
-pub const CHARACTER_IDS: [&str; 11] = [
+pub const CHARACTER_IDS: [&str; 13] = [
     "none",
     "chipmunk",
     "giant",
@@ -39,9 +45,11 @@ pub const CHARACTER_IDS: [&str; 11] = [
     "elder",
     "radio",
     "megaphone",
+    "synth",
+    "tuned",
 ];
 
-const CHARACTERS: [CharacterPreset; 11] = [
+const CHARACTERS: [CharacterPreset; 13] = [
     CharacterPreset {
         id: "none",
         overrides: &[],
@@ -209,7 +217,57 @@ const CHARACTERS: [CharacterPreset; 11] = [
             ("fx_reverb.mix", Val::Float(0.2)),
         ],
     },
+    CharacterPreset {
+        id: "synth",
+        overrides: &[
+            ("fx_vocoder.enabled", Val::Bool(true)),
+            ("fx_vocoder.bands", Val::Float(24.0)),
+            ("fx_vocoder.carrier_hz", Val::Float(130.0)),
+            ("fx_vocoder.noise", Val::Float(0.25)),
+            ("fx_vocoder.release_ms", Val::Float(25.0)),
+            ("fx_vocoder.mix", Val::Float(1.0)),
+            ("fx_reverb.enabled", Val::Bool(true)),
+            ("fx_reverb.size", Val::Float(0.35)),
+            ("fx_reverb.decay_time_s", Val::Float(0.8)),
+            ("fx_reverb.damping", Val::Float(0.5)),
+            ("fx_reverb.pre_delay_ms", Val::Float(10.0)),
+            ("fx_reverb.mix", Val::Float(0.12)),
+        ],
+    },
+    CharacterPreset {
+        id: "tuned",
+        overrides: &[
+            ("fx_autotune.enabled", Val::Bool(true)),
+            ("fx_autotune.key", Val::Choice("c")),
+            ("fx_autotune.scale", Val::Choice("major")),
+            ("fx_autotune.speed_ms", Val::Float(0.0)),
+            ("fx_autotune.amount", Val::Float(1.0)),
+        ],
+    },
 ];
+
+/// A character in the list the UI shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CharacterEntry {
+    /// A factory id (`robot`) or a user id (`user:my-voice`).
+    pub id: String,
+    pub kind: PresetKind,
+    /// The display name of a user character; `None` for factory ones, whose names the UI
+    /// localises from the id.
+    pub name: Option<String>,
+}
+
+/// The factory characters as list entries, in display order.
+pub fn factory_entries() -> Vec<CharacterEntry> {
+    CHARACTER_IDS
+        .iter()
+        .map(|id| CharacterEntry {
+            id: (*id).to_owned(),
+            kind: PresetKind::Factory,
+            name: None,
+        })
+        .collect()
+}
 
 /// Factory character ids in UI display order.
 pub fn list_characters() -> &'static [&'static str] {
@@ -229,13 +287,7 @@ pub fn resolve(id: &str, current: &ParamMap) -> Result<ParamMap, ServiceError> {
         .iter()
         .find(|candidate| candidate.id == id)
         .ok_or_else(|| ServiceError::UnknownCharacter(id.to_owned()))?;
-    let mut resolved = registry().sanitize(current);
-    let defaults = registry().defaults();
-    for (param_id, default_value) in defaults {
-        if is_fx_param(&param_id) {
-            resolved.insert(param_id, default_value);
-        }
-    }
+    let mut resolved = reset_fx(current);
     for &(param_id, value) in character.overrides {
         let (_, coerced) = registry().validate(param_id, &ParamValue::from(value))?;
         resolved.insert(param_id.to_owned(), coerced);
@@ -243,12 +295,36 @@ pub fn resolve(id: &str, current: &ParamMap) -> Result<ParamMap, ServiceError> {
     Ok(resolved)
 }
 
+/// Like [`resolve`] for a user character: its stored `fx_*` values replace the current ones, and
+/// any `fx_*` parameter it does not mention takes its default. Other entries are ignored.
+pub fn resolve_user(values: &ParamMap, current: &ParamMap) -> ParamMap {
+    let mut resolved = reset_fx(current);
+    let clean = registry().sanitize(values);
+    for (param_id, value) in clean {
+        if is_fx_param(&param_id) && values.contains_key(&param_id) {
+            resolved.insert(param_id, value);
+        }
+    }
+    resolved
+}
+
+/// `current` sanitised, with every `fx_*` parameter at its default.
+fn reset_fx(current: &ParamMap) -> ParamMap {
+    let mut resolved = registry().sanitize(current);
+    for (param_id, default_value) in registry().defaults() {
+        if is_fx_param(&param_id) {
+            resolved.insert(param_id, default_value);
+        }
+    }
+    resolved
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::modules::FX_MODULES;
 
-    fn fx_module_ids() -> [&'static str; 6] {
+    fn fx_module_ids() -> [&'static str; 8] {
         FX_MODULES.map(|module| module.id)
     }
 
@@ -268,6 +344,8 @@ mod tests {
                 "elder",
                 "radio",
                 "megaphone",
+                "synth",
+                "tuned",
             ]
         );
         assert_eq!(
@@ -291,6 +369,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn new_characters_use_the_new_modules_and_none_clears_them() {
+        let tuned = resolve("tuned", &registry().defaults()).unwrap();
+        assert_eq!(tuned["fx_autotune.enabled"], ParamValue::Bool(true));
+        assert_eq!(tuned["fx_autotune.key"], ParamValue::Choice("c".to_owned()));
+        assert_eq!(tuned["fx_autotune.speed_ms"], ParamValue::Float(0.0));
+        assert_eq!(tuned["fx_vocoder.enabled"], ParamValue::Bool(false));
+        let synth = resolve("synth", &tuned).unwrap();
+        assert_eq!(synth["fx_vocoder.enabled"], ParamValue::Bool(true));
+        assert_eq!(synth["fx_autotune.enabled"], ParamValue::Bool(false));
+        let cleared = resolve("none", &synth).unwrap();
+        assert_eq!(cleared["fx_vocoder.enabled"], ParamValue::Bool(false));
+        assert_eq!(
+            cleared["fx_vocoder.carrier_hz"],
+            registry().defaults()["fx_vocoder.carrier_hz"]
+        );
     }
 
     #[test]

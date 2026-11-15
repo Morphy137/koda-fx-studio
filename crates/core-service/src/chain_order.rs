@@ -236,6 +236,12 @@ mod tests {
     }
 
     #[test]
+    fn the_chain_has_room_for_every_slot() {
+        let slots = slot_ids(&ChainOrder::default());
+        assert!(slots.len() <= fs_dsp::chain::MAX_CHAIN_SLOTS);
+    }
+
+    #[test]
     fn fx_block_always_sits_directly_before_limiter_for_every_chain_order() {
         let fx_ids: Vec<ProcessorId> = FX_MODULES
             .iter()
@@ -264,6 +270,8 @@ mod tests {
                 &slots[limiter_slot - FX_COUNT..limiter_slot],
                 fx_ids.as_slice()
             );
+            let ids: Vec<u32> = fx_ids.iter().map(|id| id.0).collect();
+            assert_eq!(ids, [20, 14, 21, 15, 16, 17, 18, 19]);
         }
     }
 }

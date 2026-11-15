@@ -4,9 +4,11 @@
 //! [`PendingSave`]) and always atomically.
 
 pub(crate) mod atomic_file;
+pub mod character_file;
 pub mod preset_file;
 pub mod settings_file;
 pub(crate) mod timestamp;
+pub mod user_characters;
 pub mod user_presets;
 
 use std::path::{Path, PathBuf};
@@ -24,6 +26,8 @@ use settings_file::{CURRENT_SCHEMA_VERSION, ParseError, SettingsFile};
 pub const SETTINGS_FILE_NAME: &str = "settings.json";
 /// Name of the directory of user presets inside the data directory.
 pub const PRESETS_DIR_NAME: &str = "presets";
+/// Name of the directory of user characters inside the data directory.
+pub const CHARACTERS_DIR_NAME: &str = "characters";
 /// Largest settings file that is read; anything bigger is treated as corrupt.
 pub const MAX_SETTINGS_FILE_BYTES: u64 = 4 * 1024 * 1024;
 

@@ -4,6 +4,7 @@ export { app, type AppPhase } from "./app.svelte";
 export { engine, EXCLUSIVE_MODE, SILENCE_FLOOR_DB, type DeviceField, type LoggedEvent } from "./engine.svelte";
 export { chain, INPUT_GAIN_PARAM_ID, OUTPUT_GAIN_PARAM_ID } from "./chain.svelte";
 export { presets } from "./presets.svelte";
+export { characters } from "./characters.svelte";
 export { visual, type VisualListener } from "./visual.svelte";
 export { notices } from "./notices.svelte";
 export { preferences } from "./prefs.svelte";
