@@ -94,6 +94,27 @@ export function acceleratorFromKeyEvent(event: KeyboardEvent): string | null {
   return parts.join("+");
 }
 
+/** What a keydown means while a shortcut is being recorded. */
+export type CaptureOutcome =
+  | { kind: "cancel"; /** True when the browser's default (moving focus) must still happen. */ passThrough: boolean }
+  | { kind: "unbind" }
+  | { kind: "commit"; accelerator: string }
+  | { kind: "wait" };
+
+/**
+ * Interprets one keydown of a recording. Escape always cancels, even with modifiers held (so
+ * Ctrl+Esc or Shift+Esc are never bound); Tab and Shift+Tab cancel and leave focus movement to
+ * the browser instead of trapping it; Backspace/Delete alone unbinds; a modifier-only press waits.
+ */
+export function interpretCaptureKey(event: KeyboardEvent): CaptureOutcome {
+  if (event.key === "Escape") return { kind: "cancel", passThrough: false };
+  if (event.key === "Tab") return { kind: "cancel", passThrough: true };
+  const hasModifiers = event.ctrlKey || event.altKey || event.shiftKey || event.metaKey;
+  if (!hasModifiers && (event.key === "Backspace" || event.key === "Delete")) return { kind: "unbind" };
+  const accelerator = acceleratorFromKeyEvent(event);
+  return accelerator ? { kind: "commit", accelerator } : { kind: "wait" };
+}
+
 /** Splits a binding string such as "Ctrl+Shift+F10" into display tokens. */
 export function splitShortcutTokens(binding: string | null): string[] {
   if (!binding) return [];
