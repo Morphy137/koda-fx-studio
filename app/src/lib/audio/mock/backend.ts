@@ -91,6 +91,12 @@ interface UserCharacter {
   values: Record<string, ParamValue>;
 }
 
+/** A built-in voice the user saved over; the name stays null until it is renamed. */
+interface FactoryOverride {
+  name: string | null;
+  values: Record<string, ParamValue>;
+}
+
 interface Persisted {
   settings: AudioSettings;
   values: Record<string, ParamValue>;
@@ -100,6 +106,8 @@ interface Persisted {
   chainOrder: string[];
   userPresets: UserPreset[];
   userCharacters: UserCharacter[];
+  factoryOverrides: Record<string, FactoryOverride>;
+  hiddenCharacters: string[];
   behavior: BehaviorSettings;
   shortcuts: ShortcutBindings;
   uiPrefs: Record<string, unknown>;
@@ -181,8 +189,7 @@ function validateShortcuts(raw: unknown): ShortcutBindings {
 
 function normalizeCharacter(value: unknown, userIds: readonly string[]): string | null {
   if (value === undefined) return DEFAULT_CHARACTER_ID;
-  if (value === null) return null;
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string") return DEFAULT_CHARACTER_ID;
   if (Object.hasOwn(FACTORY_CHARACTERS, value)) return value;
   // An active user character whose data is gone falls back to "none", like the real backend.
   return userIds.includes(value) ? value : DEFAULT_CHARACTER_ID;
@@ -199,6 +206,24 @@ function normalizeUserCharacters(value: unknown): UserCharacter[] {
       typeof entry.name === "string" &&
       typeof entry.values === "object" &&
       entry.values !== null,
+  );
+}
+
+function normalizeFactoryOverrides(value: unknown): Record<string, FactoryOverride> {
+  if (typeof value !== "object" || value === null) return {};
+  const result: Record<string, FactoryOverride> = {};
+  for (const [id, entry] of Object.entries(value)) {
+    if (id === DEFAULT_CHARACTER_ID || !Object.hasOwn(FACTORY_CHARACTERS, id)) continue;
+    if (typeof entry !== "object" || entry === null || typeof entry.values !== "object" || entry.values === null) continue;
+    result[id] = { name: typeof entry.name === "string" ? entry.name : null, values: entry.values };
+  }
+  return result;
+}
+
+function normalizeHiddenCharacters(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (id): id is string => typeof id === "string" && id !== DEFAULT_CHARACTER_ID && Object.hasOwn(FACTORY_CHARACTERS, id),
   );
 }
 
@@ -255,6 +280,7 @@ export class MockBackend {
   constructor() {
     this.#running = this.#state.behavior.start_engine_on_launch;
     this.#engineState = this.#running ? "running" : "stopped";
+    this.#restoreActiveCharacterValues();
     this.#tick();
     this.#scheduleHardwareMute();
     this.#installDevTools();
@@ -315,25 +341,21 @@ export class MockBackend {
         const previous = this.#state.values[id];
         const stored = this.#setValue(id, args.value as ParamValue);
         if (stored !== previous) {
-          if (isFxModule(id)) this.#state.character = null;
-          else this.#state.preset = null;
+          if (!isFxModule(id)) this.#state.preset = null;
         }
         this.#queueSave();
         return stored;
       },
       audio_set_params: (args) => {
         const changes = args.changes as Record<string, ParamValue>;
-        let touchedFx = false;
         let touchedVoice = false;
         Object.entries(changes).forEach(([id, value]) => {
           const previous = this.#state.values[id];
           const stored = this.#setValue(id, value);
           if (stored !== previous) {
-            if (isFxModule(id)) touchedFx = true;
-            else touchedVoice = true;
+            if (!isFxModule(id)) touchedVoice = true;
           }
         });
-        if (touchedFx) this.#state.character = null;
         if (touchedVoice) this.#state.preset = null;
         this.#queueSave();
         return this.#paramValues();
@@ -362,8 +384,10 @@ export class MockBackend {
 
       audio_list_characters: () => this.#characterEntries(),
       audio_character_save: (args) => this.#saveCharacter(String(args.name)),
+      audio_character_save_active: () => this.#saveActiveCharacter(),
       audio_character_rename: (args) => this.#renameCharacter(String(args.id), String(args.name)),
       audio_character_delete: (args) => this.#deleteCharacter(String(args.id)),
+      audio_characters_restore_factory: () => this.#restoreFactoryCharacters(),
       audio_apply_character: (args) => this.#applyCharacter(String(args.id)),
       audio_next_character: () => this.#cycleCharacter(1),
       audio_prev_character: () => this.#cycleCharacter(-1),
@@ -669,6 +693,7 @@ export class MockBackend {
       values: { ...this.#state.values },
       preset: this.#state.preset,
       character: this.#state.character,
+      character_modified: this.#characterModified(),
       fx_enabled: this.#state.fxEnabled,
       chain_order: [...this.#state.chainOrder],
     };
@@ -849,20 +874,59 @@ export class MockBackend {
 
   /* -------------------------------- characters, shortcuts -------------------------------- */
 
+  #isHidden(id: string): boolean {
+    return id !== DEFAULT_CHARACTER_ID && this.#state.hiddenCharacters.includes(id);
+  }
+
+  /** The fx values a character has saved: the user file, the override or the factory set. */
   #characterValues(id: string): Record<string, ParamValue> {
-    if (Object.hasOwn(FACTORY_CHARACTERS, id)) return FACTORY_CHARACTERS[id];
+    if (Object.hasOwn(FACTORY_CHARACTERS, id)) {
+      if (this.#isHidden(id)) throw fail("audio.unknown_character", id);
+      return this.#state.factoryOverrides[id]?.values ?? FACTORY_CHARACTERS[id];
+    }
     const user = this.#state.userCharacters.find((entry) => entry.id === id);
     if (!user) throw fail("audio.unknown_character", id);
     return user.values;
   }
 
-  #applyCharacter(id: string): ParamValues {
-    const overrides = this.#characterValues(id);
+  /** Every fx parameter at the value the character has saved (unmentioned ones at their default). */
+  #savedFx(id: string): Record<string, ParamValue> {
+    const saved = this.#characterValues(id);
+    const result: Record<string, ParamValue> = {};
     for (const descriptor of this.#descriptors) {
-      if (isFxModule(descriptor.module)) this.#state.values[descriptor.id] = descriptor.default;
+      if (isFxModule(descriptor.module)) result[descriptor.id] = saved[descriptor.id] ?? descriptor.default;
     }
-    Object.entries(overrides).forEach(([paramId, value]) => {
-      if (isFxModule(paramId)) this.#setValue(paramId, value);
+    return result;
+  }
+
+  #currentFx(): Record<string, ParamValue> {
+    return Object.fromEntries(Object.entries(this.#state.values).filter(([id]) => isFxModule(id)));
+  }
+
+  #characterModified(): boolean {
+    const id = this.#state.character ?? DEFAULT_CHARACTER_ID;
+    let saved: Record<string, ParamValue>;
+    try {
+      saved = this.#savedFx(id);
+    } catch {
+      return false;
+    }
+    return Object.entries(saved).some(([paramId, value]) => this.#state.values[paramId] !== value);
+  }
+
+  /** Unsaved edits never survive a restart: the active voice loads with its saved values. */
+  #restoreActiveCharacterValues(): void {
+    try {
+      this.#applyCharacter(this.#state.character ?? DEFAULT_CHARACTER_ID);
+    } catch {
+      this.#applyCharacter(DEFAULT_CHARACTER_ID);
+    }
+  }
+
+  #applyCharacter(id: string): ParamValues {
+    const saved = this.#savedFx(id);
+    Object.entries(saved).forEach(([paramId, value]) => {
+      this.#setValue(paramId, value);
     });
     this.#state.character = id;
     this.#queueSave();
@@ -870,10 +934,13 @@ export class MockBackend {
   }
 
   #characterEntries(): CharacterEntry[] {
-    const factory = CHARACTER_IDS.map((id): CharacterEntry => ({ id, kind: "factory", name: null }));
+    const factory = CHARACTER_IDS.filter((id) => !this.#isHidden(id)).map((id): CharacterEntry => {
+      const override = this.#state.factoryOverrides[id];
+      return { id, kind: "factory", name: override?.name ?? null, overridden: override !== undefined };
+    });
     const user = [...this.#state.userCharacters]
       .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-      .map((entry): CharacterEntry => ({ id: entry.id, kind: "user", name: entry.name }));
+      .map((entry): CharacterEntry => ({ id: entry.id, kind: "user", name: entry.name, overridden: false }));
     return [...factory, ...user];
   }
 
@@ -903,8 +970,16 @@ export class MockBackend {
     return { name: trimmed, id };
   }
 
+  /** Accepts any known character but the clean voice. */
+  #editableCharacter(id: string): void {
+    if (id === DEFAULT_CHARACTER_ID) throw fail("audio.character_read_only", id);
+    if (Object.hasOwn(FACTORY_CHARACTERS, id)) return;
+    if (!this.#state.userCharacters.some((candidate) => candidate.id === id)) {
+      throw fail("audio.unknown_character", id);
+    }
+  }
+
   #userCharacter(id: string): UserCharacter {
-    if (Object.hasOwn(FACTORY_CHARACTERS, id)) throw fail("audio.character_read_only", id);
     const entry = this.#state.userCharacters.find((candidate) => candidate.id === id);
     if (!entry) throw fail("audio.unknown_character", id);
     return entry;
@@ -912,29 +987,68 @@ export class MockBackend {
 
   #saveCharacter(name: string): CharacterEntry {
     const valid = this.#validCharacterName(name);
-    const values = Object.fromEntries(Object.entries(this.#state.values).filter(([id]) => isFxModule(id)));
-    this.#state.userCharacters.push({ id: valid.id, name: valid.name, values });
+    this.#state.userCharacters.push({ id: valid.id, name: valid.name, values: this.#currentFx() });
     this.#state.character = valid.id;
     this.#queueSave();
     this.#emitParams();
-    return { id: valid.id, kind: "user", name: valid.name };
+    return { id: valid.id, kind: "user", name: valid.name, overridden: false };
+  }
+
+  #saveActiveCharacter(): ParamValues {
+    const id = this.#state.character ?? DEFAULT_CHARACTER_ID;
+    this.#editableCharacter(id);
+    if (Object.hasOwn(FACTORY_CHARACTERS, id)) {
+      this.#state.factoryOverrides[id] = {
+        name: this.#state.factoryOverrides[id]?.name ?? null,
+        values: this.#currentFx(),
+      };
+    } else {
+      this.#userCharacter(id).values = this.#currentFx();
+    }
+    this.#queueSave();
+    this.#emitParams();
+    return this.#paramValues();
   }
 
   #renameCharacter(id: string, name: string): CharacterEntry {
+    this.#editableCharacter(id);
+    if (Object.hasOwn(FACTORY_CHARACTERS, id)) {
+      const valid = this.#validCharacterName(name);
+      this.#state.factoryOverrides[id] = { name: valid.name, values: this.#savedFx(id) };
+      this.#queueSave();
+      this.#emitParams();
+      return { id, kind: "factory", name: valid.name, overridden: true };
+    }
     const entry = this.#userCharacter(id);
     const valid = this.#validCharacterName(name, id);
     entry.name = valid.name;
     this.#queueSave();
     this.#emitParams();
-    return { id, kind: "user", name: valid.name };
+    return { id, kind: "user", name: valid.name, overridden: false };
   }
 
-  #deleteCharacter(id: string): void {
-    this.#userCharacter(id);
-    this.#state.userCharacters = this.#state.userCharacters.filter((entry) => entry.id !== id);
-    if (this.#state.character === id) this.#state.character = null;
+  #deleteCharacter(id: string): ParamValues {
+    this.#editableCharacter(id);
+    if (Object.hasOwn(FACTORY_CHARACTERS, id)) {
+      delete this.#state.factoryOverrides[id];
+      if (!this.#state.hiddenCharacters.includes(id)) this.#state.hiddenCharacters.push(id);
+    } else {
+      this.#state.userCharacters = this.#state.userCharacters.filter((entry) => entry.id !== id);
+    }
+    if (this.#state.character === id) this.#applyCharacter(DEFAULT_CHARACTER_ID);
     this.#queueSave();
     this.#emitParams();
+    return this.#paramValues();
+  }
+
+  #restoreFactoryCharacters(): ParamValues {
+    this.#state.factoryOverrides = {};
+    this.#state.hiddenCharacters = [];
+    const active = this.#state.character;
+    if (active !== null && Object.hasOwn(FACTORY_CHARACTERS, active)) this.#applyCharacter(active);
+    this.#queueSave();
+    this.#emitParams();
+    return this.#paramValues();
   }
 
   #setFxEnabled(enabled: boolean): ParamValues {
@@ -1003,6 +1117,8 @@ export class MockBackend {
       chainOrder: [...DEFAULT_CHAIN_ORDER],
       userPresets: [],
       userCharacters: [],
+      factoryOverrides: {},
+      hiddenCharacters: [],
       behavior: { ...DEFAULT_BEHAVIOR },
       shortcuts: { ...DEFAULT_SHORTCUT_BINDINGS },
       uiPrefs: {},
@@ -1020,6 +1136,8 @@ export class MockBackend {
         ...fresh,
         ...stored,
         userCharacters,
+        factoryOverrides: normalizeFactoryOverrides(stored.factoryOverrides),
+        hiddenCharacters: normalizeHiddenCharacters(stored.hiddenCharacters),
         settings: {
           ...fresh.settings,
           ...stored.settings,

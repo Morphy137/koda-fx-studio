@@ -18,6 +18,8 @@ export const FACTORY_PRESET_IDS = ["natural", "podcast", "radio", "gaming", "war
 export const DEFAULT_PRESET_ID = "natural";
 export const CHARACTER_IDS = [
   "none",
+  "high",
+  "deep",
   "chipmunk",
   "giant",
   "demon",
@@ -350,6 +352,16 @@ export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
 /** The `fx_*` values each voice character sets on top of the reset FX defaults. */
 export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
   none: {},
+  high: {
+    "fx_pitch.enabled": true,
+    "fx_pitch.pitch_semitones": 3.0,
+    "fx_pitch.formant_semitones": 2.0,
+  },
+  deep: {
+    "fx_pitch.enabled": true,
+    "fx_pitch.pitch_semitones": -3.0,
+    "fx_pitch.formant_semitones": -2.0,
+  },
   chipmunk: {
     "fx_pitch.enabled": true,
     "fx_pitch.pitch_semitones": 7.0,
@@ -381,7 +393,7 @@ export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
     "fx_delay.mix": 0.18,
     "fx_reverb.enabled": true,
     "fx_reverb.size": 0.85,
-    "fx_reverb.decay_time_s": 2.6,
+    "fx_reverb.decay_time_s": 2.0,
     "fx_reverb.damping": 0.7,
     "fx_reverb.pre_delay_ms": 20.0,
     "fx_reverb.mix": 0.35,
@@ -412,7 +424,7 @@ export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
     "fx_delay.mix": 0.28,
     "fx_reverb.enabled": true,
     "fx_reverb.size": 0.92,
-    "fx_reverb.decay_time_s": 4.2,
+    "fx_reverb.decay_time_s": 3.0,
     "fx_reverb.damping": 0.45,
     "fx_reverb.pre_delay_ms": 55.0,
     "fx_reverb.mix": 0.55,
@@ -458,7 +470,7 @@ export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
     "fx_radio.low_cut_hz": 380.0,
     "fx_radio.high_cut_hz": 2900.0,
     "fx_radio.drive_db": 12.0,
-    "fx_radio.noise_level": 0.14,
+    "fx_radio.noise_level": 0.0,
     "fx_radio.beep_level": 0.55,
     "fx_radio.mix": 1.0,
   },
@@ -467,7 +479,7 @@ export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
     "fx_radio.low_cut_hz": 520.0,
     "fx_radio.high_cut_hz": 3600.0,
     "fx_radio.drive_db": 18.0,
-    "fx_radio.noise_level": 0.05,
+    "fx_radio.noise_level": 0.0,
     "fx_radio.beep_level": 0.0,
     "fx_radio.mix": 1.0,
     "fx_delay.enabled": true,
@@ -487,7 +499,7 @@ export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
     "fx_vocoder.enabled": true,
     "fx_vocoder.bands": 24.0,
     "fx_vocoder.carrier_hz": 130.0,
-    "fx_vocoder.noise": 0.25,
+    "fx_vocoder.noise": 0.1,
     "fx_vocoder.release_ms": 25.0,
     "fx_vocoder.mix": 1.0,
     "fx_reverb.enabled": true,
