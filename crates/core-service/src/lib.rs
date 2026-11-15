@@ -19,6 +19,7 @@ mod settings;
 mod shortcuts;
 mod snapshot;
 pub mod soundboard;
+mod soundboard_audio;
 pub mod storage;
 mod ui_prefs;
 mod visual;
@@ -31,6 +32,7 @@ pub use chain::{ChainHandles, build_default_chain};
 pub use chain_order::{ChainOrder, REORDERABLE_MODULES};
 pub use characters::{CharacterEntry, list_characters};
 pub use error::ServiceError;
+pub use fs_audio_engine::PostChainConfig;
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
 pub use modules::{
     FX_COUNT, FX_MODULES, INPUT_GAIN_ID, INPUT_GAIN_PARAM_ID, MODULES, ModuleInfo, eq_param_id,
