@@ -5,12 +5,19 @@
   import { t } from "$lib/i18n/index.svelte";
   import { Button, Icon } from "$lib/ui";
 
+  interface Props {
+    /** Replaces the default text, for screens whose controls behave differently while stopped. */
+    message?: string;
+  }
+
   const ICON_SIZE = 20;
+
+  let { message }: Props = $props();
 </script>
 
 <div class="hint" role="status">
   <Icon name="power" size={ICON_SIZE} />
-  <p>{t("voice.stopped.hint")}</p>
+  <p>{message ?? t("voice.stopped.hint")}</p>
   <Button size="sm" hue="green" icon="play" loading={engine.busy} onclick={() => void engine.start()}>
     {t("common.start")}
   </Button>
