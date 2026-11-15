@@ -7,7 +7,7 @@
 //! travel back through a second queue and are dropped by the controller, so the
 //! audio thread never allocates or frees.
 
-use crate::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
+use crate::processor::{AudioBuffer, ProcessSpec, Processor};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -54,14 +54,12 @@ pub enum ChainError {
 }
 
 type BoxedProcessor = Box<dyn Processor>;
-type GarbageItem = (BoxedProcessor, DryDelay);
 
 enum Command {
     Insert {
         id: ProcessorId,
         index: usize,
         processor: BoxedProcessor,
-        dry_delay: DryDelay,
     },
     Remove(ProcessorId),
     Move {
@@ -75,154 +73,47 @@ enum Command {
     ResetAll,
 }
 
-/// Per-slot delay ring buffer that aligns the dry path with a latency-reporting
-/// processor during bypass crossfades.
-struct DryDelay {
-    channels: [Vec<f32>; MAX_CHANNELS],
-    delay_frames: usize,
-    position: usize,
-}
-
-impl DryDelay {
-    /// Pre-allocates storage for `channel_count` channels of `delay_frames` frames.
-    /// Allocates nothing when `delay_frames == 0`. Call off the audio thread.
-    fn new(channel_count: usize, delay_frames: usize) -> Self {
-        let active_channels = if delay_frames == 0 {
-            0
-        } else {
-            channel_count.min(MAX_CHANNELS)
-        };
-        let channels = std::array::from_fn(|channel| {
-            if channel < active_channels {
-                vec![0.0; delay_frames]
-            } else {
-                Vec::new()
-            }
-        });
-        Self {
-            channels,
-            delay_frames,
-            position: 0,
-        }
-    }
-
-    /// Re-allocates the delay line for a new stream spec. Call off the audio thread.
-    fn prepare(&mut self, channel_count: usize, delay_frames: usize) {
-        *self = Self::new(channel_count, delay_frames);
-    }
-
-    fn is_empty(&self) -> bool {
-        self.delay_frames == 0
-    }
-
-    /// Zeroes stored samples without allocating or freeing. Real-time safe.
-    fn reset(&mut self) {
-        for channel in &mut self.channels {
-            channel.fill(0.0);
-        }
-        self.position = 0;
-    }
-
-    /// Keeps the delay line fed with input samples while the slot is active.
-    fn feed(&mut self, buffer: &AudioBuffer) {
-        self.advance(buffer, None);
-    }
-
-    /// Pushes `buffer` into the delay ring and writes the delayed dry samples into `scratch`.
-    fn delay_into(&mut self, buffer: &AudioBuffer, scratch: &mut AudioBuffer) {
-        self.advance(buffer, Some(scratch));
-    }
-
-    fn advance(&mut self, buffer: &AudioBuffer, mut scratch: Option<&mut AudioBuffer>) {
-        if self.delay_frames == 0 || buffer.frames() == 0 {
-            if let Some(scratch) = scratch {
-                copy_dry_channels(buffer, scratch);
-            }
-            return;
-        }
-        let channel_count = buffer.channel_count().min(MAX_CHANNELS);
-        let mut next_position = self.position;
-        for channel in 0..channel_count {
-            let source = buffer.channel(channel);
-            let line = &mut self.channels[channel];
-            let dest = scratch.as_deref_mut().map(|buf| buf.channel_mut(channel));
-            if line.is_empty() {
-                if let Some(dest) = dest {
-                    dest.copy_from_slice(source);
-                }
-                continue;
-            }
-            next_position = step_delay_channel(line, self.position, source, dest);
-        }
-        self.position = next_position;
-    }
-}
-
-#[inline]
-fn next_ring_index(position: usize, len: usize) -> usize {
-    let next = position + 1;
-    if next >= len { 0 } else { next }
-}
-
-/// Advances a single channel delay line by `source.len()` frames, optionally writing the
-/// outgoing delayed samples into `destination`. Returns the new ring position.
-fn step_delay_channel(
-    line: &mut [f32],
-    start_position: usize,
-    source: &[f32],
-    destination: Option<&mut [f32]>,
-) -> usize {
-    let len = line.len();
-    let mut pos = start_position;
-    match destination {
-        Some(dest) => {
-            for (out, &sample) in dest.iter_mut().zip(source) {
-                if let Some(slot) = line.get_mut(pos) {
-                    *out = *slot;
-                    *slot = sample;
-                }
-                pos = next_ring_index(pos, len);
-            }
-        }
-        None => {
-            for &sample in source {
-                if let Some(slot) = line.get_mut(pos) {
-                    *slot = sample;
-                }
-                pos = next_ring_index(pos, len);
-            }
-        }
-    }
-    pos
-}
-
 struct Slot {
     id: ProcessorId,
     processor: BoxedProcessor,
-    dry_delay: DryDelay,
     bypassed: bool,
     /// 1.0 = fully processed, 0.0 = fully dry.
     wet_mix: f32,
+    /// Frames the processor still has to consume before its output is valid.
+    ///
+    /// A processor with latency outputs silence for that long after a reset, so
+    /// fading it in straight away would open a gap. While this is non-zero the
+    /// slot keeps emitting the dry signal and only feeds the processor.
+    warm_up_frames: usize,
 }
 
 impl Slot {
-    fn new(id: ProcessorId, processor: BoxedProcessor, dry_delay: DryDelay) -> Self {
+    fn new(id: ProcessorId, processor: BoxedProcessor) -> Self {
         Self {
             id,
             processor,
-            dry_delay,
             bypassed: false,
             wet_mix: FULLY_WET,
+            warm_up_frames: 0,
         }
     }
 
-    fn reset(&mut self) {
-        self.processor.reset();
-        self.dry_delay.reset();
-    }
-
-    fn has_delay(&self) -> bool {
-        self.processor.latency_frames() > 0 && !self.dry_delay.is_empty()
+    fn set_bypassed(&mut self, bypassed: bool) {
+        if bypassed == self.bypassed {
+            return;
+        }
+        self.bypassed = bypassed;
+        if bypassed {
+            if self.warm_up_frames > 0 {
+                self.warm_up_frames = 0;
+                self.processor.reset();
+            }
+            return;
+        }
+        let starts_from_reset = self.wet_mix <= FULLY_DRY;
+        if starts_from_reset {
+            self.warm_up_frames = self.processor.latency_frames();
+        }
     }
 
     fn process(&mut self, buffer: &mut AudioBuffer, scratch: &mut AudioBuffer, fade_step: f32) {
@@ -232,30 +123,34 @@ impl Slot {
         }
         let fully_active = !self.bypassed && self.wet_mix >= FULLY_WET;
         if fully_active {
-            if self.has_delay() {
-                self.dry_delay.feed(buffer);
-            }
             self.processor.process(buffer);
+            return;
+        }
+        if !prepare_scratch(buffer, scratch) {
+            self.jump_to_target_without_fade(buffer);
+            return;
+        }
+        copy_channels(buffer, scratch);
+        if self.warm_up_frames > 0 {
+            self.warm_up(buffer, scratch);
             return;
         }
         self.process_crossfaded(buffer, scratch, fade_step);
     }
 
-    fn process_crossfaded(
-        &mut self,
-        buffer: &mut AudioBuffer,
-        scratch: &mut AudioBuffer,
-        fade_step: f32,
-    ) {
-        if !prepare_scratch(buffer, scratch) {
-            self.jump_to_target_without_fade(buffer);
-            return;
-        }
-        if self.has_delay() {
-            self.dry_delay.delay_into(buffer, scratch);
-        } else {
-            copy_dry_channels(buffer, scratch);
-        }
+    /// Feeds the processor and restores the dry signal held in `dry`.
+    fn warm_up(&mut self, buffer: &mut AudioBuffer, dry: &AudioBuffer) {
+        self.processor.process(buffer);
+        copy_channels(dry, buffer);
+        self.warm_up_frames = self.warm_up_frames.saturating_sub(buffer.frames());
+    }
+
+    /// Crossfades between the dry signal held in `dry` and the processed one.
+    ///
+    /// The dry signal is not delayed to match the processor's latency: when the
+    /// fade ends the slot leaves or joins the signal path, so the time offset has
+    /// to be absorbed somewhere, and inside the crossfade it causes no step.
+    fn process_crossfaded(&mut self, buffer: &mut AudioBuffer, dry: &AudioBuffer, fade_step: f32) {
         let target = if self.bypassed { FULLY_DRY } else { FULLY_WET };
         let start = self.wet_mix;
         self.processor.process(buffer);
@@ -263,7 +158,7 @@ impl Slot {
         for channel in 0..buffer.channel_count() {
             end = mix_channel(
                 buffer.channel_mut(channel),
-                scratch.channel(channel),
+                dry.channel(channel),
                 start,
                 target,
                 fade_step,
@@ -271,20 +166,18 @@ impl Slot {
         }
         self.wet_mix = end;
         if self.bypassed && self.wet_mix <= FULLY_DRY {
-            self.reset();
+            self.processor.reset();
         }
     }
 
     /// Fallback for a block the scratch buffer cannot hold (a contract violation).
     fn jump_to_target_without_fade(&mut self, buffer: &mut AudioBuffer) {
+        self.warm_up_frames = 0;
         if self.bypassed {
             self.wet_mix = FULLY_DRY;
-            self.reset();
+            self.processor.reset();
         } else {
             self.wet_mix = FULLY_WET;
-            if self.has_delay() {
-                self.dry_delay.feed(buffer);
-            }
             self.processor.process(buffer);
         }
     }
@@ -300,11 +193,11 @@ fn prepare_scratch(buffer: &AudioBuffer, scratch: &mut AudioBuffer) -> bool {
     fits
 }
 
-/// Copies the dry signal into `scratch` (which must already fit `buffer`).
-fn copy_dry_channels(buffer: &AudioBuffer, scratch: &mut AudioBuffer) {
-    for channel in 0..buffer.channel_count() {
-        let source = buffer.channel(channel);
-        for (destination, sample) in scratch.channel_mut(channel).iter_mut().zip(source) {
+/// Copies every channel of `source` into `destination` (which must have the same shape).
+fn copy_channels(source: &AudioBuffer, destination: &mut AudioBuffer) {
+    for channel in 0..source.channel_count() {
+        let source = source.channel(channel);
+        for (destination, sample) in destination.channel_mut(channel).iter_mut().zip(source) {
             *destination = *sample;
         }
     }
@@ -334,7 +227,7 @@ fn mix_channel(wet: &mut [f32], dry: &[f32], start: f32, target: f32, step: f32)
 pub struct ProcessorChain {
     slots: Vec<Slot>,
     commands: Consumer<Command>,
-    garbage: Producer<GarbageItem>,
+    garbage: Producer<BoxedProcessor>,
     scratch: AudioBuffer,
     fade_step: f32,
     shared_spec: Arc<Mutex<ProcessSpec>>,
@@ -389,13 +282,14 @@ impl ProcessorChain {
                 id,
                 index,
                 processor,
-                dry_delay,
-            } => self.insert(id, index, processor, dry_delay),
+            } => self.insert(id, index, processor),
             Command::Remove(id) => self.remove(id),
             Command::Move { id, index } => self.move_slot(id, index),
             Command::SetBypass { id, bypassed } => self.set_bypass(id, bypassed),
             Command::ResetAll => {
-                self.slots.iter_mut().for_each(Slot::reset);
+                self.slots
+                    .iter_mut()
+                    .for_each(|slot| slot.processor.reset());
                 false
             }
         }
@@ -405,20 +299,13 @@ impl ProcessorChain {
         self.slots.iter().position(|slot| slot.id == id)
     }
 
-    fn insert(
-        &mut self,
-        id: ProcessorId,
-        index: usize,
-        processor: BoxedProcessor,
-        dry_delay: DryDelay,
-    ) -> bool {
+    fn insert(&mut self, id: ProcessorId, index: usize, processor: BoxedProcessor) -> bool {
         if self.slots.len() >= MAX_CHAIN_SLOTS || self.position_of(id).is_some() {
-            self.discard(processor, dry_delay);
+            self.discard(processor);
             return false;
         }
         let index = index.min(self.slots.len());
-        self.slots
-            .insert(index, Slot::new(id, processor, dry_delay));
+        self.slots.insert(index, Slot::new(id, processor));
         true
     }
 
@@ -427,7 +314,7 @@ impl ProcessorChain {
             return false;
         };
         let slot = self.slots.remove(position);
-        self.discard(slot.processor, slot.dry_delay);
+        self.discard(slot.processor);
         true
     }
 
@@ -448,13 +335,13 @@ impl ProcessorChain {
         let Some(slot) = self.slots.get_mut(position) else {
             return false;
         };
-        slot.bypassed = bypassed;
+        slot.set_bypassed(bypassed);
         true
     }
 
-    /// Hands a processor and its dry delay line to the controller for deallocation.
-    fn discard(&mut self, processor: BoxedProcessor, dry_delay: DryDelay) {
-        if let Err(rtrb::PushError::Full(item)) = self.garbage.push((processor, dry_delay)) {
+    /// Hands a processor to the controller for deallocation.
+    fn discard(&mut self, processor: BoxedProcessor) {
+        if let Err(rtrb::PushError::Full(item)) = self.garbage.push(processor) {
             // Unreachable by the queue sizing; leaking beats freeing on the audio thread.
             std::mem::forget(item);
         }
@@ -477,8 +364,7 @@ fn fade_step_for(sample_rate: f32) -> f32 {
 }
 
 impl Processor for ProcessorChain {
-    /// Re-prepares the scratch buffer, every processor, and each slot's dry delay.
-    /// Call off the audio thread.
+    /// Re-prepares the scratch buffer and every processor. Call off the audio thread.
     fn prepare(&mut self, spec: &ProcessSpec) {
         *self
             .shared_spec
@@ -488,8 +374,6 @@ impl Processor for ProcessorChain {
         self.fade_step = fade_step_for(spec.sample_rate);
         for slot in &mut self.slots {
             slot.processor.prepare(spec);
-            slot.dry_delay
-                .prepare(spec.channels, slot.processor.latency_frames());
         }
         self.publish_latency();
     }
@@ -505,7 +389,7 @@ impl Processor for ProcessorChain {
 
     fn reset(&mut self) {
         for slot in &mut self.slots {
-            slot.reset();
+            slot.processor.reset();
         }
     }
 
@@ -520,7 +404,7 @@ impl Processor for ProcessorChain {
 /// next calls `process`.
 pub struct ChainController {
     commands: Producer<Command>,
-    garbage: Consumer<GarbageItem>,
+    garbage: Consumer<BoxedProcessor>,
     spec: Arc<Mutex<ProcessSpec>>,
     latency: Arc<AtomicUsize>,
     /// Mirror of the slot order as it will be once all commands are applied.
@@ -545,12 +429,10 @@ impl ChainController {
         }
         let spec = *self.spec.lock().unwrap_or_else(PoisonError::into_inner);
         processor.prepare(&spec);
-        let dry_delay = DryDelay::new(spec.channels, processor.latency_frames());
         self.send(Command::Insert {
             id,
             index,
             processor,
-            dry_delay,
         })?;
         self.ids.insert(index.min(self.ids.len()), id);
         Ok(())
@@ -626,6 +508,7 @@ impl ChainController {
 mod tests {
     use super::*;
     use crate::gain::GainProcessor;
+    use crate::processor::MAX_CHANNELS;
     use std::f32::consts::TAU;
     use std::sync::atomic::AtomicBool;
     use std::thread;
@@ -822,7 +705,6 @@ mod tests {
                 id: id(1),
                 index: 0,
                 processor: OpProcessor::with(Op::Add(100.0), 0, &counters),
-                dry_delay: DryDelay::new(SPEC.channels, 0),
             })
             .unwrap();
         assert_eq!(run_value(&mut chain, 0.0), 1.0);
@@ -1041,17 +923,11 @@ mod tests {
         });
     }
 
-    #[derive(Clone, Copy)]
-    enum DelayMode {
-        Fixed(usize),
-        Millis(f32),
-    }
-
     /// Test processor that delays every channel by `L` frames and scales by `gain`.
     /// Like real latency processors (`Limiter`, `PitchFormantShifter`), reports `0`
     /// latency until `prepare` runs.
     struct DelayTestProcessor {
-        mode: DelayMode,
+        latency: usize,
         gain: f32,
         lines: [Vec<f32>; MAX_CHANNELS],
         position: usize,
@@ -1061,16 +937,8 @@ mod tests {
 
     impl DelayTestProcessor {
         fn fixed(latency_frames: usize, gain: f32, counters: &Counters) -> Box<dyn Processor> {
-            Self::boxed(DelayMode::Fixed(latency_frames), gain, counters)
-        }
-
-        fn millis(delay_ms: f32, gain: f32, counters: &Counters) -> Box<dyn Processor> {
-            Self::boxed(DelayMode::Millis(delay_ms), gain, counters)
-        }
-
-        fn boxed(mode: DelayMode, gain: f32, counters: &Counters) -> Box<dyn Processor> {
             Box::new(Self {
-                mode,
+                latency: latency_frames,
                 gain,
                 lines: [Vec::new(), Vec::new()],
                 position: 0,
@@ -1088,10 +956,7 @@ mod tests {
 
     impl Processor for DelayTestProcessor {
         fn prepare(&mut self, spec: &ProcessSpec) {
-            let latency = match self.mode {
-                DelayMode::Fixed(frames) => frames,
-                DelayMode::Millis(ms) => (ms * spec.sample_rate / 1_000.0).round() as usize,
-            };
+            let latency = self.latency;
             let active_channels = spec.channels.min(MAX_CHANNELS);
             self.lines = std::array::from_fn(|channel| {
                 if channel < active_channels && latency > 0 {
@@ -1141,48 +1006,16 @@ mod tests {
         }
     }
 
+    fn next_ring_index(position: usize, len: usize) -> usize {
+        let next = position + 1;
+        if next >= len { 0 } else { next }
+    }
+
     fn stereo_spec() -> ProcessSpec {
         ProcessSpec {
             channels: 2,
             ..SPEC
         }
-    }
-
-    fn run_impulse_blocks(
-        chain: &mut ProcessorChain,
-        spec: &ProcessSpec,
-        blocks: usize,
-        impulse_at_frame: Option<usize>,
-    ) -> Vec<Vec<f32>> {
-        let mut channels_out =
-            vec![Vec::with_capacity(blocks * spec.max_block_frames); spec.channels];
-        for block in 0..blocks {
-            let mut buffer = AudioBuffer::for_spec(spec);
-            buffer.clear();
-            if let Some(target) = impulse_at_frame {
-                let block_start = block * spec.max_block_frames;
-                let block_end = block_start + spec.max_block_frames;
-                if target >= block_start && target < block_end {
-                    let local = target - block_start;
-                    for channel in 0..spec.channels {
-                        buffer.channel_mut(channel)[local] = 1.0;
-                    }
-                }
-            }
-            chain.process(&mut buffer);
-            for (channel, out) in channels_out.iter_mut().enumerate() {
-                out.extend_from_slice(buffer.channel(channel));
-            }
-        }
-        channels_out
-    }
-
-    fn mix_after_steps(start: f32, target: f32, step: f32, count: usize) -> f32 {
-        let mut mix = start;
-        for _ in 0..count {
-            mix = ramp_toward(mix, target, step);
-        }
-        mix
     }
 
     #[test]
@@ -1208,271 +1041,6 @@ mod tests {
         assert_eq!(chain.latency_frames(), 24);
         assert_eq!(controller.latency_frames(), 24);
         assert_eq!(buffer.channel(0)[SPEC.max_block_frames - 1], 33.0);
-    }
-
-    #[test]
-    fn latency_processor_impulse_stays_aligned_during_fade_out_and_fade_in() {
-        const LATENCY: usize = 48;
-        const GAIN: f32 = 0.5;
-        const FADE_BLOCKS: usize = 4; // 4 * 128 = 512 > 480 fade frames
-        let fade_step = fade_step_for(SPEC.sample_rate);
-
-        for spec in [SPEC, stereo_spec()] {
-            let counters = Counters::new();
-            let (mut chain, mut controller) = ProcessorChain::new(spec);
-            controller
-                .insert(
-                    id(1),
-                    0,
-                    DelayTestProcessor::fixed(LATENCY, GAIN, &counters),
-                )
-                .unwrap();
-
-            // Prime active state with silence so dry_delay and processor are both ready.
-            run_impulse_blocks(&mut chain, &spec, 2, None);
-
-            // Fade-out: inject impulse at frame 128 -> aligned peak at 128 + 48 = 176.
-            controller.set_bypassed(id(1), true).unwrap();
-            let impulse_out = 128;
-            let fade_out = run_impulse_blocks(&mut chain, &spec, FADE_BLOCKS, Some(impulse_out));
-            let expected_mix_out =
-                mix_after_steps(FULLY_WET, FULLY_DRY, fade_step, impulse_out + LATENCY + 1);
-            let expected_peak_out = 1.0 * (1.0 - expected_mix_out) + GAIN * expected_mix_out;
-            for channel in &fade_out {
-                assert_eq!(
-                    channel[impulse_out], 0.0,
-                    "undelayed dry leaked during fade-out"
-                );
-                assert!(
-                    (channel[impulse_out + LATENCY] - expected_peak_out).abs() < 1e-6,
-                    "expected single aligned peak {}, got {}",
-                    expected_peak_out,
-                    channel[impulse_out + LATENCY]
-                );
-                let nonzero_count = channel.iter().filter(|s| s.abs() > 0.0).count();
-                assert_eq!(nonzero_count, 1, "double peak detected during fade-out");
-            }
-            assert_eq!(counters.resets.load(Ordering::SeqCst), 1);
-
-            // Fully bypassed: returns to direct undelayed path (peak at frame 17, no delay).
-            let bypassed = run_impulse_blocks(&mut chain, &spec, 1, Some(17));
-            for channel in &bypassed {
-                assert_eq!(channel[17], 1.0);
-                assert_eq!(channel.iter().filter(|s| s.abs() > 0.0).count(), 1);
-            }
-            assert_eq!(counters.resets.load(Ordering::SeqCst), 1);
-
-            // Fade-in: inject impulse at frame 64 -> aligned peak at 64 + 48 = 112.
-            controller.set_bypassed(id(1), false).unwrap();
-            let impulse_in = 64;
-            let fade_in = run_impulse_blocks(&mut chain, &spec, FADE_BLOCKS, Some(impulse_in));
-            let expected_mix_in =
-                mix_after_steps(FULLY_DRY, FULLY_WET, fade_step, impulse_in + LATENCY + 1);
-            let expected_peak_in = 1.0 * (1.0 - expected_mix_in) + GAIN * expected_mix_in;
-            for channel in &fade_in {
-                assert_eq!(
-                    channel[impulse_in], 0.0,
-                    "undelayed dry leaked during fade-in"
-                );
-                assert!(
-                    (channel[impulse_in + LATENCY] - expected_peak_in).abs() < 1e-6,
-                    "expected single aligned peak {}, got {}",
-                    expected_peak_in,
-                    channel[impulse_in + LATENCY]
-                );
-                let nonzero_count = channel.iter().filter(|s| s.abs() > 0.0).count();
-                assert_eq!(nonzero_count, 1, "double peak detected during fade-in");
-            }
-        }
-    }
-
-    fn process_sine_block(
-        chain: &mut ProcessorChain,
-        spec: &ProcessSpec,
-        sine_hz: f32,
-        frame_index: &mut usize,
-        input_history: &mut Vec<[f32; 2]>,
-    ) -> AudioBuffer {
-        let mut buffer = AudioBuffer::for_spec(spec);
-        for local in 0..spec.max_block_frames {
-            let left = (TAU * sine_hz * *frame_index as f32 / SAMPLE_RATE).sin();
-            let right = (TAU * (sine_hz * 1.5) * *frame_index as f32 / SAMPLE_RATE).cos();
-            buffer.channel_mut(0)[local] = left;
-            buffer.channel_mut(1)[local] = right;
-            input_history.push([left, right]);
-            *frame_index += 1;
-        }
-        chain.process(&mut buffer);
-        buffer
-    }
-
-    #[test]
-    fn latency_processor_has_no_comb_filtering_on_sine_during_crossfades() {
-        // At 48 kHz, a 64-frame offset at 1000 Hz is 1.333 cycles (120 degrees out of phase),
-        // which would cause severe comb filtering if dry and wet were unaligned.
-        const LATENCY: usize = 64;
-        const SINE_HZ: f32 = 1_000.0;
-        let spec = stereo_spec();
-        let counters = Counters::new();
-        let (mut chain, mut controller) = ProcessorChain::new(spec);
-        controller
-            .insert(id(1), 0, DelayTestProcessor::fixed(LATENCY, 1.0, &counters))
-            .unwrap();
-
-        let mut frame_index = 0usize;
-        let mut input_history = Vec::<[f32; 2]>::new();
-
-        // Steady active blocks.
-        for _ in 0..4 {
-            let out = process_sine_block(
-                &mut chain,
-                &spec,
-                SINE_HZ,
-                &mut frame_index,
-                &mut input_history,
-            );
-            let block_start = frame_index - spec.max_block_frames;
-            for local in 0..spec.max_block_frames {
-                let global = block_start + local;
-                if global >= LATENCY {
-                    assert!(
-                        (out.channel(0)[local] - input_history[global - LATENCY][0]).abs() < 1e-6
-                    );
-                    assert!(
-                        (out.channel(1)[local] - input_history[global - LATENCY][1]).abs() < 1e-6
-                    );
-                }
-            }
-        }
-
-        // Start fade-out, then reverse mid-fade to fade back in.
-        controller.set_bypassed(id(1), true).unwrap();
-        for block in 0..5 {
-            if block == 2 {
-                controller.set_bypassed(id(1), false).unwrap();
-            }
-            let out = process_sine_block(
-                &mut chain,
-                &spec,
-                SINE_HZ,
-                &mut frame_index,
-                &mut input_history,
-            );
-            let block_start = frame_index - spec.max_block_frames;
-            for local in 0..spec.max_block_frames {
-                let global = block_start + local;
-                assert!(
-                    (out.channel(0)[local] - input_history[global - LATENCY][0]).abs() < 1e-6,
-                    "comb filtering on left at frame {global}"
-                );
-                assert!(
-                    (out.channel(1)[local] - input_history[global - LATENCY][1]).abs() < 1e-6,
-                    "comb filtering on right at frame {global}"
-                );
-            }
-        }
-
-        // Complete fade-out to bypass.
-        controller.set_bypassed(id(1), true).unwrap();
-        for _ in 0..4 {
-            let out = process_sine_block(
-                &mut chain,
-                &spec,
-                SINE_HZ,
-                &mut frame_index,
-                &mut input_history,
-            );
-            let block_start = frame_index - spec.max_block_frames;
-            for local in 0..spec.max_block_frames {
-                let global = block_start + local;
-                assert!(
-                    (out.channel(0)[local] - input_history[global - LATENCY][0]).abs() < 1e-6,
-                    "comb filtering during full fade-out at frame {global}"
-                );
-            }
-        }
-
-        // Confirm bypassed direct path matches undelayed input.
-        let out = process_sine_block(
-            &mut chain,
-            &spec,
-            SINE_HZ,
-            &mut frame_index,
-            &mut input_history,
-        );
-        let block_start = frame_index - spec.max_block_frames;
-        for local in 0..spec.max_block_frames {
-            let global = block_start + local;
-            assert_eq!(out.channel(0)[local], input_history[global][0]);
-            assert_eq!(out.channel(1)[local], input_history[global][1]);
-        }
-
-        // Fade back in from bypass: after the initial LATENCY zeros from the reset delay lines,
-        // dry and wet remain completely phase-aligned across the rest of the fade.
-        let fade_in_start = frame_index;
-        controller.set_bypassed(id(1), false).unwrap();
-        for _ in 0..4 {
-            let out = process_sine_block(
-                &mut chain,
-                &spec,
-                SINE_HZ,
-                &mut frame_index,
-                &mut input_history,
-            );
-            let block_start = frame_index - spec.max_block_frames;
-            for local in 0..spec.max_block_frames {
-                let global = block_start + local;
-                if global >= fade_in_start + LATENCY {
-                    assert!(
-                        (out.channel(0)[local] - input_history[global - LATENCY][0]).abs() < 1e-6,
-                        "comb filtering during fade-in at frame {global}"
-                    );
-                    assert!(
-                        (out.channel(1)[local] - input_history[global - LATENCY][1]).abs() < 1e-6,
-                        "comb filtering during fade-in right at frame {global}"
-                    );
-                } else {
-                    assert_eq!(out.channel(0)[local], 0.0);
-                    assert_eq!(out.channel(1)[local], 0.0);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn latency_greater_than_fade_duration_stays_aligned() {
-        const LATENCY: usize = 640; // > 480 fade frames at 48 kHz
-        const GAIN: f32 = 0.25;
-        let fade_step = fade_step_for(SPEC.sample_rate);
-        let counters = Counters::new();
-        let (mut chain, mut controller) = ProcessorChain::new(SPEC);
-        controller
-            .insert(
-                id(1),
-                0,
-                DelayTestProcessor::fixed(LATENCY, GAIN, &counters),
-            )
-            .unwrap();
-
-        // Inject impulse 400 frames before fade-out starts so its delayed arrival (at frame 240
-        // of the fade-out) lands mid-crossfade even though latency > fade duration.
-        let prime_frames = 6 * SPEC.max_block_frames;
-        run_impulse_blocks(&mut chain, &SPEC, 6, Some(prime_frames - 400));
-
-        controller.set_bypassed(id(1), true).unwrap();
-        let fade_out = run_impulse_blocks(&mut chain, &SPEC, 6, None);
-        let expected_mix = mix_after_steps(FULLY_WET, FULLY_DRY, fade_step, 240 + 1);
-        let expected_peak = 1.0 * (1.0 - expected_mix) + GAIN * expected_mix;
-        assert!((fade_out[0][240] - expected_peak).abs() < 1e-6);
-        assert_eq!(fade_out[0].iter().filter(|s| s.abs() > 0.0).count(), 1);
-        assert_eq!(counters.resets.load(Ordering::SeqCst), 1);
-
-        controller.set_bypassed(id(1), false).unwrap();
-        let fade_in = run_impulse_blocks(&mut chain, &SPEC, 8, Some(50));
-        assert_eq!(fade_in[0][50], 0.0);
-        // At frame 50 + 640 = 690 (> 480 fade frames), slot is fully wet (GAIN).
-        assert_eq!(fade_in[0][50 + LATENCY], GAIN);
-        assert_eq!(fade_in[0].iter().filter(|s| s.abs() > 0.0).count(), 1);
     }
 
     #[test]
@@ -1546,37 +1114,6 @@ mod tests {
     }
 
     #[test]
-    fn prepare_updates_dry_delay_for_new_spec() {
-        let counters = Counters::new();
-        let (mut chain, mut controller) = ProcessorChain::new(SPEC);
-        controller
-            .insert(id(1), 0, DelayTestProcessor::millis(1.0, 0.5, &counters))
-            .unwrap();
-        // Apply insert at initial spec (48 kHz mono -> 48 frames).
-        run_impulse_blocks(&mut chain, &SPEC, 1, None);
-        assert_eq!(chain.latency_frames(), 48);
-
-        // Re-prepare for 96 kHz stereo -> latency becomes 96 frames and dry delay becomes stereo.
-        let new_spec = ProcessSpec {
-            sample_rate: 96_000.0,
-            max_block_frames: 128,
-            channels: 2,
-        };
-        chain.prepare(&new_spec);
-        assert_eq!(chain.latency_frames(), 96);
-        assert_eq!(controller.latency_frames(), 96);
-
-        run_impulse_blocks(&mut chain, &new_spec, 2, None);
-        controller.set_bypassed(id(1), true).unwrap();
-        let fade_out = run_impulse_blocks(&mut chain, &new_spec, 8, Some(10));
-        for channel in &fade_out {
-            assert_eq!(channel[10], 0.0);
-            assert!(channel[10 + 96] > 0.0);
-            assert_eq!(channel.iter().filter(|s| s.abs() > 0.0).count(), 1);
-        }
-    }
-
-    #[test]
     fn removing_latency_processor_returns_garbage_to_controller() {
         let counters = Counters::new();
         let (mut chain, mut controller) = ProcessorChain::new(SPEC);
@@ -1589,5 +1126,120 @@ mod tests {
         assert_eq!(counters.drops.load(Ordering::SeqCst), 0);
         assert_eq!(controller.collect_garbage(), 1);
         assert_eq!(counters.drops.load(Ordering::SeqCst), 1);
+    }
+
+    /// Runs `blocks` blocks of the mono signal `signal(frame)` and returns the output.
+    fn run_signal_blocks(
+        chain: &mut ProcessorChain,
+        blocks: usize,
+        first_frame: &mut usize,
+        signal: impl Fn(usize) -> f32,
+    ) -> Vec<f32> {
+        let mut output = Vec::with_capacity(blocks * BLOCK_FRAMES);
+        for _ in 0..blocks {
+            let mut buffer = AudioBuffer::for_spec(&SPEC);
+            for sample in buffer.channel_mut(0) {
+                *sample = signal(*first_frame);
+                *first_frame += 1;
+            }
+            chain.process(&mut buffer);
+            output.extend_from_slice(buffer.channel(0));
+        }
+        output
+    }
+
+    fn largest_step(previous: f32, samples: &[f32]) -> f32 {
+        let mut last = previous;
+        let mut largest = 0.0_f32;
+        for &sample in samples {
+            largest = largest.max((sample - last).abs());
+            last = sample;
+        }
+        largest
+    }
+
+    #[test]
+    fn toggling_a_latency_slot_never_drops_a_steady_signal() {
+        // Shorter and longer than the 480-frame fade.
+        for latency in [48, 1_000] {
+            let counters = Counters::new();
+            let (mut chain, mut controller) = ProcessorChain::new(SPEC);
+            controller
+                .insert(id(1), 0, DelayTestProcessor::fixed(latency, 1.0, &counters))
+                .unwrap();
+            let mut frame = 0;
+            let steady = |_| 1.0;
+            run_signal_blocks(&mut chain, 12, &mut frame, steady);
+
+            controller.set_bypassed(id(1), true).unwrap();
+            let fade_out = run_signal_blocks(&mut chain, 8, &mut frame, steady);
+            controller.set_bypassed(id(1), false).unwrap();
+            let fade_in = run_signal_blocks(&mut chain, 24, &mut frame, steady);
+
+            for (name, output) in [("fade-out", &fade_out), ("fade-in", &fade_in)] {
+                let lowest = output.iter().copied().fold(f32::INFINITY, f32::min);
+                assert!(
+                    (lowest - 1.0).abs() < 1e-5,
+                    "latency {latency}: {name} dipped to {lowest}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn toggling_a_latency_slot_has_no_discontinuity() {
+        const LATENCY: usize = 1_000;
+        const SLOPE: f32 = 1e-4;
+        // A hard switch between the delayed and the direct signal would step by
+        // LATENCY * SLOPE = 0.1; a crossfade spreads it over the fade.
+        const LARGEST_ALLOWED_STEP: f32 = 1e-3;
+        let counters = Counters::new();
+        let (mut chain, mut controller) = ProcessorChain::new(SPEC);
+        controller
+            .insert(id(1), 0, DelayTestProcessor::fixed(LATENCY, 1.0, &counters))
+            .unwrap();
+        let mut frame = 0;
+        let ramp = |frame: usize| frame as f32 * SLOPE;
+        let active = run_signal_blocks(&mut chain, 12, &mut frame, ramp);
+
+        controller.set_bypassed(id(1), true).unwrap();
+        let fade_out = run_signal_blocks(&mut chain, 8, &mut frame, ramp);
+        controller.set_bypassed(id(1), false).unwrap();
+        let fade_in = run_signal_blocks(&mut chain, 24, &mut frame, ramp);
+
+        let before_fade_out = active[active.len() - 1];
+        let before_fade_in = fade_out[fade_out.len() - 1];
+        assert!(largest_step(before_fade_out, &fade_out) < LARGEST_ALLOWED_STEP);
+        assert!(largest_step(before_fade_in, &fade_in) < LARGEST_ALLOWED_STEP);
+        // Once settled the slot is delaying again.
+        let settled = fade_in[fade_in.len() - 1];
+        assert!((settled - ramp(frame - 1 - LATENCY)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn bypassing_during_warm_up_resets_the_processor_and_stays_dry() {
+        const LATENCY: usize = 1_000;
+        let counters = Counters::new();
+        let (mut chain, mut controller) = ProcessorChain::new(SPEC);
+        controller
+            .insert(id(1), 0, DelayTestProcessor::fixed(LATENCY, 0.5, &counters))
+            .unwrap();
+        let mut frame = 0;
+        let steady = |_| 1.0;
+        controller.set_bypassed(id(1), true).unwrap();
+        run_signal_blocks(&mut chain, 8, &mut frame, steady);
+        let resets_when_bypassed = counters.resets.load(Ordering::SeqCst);
+
+        controller.set_bypassed(id(1), false).unwrap();
+        let warming = run_signal_blocks(&mut chain, 2, &mut frame, steady);
+        controller.set_bypassed(id(1), true).unwrap();
+        let bypassed = run_signal_blocks(&mut chain, 2, &mut frame, steady);
+
+        assert!(warming.iter().chain(&bypassed).all(|&sample| sample == 1.0));
+        assert_eq!(
+            counters.resets.load(Ordering::SeqCst),
+            resets_when_bypassed + 1
+        );
+        assert_eq!(chain.latency_frames(), 0);
     }
 }

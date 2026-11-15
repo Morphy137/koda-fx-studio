@@ -330,7 +330,7 @@ fn processor_chain_with_latency_slots_does_not_allocate_or_free_in_process() {
             }
         };
 
-        // Steady active state (drains insert commands and keeps DryDelay lines fed).
+        // Steady active state (drains insert commands).
         drive_chain(&mut chain, 16);
         assert!(chain.latency_frames() > 0);
 
@@ -341,7 +341,7 @@ fn processor_chain_with_latency_slots_does_not_allocate_or_free_in_process() {
         controller.set_bypassed(gain_id, true).unwrap();
         drive_chain(&mut chain, 16);
 
-        // Fade-in, mid-fade reversal, and reset_all.
+        // Warm-up and fade-in, reversal, and reset_all.
         controller.set_bypassed(sat_id, false).unwrap();
         controller.set_bypassed(limiter_id, false).unwrap();
         drive_chain(&mut chain, 2);
@@ -350,7 +350,7 @@ fn processor_chain_with_latency_slots_does_not_allocate_or_free_in_process() {
         controller.reset_all().unwrap();
         drive_chain(&mut chain, 4);
 
-        // Removing a latency slot must defer dropping both processor and DryDelay to controller.
+        // Removing a latency slot must defer dropping the processor to the controller.
         controller.remove(sat_id).unwrap();
         drive_chain(&mut chain, 2);
         assert_eq!(controller.collect_garbage(), 1);
