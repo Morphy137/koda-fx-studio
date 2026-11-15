@@ -36,6 +36,7 @@ function appearanceFrom(prefs: UiPrefsObject): Partial<Appearance> {
   return {
     theme: prefs.theme as Appearance["theme"],
     accent: prefs.accent as Appearance["accent"],
+    customAccent: prefs.customAccent as Appearance["customAccent"],
     motion: prefs.motion as Appearance["motion"],
   };
 }

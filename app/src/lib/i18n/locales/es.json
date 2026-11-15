@@ -19,7 +19,8 @@
       "yellow": "Amarillo",
       "green": "Verde",
       "blue": "Azul",
-      "purple": "Morado"
+      "purple": "Morado",
+      "custom": "Personalizado"
     },
     "motion": {
       "system": "Sistema",
