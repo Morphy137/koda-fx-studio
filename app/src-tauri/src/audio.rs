@@ -6,8 +6,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use fs_core_service::{
-    AudioDevice, AudioService, AudioSettings, AudioSnapshot, ParamDescriptor, ParamValue,
-    ParamValues, ServiceError, ShortcutBindings, VisualLayout,
+    AudioDevice, AudioService, AudioSettings, AudioSnapshot, CharacterEntry, ParamDescriptor,
+    ParamValue, ParamValues, ServiceError, ShortcutBindings, VisualLayout,
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -293,14 +293,40 @@ pub async fn audio_visual_layout() -> Result<VisualLayout, ServiceError> {
     Ok(VisualLayout::current())
 }
 
-/// Factory character preset ids in display order (`"none"` first).
+/// Every character: the factory ones in display order (`"none"` first), then the user's by name.
 #[tauri::command]
-pub async fn audio_list_characters(service: ServiceState<'_>) -> Result<Vec<String>, ServiceError> {
-    Ok(lock(&service)
-        .list_characters()
-        .iter()
-        .map(|&id| id.to_owned())
-        .collect())
+pub async fn audio_list_characters(
+    service: ServiceState<'_>,
+) -> Result<Vec<CharacterEntry>, ServiceError> {
+    Ok(lock(&service).characters())
+}
+
+/// Saves the current `fx_*` values as a new user character and makes it active.
+#[tauri::command]
+pub async fn audio_character_save(
+    service: ServiceState<'_>,
+    name: String,
+) -> Result<CharacterEntry, ServiceError> {
+    lock(&service).save_character(&name)
+}
+
+/// Renames a user character (its id stays).
+#[tauri::command]
+pub async fn audio_character_rename(
+    service: ServiceState<'_>,
+    id: String,
+    name: String,
+) -> Result<CharacterEntry, ServiceError> {
+    lock(&service).rename_character(&id, &name)
+}
+
+/// Deletes a user character.
+#[tauri::command]
+pub async fn audio_character_delete(
+    service: ServiceState<'_>,
+    id: String,
+) -> Result<(), ServiceError> {
+    lock(&service).delete_character(&id)
 }
 
 /// Applies voice character preset `id` (`fx_*` parameters only) and broadcasts `audio://params`.

@@ -1,4 +1,5 @@
 // Visual identity (icon and theme hue) for each factory character voice and clean state.
+import type { CharacterEntry } from "$lib/audio";
 import type { Hue, IconName } from "$lib/ui";
 
 export interface CharacterVisual {
@@ -24,4 +25,13 @@ const FALLBACK_VISUAL: CharacterVisual = { icon: "wand", hue: "accent" };
 
 export function characterVisual(id: string): CharacterVisual {
   return CHARACTER_VISUALS[id] ?? FALLBACK_VISUAL;
+}
+
+const USER_HUES: Hue[] = ["yellow", "blue", "purple", "green", "red", "orange"];
+const USER_ICON: IconName = "wand";
+
+/** `position` is the entry's index among the user characters, used for the colour rotation. */
+export function characterEntryVisual(entry: CharacterEntry, position = 0): CharacterVisual {
+  if (entry.kind === "factory") return characterVisual(entry.id);
+  return { icon: USER_ICON, hue: USER_HUES[position % USER_HUES.length] };
 }

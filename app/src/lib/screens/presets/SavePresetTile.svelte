@@ -25,7 +25,7 @@
     justify-items: center;
     gap: var(--s-2);
     width: 100%;
-    height: 132px;
+    height: var(--tile-height, 132px);
     padding: var(--s-3);
     border-radius: var(--r-xl);
     background: var(--surface);
