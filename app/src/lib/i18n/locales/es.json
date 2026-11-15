@@ -606,7 +606,7 @@
     "advanced": "Avanzado",
     "strip": {
       "label": "Cadena de voz",
-      "hint": "Arrastra un módulo para reordenarlo, o cógelo con Espacio, mþvelo con las flechas y suéltalo con Espacio.",
+      "hint": "Arrastra un módulo para reordenarlo, o cógelo con Espacio, muévelo con las flechas y suéltalo con Espacio.",
       "item": "{module}, {state}, posición {position} de {total}"
     },
     "state": {
