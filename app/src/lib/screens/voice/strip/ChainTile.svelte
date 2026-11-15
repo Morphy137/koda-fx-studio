@@ -6,6 +6,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { Icon, hueStyle, press } from "$lib/ui";
   import ModuleSwitch from "../controls/ModuleSwitch.svelte";
+  import { switchModule } from "../module-actions";
   import TileActivity from "./TileActivity.svelte";
 
   interface Props {
@@ -37,7 +38,7 @@
 >
   <span class="top">
     <Icon name={visual.icon} size={ICON_SIZE} />
-    <ModuleSwitch {moduleId} size="sm" />
+    <ModuleSwitch {moduleId} size="sm" onchange={(on) => switchModule(moduleId, on)} />
   </span>
   <span class="name display-sm">{t(`home.chain.short.${moduleId}`)}</span>
   <TileActivity {moduleId} {enabled} />

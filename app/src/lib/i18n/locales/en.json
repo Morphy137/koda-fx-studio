@@ -154,7 +154,7 @@
       "unknown_character": "Selected voice character does not exist.",
       "invalid_shortcut": "Invalid or duplicate global shortcut binding.",
       "backend_unavailable": "The audio engine is not connected.",
-      "character_read_only": "Built-in characters cannot be changed.",
+      "character_read_only": "The Clean voice cannot be changed.",
       "shortcut_conflict": "That shortcut is already used by another action or sound.",
       "sound_not_found": "That sound is not in the library.",
       "sound_not_ready": "That sound is still loading or its file is unavailable.",
@@ -229,6 +229,8 @@
     },
     "character": {
       "none": "Clean (Off)",
+      "high": "High voice",
+      "deep": "Deep voice",
       "chipmunk": "Chipmunk",
       "giant": "Giant",
       "demon": "Demon",
@@ -244,6 +246,8 @@
     },
     "character_hint": {
       "none": "Natural voice with all voice effects bypassed.",
+      "high": "A natural, slightly higher voice.",
+      "deep": "A natural, slightly deeper voice.",
       "chipmunk": "High pitch and bright formant shift.",
       "giant": "Deep booming voice with subtle room scale.",
       "demon": "Subharmonic voice with dark modulation and cavern reverb.",
@@ -252,7 +256,7 @@
       "robot": "Synthetic ring modulation and subtle bitcrushing.",
       "child": "Higher natural vocal pitch and formant.",
       "elder": "Lowered voice with gentle vintage warmth.",
-      "radio": "Band-limited walkie-talkie with drive and static.",
+      "radio": "Band-limited walkie-talkie with drive and a roger beep.",
       "megaphone": "Punchy bullhorn projection with outdoor echo.",
       "synth": "Robotic vocoder voice with a touch of room.",
       "tuned": "Hard auto-tune snapped to C major."
@@ -682,12 +686,46 @@
       "reset": "Reset to defaults",
       "info": "How it works",
       "move_left": "Move left",
-      "move_right": "Move right"
+      "move_right": "Move right",
+      "remove": "Remove from chain"
     },
     "editor": {
       "bypassed": "Bypassed",
       "reset": "Reset to defaults",
-      "info": "How it works"
+      "info": "How it works",
+      "remove": "Remove from chain"
+    },
+    "empty": {
+      "title": "No filters in use",
+      "description": "Your voice only passes through the input gain, the safety limiter and the output gain. Add noise suppression, an equalizer or a compressor to shape it."
+    },
+    "add": {
+      "button": "Add filter",
+      "title": "Add filter",
+      "lead": "Pick a filter to put it in your voice chain with its current settings. Filters already in use are marked.",
+      "added": "{module} added to the chain.",
+      "removed": "{module} removed from the chain.",
+      "in_use": "In use",
+      "always_on": "Always on",
+      "action_add": "Add to chain",
+      "action_show": "Show in chain",
+      "info": "How {module} works",
+      "group": {
+        "cleanup": "Cleanup",
+        "tone": "Tone",
+        "dynamics": "Dynamics",
+        "other": "Other"
+      },
+      "desc": {
+        "denoise": "Removes steady background noise such as hiss, fans and room hum, similar to the noise suppression of voice chat apps.",
+        "gate": "Closes the mic when you stop talking, so keyboard clicks and room sounds do not get through between sentences.",
+        "eq": "Shapes the tone with eight bands, including a high-pass that cuts low rumble.",
+        "deesser": "Softens harsh \"s\" and \"t\" sounds that compression and brightness can exaggerate.",
+        "saturation": "Adds warmth and density with gentle harmonic distortion.",
+        "compressor": "Evens out loud and quiet words so your voice stays at a steady level.",
+        "limiter": "Safety net that stops peaks from clipping. It cannot be removed.",
+        "unknown": "An extra filter in your voice chain."
+      }
     },
     "info": {
       "what_title": "What it does",
@@ -717,7 +755,7 @@
           },
           "reduction": {
             "label": "Max cut",
-            "desc": "Caps how strongly background noise can be lowered in dB. Lower values (10–20 dB) sound more natural; 100 dB removes as much steady noise as possible."
+            "desc": "Caps how strongly background noise can be lowered in dB. Lower values (10–20 dB) sound more natural but leave some hiss; 30–40 dB removes most steady noise; 100 dB removes as much as possible."
           },
           "voice_ring": {
             "label": "Voice activity",
@@ -954,13 +992,24 @@
     },
     "characters": {
       "title": "Character voices",
-      "custom": "Custom",
-      "custom_hint": "Parameters were edited manually",
       "favorite_add": "Favorite {name}",
       "favorite_remove": "Unfavorite {name}",
       "user_hint": "Your saved voice",
       "save_tile": "Save current voice",
-      "save_custom": "Save as voice…",
+      "save_as_new": "Save as new voice…",
+      "save_changes": "Save",
+      "revert": "Revert",
+      "modified": "Unsaved changes",
+      "modified_hint": "“{name}” has edits that are not saved. Save them or revert to its saved sound.",
+      "updated": "Saved changes to “{name}”",
+      "reverted": "Reverted “{name}”",
+      "more": "Voice options",
+      "restore_factory": "Restore factory voices",
+      "restore_title": "Restore factory voices?",
+      "restore_message": "Built-in voices go back to their original sound and deleted ones return. Voices you created are not touched.",
+      "restore_confirm": "Restore",
+      "restored": "Factory voices restored",
+      "delete_builtin_message": "It leaves the list. You can bring it back with “Restore factory voices”.",
       "save_title": "Save current voice",
       "rename_title": "Rename voice",
       "name_label": "Name",
@@ -978,6 +1027,23 @@
     },
     "modules": {
       "title": "FX chain",
+      "add": "Add effect",
+      "add_title": "Add an effect",
+      "add_description": "Pick an effect to add to this voice. It starts with its default values.",
+      "in_use": "In use",
+      "remove": "Remove {module}",
+      "empty_title": "No effects in this voice",
+      "empty_description": "This voice sounds clean. Add an effect to start shaping it.",
+      "catalog": {
+        "fx_autotune": "Snaps your pitch to a musical key for a tuned-singer sound.",
+        "fx_pitch": "Raises or lowers your voice, and reshapes its character on its own.",
+        "fx_vocoder": "Turns your voice into a synthetic, talking-instrument sound.",
+        "fx_ringmod": "Adds a metallic, robotic ringing to your voice.",
+        "fx_bitcrusher": "Degrades the audio quality for a gritty, retro digital sound.",
+        "fx_radio": "A band-limited walkie-talkie sound with drive and a roger beep.",
+        "fx_delay": "Repeats your voice as echoes that fade away.",
+        "fx_reverb": "Places your voice in a room, from small to cavernous."
+      },
       "master_bypassed_hint": "Master FX is bypassed. You can still inspect and edit parameters.",
       "reset": "Reset {module}",
       "radio_ptt": "Test roger beep",

@@ -1,14 +1,17 @@
 <script lang="ts">
-  // The signal path, left to right: the fixed input, the seven reorderable modules and the fixed
-  // output, in a horizontally scrolling strip. Drag a tile (or pick it up with Space and move it
-  // with the arrows) to reorder; click or focus one to edit it; right-click for its menu.
+  // The signal path, left to right: the fixed input, the modules in use and the fixed output, in a
+  // horizontally scrolling strip. Drag a tile (or pick it up with Space and move it
+  // with the arrows) to reorder; click or focus one to edit it; right-click for its menu; Delete
+  // removes it.
   import { chain, engine, moduleLabel } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { Menu, ScrollArea, motionReduced, type Point } from "$lib/ui";
   import { SortableStrip, type SortableAnnouncement, type SortableItem } from "$lib/ui/audio";
-  import { INPUT_MODULE, OUTPUT_MODULE, isFixedModule } from "../modules";
+  import { isFixedModule, isRemovableModule } from "../modules";
+  import { removeModule, reorderVisible } from "../module-actions";
   import { selection } from "../selection.svelte";
   import ChainTile from "./ChainTile.svelte";
+  import { visibleStrip } from "../visible-modules.svelte";
   import { tileMenuItems } from "./tile-menu";
 
   /** Space between tiles, which holds the arrow (also read by the tiles). */
@@ -23,11 +26,9 @@
   let menuOpen = $state(false);
 
   const hintId = $props.id();
-  const items = $derived<SortableItem[]>([
-    { id: INPUT_MODULE, fixed: true },
-    ...chain.chainOrder.map((id) => ({ id })),
-    { id: OUTPUT_MODULE, fixed: true },
-  ]);
+  const items = $derived<SortableItem[]>(
+    visibleStrip().map((id) => ({ id, fixed: isFixedModule(id) })),
+  );
   const selected = $derived(selection.moduleId);
   const flowing = $derived(engine.isRunning);
 
@@ -53,7 +54,7 @@
   }
 
   function reorder(order: string[]) {
-    void chain.setChainOrder(order.filter((id) => !isFixedModule(id)));
+    reorderVisible(order.filter((id) => !isFixedModule(id)));
   }
 
   /** The module of the tile inside (or around) an event target. */
@@ -85,6 +86,11 @@
   function onKeyDown(event: KeyboardEvent) {
     const isMenuKey = event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
     const moduleId = moduleAt(event.target);
+    if (event.key === "Delete" && moduleId && isRemovableModule(moduleId) && event.target instanceof HTMLElement) {
+      event.preventDefault();
+      removeModule(moduleId);
+      return;
+    }
     if (!isMenuKey || !moduleId || !(event.target instanceof HTMLElement)) return;
     event.preventDefault();
     const rect = event.target.getBoundingClientRect();

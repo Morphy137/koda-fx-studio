@@ -293,7 +293,8 @@ pub async fn audio_visual_layout() -> Result<VisualLayout, ServiceError> {
     Ok(VisualLayout::current())
 }
 
-/// Every character: the factory ones in display order (`"none"` first), then the user's by name.
+/// Every visible character in grid order: the built-in ones that were not deleted (`"none"`
+/// first), then the user's by name.
 #[tauri::command]
 pub async fn audio_list_characters(
     service: ServiceState<'_>,
@@ -310,7 +311,19 @@ pub async fn audio_character_save(
     lock(&service).save_character(&name)
 }
 
-/// Renames a user character (its id stays).
+/// Overwrites the active character (a built-in becomes an override) with the current `fx_*`
+/// values and broadcasts `audio://params`.
+#[tauri::command]
+pub async fn audio_character_save_active(
+    app: AppHandle,
+    service: ServiceState<'_>,
+) -> Result<ParamValues, ServiceError> {
+    let values = lock(&service).save_active_character()?;
+    emit_params(&app, &values);
+    Ok(values)
+}
+
+/// Renames a character, built-in or user (its id stays).
 #[tauri::command]
 pub async fn audio_character_rename(
     service: ServiceState<'_>,
@@ -320,13 +333,28 @@ pub async fn audio_character_rename(
     lock(&service).rename_character(&id, &name)
 }
 
-/// Deletes a user character.
+/// Deletes a character; a built-in is hidden. Broadcasts `audio://params`.
 #[tauri::command]
 pub async fn audio_character_delete(
+    app: AppHandle,
     service: ServiceState<'_>,
     id: String,
-) -> Result<(), ServiceError> {
-    lock(&service).delete_character(&id)
+) -> Result<ParamValues, ServiceError> {
+    let values = lock(&service).delete_character(&id)?;
+    emit_params(&app, &values);
+    Ok(values)
+}
+
+/// Removes the overrides of the built-in characters and brings back the deleted ones; user
+/// characters stay. Broadcasts `audio://params`.
+#[tauri::command]
+pub async fn audio_characters_restore_factory(
+    app: AppHandle,
+    service: ServiceState<'_>,
+) -> Result<ParamValues, ServiceError> {
+    let values = lock(&service).restore_factory_characters()?;
+    emit_params(&app, &values);
+    Ok(values)
 }
 
 /// Applies voice character preset `id` (`fx_*` parameters only) and broadcasts `audio://params`.

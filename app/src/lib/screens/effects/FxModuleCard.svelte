@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Editor card for a single FX module: coloured header band with icon, name, status badge, reset
-  // and ModuleSwitch, a fixed single-row primary control area for uniform collapsed card height
+  // Editor card for a single FX module: coloured header band with icon, name, status badge, reset,
+  // remove and ModuleSwitch, a fixed single-row primary control area for uniform collapsed card height
   // (choices stack in one column beside the knobs), and an Advanced fold for secondary parameters
   // (plus Radio's PTT trigger).
   import { chain, isChoice, moduleLabel, moduleVisual, type ModuleView, type ParamDescriptor } from "$lib/audio";
@@ -15,6 +15,8 @@
   interface Props {
     module: ModuleView;
     masterEnabled: boolean;
+    /** Disables the module and hides its card. */
+    onremove: () => void;
   }
 
   const ICON_SIZE = 24;
@@ -32,7 +34,7 @@
     fx_reverb: ["fx_reverb.size", "fx_reverb.decay_time_s", "fx_reverb.mix"],
   };
 
-  let { module, masterEnabled }: Props = $props();
+  let { module, masterEnabled, onremove }: Props = $props();
 
   const titleId = $props.id();
   const visual = $derived(moduleVisual(module.id));
@@ -104,6 +106,14 @@
       size="sm"
       label={t("effects.modules.reset", { module: moduleLabel(module.id) })}
       onclick={resetModule}
+    />
+    <IconButton
+      icon="trash"
+      variant="solid"
+      hue="ink"
+      size="sm"
+      label={t("effects.modules.remove", { module: moduleLabel(module.id) })}
+      onclick={onremove}
     />
     <ModuleSwitch moduleId={module.id} />
   </header>

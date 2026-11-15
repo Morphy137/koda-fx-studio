@@ -33,6 +33,14 @@ use crate::modules::{INPUT_GAIN_PARAM_ID, is_fx_param};
 use crate::params::ParamValue;
 use crate::registry::{ParamMap, registry};
 
+/// Maximum noise reduction of the transparent presets, in dB. The compressors that follow the
+/// denoiser add up to 3 dB of makeup, so a lower cap (it was 10 dB) left steady hiss audible.
+const NATURAL_DENOISE_LIMIT_DB: f32 = 30.0;
+
+/// Maximum noise reduction of the presets that compress harder (up to 10 dB of makeup after the
+/// denoiser), in dB: residual hiss is raised by the makeup gain, so it must be cut deeper first.
+const STRONG_DENOISE_LIMIT_DB: f32 = 40.0;
+
 /// Preset applied on first start.
 pub const DEFAULT_PRESET_ID: &str = "natural";
 
@@ -70,13 +78,16 @@ pub(crate) fn is_preserved_param(id: &str) -> bool {
     PRESERVED_PARAMS.contains(&id) || is_fx_param(id)
 }
 
-/// Transparent: removes rumble and a little noise, tames dynamics gently, adds nothing else.
-/// 80 Hz high-pass, light denoise (at most 10 dB of reduction), 2:1 compression, limiter at -1 dBFS.
+/// Transparent: removes rumble and steady background noise, tames dynamics gently, adds nothing
+/// else. 80 Hz high-pass, noise suppression (at most 30 dB of reduction), 2:1 compression, limiter at -1 dBFS.
 const NATURAL: Preset = Preset {
     id: "natural",
     values: &[
         ("denoise.enabled", Bool(true)),
-        ("denoise.attenuation_limit_db", Float(10.0)),
+        (
+            "denoise.attenuation_limit_db",
+            Float(NATURAL_DENOISE_LIMIT_DB),
+        ),
         ("gate.enabled", Bool(false)),
         ("eq.enabled", Bool(true)),
         ("compressor.enabled", Bool(true)),
@@ -100,7 +111,10 @@ const PODCAST: Preset = Preset {
     id: "podcast",
     values: &[
         ("denoise.enabled", Bool(true)),
-        ("denoise.attenuation_limit_db", Float(12.0)),
+        (
+            "denoise.attenuation_limit_db",
+            Float(STRONG_DENOISE_LIMIT_DB),
+        ),
         ("gate.enabled", Bool(false)),
         ("eq.enabled", Bool(true)),
         ("eq.band1.frequency_hz", Float(90.0)),
@@ -135,7 +149,10 @@ const RADIO: Preset = Preset {
     id: "radio",
     values: &[
         ("denoise.enabled", Bool(true)),
-        ("denoise.attenuation_limit_db", Float(15.0)),
+        (
+            "denoise.attenuation_limit_db",
+            Float(STRONG_DENOISE_LIMIT_DB),
+        ),
         ("gate.enabled", Bool(false)),
         ("eq.enabled", Bool(true)),
         ("eq.band1.frequency_hz", Float(60.0)),
@@ -214,7 +231,10 @@ const WARM: Preset = Preset {
     id: "warm",
     values: &[
         ("denoise.enabled", Bool(true)),
-        ("denoise.attenuation_limit_db", Float(10.0)),
+        (
+            "denoise.attenuation_limit_db",
+            Float(NATURAL_DENOISE_LIMIT_DB),
+        ),
         ("gate.enabled", Bool(false)),
         ("eq.enabled", Bool(true)),
         ("eq.band1.frequency_hz", Float(60.0)),
@@ -449,6 +469,34 @@ mod tests {
         assert_eq!(values["limiter.ceiling_db"], ParamValue::Float(-1.0));
         assert_eq!(values["saturation.enabled"], ParamValue::Bool(false));
         assert_eq!(values["deesser.enabled"], ParamValue::Bool(false));
+    }
+
+    #[test]
+    fn every_preset_suppresses_noise_deeper_than_its_compressor_makeup() {
+        for (id, values) in all_resolved() {
+            assert_eq!(values["denoise.enabled"], ParamValue::Bool(true), "{id}");
+            let (ParamValue::Float(limit), ParamValue::Float(makeup)) = (
+                &values["denoise.attenuation_limit_db"],
+                &values["compressor.makeup_db"],
+            ) else {
+                panic!("{id}: denoise limit and makeup must be floats");
+            };
+            assert!(*limit >= NATURAL_DENOISE_LIMIT_DB, "{id}: limit {limit}");
+            assert!(
+                *limit >= 2.0 * makeup,
+                "{id}: limit {limit} vs makeup {makeup}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_gaming_preset_has_unrestricted_denoise_and_a_gate() {
+        let values = resolve("gaming", &registry().defaults()).unwrap();
+        assert_eq!(
+            values["denoise.attenuation_limit_db"],
+            ParamValue::Float(100.0)
+        );
+        assert_eq!(values["gate.enabled"], ParamValue::Bool(true));
     }
 
     #[test]

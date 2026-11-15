@@ -134,6 +134,14 @@ impl UserCharacterStore {
         self.write(id, &file)
     }
 
+    /// Replaces the values of character `id` with the `fx_*` values of `chain`; name, id and
+    /// creation time stay.
+    pub fn overwrite(&self, id: &str, chain: &ParamMap) -> Result<UserCharacterInfo, ServiceError> {
+        let existing = self.load(id)?;
+        let file = CharacterFile::new(existing.name, existing.created_at, chain);
+        self.write(id, &file)
+    }
+
     /// Deletes character `id`.
     pub fn delete(&self, id: &str) -> Result<(), ServiceError> {
         let path = self.path_for_id(id)?;
@@ -166,7 +174,11 @@ impl UserCharacterStore {
             .ok_or_else(|| ServiceError::PresetNameConflict(base.to_owned()))
     }
 
-    fn ensure_name_is_free(&self, name: &str, except_id: Option<&str>) -> Result<(), ServiceError> {
+    pub(crate) fn ensure_name_is_free(
+        &self,
+        name: &str,
+        except_id: Option<&str>,
+    ) -> Result<(), ServiceError> {
         let taken = self.list().iter().any(|character| {
             Some(character.id.as_str()) != except_id && same_name(&character.name, name)
         });

@@ -79,8 +79,10 @@ export const audioApi = {
 
   listCharacters: () => invoke<CharacterEntry[]>("audio_list_characters"),
   characterSave: (name: string) => invoke<CharacterEntry>("audio_character_save", { name }),
+  characterSaveActive: () => invoke<ParamValues>("audio_character_save_active"),
   characterRename: (id: string, name: string) => invoke<CharacterEntry>("audio_character_rename", { id, name }),
-  characterDelete: (id: string) => invoke<void>("audio_character_delete", { id }),
+  characterDelete: (id: string) => invoke<ParamValues>("audio_character_delete", { id }),
+  charactersRestoreFactory: () => invoke<ParamValues>("audio_characters_restore_factory"),
   applyCharacter: (id: string) => invoke<ParamValues>("audio_apply_character", { id }),
   nextCharacter: () => invoke<ParamValues>("audio_next_character"),
   prevCharacter: () => invoke<ParamValues>("audio_prev_character"),

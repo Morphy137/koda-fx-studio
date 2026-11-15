@@ -9,7 +9,7 @@ import { attempt, guarded, reportError, type Result } from "./errors";
 import type { CharacterEntry } from "./types";
 
 export class CharacterStore {
-  /** Factory characters first, then the user's by name. */
+  /** The visible built-in characters first, then the user's by name. */
   entries = $state.raw<CharacterEntry[]>([]);
 
   user = $derived(this.entries.filter((entry) => entry.kind === "user"));
@@ -61,12 +61,26 @@ export class CharacterStore {
     return result;
   }
 
+  /** Deletes a character (a built-in is hidden); the clean voice takes over if it was active. */
   async remove(id: string): Promise<boolean> {
     const result = await attempt(() => audioApi.characterDelete(id));
     if (!result.ok) {
       reportError(result.error);
       return false;
     }
+    chain.acceptValues(result.value);
+    await this.#settle();
+    return true;
+  }
+
+  /** Brings back deleted built-ins and drops every override; user characters stay. */
+  async restoreFactory(): Promise<boolean> {
+    const result = await attempt(() => audioApi.charactersRestoreFactory());
+    if (!result.ok) {
+      reportError(result.error);
+      return false;
+    }
+    chain.acceptValues(result.value);
     await this.#settle();
     return true;
   }

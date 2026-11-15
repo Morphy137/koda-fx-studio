@@ -95,6 +95,13 @@ export function characterHint(characterId: string): string | null {
   return text === key ? null : text;
 }
 
+/** One-line description of an effect module for the "Add effect" list, or null when it has none. */
+export function moduleDescription(moduleId: string): string | null {
+  const key = `effects.modules.catalog.${moduleId}`;
+  const text = t(key);
+  return text === key ? null : text;
+}
+
 export function shortcutActionLabel(action: ShortcutAction | (string & {})): string {
   return translateFirst([`effects.shortcuts.actions.${action}`], action);
 }

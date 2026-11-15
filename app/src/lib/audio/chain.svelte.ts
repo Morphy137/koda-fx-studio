@@ -34,14 +34,20 @@ const EQ_PARAM_PREFIX = "eq.";
 export const INPUT_GAIN_PARAM_ID = "input_gain.gain_db";
 export const OUTPUT_GAIN_PARAM_ID = "output_gain.gain_db";
 const ENABLED_SUFFIX = ".enabled";
+/** Quiet time after the last effect edit before the backend is asked whether the voice still differs. */
+const MODIFIED_CHECK_DELAY_MS = 200;
 
 export class ChainStore {
   descriptors = $state.raw<ParamDescriptor[]>([]);
   values = $state<Record<string, ParamValue>>({});
   /** Preset the voice chain values still match (`natural`, `user:<slug>`); null after a manual voice edit. */
   preset = $state<string | null>(null);
-  /** Active voice character (`none`, `chipmunk`, `user:<slug>`, ...); null after a manual FX edit. */
+  /** Active voice character (`none`, `chipmunk`, `user:<slug>`, ...); kept while its fx values are edited. */
   activeCharacter = $state<string | null>(null);
+  /** True while the fx values differ from what the active character has saved. */
+  characterModified = $state(false);
+  /** Increases whenever a voice is applied, reverted or switched, so views can re-derive what it uses. */
+  voiceRevision = $state(0);
   /** Master voice FX bypass switch; false smoothly bypasses all `fx_*` slots. */
   fxEnabled = $state(true);
   /** The seven reorderable modules, first to last (`input_gain` and `output_gain` are fixed). */
@@ -64,6 +70,7 @@ export class ChainStore {
   #throttles = new Map<string, (value: ParamValue) => void>();
   #unlisteners: UnlistenFn[] = [];
   #disposed = false;
+  #modifiedTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Loads descriptors and values, and follows changes the backend makes by itself. */
   async init(): Promise<void> {
@@ -88,6 +95,7 @@ export class ChainStore {
 
   dispose(): void {
     this.#disposed = true;
+    clearTimeout(this.#modifiedTimer);
     this.#unlisteners.forEach((unlisten) => unlisten());
     this.#unlisteners = [];
   }
@@ -101,7 +109,9 @@ export class ChainStore {
   acceptValues(update: ParamValues): void {
     this.values = { ...update.values };
     this.preset = update.preset;
+    if ((update.character ?? null) !== this.activeCharacter) this.voiceRevision += 1;
     this.activeCharacter = update.character ?? null;
+    this.characterModified = update.character_modified ?? false;
     this.fxEnabled = update.fx_enabled ?? true;
     this.chainOrder = [...update.chain_order];
     this.eqRevision += 1;
@@ -142,7 +152,7 @@ export class ChainStore {
   /** Shows the value at once and sends it to the backend (floats are throttled). */
   setParam(descriptor: ParamDescriptor, value: ParamValue): void {
     this.values[descriptor.id] = value;
-    if (isFxModule(descriptor.module)) this.activeCharacter = null;
+    if (isFxModule(descriptor.module)) this.characterModified = true;
     else this.preset = null;
     if (descriptor.id.startsWith(EQ_PARAM_PREFIX)) this.eqRevision += 1;
     if (isFloat(descriptor)) {
@@ -160,24 +170,34 @@ export class ChainStore {
     return true;
   }
 
-  /** Applies a voice character by id (`none`, `chipmunk`, `user:<slug>`, ...); false when the backend refused. */
+  /**
+   * Applies a voice character by id (`none`, `chipmunk`, `user:<slug>`, ...) with its saved values,
+   * which also reverts unsaved edits; false when the backend refused.
+   */
   async applyCharacter(id: string): Promise<boolean> {
-    const update = await guarded(() => audioApi.applyCharacter(id));
-    if (!update) return false;
-    this.acceptValues(update);
-    return true;
+    return this.#acceptVoice(await guarded(() => audioApi.applyCharacter(id)));
   }
 
   async nextCharacter(): Promise<boolean> {
-    const update = await guarded(() => audioApi.nextCharacter());
+    return this.#acceptVoice(await guarded(() => audioApi.nextCharacter()));
+  }
+
+  async prevCharacter(): Promise<boolean> {
+    return this.#acceptVoice(await guarded(() => audioApi.prevCharacter()));
+  }
+
+  /** Overwrites the active voice (a built-in becomes an override) with the current fx values. */
+  async saveActiveCharacter(): Promise<boolean> {
+    const update = await guarded(() => audioApi.characterSaveActive());
     if (!update) return false;
     this.acceptValues(update);
     return true;
   }
 
-  async prevCharacter(): Promise<boolean> {
-    const update = await guarded(() => audioApi.prevCharacter());
+  /** Accepts the values of a freshly applied voice, which counts as a new voice even when the id repeats. */
+  #acceptVoice(update: ParamValues | null | undefined): boolean {
     if (!update) return false;
+    this.voiceRevision += 1;
     this.acceptValues(update);
     return true;
   }
@@ -252,9 +272,25 @@ export class ChainStore {
     return throttled;
   }
 
+  /**
+   * An edit marks the voice modified at once; this asks the backend afterwards, because editing a
+   * value back to the saved one makes the voice match again. Only the flag is taken from the reply,
+   * so a control being dragged is never overwritten.
+   */
+  #scheduleModifiedCheck(): void {
+    clearTimeout(this.#modifiedTimer);
+    this.#modifiedTimer = setTimeout(async () => {
+      const update = await guarded(() => audioApi.paramValues());
+      if (update && !this.#disposed) this.characterModified = update.character_modified ?? false;
+    }, MODIFIED_CHECK_DELAY_MS);
+  }
+
   async #send(id: string, value: ParamValue): Promise<void> {
     const result = await attempt(() => audioApi.setParam(id, value));
-    if (result.ok) return;
+    if (result.ok) {
+      if (isFxModule(id)) this.#scheduleModifiedCheck();
+      return;
+    }
     reportError(result.error);
     await this.refresh();
   }

@@ -9,9 +9,11 @@
     /** "ink" keeps the track dark on a coloured block. */
     hue?: Hue;
     size?: "sm" | "md";
+    /** Replaces the default `chain.setModuleEnabled` call. */
+    onchange?: (enabled: boolean) => void;
   }
 
-  let { moduleId, hue = "ink", size = "md" }: Props = $props();
+  let { moduleId, hue = "ink", size = "md", onchange }: Props = $props();
 
   const enabled = $derived(chain.moduleEnabled(moduleId));
 </script>
@@ -22,6 +24,6 @@
     {size}
     checked={enabled}
     aria-label={t("audio.chain.module_on", { module: moduleLabel(moduleId) })}
-    onchange={(checked) => chain.setModuleEnabled(moduleId, checked)}
+    onchange={(checked) => (onchange ?? ((on) => chain.setModuleEnabled(moduleId, on)))(checked)}
   />
 {/if}

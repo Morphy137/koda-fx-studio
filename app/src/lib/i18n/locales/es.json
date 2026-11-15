@@ -154,7 +154,7 @@
       "unknown_character": "El personaje de voz seleccionado no existe.",
       "invalid_shortcut": "Atajo global no válido o duplicado.",
       "backend_unavailable": "El motor de audio no está conectado.",
-      "character_read_only": "Los personajes integrados no se pueden modificar.",
+      "character_read_only": "La voz Limpia no se puede modificar.",
       "shortcut_conflict": "Ese atajo ya lo usa otra acción u otro sonido.",
       "sound_not_found": "Ese sonido no está en la biblioteca.",
       "sound_not_ready": "Ese sonido aún se está cargando o su archivo no está disponible.",
@@ -229,6 +229,8 @@
     },
     "character": {
       "none": "Limpio (desactivado)",
+      "high": "Voz aguda",
+      "deep": "Voz grave",
       "chipmunk": "Ardilla",
       "giant": "Gigante",
       "demon": "Demonio",
@@ -244,6 +246,8 @@
     },
     "character_hint": {
       "none": "Voz natural con todos los efectos de voz desactivados.",
+      "high": "Una voz natural, algo más aguda.",
+      "deep": "Una voz natural, algo más grave.",
       "chipmunk": "Tono agudo y desplazamiento brillante de formantes.",
       "giant": "Voz grave y potente con reverberación sutil de sala.",
       "demon": "Voz subarmónica con modulación oscura y reverberación cavernosa.",
@@ -252,7 +256,7 @@
       "robot": "Modulación sintética y reducción sutil de bits.",
       "child": "Tono y formante vocales más agudos y naturales.",
       "elder": "Voz más grave con ligera calidez vintage.",
-      "radio": "Walkie-talkie de banda limitada con saturación y estática.",
+      "radio": "Walkie-talkie de banda limitada con saturación y pitido Roger.",
       "megaphone": "Proyección potente de megáfono con eco exterior.",
       "synth": "Voz robótica de vocoder con un toque de sala.",
       "tuned": "Auto-tune duro ajustado a Do mayor."
@@ -682,12 +686,46 @@
       "reset": "Restablecer valores",
       "info": "Cómo funciona",
       "move_left": "Mover a la izquierda",
-      "move_right": "Mover a la derecha"
+      "move_right": "Mover a la derecha",
+      "remove": "Quitar de la cadena"
     },
     "editor": {
       "bypassed": "Omitido",
       "reset": "Restablecer valores",
-      "info": "Cómo funciona"
+      "info": "Cómo funciona",
+      "remove": "Quitar de la cadena"
+    },
+    "empty": {
+      "title": "No hay filtros en uso",
+      "description": "Tu voz solo pasa por la ganancia de entrada, el limitador de seguridad y la ganancia de salida. Añade supresión de ruido, un ecualizador o un compresor para darle forma."
+    },
+    "add": {
+      "button": "Añadir filtro",
+      "title": "Añadir filtro",
+      "lead": "Elige un filtro para ponerlo en tu cadena de voz con sus ajustes actuales. Los filtros que ya usas aparecen marcados.",
+      "added": "{module} añadido a la cadena.",
+      "removed": "{module} quitado de la cadena.",
+      "in_use": "En uso",
+      "always_on": "Siempre activo",
+      "action_add": "Añadir a la cadena",
+      "action_show": "Mostrar en la cadena",
+      "info": "Cómo funciona {module}",
+      "group": {
+        "cleanup": "Limpieza",
+        "tone": "Tono",
+        "dynamics": "Dinámica",
+        "other": "Otros"
+      },
+      "desc": {
+        "denoise": "Elimina el ruido de fondo constante, como siseo, ventiladores y zumbido de la sala, parecido a la supresión de ruido de las apps de chat de voz.",
+        "gate": "Cierra el micrófono cuando dejas de hablar, para que los clics del teclado y los sonidos de la sala no se cuelen entre frases.",
+        "eq": "Da forma al tono con ocho bandas, con un filtro paso alto que corta los graves molestos.",
+        "deesser": "Suaviza las \"s\" y \"t\" estridentes que la compresión y el brillo pueden exagerar.",
+        "saturation": "Aporta calidez y densidad con una distorsión armónica suave.",
+        "compressor": "Iguala las palabras fuertes y suaves para que tu voz mantenga un nivel estable.",
+        "limiter": "Red de seguridad que evita que los picos saturen. No se puede quitar.",
+        "unknown": "Un filtro adicional en tu cadena de voz."
+      }
     },
     "info": {
       "what_title": "Qué hace",
@@ -954,13 +992,24 @@
     },
     "characters": {
       "title": "Voces de personaje",
-      "custom": "Personalizado",
-      "custom_hint": "Los parámetros se editaron manualmente",
       "favorite_add": "Marcar {name} como favorito",
       "favorite_remove": "Quitar {name} de favoritos",
       "user_hint": "Tu voz guardada",
       "save_tile": "Guardar voz actual",
-      "save_custom": "Guardar como voz…",
+      "save_as_new": "Guardar como voz nueva…",
+      "save_changes": "Guardar",
+      "revert": "Revertir",
+      "modified": "Cambios sin guardar",
+      "modified_hint": "“{name}” tiene cambios sin guardar. Guárdalos o vuelve a su sonido guardado.",
+      "updated": "Se guardaron los cambios de “{name}”",
+      "reverted": "Se revirtió “{name}”",
+      "more": "Opciones de voces",
+      "restore_factory": "Restaurar voces de fábrica",
+      "restore_title": "¿Restaurar las voces de fábrica?",
+      "restore_message": "Las voces integradas recuperan su sonido original y las eliminadas vuelven. Las voces que creaste no se tocan.",
+      "restore_confirm": "Restaurar",
+      "restored": "Voces de fábrica restauradas",
+      "delete_builtin_message": "Sale de la lista. Puedes recuperarla con “Restaurar voces de fábrica”.",
       "save_title": "Guardar voz actual",
       "rename_title": "Renombrar voz",
       "name_label": "Nombre",
@@ -978,6 +1027,23 @@
     },
     "modules": {
       "title": "Cadena de FX",
+      "add": "Añadir efecto",
+      "add_title": "Añadir un efecto",
+      "add_description": "Elige un efecto para añadirlo a esta voz. Empieza con sus valores por defecto.",
+      "in_use": "En uso",
+      "remove": "Quitar {module}",
+      "empty_title": "Esta voz no tiene efectos",
+      "empty_description": "Esta voz suena limpia. Añade un efecto para empezar a darle forma.",
+      "catalog": {
+        "fx_autotune": "Ajusta tu tono a una tonalidad musical para un sonido de cantante afinado.",
+        "fx_pitch": "Sube o baja tu voz y cambia su carácter por separado.",
+        "fx_vocoder": "Convierte tu voz en un sonido sintético, como un instrumento que habla.",
+        "fx_ringmod": "Añade un timbre metálico y robótico a tu voz.",
+        "fx_bitcrusher": "Degrada la calidad del audio para un sonido digital retro y áspero.",
+        "fx_radio": "Un sonido de walkie-talkie de banda limitada con saturación y pitido Roger.",
+        "fx_delay": "Repite tu voz como ecos que se van apagando.",
+        "fx_reverb": "Coloca tu voz en una sala, de pequeña a cavernosa."
+      },
       "master_bypassed_hint": "FX maestro está omitido. Aún puedes inspeccionar y editar los parámetros.",
       "reset": "Restablecer {module}",
       "radio_ptt": "Probar pitido Roger",

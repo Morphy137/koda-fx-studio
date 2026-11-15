@@ -78,7 +78,7 @@ pub enum ServiceError {
     PresetNameConflict(String),
     #[error("factory presets cannot be changed")]
     PresetReadOnly,
-    #[error("factory characters cannot be changed")]
+    #[error("the clean voice cannot be changed")]
     CharacterReadOnly,
     #[error("the UI preferences must be a JSON object of at most {limit} bytes")]
     InvalidUiPrefs { limit: usize },

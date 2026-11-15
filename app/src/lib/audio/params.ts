@@ -33,6 +33,8 @@ export interface ParamValues {
   values: Record<string, ParamValue>;
   preset: string | null;
   character: string | null;
+  /** True while the fx values differ from what the active character has saved. */
+  character_modified: boolean;
   fx_enabled: boolean;
   /** The seven reorderable modules, first to last. */
   chain_order: string[];
