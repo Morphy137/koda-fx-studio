@@ -904,7 +904,6 @@
     },
     "modules": {
       "title": "FX chain",
-      "subtitle": "Fine-tune individual effects. Changes switch the character to Custom.",
       "master_bypassed_hint": "Master FX is bypassed. You can still inspect and edit parameters.",
       "reset": "Reset {module}",
       "radio_ptt": "Test roger beep"
