@@ -1115,6 +1115,7 @@ version = "0.1.0"
 dependencies = [
  "fs-audio-engine",
  "fs-dsp",
+ "fs-soundboard",
  "fs-voice-fx",
  "realfft",
  "rtrb",
@@ -1167,6 +1168,7 @@ version = "0.1.0"
 name = "fs-soundboard"
 version = "0.1.0"
 dependencies = [
+ "rtrb",
  "symphonia",
 ]
 
