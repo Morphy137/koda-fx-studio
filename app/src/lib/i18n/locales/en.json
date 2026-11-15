@@ -154,7 +154,22 @@
       "unknown_character": "Selected voice character does not exist.",
       "invalid_shortcut": "Invalid or duplicate global shortcut binding.",
       "backend_unavailable": "The audio engine is not connected.",
-      "character_read_only": "Built-in characters cannot be changed."
+      "character_read_only": "Built-in characters cannot be changed.",
+      "shortcut_conflict": "That shortcut is already used by another action or sound.",
+      "sound_not_found": "That sound is not in the library.",
+      "sound_not_ready": "That sound is still loading or its file is unavailable.",
+      "sound_limit_reached": "The soundboard is full. Remove a sound to add another.",
+      "sound_memory_budget": "There is not enough sound memory left for that sound. Remove another sound or trim it.",
+      "sound_file_missing": "The sound file was not found.",
+      "sound_file_unreadable": "The sound file could not be read.",
+      "sound_unsupported_format": "That file is not a supported audio format (WAV, MP3, OGG or FLAC).",
+      "sound_too_long": "That sound is longer than 60 seconds.",
+      "sound_file_too_large": "That sound file is larger than 64 MB.",
+      "sound_empty": "That file contains no audio.",
+      "sound_load_failed": "The sound could not be loaded.",
+      "sound_busy": "The sound player is busy. Try again.",
+      "invalid_sound_settings": "That sound setting is not valid: {message}",
+      "invalid_sound_order": "That sound order is not valid."
     },
     "notice": {
       "settings_recovered": "Your settings file was damaged. It was set aside as a backup and the defaults were loaded.",
@@ -162,6 +177,7 @@
       "settings_unavailable": "The settings folder is not available, so changes will not be saved.",
       "engine_autostart_failed": "The audio engine could not start automatically.",
       "action_failed": "The action from the tray menu could not be completed.",
+      "soundboard_recovered": "Your soundboard library was unreadable. It was set aside as a backup and an empty library was loaded.",
       "unknown": "Something needs your attention."
     },
     "preset_file_filter": "Fifine Studio preset",

@@ -154,7 +154,22 @@
       "unknown_character": "El personaje de voz seleccionado no existe.",
       "invalid_shortcut": "Atajo global no válido o duplicado.",
       "backend_unavailable": "El motor de audio no está conectado.",
-      "character_read_only": "Los personajes integrados no se pueden modificar."
+      "character_read_only": "Los personajes integrados no se pueden modificar.",
+      "shortcut_conflict": "Ese atajo ya lo usa otra acción u otro sonido.",
+      "sound_not_found": "Ese sonido no está en la biblioteca.",
+      "sound_not_ready": "Ese sonido aún se está cargando o su archivo no está disponible.",
+      "sound_limit_reached": "El tablero de sonidos está lleno. Elimina un sonido para añadir otro.",
+      "sound_memory_budget": "No queda memoria de sonido suficiente para ese sonido. Elimina otro sonido o recórtalo.",
+      "sound_file_missing": "No se encontró el archivo de sonido.",
+      "sound_file_unreadable": "No se pudo leer el archivo de sonido.",
+      "sound_unsupported_format": "Ese archivo no es un formato de audio compatible (WAV, MP3, OGG o FLAC).",
+      "sound_too_long": "Ese sonido dura más de 60 segundos.",
+      "sound_file_too_large": "Ese archivo de sonido pesa más de 64 MB.",
+      "sound_empty": "Ese archivo no contiene audio.",
+      "sound_load_failed": "No se pudo cargar el sonido.",
+      "sound_busy": "El reproductor de sonidos está ocupado. Inténtalo de nuevo.",
+      "invalid_sound_settings": "Ese ajuste del sonido no es válido: {message}",
+      "invalid_sound_order": "Ese orden de sonidos no es válido."
     },
     "notice": {
       "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
@@ -162,6 +177,7 @@
       "settings_unavailable": "La carpeta de configuración no está disponible, así que los cambios no se guardarán.",
       "engine_autostart_failed": "El motor de audio no se pudo iniciar automáticamente.",
       "action_failed": "No se pudo completar la acción del menú de la bandeja.",
+      "soundboard_recovered": "Tu biblioteca de sonidos no se pudo leer. Se guardó como copia de seguridad y se cargó una biblioteca vacía.",
       "unknown": "Algo requiere tu atención."
     },
     "preset_file_filter": "Preajuste de Fifine Studio",

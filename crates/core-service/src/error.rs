@@ -9,6 +9,19 @@ use thiserror::Error;
 /// Code used when an engine error has no dedicated code (new variants, Windows failures).
 const CODE_ENGINE_FAILED: &str = "audio.engine_failed";
 
+pub(crate) const CODE_SOUND_NOT_FOUND: &str = "audio.sound_not_found";
+pub(crate) const CODE_SOUND_NOT_READY: &str = "audio.sound_not_ready";
+pub(crate) const CODE_SOUND_LIMIT_REACHED: &str = "audio.sound_limit_reached";
+pub(crate) const CODE_SOUND_MEMORY_BUDGET: &str = "audio.sound_memory_budget";
+pub(crate) const CODE_SOUND_FILE_MISSING: &str = "audio.sound_file_missing";
+pub(crate) const CODE_SOUND_FILE_UNREADABLE: &str = "audio.sound_file_unreadable";
+pub(crate) const CODE_SOUND_UNSUPPORTED_FORMAT: &str = "audio.sound_unsupported_format";
+pub(crate) const CODE_SOUND_TOO_LONG: &str = "audio.sound_too_long";
+pub(crate) const CODE_SOUND_FILE_TOO_LARGE: &str = "audio.sound_file_too_large";
+pub(crate) const CODE_SOUND_EMPTY: &str = "audio.sound_empty";
+pub(crate) const CODE_SOUND_LOAD_FAILED: &str = "audio.sound_load_failed";
+pub(crate) const CODE_SOUND_BUSY: &str = "audio.sound_busy";
+
 impl ServiceError {
     /// A settings or preset file operation that failed with `error`.
     pub(crate) fn io(action: &'static str, error: &std::io::Error) -> Self {
@@ -71,6 +84,36 @@ pub enum ServiceError {
     InvalidUiPrefs { limit: usize },
     #[error("invalid shortcut binding: {0}")]
     InvalidShortcut(&'static str),
+    #[error("the shortcut `{shortcut}` is already used by {owner}")]
+    ShortcutConflict { shortcut: String, owner: String },
+    #[error("sound `{0}` does not exist")]
+    SoundNotFound(String),
+    #[error("the sound is still loading or unavailable")]
+    SoundNotReady,
+    #[error("the library already holds the maximum of {limit} sounds")]
+    SoundLimitReached { limit: usize },
+    #[error("the loaded sounds would exceed the memory budget")]
+    SoundMemoryBudget,
+    #[error("the sound file was not found")]
+    SoundFileMissing,
+    #[error("the sound file could not be read")]
+    SoundFileUnreadable,
+    #[error("the sound file is not a supported audio format")]
+    SoundUnsupportedFormat,
+    #[error("the sound is longer than the allowed {seconds} seconds")]
+    SoundTooLong { seconds: u32 },
+    #[error("the sound file is larger than the allowed size")]
+    SoundFileTooLarge,
+    #[error("the sound file contains no audio")]
+    SoundEmpty,
+    #[error("the sound could not be loaded")]
+    SoundLoadFailed,
+    #[error("the sound player is busy, try again")]
+    SoundBusy,
+    #[error("invalid sound setting: {0}")]
+    InvalidSoundSettings(&'static str),
+    #[error("the order must list every sound of the library exactly once")]
+    InvalidSoundOrder,
 }
 
 impl ServiceError {
@@ -96,6 +139,21 @@ impl ServiceError {
             Self::CharacterReadOnly => "audio.character_read_only",
             Self::InvalidUiPrefs { .. } => "audio.invalid_ui_prefs",
             Self::InvalidShortcut(_) => "audio.invalid_shortcut",
+            Self::ShortcutConflict { .. } => "audio.shortcut_conflict",
+            Self::SoundNotFound(_) => CODE_SOUND_NOT_FOUND,
+            Self::SoundNotReady => CODE_SOUND_NOT_READY,
+            Self::SoundLimitReached { .. } => CODE_SOUND_LIMIT_REACHED,
+            Self::SoundMemoryBudget => CODE_SOUND_MEMORY_BUDGET,
+            Self::SoundFileMissing => CODE_SOUND_FILE_MISSING,
+            Self::SoundFileUnreadable => CODE_SOUND_FILE_UNREADABLE,
+            Self::SoundUnsupportedFormat => CODE_SOUND_UNSUPPORTED_FORMAT,
+            Self::SoundTooLong { .. } => CODE_SOUND_TOO_LONG,
+            Self::SoundFileTooLarge => CODE_SOUND_FILE_TOO_LARGE,
+            Self::SoundEmpty => CODE_SOUND_EMPTY,
+            Self::SoundLoadFailed => CODE_SOUND_LOAD_FAILED,
+            Self::SoundBusy => CODE_SOUND_BUSY,
+            Self::InvalidSoundSettings(_) => "audio.invalid_sound_settings",
+            Self::InvalidSoundOrder => "audio.invalid_sound_order",
         }
     }
 }

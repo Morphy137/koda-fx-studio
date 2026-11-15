@@ -24,6 +24,7 @@ use crate::registry::{ParamMap, registry};
 use crate::settings::{AudioSettings, clamp_input_gain_db, clamp_monitor_gain_db};
 use crate::shortcuts::ShortcutBindings;
 use crate::snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
+use crate::soundboard::{LIBRARY_FILE_NAME, Soundboard, load_library};
 use crate::soundboard_audio::{SoundboardAudio, SoundboardSource};
 use crate::storage::preset_file::PresetFile;
 use crate::storage::settings_file::SettingsFile;
@@ -37,6 +38,8 @@ use crate::storage::user_presets::{
 use crate::storage::{PendingSave, SettingsStore, StorageNotice};
 use crate::ui_prefs::{self, LOCALE_KEY};
 use crate::visual::VisualFrame;
+
+mod soundboard_api;
 
 /// Time the audio thread is given to publish the threshold after a "learn silence" run ends
 /// (it applies the result at the start of its next block, a few milliseconds later).
@@ -52,11 +55,11 @@ struct Session {
     handles: ChainHandles,
 }
 
-/// Where the settings and the user presets live.
+/// Where the settings and the user presets live (the soundboard library has its own file,
+/// owned by [`Soundboard`]).
 struct Storage {
     settings: SettingsStore,
     presets: UserPresetStore,
-    soundboard: crate::soundboard::SoundboardStore,
     characters: UserCharacterStore,
 }
 
@@ -99,6 +102,8 @@ pub struct AudioService {
     presets_revision: u64,
     /// The soundboard player controller and mix settings; they outlive engine sessions.
     soundboard_audio: SoundboardAudio,
+    /// The library of sound files, their loading and their persistence.
+    soundboard: Soundboard,
 }
 
 impl AudioService {
@@ -129,12 +134,21 @@ impl AudioService {
         service.storage = Some(Storage {
             settings: settings_store,
             presets: UserPresetStore::new(data_dir),
-            soundboard: crate::soundboard::SoundboardStore::new(data_dir),
             characters: UserCharacterStore::new(data_dir),
         });
         service.forget_a_missing_active_preset();
         service.fall_back_from_a_missing_active_character();
-        (service, loaded.notices)
+        let mut notices = loaded.notices;
+        let (library, library_notice) =
+            load_library(&data_dir.join(LIBRARY_FILE_NAME), SystemTime::now());
+        notices.extend(library_notice);
+        service.soundboard_audio.mix = library.mix.to_config();
+        service.soundboard = Soundboard::open(
+            data_dir.join(LIBRARY_FILE_NAME),
+            library,
+            &service.shortcuts,
+        );
+        (service, notices)
     }
 
     /// Lists the active audio endpoints.
@@ -553,6 +567,7 @@ impl AudioService {
         shortcuts: ShortcutBindings,
     ) -> Result<ShortcutBindings, ServiceError> {
         let validated = shortcuts.validated()?;
+        self.ensure_no_sound_uses(&validated)?;
         if self.shortcuts != validated {
             self.shortcuts = validated;
             self.touch();
@@ -805,6 +820,12 @@ impl AudioService {
 
     /// Writes any unsaved changes now, synchronously (used when the application exits).
     pub fn flush(&mut self) -> Result<(), ServiceError> {
+        let settings = self.flush_settings();
+        let library = self.flush_soundboard();
+        settings.and(library)
+    }
+
+    fn flush_settings(&mut self) -> Result<(), ServiceError> {
         if !self.autosave.is_dirty() {
             return Ok(());
         }
@@ -1074,50 +1095,13 @@ impl AudioService {
     /// opens the monitor stream even while voice monitoring is off.
     pub fn set_soundboard_mix(&mut self, mix: PostChainConfig) -> PostChainConfig {
         self.soundboard_audio.mix = mix.sanitised();
+        self.soundboard.mark_dirty();
         if let Some(session) = &self.session {
             session
                 .engine
                 .set_post_chain_config(self.soundboard_audio.mix);
         }
         self.soundboard_audio.mix
-    }
-
-    /// Reads the library, refreshing file availability without decoding audio.
-    pub fn soundboard_library(&self) -> std::io::Result<crate::soundboard::SoundboardLibrary> {
-        self.soundboard_store()?.read_serialized()
-    }
-
-    /// Adds an entry and persists it immediately; duplicate IDs are rejected.
-    pub fn add_soundboard_entry(
-        &mut self,
-        entry: crate::soundboard::SoundboardEntry,
-    ) -> std::io::Result<()> {
-        self.soundboard_store()?.add_entry(entry)
-    }
-
-    /// Replaces an existing entry identified by its unchanged ID.
-    pub fn update_soundboard_entry(
-        &mut self,
-        entry: crate::soundboard::SoundboardEntry,
-    ) -> std::io::Result<()> {
-        self.soundboard_store()?.update_entry(entry)
-    }
-
-    /// Removes an existing entry by ID.
-    pub fn delete_soundboard_entry(&mut self, id: &str) -> std::io::Result<()> {
-        self.soundboard_store()?.delete_entry(id)
-    }
-
-    fn soundboard_store(&self) -> std::io::Result<&crate::soundboard::SoundboardStore> {
-        self.storage
-            .as_ref()
-            .map(|storage| &storage.soundboard)
-            .ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::NotConnected,
-                    "soundboard storage unavailable",
-                )
-            })
     }
 }
 
@@ -2349,178 +2333,6 @@ mod tests {
 
         let reset = reopened.reset_shortcuts().unwrap();
         assert_eq!(reset, ShortcutBindings::default());
-    }
-}
-
-#[cfg(test)]
-mod soundboard_service_tests {
-    use super::*;
-    use crate::soundboard::SoundboardEntry;
-    use crate::storage::atomic_file::test_support::TempDir;
-
-    #[test]
-    fn library_crud_persists_and_refreshes_availability() {
-        let dir = TempDir::new();
-        let mut service = AudioService::open(dir.path()).0;
-        let entry = SoundboardEntry {
-            id: "a".into(),
-            name: "Sound".into(),
-            path: dir.path().join("missing.wav"),
-            available: true,
-            ..Default::default()
-        };
-        service.add_soundboard_entry(entry.clone()).unwrap();
-        let mut entry = service.soundboard_library().unwrap().entries.remove(0);
-        assert!(!entry.available);
-        entry.name = "Edited".into();
-        service.update_soundboard_entry(entry).unwrap();
-        let mut reopened = AudioService::open(dir.path()).0;
-        assert_eq!(
-            reopened.soundboard_library().unwrap().entries[0].name,
-            "Edited"
-        );
-        reopened.delete_soundboard_entry("a").unwrap();
-        assert!(service.soundboard_library().unwrap().entries.is_empty());
-    }
-}
-
-#[cfg(test)]
-mod soundboard_service_safety_tests {
-    use super::*;
-    use crate::soundboard::SoundboardEntry;
-    use crate::storage::atomic_file::test_support::TempDir;
-    use std::io::ErrorKind;
-
-    fn entry(id: &str) -> SoundboardEntry {
-        SoundboardEntry {
-            id: id.into(),
-            name: "Sound".into(),
-            path: "missing.wav".into(),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn invalid_entries_and_duplicate_ids_leave_disk_unchanged() {
-        let dir = TempDir::new();
-        let mut service = AudioService::open(dir.path()).0;
-        service.add_soundboard_entry(entry("ok")).unwrap();
-        let path = dir.path().join("soundboard.json");
-        let original = std::fs::read(&path).unwrap();
-        let mut invalid = vec![];
-        let mut e = entry("");
-        e.id = "  ".into();
-        invalid.push(e);
-        let mut e = entry("b");
-        e.name.clear();
-        invalid.push(e);
-        let mut e = entry("b");
-        e.path.clear();
-        invalid.push(e);
-        let mut e = entry("b");
-        e.volume = f32::NAN;
-        invalid.push(e);
-        let mut e = entry("b");
-        e.volume = -0.1;
-        invalid.push(e);
-        let mut e = entry("b");
-        e.trim_start = -1.0;
-        invalid.push(e);
-        let mut e = entry("b");
-        e.trim_end = Some(0.0);
-        invalid.push(e);
-        let mut e = entry("b");
-        e.mode = "invalid".into();
-        invalid.push(e);
-        for e in invalid {
-            assert_eq!(
-                service.add_soundboard_entry(e).unwrap_err().kind(),
-                ErrorKind::InvalidInput
-            );
-        }
-        assert_eq!(
-            service
-                .add_soundboard_entry(entry("ok"))
-                .unwrap_err()
-                .kind(),
-            ErrorKind::AlreadyExists
-        );
-        assert_eq!(
-            service
-                .update_soundboard_entry(entry("absent"))
-                .unwrap_err()
-                .kind(),
-            ErrorKind::NotFound
-        );
-        assert_eq!(
-            service
-                .delete_soundboard_entry("absent")
-                .unwrap_err()
-                .kind(),
-            ErrorKind::NotFound
-        );
-        assert_eq!(std::fs::read(path).unwrap(), original);
-    }
-
-    #[test]
-    fn unreadable_library_is_preserved_by_service_mutations() {
-        let dir = TempDir::new();
-        let path = dir.path().join("soundboard.json");
-        let mut service = AudioService::open(dir.path()).0;
-        for bytes in [
-            br#"{broken"#.as_slice(),
-            br#"{"schema_version":99,"entries":[]}"#.as_slice(),
-        ] {
-            std::fs::write(&path, bytes).unwrap();
-            assert_eq!(
-                service.soundboard_library().unwrap_err().kind(),
-                ErrorKind::InvalidData
-            );
-            assert_eq!(
-                service.add_soundboard_entry(entry("a")).unwrap_err().kind(),
-                ErrorKind::InvalidData
-            );
-            assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        }
-    }
-
-    #[test]
-    fn concurrent_services_do_not_lose_updates() {
-        let dir = TempDir::new();
-        let mut threads = Vec::new();
-        for index in 0..16 {
-            let path = dir.path().to_owned();
-            threads.push(std::thread::spawn(move || {
-                let mut service = AudioService::open(&path).0;
-                service
-                    .add_soundboard_entry(entry(&index.to_string()))
-                    .unwrap();
-            }));
-        }
-        for thread in threads {
-            thread.join().unwrap();
-        }
-        let library = AudioService::open(dir.path())
-            .0
-            .soundboard_library()
-            .unwrap();
-        assert_eq!(library.entries.len(), 16);
-        for index in 0..16 {
-            assert!(library.entries.iter().any(|e| e.id == index.to_string()));
-        }
-    }
-
-    #[test]
-    fn service_without_storage_reports_unavailable() {
-        let mut service = AudioService::new();
-        assert_eq!(
-            service.soundboard_library().unwrap_err().kind(),
-            ErrorKind::NotConnected
-        );
-        assert_eq!(
-            service.add_soundboard_entry(entry("x")).unwrap_err().kind(),
-            ErrorKind::NotConnected
-        );
     }
 }
 
