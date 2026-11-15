@@ -18,6 +18,7 @@ mod service;
 mod settings;
 mod shortcuts;
 mod snapshot;
+pub mod soundboard;
 pub mod storage;
 mod ui_prefs;
 mod visual;

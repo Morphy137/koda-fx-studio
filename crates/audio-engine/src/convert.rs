@@ -1,4 +1,4 @@
-//! Real-time safe conversion of mono `f32` audio into the interleaved byte layout of a device.
+//! Real-time safe conversion of `f32` audio into the interleaved byte layout of a device.
 
 use crate::status::SampleFormat;
 
@@ -44,6 +44,29 @@ pub fn bytes_per_frame(format: SampleFormat, channels: usize) -> usize {
     format.bytes_per_sample() * channels
 }
 
+/// Encodes left/right frames for a two-channel device, padding unused bytes with silence.
+/// Returns the number of complete frames written; never allocates or locks.
+pub fn write_stereo_frames(
+    format: SampleFormat,
+    stereo: &[[f32; 2]],
+    destination: &mut [u8],
+) -> usize {
+    let sample_bytes = format.bytes_per_sample();
+    let frame_bytes = sample_bytes * 2;
+    let mut frames = 0;
+    for (samples, frame) in stereo.iter().zip(destination.chunks_exact_mut(frame_bytes)) {
+        for (&sample, slot) in samples.iter().zip(frame.chunks_exact_mut(sample_bytes)) {
+            let encoded = encode_sample(format, sample);
+            slot.copy_from_slice(&encoded[..sample_bytes]);
+        }
+        frames += 1;
+    }
+    if let Some(tail) = destination.get_mut(frames * frame_bytes..) {
+        tail.fill(0);
+    }
+    frames
+}
+
 /// Writes `mono` into `destination` as interleaved frames, repeating the sample on every channel.
 ///
 /// Returns the number of frames written. Bytes of `destination` beyond the written frames are
@@ -83,6 +106,21 @@ pub fn write_mono_as_frames(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stereo_pcm24_preserves_distinct_channels_and_zeros_tail() {
+        let mut bytes = [0xAA; 13];
+        let frames = write_stereo_frames(
+            SampleFormat::Pcm24Packed,
+            &[[1.0, -1.0], [0.0, 0.5]],
+            &mut bytes,
+        );
+        assert_eq!(frames, 2);
+        assert_eq!(
+            bytes,
+            [0xff, 0xff, 0x7f, 0x01, 0x00, 0x80, 0, 0, 0, 0, 0, 0x40, 0]
+        );
+    }
 
     #[test]
     fn pcm16_conversion_clamps_and_rounds() {

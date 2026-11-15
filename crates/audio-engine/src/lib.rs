@@ -29,6 +29,7 @@ mod latency;
 mod meter;
 mod pipeline;
 mod plan;
+mod post_chain;
 mod published;
 mod render;
 mod shared;
@@ -43,15 +44,18 @@ mod threads;
 pub use config::{
     EngineConfig, MAX_MONITOR_GAIN_DB, MIN_MONITOR_GAIN_DB, ResolvedDevices, resolve_devices,
 };
+pub use convert::write_stereo_frames;
 pub use device_scan::list_devices;
 pub use devices::{
     DefaultDevices, DeviceFlow, DeviceInfo, DeviceKind, classify, default_cable_device,
     default_capture_device, default_monitor_device, pick_default_devices,
 };
+pub use drift::{DriftSettings, PullReport, StereoDriftCompensator, stereo_ring};
 pub use engine::Engine;
 pub use error::{EngineError, Result};
 pub use events::{DEVICE_INVALIDATED_HRESULT, EngineEvent};
 pub use format::ENGINE_SAMPLE_RATE;
+pub use post_chain::{PostChainMix, mix_post_chain};
 pub use silence::HARDWARE_MUTE_MIN_MS;
 pub use status::{
     EngineState, EngineStatus, LatencyEstimate, LevelReading, MonitorAvailability,
