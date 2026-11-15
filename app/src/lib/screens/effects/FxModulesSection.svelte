@@ -10,10 +10,7 @@
 </script>
 
 <section class="section" aria-labelledby={headingId}>
-  <header class="head">
-    <h2 id={headingId} class="display">{t("effects.modules.title")}</h2>
-    <p class="subtitle">{t("effects.modules.subtitle")}</p>
-  </header>
+  <h2 id={headingId} class="display">{t("effects.modules.title")}</h2>
 
   {#if !chain.fxEnabled}
     <Callout variant="warn" icon="warning">{t("effects.modules.master_bypassed_hint")}</Callout>
@@ -32,18 +29,6 @@
   .section {
     display: grid;
     gap: var(--s-3);
-  }
-
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--s-2) var(--s-4);
-  }
-
-  .subtitle {
-    font-size: var(--fs-sm);
-    color: var(--ink-soft);
   }
 
   .grid {

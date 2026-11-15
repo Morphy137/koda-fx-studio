@@ -1,6 +1,8 @@
 // Small DOM actions shared by the interactive audio controls.
 
 import type { Action } from "svelte/action";
+import { cursorPosition, getCurrentWindow, LogicalPosition, PhysicalPosition } from "@tauri-apps/api/window";
+import { backendMode } from "$lib/audio/backend";
 
 /** Pixels the pointer must travel before a press counts as a drag. */
 export const DEFAULT_DRAG_THRESHOLD_PX = 3;
@@ -29,9 +31,9 @@ export interface DragEnd {
 export interface PointerDragOptions {
   threshold?: number;
   /**
-   * Opt-in: lock the pointer during the drag (`requestPointerLock`) so movement is
-   * unbounded by screen edges. Falls back to capture-based drag with `cursor: none`
-   * when pointer lock is unavailable or rejected before the drag begins.
+   * Opt-in: keep cursor travel unbounded during drag without triggering WebView's pointer-lock
+   * banner. Inside Tauri, hides/grabs/warps via window cursor APIs and restores position on end;
+   * in a plain browser, falls back to pointer capture with hidden cursor.
    */
   lockPointer?: boolean;
   /** Called on a primary-button press. Return false to ignore it (no capture, no further callbacks). */
@@ -42,11 +44,13 @@ export interface PointerDragOptions {
 
 const NO_POINTER = -1;
 const PRIMARY_BUTTON = 0;
+const WARP_MARGIN_PX = 24;
+const WARP_TOLERANCE_PX = 8;
 
-type LockState = "none" | "pending" | "locked" | "fallback";
+type CursorRestorePos = LogicalPosition | PhysicalPosition;
 
 /**
- * Pointer-capture drag, with optional pointer-lock mode for relative movement.
+ * Pointer-capture drag, with optional Tauri window cursor lock for relative movement.
  * Uses pointer events only (no HTML5 drag and drop), so it behaves identically in WebView2.
  * The `DragMove` object is reused between events.
  */
@@ -58,14 +62,19 @@ export const pointerDrag: Action<HTMLElement, PointerDragOptions> = (node, initi
   let lastX = 0;
   let lastY = 0;
   let moved = false;
-  let lockState: LockState = "none";
-  let watchingLock = false;
+  let tauriDrag = false;
+  let warpPending = false;
+  let warpTargetX = 0;
+  let warpTargetY = 0;
+  let dragToken = 0;
+  let restorePos: CursorRestorePos | null = null;
+  let cursorChain: Promise<void> = Promise.resolve();
   let watchingWindow = false;
   let savedNodeCursor: string | null = null;
   let savedRootCursor: string | null = null;
   const move: DragMove = { x: 0, y: 0, dx: 0, dy: 0, totalX: 0, totalY: 0, event: undefined as never };
 
-  function applyFallbackCursor() {
+  function applyHiddenCursor() {
     if (savedNodeCursor === null) {
       savedNodeCursor = node.style.cursor;
       node.style.cursor = "none";
@@ -87,21 +96,75 @@ export const pointerDrag: Action<HTMLElement, PointerDragOptions> = (node, initi
     }
   }
 
-  function exitLock() {
-    if (document.pointerLockElement === node) {
-      try {
-        document.exitPointerLock?.();
-      } catch {
-        // Ignore if the browser already exited pointer lock concurrently.
-      }
-    }
+  function enqueueCursor(work: () => Promise<void>) {
+    cursorChain = cursorChain.then(work, work).catch(() => {});
   }
 
-  function startLockWatchers() {
-    if (watchingLock) return;
-    watchingLock = true;
-    document.addEventListener("pointerlockchange", onPointerLockChange);
-    document.addEventListener("pointerlockerror", onPointerLockError);
+  function snapshotRestorePosition(token: number, fallbackX: number, fallbackY: number) {
+    restorePos = new LogicalPosition(fallbackX, fallbackY);
+    const win = getCurrentWindow();
+    void Promise.all([cursorPosition(), win.innerPosition()]).then(
+      ([cursor, inner]) => {
+        if (dragToken === token && pointerId !== NO_POINTER) {
+          restorePos = new PhysicalPosition(cursor.x - inner.x, cursor.y - inner.y);
+        }
+      },
+      () => {},
+    );
+  }
+
+  function startTauriCursorLock(token: number) {
+    tauriDrag = true;
+    const win = getCurrentWindow();
+    enqueueCursor(async () => {
+      if (dragToken !== token || pointerId === NO_POINTER) return;
+      await win.setCursorVisible(false).catch(() => {});
+      if (dragToken !== token || pointerId === NO_POINTER) return;
+      await win.setCursorGrab(true).catch(() => {});
+    });
+  }
+
+  function releaseTauriCursorLock() {
+    if (!tauriDrag) return;
+    tauriDrag = false;
+    warpPending = false;
+    const target = restorePos;
+    restorePos = null;
+    const win = getCurrentWindow();
+    enqueueCursor(async () => {
+      await win.setCursorGrab(false).catch(() => {});
+      if (target) await win.setCursorPosition(target).catch(() => {});
+      await win.setCursorVisible(true).catch(() => {});
+    });
+  }
+
+  function maybeWarpCursor(clientX: number, clientY: number, token: number) {
+    if (warpPending) return;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    if (width <= WARP_MARGIN_PX * 3 || height <= WARP_MARGIN_PX * 3) return;
+    const nearEdge =
+      clientX <= WARP_MARGIN_PX ||
+      clientX >= width - WARP_MARGIN_PX ||
+      clientY <= WARP_MARGIN_PX ||
+      clientY >= height - WARP_MARGIN_PX;
+    if (!nearEdge) return;
+
+    const minX = WARP_MARGIN_PX * 2;
+    const maxX = Math.max(minX, width - minX);
+    const minY = WARP_MARGIN_PX * 2;
+    const maxY = Math.max(minY, height - minY);
+    warpTargetX = Math.round(Math.min(maxX, Math.max(minX, startX)));
+    warpTargetY = Math.round(Math.min(maxY, Math.max(minY, startY)));
+    warpPending = true;
+
+    const win = getCurrentWindow();
+    enqueueCursor(async () => {
+      if (dragToken !== token || pointerId === NO_POINTER) return;
+      await win.setCursorPosition(new LogicalPosition(warpTargetX, warpTargetY)).catch(() => {
+        if (dragToken === token) warpPending = false;
+      });
+    });
   }
 
   function startWindowWatchers() {
@@ -111,85 +174,11 @@ export const pointerDrag: Action<HTMLElement, PointerDragOptions> = (node, initi
     window.addEventListener("keydown", onWindowKeyDown);
   }
 
-  function stopLockWatchers() {
-    if (!watchingLock) return;
-    watchingLock = false;
-    document.removeEventListener("pointerlockchange", onPointerLockChange);
-    document.removeEventListener("pointerlockerror", onPointerLockError);
-  }
-
   function stopWindowWatchers() {
     if (!watchingWindow) return;
     watchingWindow = false;
     window.removeEventListener("blur", onWindowBlur);
     window.removeEventListener("keydown", onWindowKeyDown);
-  }
-
-  function enterFallback() {
-    if (pointerId === NO_POINTER || lockState !== "pending") return;
-    lockState = "fallback";
-    applyFallbackCursor();
-  }
-
-  function requestLock() {
-    if (lockState !== "none") return;
-    lockState = "pending";
-    startLockWatchers();
-    if (typeof node.requestPointerLock !== "function") {
-      enterFallback();
-      return;
-    }
-    try {
-      const result: unknown = node.requestPointerLock();
-      if (result && typeof (result as Promise<void>).then === "function") {
-        (result as Promise<void>).then(
-          () => {
-            if (pointerId === NO_POINTER) {
-              exitLock();
-              stopLockWatchers();
-            }
-          },
-          () => {
-            if (pointerId === NO_POINTER) {
-              stopLockWatchers();
-              return;
-            }
-            enterFallback();
-          },
-        );
-      }
-    } catch {
-      enterFallback();
-    }
-  }
-
-  function onPointerLockChange() {
-    const lockedToNode = document.pointerLockElement === node;
-    if (pointerId === NO_POINTER) {
-      if (lockedToNode) exitLock();
-      stopLockWatchers();
-      return;
-    }
-    if (lockedToNode) {
-      lockState = "locked";
-      restoreCursor();
-      return;
-    }
-    if (lockState === "locked") {
-      finish(null, true);
-    }
-  }
-
-  function onPointerLockError() {
-    if (pointerId === NO_POINTER) {
-      stopLockWatchers();
-      return;
-    }
-    if (lockState === "pending") {
-      enterFallback();
-    } else if (lockState === "locked") {
-      finish(null, true);
-    }
   }
 
   function onWindowBlur() {
@@ -209,16 +198,53 @@ export const pointerDrag: Action<HTMLElement, PointerDragOptions> = (node, initi
     startX = lastX = event.clientX;
     startY = lastY = event.clientY;
     moved = false;
-    lockState = "none";
-    if (options.lockPointer) startWindowWatchers();
+    tauriDrag = false;
+    warpPending = false;
+    const token = ++dragToken;
+    if (options.lockPointer) {
+      startWindowWatchers();
+      if (backendMode === "tauri") snapshotRestorePosition(token, startX, startY);
+    }
     node.setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: PointerEvent) {
     if (event.pointerId !== pointerId) return;
-    if (lockState === "locked" && document.pointerLockElement === node) {
-      const dx = event.movementX ?? 0;
-      const dy = event.movementY ?? 0;
+
+    if (!moved) {
+      move.totalX = event.clientX - startX;
+      move.totalY = event.clientY - startY;
+      if (Math.hypot(move.totalX, move.totalY) < (options.threshold ?? DEFAULT_DRAG_THRESHOLD_PX)) return;
+      moved = true;
+      if (options.lockPointer) {
+        applyHiddenCursor();
+        if (backendMode === "tauri") startTauriCursorLock(dragToken);
+      }
+      move.x = event.clientX;
+      move.y = event.clientY;
+      move.dx = event.clientX - lastX;
+      move.dy = event.clientY - lastY;
+      move.event = event;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      options.onmove?.(move);
+      return;
+    }
+
+    if (tauriDrag) {
+      if (
+        warpPending &&
+        Math.hypot(event.clientX - warpTargetX, event.clientY - warpTargetY) <= WARP_TOLERANCE_PX
+      ) {
+        lastX = event.clientX;
+        lastY = event.clientY;
+        warpPending = false;
+        return;
+      }
+      const dx = event.clientX - lastX;
+      const dy = event.clientY - lastY;
+      lastX = event.clientX;
+      lastY = event.clientY;
       move.dx = dx;
       move.dy = dy;
       move.totalX += dx;
@@ -227,16 +253,12 @@ export const pointerDrag: Action<HTMLElement, PointerDragOptions> = (node, initi
       move.y = event.clientY;
       move.event = event;
       options.onmove?.(move);
+      maybeWarpCursor(event.clientX, event.clientY, dragToken);
       return;
     }
 
     move.totalX = event.clientX - startX;
     move.totalY = event.clientY - startY;
-    if (!moved) {
-      if (Math.hypot(move.totalX, move.totalY) < (options.threshold ?? DEFAULT_DRAG_THRESHOLD_PX)) return;
-      moved = true;
-      if (options.lockPointer) requestLock();
-    }
     move.x = event.clientX;
     move.y = event.clientY;
     move.dx = event.clientX - lastX;
@@ -250,13 +272,11 @@ export const pointerDrag: Action<HTMLElement, PointerDragOptions> = (node, initi
   function finish(event: PointerEvent | null, cancelled: boolean) {
     if (pointerId === NO_POINTER) return;
     const id = pointerId;
-    const wasPending = lockState === "pending";
     pointerId = NO_POINTER;
-    lockState = "none";
+    ++dragToken;
     restoreCursor();
-    exitLock();
+    releaseTauriCursorLock();
     stopWindowWatchers();
-    if (!wasPending) stopLockWatchers();
     if (node.hasPointerCapture(id)) node.releasePointerCapture(id);
     options.onend?.({ moved, cancelled, event });
   }
@@ -268,9 +288,7 @@ export const pointerDrag: Action<HTMLElement, PointerDragOptions> = (node, initi
     if (event.pointerId === pointerId) finish(event, true);
   };
   const onLostCapture = () => {
-    // Entering pointer lock may drop capture; keep the gesture alive while locked or locking.
-    if (lockState === "locked" || lockState === "pending") return;
-    finish(null, true);
+    if (pointerId !== NO_POINTER) finish(null, true);
   };
 
   node.addEventListener("pointerdown", onPointerDown);
@@ -284,13 +302,13 @@ export const pointerDrag: Action<HTMLElement, PointerDragOptions> = (node, initi
       options = next;
     },
     destroy() {
-      if (options.lockPointer && pointerId !== NO_POINTER) {
+      if (pointerId !== NO_POINTER) {
         finish(null, true);
       } else {
+        ++dragToken;
         restoreCursor();
-        exitLock();
+        releaseTauriCursorLock();
       }
-      stopLockWatchers();
       stopWindowWatchers();
       node.removeEventListener("pointerdown", onPointerDown);
       node.removeEventListener("pointermove", onPointerMove);

@@ -1,10 +1,11 @@
 <script lang="ts">
   // Editor card for a single FX module: coloured header band with icon, name, status badge, reset
-  // and ModuleSwitch, plus auto-generated parameter knobs and booleans from `module.params`.
-  import { chain, isFloat, moduleLabel, moduleVisual, type ModuleView } from "$lib/audio";
+  // and ModuleSwitch, a fixed single-row primary knob area for uniform collapsed card height, and
+  // an Advanced fold for secondary parameters (plus Radio's PTT trigger).
+  import { chain, moduleLabel, moduleVisual, type ModuleView, type ParamDescriptor } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
+  import AdvancedParams from "$lib/screens/voice/controls/AdvancedParams.svelte";
   import ModuleSwitch from "$lib/screens/voice/controls/ModuleSwitch.svelte";
-  import ParamField from "$lib/screens/voice/controls/ParamField.svelte";
   import ParamKnob from "$lib/screens/voice/controls/ParamKnob.svelte";
   import { controlHue } from "$lib/screens/voice/modules";
   import { Badge, Button, Icon, IconButton, hueStyle } from "$lib/ui";
@@ -17,6 +18,16 @@
   const ICON_SIZE = 24;
   const RADIO_MODULE = "fx_radio";
 
+  // Primary controls shown in every card's collapsed body (most audible first; mix always primary).
+  const PRIMARY_PARAMS: Record<string, readonly string[]> = {
+    fx_pitch: ["fx_pitch.pitch_semitones", "fx_pitch.formant_semitones"],
+    fx_ringmod: ["fx_ringmod.carrier_hz", "fx_ringmod.mix"],
+    fx_bitcrusher: ["fx_bitcrusher.bit_depth", "fx_bitcrusher.sample_rate_hz", "fx_bitcrusher.mix"],
+    fx_radio: ["fx_radio.drive_db", "fx_radio.noise_level", "fx_radio.mix"],
+    fx_delay: ["fx_delay.time_ms", "fx_delay.feedback", "fx_delay.mix"],
+    fx_reverb: ["fx_reverb.size", "fx_reverb.decay_time_s", "fx_reverb.mix"],
+  };
+
   let { module, masterEnabled }: Props = $props();
 
   const titleId = $props.id();
@@ -25,8 +36,20 @@
   const moduleOn = $derived(chain.moduleEnabled(module.id) !== false);
   const visuallyMuted = $derived(!masterEnabled || !moduleOn);
 
-  const floatParams = $derived(module.params.filter((descriptor) => isFloat(descriptor)));
-  const extraParams = $derived(module.params.filter((descriptor) => !isFloat(descriptor)));
+  const primaryIds = $derived<string[]>([...(PRIMARY_PARAMS[module.id] ?? [])]);
+  const primaryParams = $derived.by(() => {
+    if (primaryIds.length === 0) return module.params;
+    const byId = new Map<string, ParamDescriptor>(
+      module.params.map((descriptor) => [descriptor.id, descriptor]),
+    );
+    return primaryIds
+      .map((id) => byId.get(id))
+      .filter((descriptor): descriptor is ParamDescriptor => descriptor !== undefined);
+  });
+  const hasAdvanced = $derived(
+    module.id === RADIO_MODULE ||
+      module.params.some((descriptor) => !primaryIds.includes(descriptor.id)),
+  );
 
   let pttPressed = $state(false);
 
@@ -80,21 +103,24 @@
   </header>
 
   <div class={["body", visuallyMuted && "bypassed"]}>
-    {#if floatParams.length > 0}
+    {#if primaryParams.length > 0}
       <div class="knobs">
-        {#each floatParams as descriptor (descriptor.id)}
+        {#each primaryParams as descriptor (descriptor.id)}
           <ParamKnob id={descriptor.id} size="md" hue={knobHue} />
         {/each}
       </div>
     {/if}
 
-    {#if extraParams.length > 0 || module.id === RADIO_MODULE}
-      <div class="extras">
-        {#each extraParams as descriptor (descriptor.id)}
-          <ParamField {descriptor} hue={knobHue} uiHue={visual.hue} />
-        {/each}
+    {#if hasAdvanced}
+      <AdvancedParams
+        moduleId={module.id}
+        exclude={primaryIds}
+        hue={knobHue}
+        uiHue={visual.hue}
+      >
         {#if module.id === RADIO_MODULE}
           <Button
+            class="ptt-button"
             size="sm"
             variant="soft"
             hue={visual.hue}
@@ -111,7 +137,7 @@
             {t("effects.modules.radio_ptt")}
           </Button>
         {/if}
-      </div>
+      </AdvancedParams>
     {/if}
   </div>
 </section>
@@ -129,6 +155,7 @@
     display: flex;
     align-items: center;
     gap: var(--s-3);
+    height: 56px;
     padding: var(--s-3) var(--s-4);
     background: var(--c);
     color: var(--on-c);
@@ -155,8 +182,11 @@
 
   .body {
     display: grid;
-    gap: var(--s-4);
-    padding: var(--s-4) var(--s-5) var(--s-5);
+    grid-template-rows: 1fr auto;
+    align-items: start;
+    min-height: 224px;
+    gap: var(--s-3);
+    padding: var(--s-4) var(--s-5);
     transition:
       opacity var(--dur-3) var(--ease-out),
       filter var(--dur-3) var(--ease-out);
@@ -172,13 +202,11 @@
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
+    min-height: 120px;
     gap: var(--s-4) var(--s-5);
   }
 
-  .extras {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s-3) var(--s-4);
+  .body :global(.ptt-button) {
+    align-self: center;
   }
 </style>

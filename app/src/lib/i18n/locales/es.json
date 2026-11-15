@@ -904,7 +904,6 @@
     },
     "modules": {
       "title": "Cadena de FX",
-      "subtitle": "Ajusta cada efecto por separado. Los cambios pasan el personaje a Personalizado.",
       "master_bypassed_hint": "FX maestro está omitido. Aún puedes inspeccionar y editar los parámetros.",
       "reset": "Restablecer {module}",
       "radio_ptt": "Probar pitido Roger"
