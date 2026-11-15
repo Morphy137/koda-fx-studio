@@ -153,7 +153,8 @@
       "invalid_ui_prefs": "The interface preferences could not be stored.",
       "unknown_character": "Selected voice character does not exist.",
       "invalid_shortcut": "Invalid or duplicate global shortcut binding.",
-      "backend_unavailable": "The audio engine is not connected."
+      "backend_unavailable": "The audio engine is not connected.",
+      "character_read_only": "Built-in characters cannot be changed."
     },
     "notice": {
       "settings_recovered": "Your settings file was damaged. It was set aside as a backup and the defaults were loaded.",
@@ -901,7 +902,24 @@
       "custom": "Custom",
       "custom_hint": "Parameters were edited manually",
       "favorite_add": "Favorite {name}",
-      "favorite_remove": "Unfavorite {name}"
+      "favorite_remove": "Unfavorite {name}",
+      "user_hint": "Your saved voice",
+      "save_tile": "Save current voice",
+      "save_custom": "Save as voice…",
+      "save_title": "Save current voice",
+      "rename_title": "Rename voice",
+      "name_label": "Name",
+      "name_placeholder": "My character",
+      "name_conflict": "A voice with that name already exists.",
+      "name_invalid": "Give the voice a name.",
+      "saved": "Saved “{name}”",
+      "renamed": "Renamed to “{name}”",
+      "apply": "Apply",
+      "rename": "Rename",
+      "delete": "Delete",
+      "delete_title": "Delete “{name}”?",
+      "delete_message": "This can't be undone.",
+      "deleted": "Deleted “{name}”"
     },
     "modules": {
       "title": "FX chain",

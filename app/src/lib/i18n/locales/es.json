@@ -153,7 +153,8 @@
       "invalid_ui_prefs": "No se pudieron guardar las preferencias de la interfaz.",
       "unknown_character": "El personaje de voz seleccionado no existe.",
       "invalid_shortcut": "Atajo global no válido o duplicado.",
-      "backend_unavailable": "El motor de audio no está conectado."
+      "backend_unavailable": "El motor de audio no está conectado.",
+      "character_read_only": "Los personajes integrados no se pueden modificar."
     },
     "notice": {
       "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
@@ -901,7 +902,24 @@
       "custom": "Personalizado",
       "custom_hint": "Los parámetros se editaron manualmente",
       "favorite_add": "Marcar {name} como favorito",
-      "favorite_remove": "Quitar {name} de favoritos"
+      "favorite_remove": "Quitar {name} de favoritos",
+      "user_hint": "Tu voz guardada",
+      "save_tile": "Guardar voz actual",
+      "save_custom": "Guardar como voz…",
+      "save_title": "Guardar voz actual",
+      "rename_title": "Renombrar voz",
+      "name_label": "Nombre",
+      "name_placeholder": "Mi personaje",
+      "name_conflict": "Ya existe una voz con ese nombre.",
+      "name_invalid": "Ponle un nombre a la voz.",
+      "saved": "Se guardó “{name}”",
+      "renamed": "Renombrada a “{name}”",
+      "apply": "Aplicar",
+      "rename": "Renombrar",
+      "delete": "Eliminar",
+      "delete_title": "¿Eliminar “{name}”?",
+      "delete_message": "No se puede deshacer.",
+      "deleted": "Se eliminó “{name}”"
     },
     "modules": {
       "title": "Cadena de FX",

@@ -1,9 +1,12 @@
 //! Factory voice-character presets, an independent preset domain that controls only `fx_*`
 //! parameters without touching the user's voice chain or input gain.
 
+use serde::Serialize;
+
 use crate::error::ServiceError;
 use crate::modules::is_fx_param;
 use crate::params::ParamValue;
+use crate::presets::PresetKind;
 use crate::registry::{ParamMap, registry};
 
 #[derive(Clone, Copy)]
@@ -211,6 +214,29 @@ const CHARACTERS: [CharacterPreset; 11] = [
     },
 ];
 
+/// A character in the list the UI shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CharacterEntry {
+    /// A factory id (`robot`) or a user id (`user:my-voice`).
+    pub id: String,
+    pub kind: PresetKind,
+    /// The display name of a user character; `None` for factory ones, whose names the UI
+    /// localises from the id.
+    pub name: Option<String>,
+}
+
+/// The factory characters as list entries, in display order.
+pub fn factory_entries() -> Vec<CharacterEntry> {
+    CHARACTER_IDS
+        .iter()
+        .map(|id| CharacterEntry {
+            id: (*id).to_owned(),
+            kind: PresetKind::Factory,
+            name: None,
+        })
+        .collect()
+}
+
 /// Factory character ids in UI display order.
 pub fn list_characters() -> &'static [&'static str] {
     &CHARACTER_IDS
@@ -229,18 +255,36 @@ pub fn resolve(id: &str, current: &ParamMap) -> Result<ParamMap, ServiceError> {
         .iter()
         .find(|candidate| candidate.id == id)
         .ok_or_else(|| ServiceError::UnknownCharacter(id.to_owned()))?;
-    let mut resolved = registry().sanitize(current);
-    let defaults = registry().defaults();
-    for (param_id, default_value) in defaults {
-        if is_fx_param(&param_id) {
-            resolved.insert(param_id, default_value);
-        }
-    }
+    let mut resolved = reset_fx(current);
     for &(param_id, value) in character.overrides {
         let (_, coerced) = registry().validate(param_id, &ParamValue::from(value))?;
         resolved.insert(param_id.to_owned(), coerced);
     }
     Ok(resolved)
+}
+
+/// Like [`resolve`] for a user character: its stored `fx_*` values replace the current ones, and
+/// any `fx_*` parameter it does not mention takes its default. Other entries are ignored.
+pub fn resolve_user(values: &ParamMap, current: &ParamMap) -> ParamMap {
+    let mut resolved = reset_fx(current);
+    let clean = registry().sanitize(values);
+    for (param_id, value) in clean {
+        if is_fx_param(&param_id) && values.contains_key(&param_id) {
+            resolved.insert(param_id, value);
+        }
+    }
+    resolved
+}
+
+/// `current` sanitised, with every `fx_*` parameter at its default.
+fn reset_fx(current: &ParamMap) -> ParamMap {
+    let mut resolved = registry().sanitize(current);
+    for (param_id, default_value) in registry().defaults() {
+        if is_fx_param(&param_id) {
+            resolved.insert(param_id, default_value);
+        }
+    }
+    resolved
 }
 
 #[cfg(test)]

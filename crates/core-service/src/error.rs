@@ -65,6 +65,8 @@ pub enum ServiceError {
     PresetNameConflict(String),
     #[error("factory presets cannot be changed")]
     PresetReadOnly,
+    #[error("factory characters cannot be changed")]
+    CharacterReadOnly,
     #[error("the UI preferences must be a JSON object of at most {limit} bytes")]
     InvalidUiPrefs { limit: usize },
     #[error("invalid shortcut binding: {0}")]
@@ -91,6 +93,7 @@ impl ServiceError {
             Self::InvalidPresetName => "audio.invalid_preset_name",
             Self::PresetNameConflict(_) => "audio.preset_name_conflict",
             Self::PresetReadOnly => "audio.preset_read_only",
+            Self::CharacterReadOnly => "audio.character_read_only",
             Self::InvalidUiPrefs { .. } => "audio.invalid_ui_prefs",
             Self::InvalidShortcut(_) => "audio.invalid_shortcut",
         }
@@ -195,6 +198,7 @@ mod tests {
                 "audio.preset_name_conflict",
             ),
             (ServiceError::PresetReadOnly, "audio.preset_read_only"),
+            (ServiceError::CharacterReadOnly, "audio.character_read_only"),
             (
                 ServiceError::InvalidUiPrefs { limit: 1 },
                 "audio.invalid_ui_prefs",
