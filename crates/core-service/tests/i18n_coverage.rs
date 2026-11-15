@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use fs_core_service::locale::{BACKEND_KEYS, PRESET_FILTER_KEY};
+use fs_core_service::locale::{BACKEND_KEYS, PRESET_FILTER_KEY, SOUND_FILTER_KEY};
 use fs_core_service::{AudioService, MODULES, ParamKind, ParamUnit};
 use serde_json::Value;
 
@@ -163,6 +163,7 @@ fn every_parameter_option_module_and_preset_has_a_label() {
             check(key.to_owned());
         }
         check(PRESET_FILTER_KEY.to_owned());
+        check(SOUND_FILTER_KEY.to_owned());
     }
 }
 

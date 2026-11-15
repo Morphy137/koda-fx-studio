@@ -181,6 +181,7 @@
       "unknown": "Algo requiere tu atención."
     },
     "preset_file_filter": "Preajuste de Fifine Studio",
+    "sound_file_filter": "Archivos de audio",
     "chain": {
       "title": "Cadena de voz",
       "loading": "Cargando controles…",

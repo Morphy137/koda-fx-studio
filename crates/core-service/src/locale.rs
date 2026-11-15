@@ -30,6 +30,8 @@ pub const BACKEND_KEYS: [&str; 11] = [
 ];
 /// Key of the label of the preset file type in the file dialogs.
 pub const PRESET_FILTER_KEY: &str = "audio.preset_file_filter";
+/// Key of the label of the audio file type in the soundboard file dialog.
+pub const SOUND_FILTER_KEY: &str = "audio.sound_file_filter";
 
 struct Dictionaries {
     english: Value,

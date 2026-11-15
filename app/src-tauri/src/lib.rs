@@ -3,6 +3,7 @@ mod notices;
 mod preferences;
 mod presets;
 mod shortcuts;
+mod soundboard;
 mod tray;
 mod window;
 
@@ -90,6 +91,7 @@ fn start_application(app: &AppHandle, startup: &Startup) {
     }
     audio::spawn_publisher(app.clone());
     shortcuts::init_from_service(app);
+    soundboard::init(app);
     if behavior.start_engine_on_launch {
         start_engine_in_background(app.clone());
     }
@@ -182,6 +184,25 @@ pub fn run() {
             preferences::ui_prefs_set,
             preferences::app_quit,
             notices::app_notices,
+            soundboard::soundboard_list,
+            soundboard::soundboard_pick_files,
+            soundboard::soundboard_add,
+            soundboard::soundboard_remove,
+            soundboard::soundboard_rename,
+            soundboard::soundboard_reorder,
+            soundboard::soundboard_set_volume,
+            soundboard::soundboard_set_trim,
+            soundboard::soundboard_set_mode,
+            soundboard::soundboard_set_colour,
+            soundboard::soundboard_set_shortcut,
+            soundboard::soundboard_reload,
+            soundboard::soundboard_trigger,
+            soundboard::soundboard_toggle,
+            soundboard::soundboard_stop,
+            soundboard::soundboard_stop_all,
+            soundboard::soundboard_playback,
+            soundboard::soundboard_mix_get,
+            soundboard::soundboard_mix_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

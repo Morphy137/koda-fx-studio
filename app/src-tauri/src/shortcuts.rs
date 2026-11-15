@@ -5,11 +5,11 @@
 //! or OS registration fails without aborting startup or saving, and emits `shortcuts://changed`
 //! / `audio://params` when bindings change or hotkeys fire.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use fs_core_service::{AudioService, ParamValues, ServiceError, ShortcutBindings};
+use fs_core_service::{AudioService, ParamValues, ServiceError, ShortcutBindings, SoundShortcut};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
@@ -38,6 +38,9 @@ impl ShortcutAction {
     }
 }
 
+/// Prefix of the warning key of a sound's shortcut: `sound:<sound id>`.
+const SOUND_WARNING_PREFIX: &str = "sound:";
+
 /// Configured shortcut bindings paired with per-action registration warnings.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ShortcutsState {
@@ -63,6 +66,10 @@ pub struct ShortcutsRuntime {
 #[derive(Default)]
 struct RuntimeInner {
     registered: HashMap<u32, ShortcutAction>,
+    /// Hotkey id to the id of the sound it triggers.
+    sounds: HashMap<u32, String>,
+    /// Sound hotkeys that are down right now, so that OS key repeat does not retrigger them.
+    held_sounds: HashSet<u32>,
     warnings: BTreeMap<String, String>,
 }
 
@@ -104,10 +111,20 @@ fn binding_entries(bindings: &ShortcutBindings) -> [(ShortcutAction, Option<&str
     ]
 }
 
+#[cfg(test)]
 fn apply_with(
     runtime: &ShortcutsRuntime,
     backend: &dyn HotkeyBackend,
     bindings: ShortcutBindings,
+) -> ShortcutsState {
+    apply_with_sounds(runtime, backend, bindings, &[])
+}
+
+fn apply_with_sounds(
+    runtime: &ShortcutsRuntime,
+    backend: &dyn HotkeyBackend,
+    bindings: ShortcutBindings,
+    sounds: &[SoundShortcut],
 ) -> ShortcutsState {
     let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
     runtime.hold_fx.store(HOLD_IDLE, Ordering::Release);
@@ -115,6 +132,8 @@ fn apply_with(
         eprintln!("could not unregister existing global shortcuts: {err}");
     }
     inner.registered.clear();
+    inner.sounds.clear();
+    inner.held_sounds.clear();
 
     let mut warnings = BTreeMap::new();
     for (action, maybe_binding) in binding_entries(&bindings) {
@@ -134,6 +153,30 @@ fn apply_with(
         }
         inner.registered.insert(shortcut.id(), action);
     }
+    for sound in sounds {
+        let warning_key = format!("{SOUND_WARNING_PREFIX}{}", sound.id);
+        let shortcut = match sound.accelerator.parse::<Shortcut>() {
+            Ok(shortcut) => shortcut,
+            Err(err) => {
+                warnings.insert(warning_key, err.to_string());
+                continue;
+            }
+        };
+        if inner.registered.contains_key(&shortcut.id())
+            || inner.sounds.contains_key(&shortcut.id())
+        {
+            warnings.insert(
+                warning_key,
+                "shortcut already registered in this app".to_owned(),
+            );
+            continue;
+        }
+        if let Err(err) = backend.register(shortcut) {
+            warnings.insert(warning_key, err);
+            continue;
+        }
+        inner.sounds.insert(shortcut.id(), sound.id.clone());
+    }
 
     inner.warnings = warnings.clone();
     ShortcutsState { bindings, warnings }
@@ -152,7 +195,32 @@ pub fn apply(app: &AppHandle, bindings: ShortcutBindings) -> ShortcutsState {
     let runtime = app.state::<ShortcutsRuntime>();
     release_held_hold_fx(app, &runtime);
     let backend = TauriHotkeyBackend(app);
-    apply_with(&runtime, &backend, bindings)
+    let sounds = app
+        .try_state::<Mutex<AudioService>>()
+        .map(|service| audio::lock(&service).soundboard_shortcuts())
+        .unwrap_or_default();
+    apply_with_sounds(&runtime, &backend, bindings, &sounds)
+}
+
+/// Registers the shortcuts again from the service (a sound's shortcut was bound, unbound or
+/// removed along with its sound), records the warnings and emits `shortcuts://changed`.
+pub fn reapply(app: &AppHandle) -> ShortcutsState {
+    let bindings = audio::lock(&app.state::<Mutex<AudioService>>())
+        .shortcuts()
+        .clone();
+    let state = apply(app, bindings);
+    emit_changed(app, &state);
+    state
+}
+
+/// The registration warning of a sound's shortcut, if any.
+pub fn sound_warning(app: &AppHandle, sound_id: &str) -> Option<String> {
+    let runtime = app.try_state::<ShortcutsRuntime>()?;
+    let inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
+    inner
+        .warnings
+        .get(&format!("{SOUND_WARNING_PREFIX}{sound_id}"))
+        .cloned()
 }
 
 /// Re-registering unregisters the hold-FX key, so its release event would never arrive: end a
@@ -194,6 +262,9 @@ pub fn shutdown(app: &AppHandle) {
             .unwrap_or_else(PoisonError::into_inner)
             .registered
             .clear();
+        let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        inner.sounds.clear();
+        inner.held_sounds.clear();
     }
     let _ = app.global_shortcut().unregister_all();
 }
@@ -203,18 +274,54 @@ pub fn handle_event(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) 
     let Some(runtime) = app.try_state::<ShortcutsRuntime>() else {
         return;
     };
-    let action = {
+    let (action, sound) = {
         let inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        inner.registered.get(&shortcut.id()).copied()
-    };
-    let Some(action) = action else {
-        return;
+        (
+            inner.registered.get(&shortcut.id()).copied(),
+            inner.sounds.get(&shortcut.id()).cloned(),
+        )
     };
     let Some(service) = app.try_state::<Mutex<AudioService>>() else {
         return;
     };
+    if let Some(sound) = sound {
+        if let Err(err) = execute_sound(&runtime, &service, shortcut.id(), &sound, event.state)
+            && err.code() != NOT_RUNNING_CODE
+        {
+            eprintln!("global shortcut for sound `{sound}` failed: {err}");
+        }
+        return;
+    }
+    let Some(action) = action else {
+        return;
+    };
     if let Some(values) = execute_action(&runtime, &service, action, event.state) {
         emit_params(app, &values);
+    }
+}
+
+/// Code of the error a sound trigger gets while the engine is stopped: not worth reporting.
+const NOT_RUNNING_CODE: &str = "audio.not_running";
+
+/// Triggers the sound on the key press only, and ignores OS key repeat while the key is down.
+fn execute_sound(
+    runtime: &ShortcutsRuntime,
+    service: &Mutex<AudioService>,
+    hotkey_id: u32,
+    sound: &str,
+    state: ShortcutState,
+) -> Result<(), ServiceError> {
+    let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
+    match state {
+        ShortcutState::Released => {
+            inner.held_sounds.remove(&hotkey_id);
+            Ok(())
+        }
+        ShortcutState::Pressed if !inner.held_sounds.insert(hotkey_id) => Ok(()),
+        ShortcutState::Pressed => {
+            drop(inner);
+            audio::lock(service).soundboard_trigger(sound)
+        }
     }
 }
 
@@ -542,5 +649,83 @@ mod tests {
         let json = serde_json::to_value(&with_warning).unwrap();
         assert!(json["bindings"]["next_character"].is_string());
         assert!(json["warnings"]["prev_character"].is_string());
+    }
+
+    fn sound(id: &str, accelerator: &str) -> SoundShortcut {
+        SoundShortcut {
+            id: id.to_owned(),
+            accelerator: accelerator.to_owned(),
+        }
+    }
+
+    #[test]
+    fn sound_shortcuts_register_next_to_the_actions_and_failures_become_warnings() {
+        let runtime = ShortcutsRuntime::default();
+        let taken: Shortcut = "Ctrl+Alt+2".parse().unwrap();
+        let backend = FakeHotkeyBackend::new(Some(taken));
+        let sounds = [
+            sound("snd-1", "Ctrl+Alt+1"),
+            sound("snd-2", "Ctrl+Alt+2"),
+            sound("snd-3", "Ctrl+NotARealKey"),
+        ];
+        let state = apply_with_sounds(&runtime, &backend, ShortcutBindings::default(), &sounds);
+
+        assert_eq!(state.warnings.len(), 2);
+        assert!(state.warnings.contains_key("sound:snd-2"));
+        assert!(state.warnings.contains_key("sound:snd-3"));
+        assert_eq!(backend.registered.borrow().len(), 5);
+        let inner = runtime.inner.lock().unwrap();
+        assert_eq!(inner.registered.len(), 4, "the four actions are unchanged");
+        let first: Shortcut = "Ctrl+Alt+1".parse().unwrap();
+        assert_eq!(
+            inner.sounds.get(&first.id()).map(String::as_str),
+            Some("snd-1")
+        );
+        assert_eq!(inner.sounds.len(), 1);
+    }
+
+    #[test]
+    fn a_removed_sound_is_unregistered_by_the_next_pass() {
+        let runtime = ShortcutsRuntime::default();
+        let backend = FakeHotkeyBackend::new(None);
+        let sounds = [sound("snd-1", "Ctrl+Alt+1")];
+        apply_with_sounds(&runtime, &backend, ShortcutBindings::default(), &sounds);
+        assert_eq!(backend.registered.borrow().len(), 5);
+
+        let state = apply_with_sounds(&runtime, &backend, ShortcutBindings::default(), &[]);
+        assert!(state.warnings.is_empty());
+        assert_eq!(backend.registered.borrow().len(), 4);
+        assert!(runtime.inner.lock().unwrap().sounds.is_empty());
+    }
+
+    #[test]
+    fn a_sound_hotkey_fires_on_press_only_and_ignores_key_repeat() {
+        let runtime = ShortcutsRuntime::default();
+        let service = Mutex::new(AudioService::new());
+        // The sound does not exist, so every real trigger reports an error we can count.
+        let press = |state| execute_sound(&runtime, &service, 7, "snd-404", state);
+
+        assert_eq!(
+            press(ShortcutState::Pressed).unwrap_err().code(),
+            "audio.sound_not_found"
+        );
+        assert!(
+            press(ShortcutState::Pressed).is_ok(),
+            "key repeat is ignored"
+        );
+        assert!(press(ShortcutState::Released).is_ok());
+        assert_eq!(
+            press(ShortcutState::Pressed).unwrap_err().code(),
+            "audio.sound_not_found"
+        );
+    }
+
+    #[test]
+    fn registering_again_forgets_held_sound_hotkeys() {
+        let runtime = ShortcutsRuntime::default();
+        let backend = FakeHotkeyBackend::new(None);
+        runtime.inner.lock().unwrap().held_sounds.insert(7);
+        apply_with_sounds(&runtime, &backend, ShortcutBindings::default(), &[]);
+        assert!(runtime.inner.lock().unwrap().held_sounds.is_empty());
     }
 }

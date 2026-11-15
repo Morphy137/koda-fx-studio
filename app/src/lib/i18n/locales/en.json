@@ -181,6 +181,7 @@
       "unknown": "Something needs your attention."
     },
     "preset_file_filter": "Fifine Studio preset",
+    "sound_file_filter": "Audio files",
     "chain": {
       "title": "Voice chain",
       "loading": "Loading controls…",
