@@ -2134,7 +2134,7 @@ mod tests {
         );
         assert_eq!(
             after_preset.values["fx_pitch.pitch_semitones"],
-            ParamValue::Float(7.0)
+            ParamValue::Float(12.0)
         );
 
         // Changing a non-FX param clears `preset` only.
@@ -2466,7 +2466,7 @@ mod tests {
 
         // Editing back to the saved value is no longer a modification.
         service
-            .set_param("fx_pitch.pitch_semitones", ParamValue::Float(7.0))
+            .set_param("fx_pitch.pitch_semitones", ParamValue::Float(12.0))
             .unwrap();
         assert!(!service.param_values().character_modified);
 
@@ -2634,7 +2634,7 @@ mod tests {
         assert!(!values.character_modified);
         assert_eq!(
             values.values["fx_pitch.pitch_semitones"],
-            ParamValue::Float(7.0)
+            ParamValue::Float(12.0)
         );
         assert_eq!(values.values["fx_reverb.enabled"], ParamValue::Bool(false));
     }

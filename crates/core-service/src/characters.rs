@@ -60,61 +60,55 @@ const CHARACTERS: [CharacterPreset; 15] = [
         id: "high",
         overrides: &[
             ("fx_pitch.enabled", Val::Bool(true)),
-            ("fx_pitch.pitch_semitones", Val::Float(3.0)),
-            ("fx_pitch.formant_semitones", Val::Float(2.0)),
+            ("fx_pitch.pitch_semitones", Val::Float(5.0)),
+            ("fx_pitch.formant_semitones", Val::Float(2.5)),
         ],
     },
     CharacterPreset {
         id: "deep",
         overrides: &[
             ("fx_pitch.enabled", Val::Bool(true)),
-            ("fx_pitch.pitch_semitones", Val::Float(-3.0)),
-            ("fx_pitch.formant_semitones", Val::Float(-2.0)),
+            ("fx_pitch.pitch_semitones", Val::Float(-5.0)),
+            ("fx_pitch.formant_semitones", Val::Float(-2.5)),
         ],
     },
     CharacterPreset {
         id: "chipmunk",
         overrides: &[
             ("fx_pitch.enabled", Val::Bool(true)),
-            ("fx_pitch.pitch_semitones", Val::Float(7.0)),
-            ("fx_pitch.formant_semitones", Val::Float(6.0)),
+            ("fx_pitch.pitch_semitones", Val::Float(12.0)),
+            ("fx_pitch.formant_semitones", Val::Float(9.0)),
         ],
     },
     CharacterPreset {
         id: "giant",
         overrides: &[
             ("fx_pitch.enabled", Val::Bool(true)),
-            ("fx_pitch.pitch_semitones", Val::Float(-6.0)),
-            ("fx_pitch.formant_semitones", Val::Float(-5.5)),
+            ("fx_pitch.pitch_semitones", Val::Float(-5.0)),
+            ("fx_pitch.formant_semitones", Val::Float(-9.0)),
             ("fx_reverb.enabled", Val::Bool(true)),
-            ("fx_reverb.size", Val::Float(0.65)),
-            ("fx_reverb.decay_time_s", Val::Float(1.4)),
-            ("fx_reverb.damping", Val::Float(0.65)),
-            ("fx_reverb.pre_delay_ms", Val::Float(25.0)),
-            ("fx_reverb.mix", Val::Float(0.22)),
+            ("fx_reverb.size", Val::Float(0.85)),
+            ("fx_reverb.decay_time_s", Val::Float(2.0)),
+            ("fx_reverb.damping", Val::Float(0.6)),
+            ("fx_reverb.pre_delay_ms", Val::Float(45.0)),
+            ("fx_reverb.mix", Val::Float(0.25)),
         ],
     },
     CharacterPreset {
         id: "demon",
         overrides: &[
             ("fx_pitch.enabled", Val::Bool(true)),
-            ("fx_pitch.pitch_semitones", Val::Float(-5.5)),
-            ("fx_pitch.formant_semitones", Val::Float(-4.5)),
+            ("fx_pitch.pitch_semitones", Val::Float(-12.0)),
+            ("fx_pitch.formant_semitones", Val::Float(-6.0)),
             ("fx_ringmod.enabled", Val::Bool(true)),
-            ("fx_ringmod.carrier_hz", Val::Float(32.0)),
-            ("fx_ringmod.mix", Val::Float(0.35)),
-            ("fx_delay.enabled", Val::Bool(true)),
-            ("fx_delay.time_ms", Val::Float(45.0)),
-            ("fx_delay.feedback", Val::Float(0.25)),
-            ("fx_delay.damping_hz", Val::Float(2500.0)),
-            ("fx_delay.ping_pong", Val::Bool(true)),
-            ("fx_delay.mix", Val::Float(0.18)),
+            ("fx_ringmod.carrier_hz", Val::Float(30.0)),
+            ("fx_ringmod.mix", Val::Float(0.25)),
             ("fx_reverb.enabled", Val::Bool(true)),
-            ("fx_reverb.size", Val::Float(0.85)),
-            ("fx_reverb.decay_time_s", Val::Float(2.0)),
-            ("fx_reverb.damping", Val::Float(0.7)),
-            ("fx_reverb.pre_delay_ms", Val::Float(20.0)),
-            ("fx_reverb.mix", Val::Float(0.35)),
+            ("fx_reverb.size", Val::Float(0.9)),
+            ("fx_reverb.decay_time_s", Val::Float(2.5)),
+            ("fx_reverb.damping", Val::Float(0.85)),
+            ("fx_reverb.pre_delay_ms", Val::Float(15.0)),
+            ("fx_reverb.mix", Val::Float(0.3)),
         ],
     },
     CharacterPreset {
@@ -176,16 +170,16 @@ const CHARACTERS: [CharacterPreset; 15] = [
         id: "child",
         overrides: &[
             ("fx_pitch.enabled", Val::Bool(true)),
-            ("fx_pitch.pitch_semitones", Val::Float(4.5)),
-            ("fx_pitch.formant_semitones", Val::Float(5.0)),
+            ("fx_pitch.pitch_semitones", Val::Float(7.0)),
+            ("fx_pitch.formant_semitones", Val::Float(6.0)),
         ],
     },
     CharacterPreset {
         id: "elder",
         overrides: &[
             ("fx_pitch.enabled", Val::Bool(true)),
-            ("fx_pitch.pitch_semitones", Val::Float(-2.5)),
-            ("fx_pitch.formant_semitones", Val::Float(-1.5)),
+            ("fx_pitch.pitch_semitones", Val::Float(1.0)),
+            ("fx_pitch.formant_semitones", Val::Float(-3.0)),
             ("fx_radio.enabled", Val::Bool(true)),
             ("fx_radio.low_cut_hz", Val::Float(180.0)),
             ("fx_radio.high_cut_hz", Val::Float(5200.0)),
@@ -472,11 +466,50 @@ mod tests {
                     panic!("{id}.{param} is not a float");
                 };
                 assert!(
-                    semitones * sign > 0.0 && semitones.abs() <= 4.0,
+                    semitones * sign > 0.0 && semitones.abs() <= 6.0,
                     "{id}.{param}"
                 );
             }
         }
+    }
+
+    fn pitch_and_formant(id: &str) -> (f32, f32) {
+        let resolved = resolve(id, &registry().defaults()).unwrap();
+        let float = |param: &str| match resolved[param] {
+            ParamValue::Float(value) => value,
+            _ => panic!("{id}.{param} is not a float"),
+        };
+        (
+            float("fx_pitch.pitch_semitones"),
+            float("fx_pitch.formant_semitones"),
+        )
+    }
+
+    #[test]
+    fn pitch_voices_are_ordered_and_clearly_apart() {
+        let ids = [
+            "high", "deep", "chipmunk", "giant", "demon", "child", "elder",
+        ];
+        let voices: Vec<(&str, (f32, f32))> =
+            ids.iter().map(|&id| (id, pitch_and_formant(id))).collect();
+        for (i, &(a, (pitch_a, formant_a))) in voices.iter().enumerate() {
+            for &(b, (pitch_b, formant_b)) in &voices[i + 1..] {
+                let distance = (pitch_a - pitch_b).hypot(formant_a - formant_b);
+                assert!(distance >= 2.0, "{a} and {b} are only {distance} st apart");
+            }
+        }
+        let pitch = |id: &str| pitch_and_formant(id).0;
+        let formant = |id: &str| pitch_and_formant(id).1;
+        // Cartoon extremes outdo the natural voices in both controls.
+        assert!(pitch("chipmunk") > pitch("child") && pitch("child") > pitch("high"));
+        assert!(formant("chipmunk") > formant("child") && formant("child") > formant("high"));
+        assert!(ids.iter().all(|&id| pitch("demon") <= pitch(id)));
+        assert!(ids.iter().all(|&id| formant("giant") <= formant(id)));
+        // A natural voice moves pitch more than formant; a child's small
+        // throat and an elder's longer one move the formant at least as far.
+        assert!(formant("high") < pitch("high") && formant("deep") > pitch("deep"));
+        assert!(formant("child") >= 0.8 * pitch("child"));
+        assert!(formant("elder") < 0.0 && formant("elder") < pitch("elder"));
     }
 
     #[test]

@@ -1,5 +1,56 @@
 # Fase 4 — mediciones de pitch y formantes
 
+## Voces de pitch más extremas y distintas entre sí
+
+**Alcance medido** (`print_pitch_and_formant_reach`, vocal de 120 Hz con un
+pico de envolvente en 1.200 Hz). Pitch ±12 llega exactamente (F0 −12,00 y
++12,00 st con cualquier formante). La envolvente se desplaza lo pedido en todo
+el rango: con pitch 0, formantes −12/−9/−6/−3/+3/+6/+9/+12 miden −12,00,
+−8,84, −6,17, −3,86, +3,16, +5,83, +9,19 y +12,00 st. Las desviaciones caben
+en la resolución de la medida (la envolvente solo se muestrea en los
+armónicos de salida); con pitch +12 y formantes −12 el pico más cercano cae
+en 480 Hz (−15,86 st) por esa razón. El control funcionaba: las voces se
+parecían porque los valores eran pequeños y cercanos entre sí.
+
+**Valores** (pitch / formantes en semitonos):
+
+| Voz | Antes | Después | Resto |
+|---|---|---|---|
+| high | +3 / +2 | +5 / +2,5 | — |
+| deep | −3 / −2 | −5 / −2,5 | — |
+| chipmunk | +7 / +6 | +12 / +9 | — |
+| giant | −6 / −5,5 | −5 / −9 | reverb 0,65→0,85 tamaño, 1,4→2,0 s, pre-delay 25→45 ms, mezcla 0,22→0,25 |
+| demon | −5,5 / −4,5 | −12 / −6 | anillo 32→30 Hz y 0,35→0,25; sin delay ping-pong; reverb oscura (amortiguación 0,7→0,85, 2,0→2,5 s, mezcla 0,35→0,30) |
+| child | +4,5 / +5 | +7 / +6 | — |
+| elder | −2,5 / −1,5 | +1 / −3 | banda de radio sin cambios |
+
+Criterio: high y deep son naturales (los formantes se mueven la mitad que el
+tono); chipmunk sube una octava con garganta diminuta; giant mueve sobre todo
+los formantes (cuerpo enorme) con sala; demon tiene la mayor caída de tono y
+un gruñido de anillo de baja frecuencia en una reverberación oscura; child
+mueve formantes casi tanto como el tono (garganta pequeña); elder alarga la
+garganta sin bajar el tono. `pitch_voices_are_ordered_and_clearly_apart`
+fija ese orden y al menos 2 st de distancia entre cada par.
+
+**Calidad en los ajustes nuevos** (`print_character_voice_quality`, vocal
+exigente a 110 y 200 Hz; límites de regresión: 3,5 dB, 4 %, 0,5 %):
+
+| Voz | Ondulación | Caídas | Residuo | Error de F0 |
+|---|---:|---:|---:|---:|
+| high +5/+2,5 | 2,27–2,46 dB | 0 | 1,25–2,57 % | < 0,1 % |
+| deep −5/−2,5 | 1,84–1,87 dB | 0 | 0,82–1,70 % | < 0,1 % |
+| chipmunk +12/+9 | 2,16–2,60 dB | 0 | 1,49–3,08 % | < 0,1 % |
+| giant −5/−9 | 1,66–2,03 dB | 0 | 0,75–1,84 % | < 0,1 % |
+| demon −12/−6 | 1,54–2,32 dB | 0 | 0,13–0,30 % | < 0,1 % |
+| child +7/+6 | 1,81–1,95 dB | 0 | 2,18–2,56 % | < 0,1 % |
+| elder +1/−3 | 1,82–2,08 dB | 0 | 1,21–2,87 % | 0,1 % |
+
+Las bajadas grandes no miden peor: −12 es el caso más limpio porque cada grano
+coincide con un periodo de cada dos. Entre candidatas para demon, −10/−6 midió
+3,06–3,35 dB y −9/−5 2,83–2,87 dB, por eso se eligió −12. Estas métricas son
+de vocales sintéticas estables; **no miden aspereza ni naturalidad**, y nadie
+ha escuchado los ajustes nuevos con voz real.
+
 ## Sonidos sordos ("s", siseo, aire) — zumbido eléctrico corregido
 
 **Causa medida.** Con cualquier voz de pitch, el ruido sordo se sintetizaba con
