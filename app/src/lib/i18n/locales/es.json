@@ -1275,7 +1275,6 @@
     "findings_title": "Revisión de la configuración",
     "findings_lead": "Cosas que podrían hacer que los demás en la llamada oigan sonidos que no deberían, con un botón para arreglar cada una.",
     "all_clear_title": "Todo en orden",
-    "all_clear_body": "Nada de la última comprobación puede colarse en tu transmisión.",
     "notes_title": "Notas",
     "open_windows": "Abrir ajustes de sonido de Windows",
     "open_device": "Abrir ajustes del dispositivo",
@@ -1349,7 +1348,6 @@
     "own_app_hint": "Fifine Studio en sí. Tu voz procesada va a {device}.",
     "session_menu": "Opciones de {name}",
     "level": "Nivel",
-    "communications_mark": "App de llamadas",
     "communications_add": "Marcar {name} como app de llamadas",
     "communications_remove": "Desmarcar {name} como app de llamadas",
     "communications_builtin": "Discord siempre se considera una app de llamadas",
@@ -1365,7 +1363,6 @@
     "mock_cable_label": "Segundo cable",
     "mock_cable_absent": "No instalado",
     "mock_cable_present": "Instalado",
-    "coming_later_title": "Próximamente",
     "routing": {
       "windows_default": "Predeterminada de Windows",
       "windows_default_named": "Predeterminada de Windows ({device})",
@@ -1390,6 +1387,8 @@
       "body": "La mezcla de stream aún no está disponible. Enviaría a OBS solo las apps que elijas, a través de un segundo cable virtual (VB-Cable A+B). Mientras tanto, OBS ya puede capturar una sola app con Captura de audio de aplicación.",
       "cable_missing": "No hay un segundo cable virtual instalado.",
       "cable_found": "Segundo cable detectado: {name}."
-    }
+    },
+    "communications_mark_short": "Marcar como app de llamadas",
+    "communications_unmark_short": "Desmarcar como app de llamadas"
   }
 }

@@ -1275,7 +1275,6 @@
     "findings_title": "Setup check",
     "findings_lead": "Things that could let people in the call hear sounds they shouldn't, with a button to fix each one.",
     "all_clear_title": "All clear",
-    "all_clear_body": "Nothing in the latest check can leak into your stream.",
     "notes_title": "Notes",
     "open_windows": "Open Windows sound settings",
     "open_device": "Open device settings",
@@ -1349,7 +1348,6 @@
     "own_app_hint": "Fifine Studio itself. Your processed voice goes to {device}.",
     "session_menu": "Options for {name}",
     "level": "Level",
-    "communications_mark": "Call app",
     "communications_add": "Mark {name} as a call app",
     "communications_remove": "Unmark {name} as a call app",
     "communications_builtin": "Discord is always treated as a call app",
@@ -1365,7 +1363,6 @@
     "mock_cable_label": "Second cable",
     "mock_cable_absent": "Not installed",
     "mock_cable_present": "Installed",
-    "coming_later_title": "Coming later",
     "routing": {
       "windows_default": "Windows default",
       "windows_default_named": "Windows default ({device})",
@@ -1390,6 +1387,8 @@
       "body": "Stream mix is not available yet. It would send only the apps you choose to OBS through a second virtual cable (VB-Cable A+B). Meanwhile, OBS can already capture a single app with Application Audio Capture.",
       "cable_missing": "A second virtual cable is not installed.",
       "cable_found": "Second cable detected: {name}."
-    }
+    },
+    "communications_mark_short": "Mark as call app",
+    "communications_unmark_short": "Unmark as call app"
   }
 }

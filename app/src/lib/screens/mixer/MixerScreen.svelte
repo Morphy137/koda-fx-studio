@@ -16,7 +16,6 @@
     Callout,
     CardGrid,
     CardTile,
-    Collapsible,
     ContextMenu,
     EmptyState,
     Icon,
@@ -59,6 +58,10 @@
 
   let modeInfoOpen = $state(false);
   let modeInfoAnchor = $state<HTMLButtonElement | undefined>();
+  let findingsInfoOpen = $state(false);
+  let findingsInfoAnchor = $state<HTMLButtonElement | undefined>();
+  let notesOpen = $state(false);
+  let notesAnchor = $state<HTMLButtonElement | undefined>();
   let sessionInfoOpen = $state(false);
   let sessionInfoAnchor = $state<HTMLButtonElement | undefined>();
   let settingsMessage = $state(false);
@@ -134,10 +137,10 @@
     return t(isMarked ? "stream_safe.communications_remove" : "stream_safe.communications_add", { name });
   }
 
-  /** The routable app's "Play on" submenu: one radio per output, the current one checked.
-   * Virtual cables come last under their own heading, so the warning never depends on the
-   * label fitting the menu width. */
-  function playOnItem(session: SessionCard): MenuItem {
+  /** The routable app's outputs, flat in the card menu: one radio per output under a "Play on"
+   * heading, the current one checked. Virtual cables come last under their own heading, so the
+   * warning never depends on the label fitting the menu width. */
+  function playOnItems(session: SessionCard): MenuItem[] {
     const choices = routeChoices(targets, session.route, routeLabels);
     const radio = (choice: (typeof choices)[number]): MenuItem => ({
       id: choice.id,
@@ -151,37 +154,34 @@
       },
     });
     const virtual = choices.filter((choice) => choice.virtual);
-    const items: MenuItem[] = choices.filter((choice) => !choice.virtual).map(radio);
+    const items: MenuItem[] = [
+      { kind: "heading", id: "play-on-heading", label: t("stream_safe.routing.play_on") },
+      ...choices.filter((choice) => !choice.virtual).map(radio),
+    ];
     if (virtual.length > 0) {
-      items.push({ kind: "separator", id: "virtual-separator" });
       items.push({ kind: "heading", id: "virtual-heading", label: t("stream_safe.routing.virtual_heading") });
       items.push(...virtual.map(radio));
     }
-    return {
-      id: "play-on",
-      kind: "submenu",
-      label: t("stream_safe.routing.play_on"),
-      icon: "volume",
-      disabled: streamSafe.busy,
-      items,
-    };
+    return items;
   }
 
   function sessionMenu(session: SessionCard, route: RouteState, markable: boolean, isMarked: boolean): MenuItem[] {
     const items: MenuItem[] = [];
     if (markable) {
+      // The same star as the card, so the menu and the card read the same way.
       items.push({
         id: "communications",
-        kind: "checkbox",
-        label: t("stream_safe.communications_mark"),
-        checked: isMarked,
+        label: t(isMarked ? "stream_safe.communications_unmark_short" : "stream_safe.communications_mark_short"),
+        icon: isMarked ? "star-filled" : "star",
         disabled: markingDisabled,
-        onselect: (checked) => void streamSafeUi.markCommunications(session.executable!, checked),
+        onselect: () => void streamSafeUi.markCommunications(session.executable!, !isMarked),
       });
     }
     if (route.kind === "picker") {
-      items.push(playOnItem(session));
+      if (items.length > 0) items.push({ kind: "separator", id: "routing-separator" });
+      items.push(...playOnItems(session));
       if (route.overridden) {
+        items.push({ kind: "separator", id: "reset-separator" });
         items.push({
           id: "reset-route",
           label: t("stream_safe.routing.reset"),
@@ -258,7 +258,6 @@
         </Badge>
       {/snippet}
     </PageHeader>
-    <p class="lead">{t("stream_safe.page_lead")}</p>
   </div>
   <InfoPopover
     bind:open={modeInfoOpen}
@@ -266,7 +265,10 @@
     label={t("presets.info_label", { name: t("stream_safe.info_title") })}
     title={t("stream_safe.info_title")}
   >
-    {t("stream_safe.info_body")}
+    <div class="pop-body">
+      <p>{t("stream_safe.page_lead")}</p>
+      <p>{t("stream_safe.info_body")}</p>
+    </div>
   </InfoPopover>
 
   {#if streamSafeUi.mock}
@@ -296,18 +298,55 @@
   {/if}
 
   <section class="section" aria-labelledby={findingsId}>
-    <div class="heading">
-      <header class="head">
-        <h2 id={findingsId} class="display">{t("stream_safe.findings_title")}</h2>
-      </header>
-      <p class="section-lead">{t("stream_safe.findings_lead")}</p>
-    </div>
+    <header class="head">
+      <h2 id={findingsId} class="display">{t("stream_safe.findings_title")}</h2>
+      <IconButton
+        bind:ref={findingsInfoAnchor}
+        icon="info"
+        size="sm"
+        variant="ghost"
+        hue="neutral"
+        label={t("presets.info_label", { name: t("stream_safe.findings_title") })}
+        aria-expanded={findingsInfoOpen}
+        aria-haspopup="dialog"
+        onclick={() => (findingsInfoOpen = !findingsInfoOpen)}
+      />
+      {#if snapshot}
+        <span class="head-action status">
+          {#if partition.groups.length === 0}
+            <Badge hue="ok" variant="solid" size="sm" icon="check">{t("stream_safe.all_clear_title")}</Badge>
+          {/if}
+          {#if partition.notes.length > 0}
+            <Button
+              bind:ref={notesAnchor}
+              size="sm"
+              variant="soft"
+              hue="info"
+              icon="info"
+              aria-expanded={notesOpen}
+              aria-haspopup="dialog"
+              onclick={() => (notesOpen = !notesOpen)}
+            >
+              {t("stream_safe.notes_title")}
+              <Badge hue="info" variant="solid" size="sm">{partition.notes.length}</Badge>
+            </Button>
+          {/if}
+        </span>
+      {/if}
+    </header>
+    <InfoPopover
+      bind:open={findingsInfoOpen}
+      anchor={findingsInfoAnchor ?? null}
+      placement="bottom-start"
+      label={t("presets.info_label", { name: t("stream_safe.findings_title") })}
+      title={t("stream_safe.findings_title")}
+    >
+      {t("stream_safe.findings_lead")}
+    </InfoPopover>
     {#if !snapshot}
       <Callout variant="warn" title={t("stream_safe.unknown_title")}>{t("stream_safe.unknown_body")}</Callout>
     {:else}
-      {#if partition.groups.length === 0}
-        <Callout variant="ok" title={t("stream_safe.all_clear_title")}>{t("stream_safe.all_clear_body")}</Callout>
-      {:else}
+      {#if partition.groups.length > 0}
         <div class="groups">
           {#each partition.groups as group (group.destination)}
             {@const action = groupAction(group)}
@@ -329,29 +368,25 @@
       {#if settingsMessage}
         <Callout variant="info" role="status">{t("stream_safe.windows_manual")}</Callout>
       {/if}
-      {#if partition.notes.length > 0}
-        <Collapsible variant="card">
-          {#snippet trigger()}
-            <span class="fold-trigger">
-              <Icon name="info" size={ROW_ICON_SIZE} />
-              <span class="display">{t("stream_safe.notes_title")}</span>
-              <Badge hue="info" variant="soft" size="sm">{partition.notes.length}</Badge>
-            </span>
-          {/snippet}
-          <ul class="rows notes">
-            {#each partition.notes as finding (finding.code)}
-              {@render findingRow(finding)}
-            {/each}
-          </ul>
-        </Collapsible>
-      {/if}
+      <InfoPopover
+        bind:open={notesOpen}
+        anchor={notesAnchor ?? null}
+        placement="bottom-end"
+        label={t("stream_safe.notes_title")}
+        title={t("stream_safe.notes_title")}
+      >
+        <ul class="rows notes">
+          {#each partition.notes as finding (finding.code)}
+            {@render findingRow(finding)}
+          {/each}
+        </ul>
+      </InfoPopover>
     {/if}
   </section>
 
   {#if snapshot}
     <section class="section" aria-labelledby={sessionsId}>
-      <div class="heading">
-        <header class="head">
+      <header class="head">
           <h2 id={sessionsId} class="display">{t("stream_safe.sessions_title")}</h2>
           <IconButton
             bind:ref={sessionInfoAnchor}
@@ -372,8 +407,6 @@
             </span>
           {/if}
         </header>
-        <p class="section-lead">{t("stream_safe.sessions_lead")}</p>
-      </div>
       <InfoPopover
         bind:open={sessionInfoOpen}
         anchor={sessionInfoAnchor ?? null}
@@ -381,7 +414,16 @@
         label={t("presets.info_label", { name: t("stream_safe.sessions_title") })}
         title={t("stream_safe.sessions_title")}
       >
-        {t("stream_safe.sessions_info")}
+        <div class="pop-body">
+          <p>{t("stream_safe.sessions_lead")}</p>
+          <p>{t("stream_safe.sessions_info")}</p>
+          <p class="muted">
+            {t("stream_safe.stream_mix.body")}
+            {#if routing}
+              {mix.cable ? t("stream_safe.stream_mix.cable_found", { name: mix.cable }) : t("stream_safe.stream_mix.cable_missing")}
+            {/if}
+          </p>
+        </div>
       </InfoPopover>
 
       {#if sessions.length === 0}
@@ -460,22 +502,6 @@
       {/if}
     </section>
 
-    <Collapsible variant="card">
-      {#snippet trigger()}
-        <span class="fold-trigger">
-          <Icon name="clock" size={ROW_ICON_SIZE} />
-          <span class="display">{t("stream_safe.coming_later_title")}</span>
-        </span>
-      {/snippet}
-      <div class="fold-body">
-        <p>{t("stream_safe.stream_mix.body")}</p>
-        {#if routing}
-          <p class="muted">
-            {mix.cable ? t("stream_safe.stream_mix.cable_found", { name: mix.cable }) : t("stream_safe.stream_mix.cable_missing")}
-          </p>
-        {/if}
-      </div>
-    </Collapsible>
   {/if}
 </div>
 
@@ -485,31 +511,9 @@
     gap: var(--s-5);
   }
 
-  .intro,
-  .heading {
+  .intro {
     display: grid;
-    gap: var(--s-2);
     min-width: 0;
-  }
-
-  .heading {
-    gap: var(--s-1);
-  }
-
-  .lead,
-  .section-lead {
-    max-width: 70ch;
-    margin: 0;
-    color: var(--ink-soft);
-    line-height: 1.45;
-  }
-
-  .lead {
-    font-size: var(--fs-md);
-  }
-
-  .section-lead {
-    font-size: var(--fs-sm);
   }
 
   .head {
@@ -527,6 +531,13 @@
 
   .head-action {
     margin-left: auto;
+  }
+
+  /* All clear and the notes button share one compact line at the end of the section header. */
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
   }
 
   .mock {
@@ -598,31 +609,18 @@
     flex: none;
   }
 
-  .notes {
-    padding-top: var(--s-2);
-  }
-
-  .fold-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s-2);
-  }
-
-  .fold-body {
+  .pop-body {
     display: grid;
     gap: var(--s-2);
-    max-width: 70ch;
-    padding-top: var(--s-2);
   }
 
-  .fold-body p {
+  .pop-body p {
     margin: 0;
-    font-size: var(--fs-sm);
-    line-height: 1.45;
   }
 
-  .fold-body .muted {
-    color: var(--ink-soft);
+  /* Popovers have their own surface colour, so a secondary paragraph is dimmed, not re-inked. */
+  .pop-body .muted {
+    opacity: 0.8;
   }
 
   .device {
