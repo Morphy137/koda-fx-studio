@@ -491,10 +491,10 @@ export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
   },
   synth: {
     "fx_vocoder.enabled": true,
-    "fx_vocoder.bands": 24.0,
+    "fx_vocoder.bands": 32.0,
     "fx_vocoder.carrier_hz": 130.0,
-    "fx_vocoder.noise": 0.1,
-    "fx_vocoder.release_ms": 25.0,
+    "fx_vocoder.noise": 0.0,
+    "fx_vocoder.release_ms": 15.0,
     "fx_vocoder.mix": 1.0,
     "fx_reverb.enabled": true,
     "fx_reverb.size": 0.35,

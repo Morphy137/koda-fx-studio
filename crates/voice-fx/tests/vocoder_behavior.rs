@@ -219,13 +219,19 @@ fn changing_bands_and_carrier_mid_stream_does_not_jump() {
             &input[second * 48_000..(second + 1) * 48_000],
         ));
     }
-    let steady = max_step(&out[24_000..48_000]);
-    let changing = max_step(&out[48_000..]);
-    eprintln!("steady max step {steady:.4}, with changes {changing:.4}");
-    assert!(
-        changing < steady * 2.0,
-        "steady {steady}, changing {changing}"
-    );
+    // A pulse carrier's peaks grow as its frequency falls, so compare each
+    // change with the settled output of the setting it changes to.
+    for second in 1..4 {
+        let change = second * 48_000;
+        let around = max_step(&out[change - 480..change + 4_800]);
+        let settled = max_step(&out[change + 24_000..change + 48_000])
+            .max(max_step(&out[change - 24_000..change]));
+        eprintln!("change {second}: max step {around:.4}, settled {settled:.4}");
+        assert!(
+            around < settled * 2.0,
+            "change {second}: around {around}, settled {settled}"
+        );
+    }
 }
 
 #[test]

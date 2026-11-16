@@ -8,9 +8,9 @@ Ambos procesadores viven en `crates/voice-fx` (DSP puro, sin E/S, sin dependenci
 
 **Diseño.** Vocoder de canales con portadora interna y latencia cero.
 
-- Análisis: banco de pasa-banda (biquad, `fs_dsp::biquad::band_pass`) espaciado logarítmicamente de 100 Hz a 8 kHz (límite 0,45·fs), con Q elegido para que las bandas vecinas se crucen a −3 dB. Cada banda tiene un seguidor de envolvente sobre `|x|` (ataque fijo 2 ms, release configurable).
-- Síntesis: la portadora pasa por un banco idéntico; cada banda se multiplica por la envolvente de voz y se suman.
-- Portadora: diente de sierra con polyBLEP mezclado con ruido blanco con una mezcla que conserva la potencia (`cos`/`sin`). El ruido mantiene las consonantes inteligibles.
+- Análisis: banco de pasa-banda de cuarto orden (dos secciones biquad `band_pass` en cascada) espaciado logarítmicamente de 100 Hz a 8 kHz (límite 0,45·fs), con Q elegido para que las bandas vecinas se crucen a −3 dB. Cada banda sigue la **potencia** (x²) con ataque de 8 ms y release `release_ms` (en amplitud) y usa su raíz.
+- Síntesis: la portadora pasa por un banco idéntico; cada banda se escala a potencia unidad (según su ancho de banda equivalente de ruido), con polaridad alterna entre bandas vecinas, se multiplica por la envolvente de voz y se suman.
+- Portadora: tren de pulsos limitado en banda (diferencia de un diente de sierra polyBLEP) mezclado con ruido blanco con una mezcla que conserva la potencia (`cos`/`sin`); ambos tienen espectro plano. Cuando más del 35–60 % de la energía de voz está por encima de 2 kHz (fricativas), la portadora pasa a ruido.
 - Estéreo: una sola portadora y un solo banco de síntesis; el análisis y las envolventes son por canal.
 - Cambiar `bands` en caliente: el número de bandas se suaviza como valor continuo (50 ms); la banda `i` tiene ganancia `clamp(bands − i, 0, 1)` y las frecuencias centrales se reajustan cada 1 ms mientras dura la transición. Todo el estado es de tamaño fijo para 32 bandas: no hay asignaciones.
 - `mix = 0` (sin rampa) deja el búfer intacto (bypass exacto) y reinicia el estado.
@@ -28,9 +28,45 @@ Constantes públicas con esos límites en `effects::vocoder` (`BANDS_MIN`, `CARR
 
 **Latencia:** 0 fotogramas.
 
-**Nivel (medido, vocal sintética de 137 Hz, 48 kHz):** RMS salida/entrada = 0,95 (16 bandas), 0,99 (24), 0,95 (32) con `noise = 0,2`; 1,03 con `noise = 0`; 0,64 con `noise = 1` (ruido puro, sin armónicos que alineen con las bandas). La ganancia (`LEVEL_BASE_GAIN = 3,3`, escalada por `sqrt(bands/24)`) se calibró con esa señal; con voz real puede variar unos dB.
+**Nivel (medido, vocal sintética de 137 Hz, 48 kHz):** RMS salida/entrada = 1,04 (16 bandas), 1,02 (24), 0,95 (32) con `noise = 0,2`; 1,01 con `noise = 0`; 1,03 con `noise = 1`. La ganancia (`LEVEL_BASE_GAIN = 0,7`) ya no depende del número de bandas; con voz real puede variar unos dB.
 
-**Límites conocidos:** con portadora grave y bandas estrechas (100 Hz) una banda puede no contener ningún armónico y quedar muda; el ruido lo mitiga. Las bandas bajas tienen rizado por la rectificación (a 100 Hz, release corto). Cambiar `bands` desliza las frecuencias de los filtros y puede sonar como un barrido breve.
+### Inteligibilidad (`vocoder_intelligibility.rs`)
+
+**Causa medida.** Con ruido blanco o un tren de pulsos plano a la entrada, el
+vocoder original devolvía una pendiente de 18 dB: +10 dB a 200 Hz y −8 dB a
+8 kHz. El diente de sierra pierde potencia por banda al subir (1/f), así que
+F2, F3 y las consonantes salían apagadas. Al corregir la portadora aparecieron
+otros tres errores que la pendiente ocultaba: el seguidor de pico (ataque de
+2 ms) leía las ráfagas por periodo de la voz en bandas anchas como picos (+11 dB
+arriba con entrada armónica); los filtros de segundo orden dejaban que los
+formantes se filtraran a bandas lejanas; y, con dos secciones, bandas vecinas
+quedan a unos 180° en el cruce, de modo que su suma coherente se cancelaba
+(−10 dB entre centros) hasta alternar la polaridad.
+
+**Medida.** Una frase sintética (vocales con formantes en movimiento, tres
+fricativas de 4–10, 2–6 y 1,2–9 kHz y huecos) se compara en bandas de un
+tercio de octava (mínimo 300 Hz, 200 Hz–9,5 kHz): correlación temporal de las
+envolventes de amplitud por banda (como STOI), distancia de la forma espectral
+por trama y conservación de la energía alta de las fricativas. Un pasa-bajos de
+1 kHz de control da 6,6 dB de distancia y −37 dB de energía alta.
+
+| Medida (`synth`) | Antes (24 bandas, 130 Hz, ruido 0,1, release 25) | Después (32, 130 Hz, ruido 0, release 15) |
+|---|---:|---:|
+| Correlación de envolventes | 0,84 | 0,91 |
+| Distancia de forma espectral | 4,51 dB | 2,49 dB |
+| Cuota de energía > 3 kHz en fricativas | −4,53 dB | −0,06 dB |
+| Nivel de las fricativas | −4,05 dB | −0,91 dB |
+| Peor banda (1,4–5,6 kHz) | −8 dB | −1 dB |
+| Respuesta estática hasta 8,9 kHz | ±9 dB | ±2 dB |
+| Periodicidad de portadora en fricativas | 0,69–0,86 (zumbido) | 0,01–0,09 (siseo) |
+| Periodicidad en vocales | — | 0,92–0,95 (sigue robótica) |
+
+La banda por encima de 8,9 kHz queda −8 a −11 dB: está fuera del rango del
+vocoder (centros hasta 8 kHz). **Sin verificar de oído**: la frase es sintética
+y la prueba es un indicador, no una escucha; con voz real una /i/ muy brillante
+podría acercarse al umbral de fricativa.
+
+**Límites conocidos:** con portadora grave y bandas estrechas (100 Hz) una banda puede no contener ningún armónico y quedar muda. Las bandas bajas tienen rizado por la rectificación (a 100 Hz, release corto). Cambiar `bands` desliza las frecuencias de los filtros y puede sonar como un barrido breve.
 
 ## Auto-tune (`fs_voice_fx::pitch::{AutoTune, AutoTuneParams}`)
 
@@ -62,12 +98,12 @@ Constantes `SCALE_*` en `pitch::autotune`.
 
 | Procesador | Mono, media | Estéreo, media | Máximo observado |
 |---|---|---|---|
-| Vocoder 16 bandas | 46 µs (0,46 %) | 72 µs (0,72 %) | 346 µs |
-| Vocoder 24 bandas | 66 µs (0,66 %) | 105 µs (1,05 %) | 366 µs |
-| Vocoder 32 bandas | 82 µs (0,82 %) | 139 µs (1,39 %) | 433 µs |
+| Vocoder 16 bandas | 88 µs (0,88 %) | 142 µs (1,42 %) | 245 µs |
+| Vocoder 24 bandas | 130 µs (1,30 %) | 203 µs (2,03 %) | 332 µs |
+| Vocoder 32 bandas | 166 µs (1,66 %) | 266 µs (2,66 %) | 491 µs |
 | Auto-tune (varios ajustes) | 53 a 57 µs (0,5 a 0,6 %) | 66 a 81 µs (0,7 a 0,8 %) | 478 µs |
 
-Medido con `cargo test --release -p fs-voice-fx --test vocoder_autotune_alloc -- --ignored --nocapture`; los máximos incluyen ruido del sistema operativo.
+Medido con `cargo test --release -p fs-voice-fx --test vocoder_autotune_alloc -- --ignored --nocapture`; los máximos incluyen ruido del sistema operativo. El vocoder cuesta el doble que antes por los filtros de cuarto orden; la máquina estaba además cargada por otra compilación, así que las cifras son pesimistas.
 
 ## Verificación
 

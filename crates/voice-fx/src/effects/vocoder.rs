@@ -1,9 +1,17 @@
 //! Channel vocoder with an internal carrier (roadmap phase 4).
 //!
 //! The voice is split by a bank of log-spaced band-pass filters and each band
-//! drives an envelope follower. A synthetic carrier (band-limited sawtooth
+//! drives an envelope follower. A synthetic carrier (band-limited pulse train
 //! blended with white noise) goes through an identical bank and every carrier
 //! band is multiplied by the matching voice envelope, then the bands are summed.
+//!
+//! For intelligibility the output must keep the voice's spectral envelope:
+//! both carrier components have a flat spectrum and every carrier band is
+//! scaled to unit power, so the level of each output band follows the voice
+//! band alone. A sawtooth, whose band power falls with frequency, cost the
+//! 1.4-5.6 kHz bands (F2, F3 and consonants) up to 8 dB. Fricatives are
+//! detected from the share of voice energy above [`UNVOICED_SPLIT_HZ`] and
+//! switch the carrier towards noise, so sibilants stay hiss instead of buzz.
 //!
 //! ```text
 //! voice ─► band-pass bank ─► |x| ─► envelope ─┐
@@ -50,10 +58,11 @@ pub const RELEASE_MAX_MS: f32 = 200.0;
 pub const RELEASE_DEFAULT_MS: f32 = 30.0;
 /// Default dry/wet mix (`1` = fully vocoded).
 pub const MIX_DEFAULT: f32 = 1.0;
-/// Calibrated output gain at [`LEVEL_REFERENCE_BANDS`] bands.
-pub const LEVEL_BASE_GAIN: f32 = 3.3;
+/// Calibrated output gain. With unit-power carrier bands the level hardly
+/// depends on the band count (16 to 32 bands measure within 0.8 dB).
+pub const LEVEL_BASE_GAIN: f32 = 0.7;
 
-/// Number of bands at which [`LEVEL_BASE_GAIN`] was calibrated.
+/// Band count of the synthetic vowel [`LEVEL_BASE_GAIN`] was calibrated on.
 pub const LEVEL_REFERENCE_BANDS: f32 = 24.0;
 /// Lower edge of the first band, in hertz.
 pub const BAND_LOW_HZ: f32 = 100.0;
@@ -61,7 +70,13 @@ pub const BAND_LOW_HZ: f32 = 100.0;
 pub const BAND_HIGH_HZ: f32 = 8_000.0;
 
 const MAX_BANDS: usize = BANDS_MAX as usize;
-const ATTACK_MS: f32 = 2.0;
+/// Envelope attack. It must average over about a pitch period: a 2 ms
+/// attack read the once-per-period bursts of voiced sound in wide high bands
+/// as peaks and lifted them by up to 11 dB over narrow low bands.
+const ATTACK_MS: f32 = 8.0;
+/// The follower smooths power, so its time constants are halved to keep the
+/// amplitude release equal to `release_ms`.
+const POWER_TIME_SCALE: f32 = 0.5;
 const SMOOTHING_SECONDS: f32 = 0.020;
 const BANDS_SMOOTHING_SECONDS: f32 = 0.050;
 const COEFFICIENT_UPDATE_FRAMES: usize = 48;
@@ -69,6 +84,19 @@ const MAX_FREQUENCY_FRACTION: f32 = 0.45;
 const INPUT_LIMIT: f32 = 16.0;
 const DEFAULT_SAMPLE_RATE_HZ: f32 = 48_000.0;
 const NOISE_SEED: u32 = 0x9E37_79B9;
+/// Variance of the uniform white noise in `-1..=1`.
+const UNIFORM_NOISE_VARIANCE: f32 = 1.0 / 3.0;
+/// Bands centred at or above this frequency count as the fricative region.
+pub const UNVOICED_SPLIT_HZ: f32 = 2_000.0;
+/// Share of band energy above [`UNVOICED_SPLIT_HZ`] where the carrier starts
+/// to turn into noise, and where it is fully noise. Vowels measure below the
+/// first, sibilants above the second.
+const UNVOICED_SHARE_START: f32 = 0.35;
+const UNVOICED_SHARE_FULL: f32 = 0.6;
+/// Smoothing of the voiced/unvoiced decision.
+const UNVOICED_SMOOTHING_MS: f32 = 5.0;
+/// Below this total band energy the decision is held (silence).
+const UNVOICED_MIN_ENERGY: f32 = 1.0e-10;
 
 /// Lock-free parameters for [`Vocoder`]. Cloneable for the control thread.
 #[derive(Debug, Clone)]
@@ -104,17 +132,49 @@ impl Default for VocoderParams {
     }
 }
 
+/// Q of each of the two cascaded sections that keeps the cascade's -3 dB
+/// width equal to one section's at the design Q: sqrt(sqrt(2) - 1).
+const CASCADE_Q_FACTOR: f32 = 0.643_594_3;
+
+/// A fourth-order band-pass: two identical second-order sections. One section
+/// falls only 6 dB per octave, so strong vowel formants leaked into distant
+/// bands' envelopes and, with a flat carrier, lit up the top bands.
+#[derive(Clone, Copy, Default)]
+struct BandFilter {
+    sections: [Biquad; 2],
+}
+
+impl BandFilter {
+    fn set_coefficients(&mut self, coefficients: BiquadCoefficients) {
+        for section in &mut self.sections {
+            section.set_coefficients(coefficients);
+        }
+    }
+
+    fn reset(&mut self) {
+        for section in &mut self.sections {
+            section.reset();
+        }
+    }
+
+    #[inline]
+    fn process_sample(&mut self, sample: f32) -> f32 {
+        let first = self.sections[0].process_sample(sample);
+        self.sections[1].process_sample(first)
+    }
+}
+
 /// Per-channel voice analysis state.
 #[derive(Clone, Copy)]
 struct Analysis {
-    filters: [Biquad; MAX_BANDS],
+    filters: [BandFilter; MAX_BANDS],
     envelopes: [f32; MAX_BANDS],
 }
 
 impl Analysis {
     fn new() -> Self {
         Self {
-            filters: [Biquad::default(); MAX_BANDS],
+            filters: [BandFilter::default(); MAX_BANDS],
             envelopes: [0.0; MAX_BANDS],
         }
     }
@@ -142,9 +202,13 @@ pub struct Vocoder {
     sample_rate: f32,
     channels: usize,
     analysis: [Analysis; MAX_CHANNELS],
-    synthesis: [Biquad; MAX_BANDS],
+    synthesis: [BandFilter; MAX_BANDS],
     band_gain: [f32; MAX_BANDS],
     active_bands: usize,
+    first_unvoiced_band: usize,
+    unvoiced: f32,
+    unvoiced_coefficient: f32,
+    previous_saw: f32,
     level_gain: f32,
     designed_bands: f32,
     frames_since_design: usize,
@@ -171,9 +235,13 @@ impl Vocoder {
             sample_rate: DEFAULT_SAMPLE_RATE_HZ,
             channels: 1,
             analysis: [Analysis::new(); MAX_CHANNELS],
-            synthesis: [Biquad::default(); MAX_BANDS],
+            synthesis: [BandFilter::default(); MAX_BANDS],
             band_gain: [0.0; MAX_BANDS],
             active_bands: 0,
+            first_unvoiced_band: MAX_BANDS,
+            unvoiced: 0.0,
+            unvoiced_coefficient: 0.0,
+            previous_saw: 0.0,
             level_gain: LEVEL_BASE_GAIN,
             designed_bands: 0.0,
             frames_since_design: 0,
@@ -199,9 +267,14 @@ impl Vocoder {
     }
 
     fn update_time_constants(&mut self) {
-        self.attack_coefficient = time_constant_coefficient(ATTACK_MS, self.sample_rate);
-        self.release_coefficient =
-            time_constant_coefficient(self.params.release_ms.get(), self.sample_rate);
+        self.attack_coefficient =
+            time_constant_coefficient(POWER_TIME_SCALE * ATTACK_MS, self.sample_rate);
+        self.unvoiced_coefficient =
+            time_constant_coefficient(UNVOICED_SMOOTHING_MS, self.sample_rate);
+        self.release_coefficient = time_constant_coefficient(
+            POWER_TIME_SCALE * self.params.release_ms.get(),
+            self.sample_rate,
+        );
     }
 
     fn follow_parameters(&mut self) {
@@ -209,8 +282,10 @@ impl Vocoder {
         self.carrier_hz.set_target(self.params.carrier_hz.get());
         self.noise.set_target(self.params.noise.get());
         self.mix.set_target(self.params.mix.get());
-        self.release_coefficient =
-            time_constant_coefficient(self.params.release_ms.get(), self.sample_rate);
+        self.release_coefficient = time_constant_coefficient(
+            POWER_TIME_SCALE * self.params.release_ms.get(),
+            self.sample_rate,
+        );
     }
 
     /// Redesigns the shared band layout for a continuous band count.
@@ -219,9 +294,10 @@ impl Vocoder {
         let high = BAND_HIGH_HZ.min(self.sample_rate * MAX_FREQUENCY_FRACTION);
         let ratio = f64::from(high / BAND_LOW_HZ).powf(1.0 / f64::from(band_count - 1.0));
         let half_ratio = ratio.sqrt();
-        let quality = (1.0 / (half_ratio - 1.0 / half_ratio)) as f32;
+        let quality = (1.0 / (half_ratio - 1.0 / half_ratio)) as f32 * CASCADE_Q_FACTOR;
         let active = band_count.ceil() as usize;
         let mut centre = f64::from(BAND_LOW_HZ);
+        self.first_unvoiced_band = MAX_BANDS;
         for band in 0..MAX_BANDS {
             if band >= active {
                 self.band_gain[band] = 0.0;
@@ -243,11 +319,25 @@ impl Vocoder {
             if let Some(filter) = self.synthesis.get_mut(band) {
                 filter.set_coefficients(coefficients);
             }
-            self.band_gain[band] = (band_count - band as f32).clamp(0.0, 1.0);
+            // The carrier has a flat spectrum with the power density of
+            // unit-variance white noise, so a band passes power in proportion
+            // to its equivalent noise bandwidth (pi * f0 / 4Q for two sections).
+            let centre_hz = (centre as f32).min(high);
+            let noise_bandwidth = std::f32::consts::PI * centre_hz / (4.0 * quality);
+            let unit_power = (0.5 * self.sample_rate / noise_bandwidth).sqrt();
+            // Two sections put neighbouring bands about 180 degrees apart where
+            // they cross, so the coherent sum of the carrier bands cancelled
+            // between centres; alternating polarity makes neighbours add.
+            let polarity = if band % 2 == 0 { 1.0 } else { -1.0 };
+            self.band_gain[band] =
+                (band_count - band as f32).clamp(0.0, 1.0) * unit_power * polarity;
+            if centre_hz >= UNVOICED_SPLIT_HZ && self.first_unvoiced_band == MAX_BANDS {
+                self.first_unvoiced_band = band;
+            }
             centre *= ratio;
         }
         self.active_bands = active;
-        self.level_gain = LEVEL_BASE_GAIN * (band_count / LEVEL_REFERENCE_BANDS).sqrt();
+        self.level_gain = LEVEL_BASE_GAIN;
         self.designed_bands = band_count;
         self.frames_since_design = 0;
     }
@@ -259,30 +349,39 @@ impl Vocoder {
         for filter in &mut self.synthesis {
             filter.reset();
         }
+        self.unvoiced = 0.0;
     }
 
-    /// Next carrier sample: polyBLEP sawtooth crossfaded with white noise.
+    /// Next carrier sample: a band-limited pulse train (the difference of a
+    /// polyBLEP sawtooth) crossfaded with white noise. Both have a flat
+    /// spectrum with the power density of unit-variance white noise.
     #[inline]
     fn next_carrier(&mut self, carrier_hz: f32, noise_amount: f32) -> f32 {
-        let increment = (carrier_hz / self.sample_rate).clamp(0.0, 0.5);
+        let increment = (carrier_hz / self.sample_rate).clamp(1.0e-6, 0.5);
         let saw = 2.0 * self.phase - 1.0 - poly_blep(self.phase, increment);
         self.phase += increment;
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
+        // Differencing turns the sawtooth's 2/(pi n) harmonics into a flat
+        // 4 * increment; 1/sqrt(4 * increment) gives each harmonic the power
+        // white noise has in carrier_hz of bandwidth.
+        let pulse = (saw - self.previous_saw) / (4.0 * increment).sqrt();
+        self.previous_saw = saw;
         self.noise_state ^= self.noise_state << 13;
         self.noise_state ^= self.noise_state >> 17;
         self.noise_state ^= self.noise_state << 5;
-        let noise = self.noise_state as f32 / u32::MAX as f32 * 2.0 - 1.0;
+        let noise =
+            (self.noise_state as f32 / u32::MAX as f32 * 2.0 - 1.0) / UNIFORM_NOISE_VARIANCE.sqrt();
         let angle = noise_amount * FRAC_PI_2;
-        saw * angle.cos() + noise * angle.sin()
+        pulse * angle.cos() + noise * angle.sin()
     }
 
     /// Vocodes one frame; `samples` holds the first `self.channels` inputs.
     #[inline]
     fn process_frame(&mut self, samples: [f32; MAX_CHANNELS], mix: f32) -> [f32; MAX_CHANNELS] {
         let carrier_hz = self.carrier_hz.next();
-        let noise_amount = self.noise.next();
+        let noise_amount = self.noise.next().max(self.unvoiced);
         let carrier = self.next_carrier(carrier_hz, noise_amount);
         let mut carrier_bands = [0.0_f32; MAX_BANDS];
         for ((slot, filter), gain) in carrier_bands
@@ -294,30 +393,52 @@ impl Vocoder {
             *slot = filter.process_sample(carrier) * gain;
         }
         let mut output = samples;
+        let mut high_share = None::<f32>;
         for (channel, out) in output.iter_mut().enumerate().take(self.channels) {
             let dry = sanitize(samples[channel]);
             let Some(analysis) = self.analysis.get_mut(channel) else {
                 continue;
             };
             let mut wet = 0.0;
-            for ((filter, envelope), band) in analysis
+            let (mut total, mut high) = (0.0_f32, 0.0_f32);
+            for (band, ((filter, envelope), carrier_band)) in analysis
                 .filters
                 .iter_mut()
                 .zip(analysis.envelopes.iter_mut())
                 .zip(carrier_bands.iter())
                 .take(self.active_bands)
+                .enumerate()
             {
-                let level = filter.process_sample(dry).abs();
-                let coefficient = if level > *envelope {
+                // Follow power, not magnitude: a peak follower reads noise-like
+                // bands (fricatives, high bands) several dB louder than tonal
+                // ones and tilts the output spectrum.
+                let band_sample = filter.process_sample(dry);
+                let power = band_sample * band_sample;
+                let coefficient = if power > *envelope {
                     self.attack_coefficient
                 } else {
                     self.release_coefficient
                 };
-                *envelope = flush(one_pole(*envelope, level, coefficient));
-                wet += band * *envelope;
+                *envelope = flush(one_pole(*envelope, power, coefficient));
+                wet += carrier_band * envelope.sqrt();
+                let energy = *envelope;
+                total += energy;
+                if band >= self.first_unvoiced_band {
+                    high += energy;
+                }
+            }
+            if total > UNVOICED_MIN_ENERGY {
+                let share = high / total;
+                high_share = Some(high_share.map_or(share, |other| other.max(share)));
             }
             let wet = sanitize(wet * self.level_gain);
             *out = dry + (wet - dry) * mix;
+        }
+        if let Some(share) = high_share {
+            let target = ((share - UNVOICED_SHARE_START)
+                / (UNVOICED_SHARE_FULL - UNVOICED_SHARE_START))
+                .clamp(0.0, 1.0);
+            self.unvoiced = flush(one_pole(self.unvoiced, target, self.unvoiced_coefficient));
         }
         output
     }
@@ -354,6 +475,7 @@ impl Processor for Vocoder {
         self.reset_state();
         self.design_bands(self.bands.current());
         self.phase = 0.0;
+        self.previous_saw = 0.0;
         self.bypassed = false;
     }
 
@@ -394,6 +516,7 @@ impl Processor for Vocoder {
     fn reset(&mut self) {
         self.reset_state();
         self.phase = 0.0;
+        self.previous_saw = 0.0;
         self.noise_state = NOISE_SEED;
         self.bands.snap_to_target();
         self.carrier_hz.snap_to_target();
@@ -480,8 +603,11 @@ mod tests {
         let mut vocoder = Vocoder::new();
         vocoder.design_bands(16.5);
         assert_eq!(vocoder.active_bands, 17);
-        assert_eq!(vocoder.band_gain[15], 1.0);
-        assert!((vocoder.band_gain[16] - 0.5).abs() < 1.0e-6);
-        assert_eq!(vocoder.band_gain[17], 0.0);
+        // Gains also hold the unit-power scale (falling with frequency) and
+        // alternate polarity; the half-faded band is the smallest.
+        let gain = vocoder.band_gain;
+        assert!(gain[14] > 0.0 && gain[15] < 0.0 && gain[16] > 0.0);
+        assert!(gain[15].abs() < gain[14] && gain[16] < 0.6 * gain[15].abs());
+        assert_eq!(gain[17], 0.0);
     }
 }

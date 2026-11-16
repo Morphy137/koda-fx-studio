@@ -233,10 +233,10 @@ const CHARACTERS: [CharacterPreset; 15] = [
         id: "synth",
         overrides: &[
             ("fx_vocoder.enabled", Val::Bool(true)),
-            ("fx_vocoder.bands", Val::Float(24.0)),
+            ("fx_vocoder.bands", Val::Float(32.0)),
             ("fx_vocoder.carrier_hz", Val::Float(130.0)),
-            ("fx_vocoder.noise", Val::Float(0.1)),
-            ("fx_vocoder.release_ms", Val::Float(25.0)),
+            ("fx_vocoder.noise", Val::Float(0.0)),
+            ("fx_vocoder.release_ms", Val::Float(15.0)),
             ("fx_vocoder.mix", Val::Float(1.0)),
             ("fx_reverb.enabled", Val::Bool(true)),
             ("fx_reverb.size", Val::Float(0.35)),
