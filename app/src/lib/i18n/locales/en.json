@@ -615,7 +615,6 @@
     "deleted": "Deleted “{name}”",
     "exported": "Exported to {path}",
     "imported": "Imported “{name}”",
-    "info": "About this preset",
     "info_label": "About {name}"
   },
   "settings": {
@@ -992,8 +991,6 @@
     },
     "characters": {
       "title": "Character voices",
-      "favorite_add": "Favorite {name}",
-      "favorite_remove": "Unfavorite {name}",
       "user_hint": "Your saved voice",
       "save_tile": "Save current voice",
       "save_as_new": "Save as new voice…",
@@ -1101,12 +1098,9 @@
       "playing": "Playing",
       "loading": "Loading",
       "preparing": "Preparing…",
-      "long": "Long · on demand",
+      "long": "Long",
       "long_label": "Long sound: it loads when you press it",
-      "unavailable": "Unavailable",
-      "reload": "Reload",
       "reload_label": "Reload {name}",
-      "more": "Options for {name}",
       "seconds": "{value} s",
       "progress": "Playback of {name}",
       "list": "Sounds"
@@ -1115,15 +1109,6 @@
       "one_shot": "One shot",
       "loop": "Loop",
       "toggle": "Toggle"
-    },
-    "colour": {
-      "accent": "Theme accent",
-      "red": "Red",
-      "orange": "Orange",
-      "yellow": "Yellow",
-      "green": "Green",
-      "blue": "Blue",
-      "purple": "Purple"
     },
     "menu": {
       "play": "Play",
@@ -1190,6 +1175,81 @@
       "rejected": "{name}: {reason}",
       "rejected_more": "{count} more files were not added.",
       "long": "“{name}” is longer than 60 seconds. It loads when you press it and is released after 10 minutes unused."
+    }
+  },
+  "cards": {
+    "favorite_add": "Favorite {name}",
+    "favorite_remove": "Unfavorite {name}",
+    "more": "Options for {name}",
+    "reorder": {
+      "moved": "{name} moved to position {position} of {total}."
+    },
+    "edit": {
+      "menu": "Edit appearance",
+      "title": "Edit appearance",
+      "name": "Name",
+      "colour": "Colour",
+      "icon": "Icon",
+      "reset": "Reset appearance",
+      "reset_done": "“{name}” looks as it did at the start again."
+    },
+    "colour": {
+      "accent": "Theme accent",
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple"
+    },
+    "icon": {
+      "microphone": "Microphone",
+      "headphones": "Headphones",
+      "volume": "Speaker",
+      "waveform": "Waveform",
+      "spectrum": "Spectrum",
+      "equalizer": "Equalizer",
+      "faders": "Faders",
+      "sliders": "Sliders",
+      "saturation": "Saturation",
+      "compressor": "Compressor",
+      "wand": "Wand",
+      "pads": "Pads",
+      "play": "Play",
+      "refresh": "Repeat",
+      "record": "Record",
+      "music": "Music note",
+      "bell": "Bell",
+      "bolt": "Lightning bolt",
+      "flame": "Flame",
+      "rocket": "Rocket",
+      "heart": "Heart",
+      "star": "Star",
+      "smile": "Smile",
+      "cloud": "Cloud",
+      "sun": "Sun",
+      "moon": "Moon",
+      "gear": "Gear",
+      "palette": "Palette",
+      "globe": "Globe",
+      "power": "Power",
+      "clock": "Clock",
+      "keyboard": "Keyboard",
+      "pin": "Pin",
+      "char-high": "High voice",
+      "char-deep": "Deep voice",
+      "char-chipmunk": "Chipmunk",
+      "char-giant": "Giant",
+      "char-demon": "Demon",
+      "char-alien": "Alien",
+      "char-ghost": "Ghost",
+      "char-robot": "Robot",
+      "char-child": "Child",
+      "char-elder": "Elder",
+      "char-radio": "Radio",
+      "char-megaphone": "Megaphone",
+      "char-synth": "Synth",
+      "char-tuned": "Tuned voice"
     }
   }
 }

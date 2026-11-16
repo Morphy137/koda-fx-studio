@@ -8,7 +8,7 @@ export { characters } from "./characters.svelte";
 export { soundboard } from "./soundboard.svelte";
 export { visual, type VisualListener } from "./visual.svelte";
 export { notices } from "./notices.svelte";
-export { preferences } from "./prefs.svelte";
+export { preferences, type CardKind, type CardOverride } from "./prefs.svelte";
 export { backendMode, type BackendMode } from "./backend";
 export { attempt, guarded, reportError, toServiceError, type Result } from "./errors";
 export {

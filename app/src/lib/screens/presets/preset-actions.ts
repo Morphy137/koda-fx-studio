@@ -3,6 +3,7 @@
 import { chain, presetEntryLabel, presets, type PresetEntry } from "$lib/audio";
 import { t } from "$lib/i18n/index.svelte";
 import { confirmDialog, toast, type MenuItem } from "$lib/ui";
+import { appearanceDialog } from "../cards/appearance-dialog.svelte";
 import { presetDialog } from "./preset-dialog.svelte";
 
 export function applyPreset(entry: PresetEntry): Promise<boolean> {
@@ -47,10 +48,14 @@ export async function importPreset(): Promise<void> {
   });
 }
 
-/** Context menu of a preset: user presets can be renamed, overwritten, exported and deleted. */
+/**
+ * Context menu of a preset: every preset can be applied and given another look; user presets can
+ * also be renamed, overwritten, exported and deleted.
+ */
 export function presetMenuItems(entry: PresetEntry): MenuItem[] {
   const items: MenuItem[] = [
     { id: "apply", label: t("presets.apply"), icon: "check", disabled: chain.preset === entry.id, onselect: () => void applyPreset(entry) },
+    { id: "appearance", label: t("cards.edit.menu"), icon: "palette", onselect: () => appearanceDialog.show({ kind: "preset", entry }) },
   ];
   if (entry.kind !== "user") return items;
   return [

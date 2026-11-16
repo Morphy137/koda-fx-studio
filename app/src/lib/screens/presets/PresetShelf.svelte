@@ -1,21 +1,13 @@
 <script lang="ts">
-  // The presets as a shelf of cards: factory presets, then the user's (with a context menu), then
-  // the "save current as…" tile. Clicking a card applies it.
-  import { chain, presetEntryLabel, presetHint, presets, type PresetEntry } from "$lib/audio";
+  // The presets as a shelf of compact cards: factory presets, then the user's, then the "save current
+  // as…" tile. Every card has a context menu; clicking one applies it, and the tooltip carries the
+  // description of a factory preset.
+  import { chain, presetHint, presets } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
-  import { Chip, ContextMenu, IconButton, staggerIn } from "$lib/ui";
+  import { presetLook } from "$lib/screens/cards/card-appearance";
+  import { CardGrid, CardTile, Chip, ContextMenu, IconButton } from "$lib/ui";
   import { applyPreset, importPreset, presetMenuItems } from "./preset-actions";
   import { presetDialog } from "./preset-dialog.svelte";
-  import PresetCard from "./PresetCard.svelte";
-  import { presetVisual } from "./preset-visuals";
-  import SavePresetTile from "./SavePresetTile.svelte";
-
-  const entries = $derived(presets.entries);
-  const userPositions = $derived(new Map(presets.user.map((entry, index) => [entry.id, index])));
-
-  function visualFor(entry: PresetEntry) {
-    return presetVisual(entry, userPositions.get(entry.id) ?? 0);
-  }
 </script>
 
 <section class="shelf" aria-labelledby="preset-shelf-title">
@@ -35,33 +27,25 @@
     />
   </header>
 
-  <ul class="grid" role="list">
-    {#each entries as entry, index (entry.id)}
-      {@const visual = visualFor(entry)}
-      <li use:staggerIn={{ index }}>
-        {#snippet card()}
-          <PresetCard
-            icon={visual.icon}
-            hue={visual.hue}
-            name={presetEntryLabel(entry)}
-            hint={entry.kind === "factory" ? presetHint(entry.id) : null}
-            active={chain.preset === entry.id}
-            onclick={() => void applyPreset(entry)}
-          />
-        {/snippet}
-        {#if entry.kind === "user"}
-          <ContextMenu items={presetMenuItems(entry)} label={presetEntryLabel(entry)}>
-            {@render card()}
-          </ContextMenu>
-        {:else}
-          {@render card()}
-        {/if}
-      </li>
-    {/each}
-    <li use:staggerIn={{ index: entries.length }}>
-      <SavePresetTile label={t("home.presets.save_tile")} onclick={() => presetDialog.openSave()} />
-    </li>
-  </ul>
+  <CardGrid items={presets.entries} label={t("home.presets.title")}>
+    {#snippet item(entry)}
+      {@const look = presetLook(entry)}
+      <ContextMenu items={presetMenuItems(entry)} label={look.name}>
+        <CardTile
+          name={look.name}
+          icon={look.icon}
+          hue={look.hue}
+          hint={entry.kind === "factory" ? presetHint(entry.id) : null}
+          active={chain.preset === entry.id}
+          menuLabel={t("cards.more", { name: look.name })}
+          onclick={() => void applyPreset(entry)}
+        />
+      </ContextMenu>
+    {/snippet}
+    {#snippet tail()}
+      <CardTile quiet icon="plus" name={t("home.presets.save_tile")} onclick={() => presetDialog.openSave()} />
+    {/snippet}
+  </CardGrid>
 </section>
 
 <style>
@@ -74,18 +58,5 @@
 
   .spacer {
     flex: 1;
-  }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
-    gap: var(--s-4);
-    margin: 0;
-    padding: 0 0 var(--lift-3);
-    list-style: none;
-  }
-
-  .grid > li {
-    min-width: 0;
   }
 </style>

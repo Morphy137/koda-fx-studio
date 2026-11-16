@@ -1,49 +1,28 @@
 <script lang="ts">
-  // The pads of the soundboard, all the same size, with a context menu on each and an "add sounds"
-  // tile after the last one.
+  // The pads of the soundboard in the shared card grid: favourites first, then the rest. A pad can
+  // be dragged to another place inside its group (the new order is saved as the library order), and
+  // every pad has a context menu. An "add sounds" tile ends the grid.
   import { soundboard } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
-  import SavePresetTile from "$lib/screens/presets/SavePresetTile.svelte";
-  import { ContextMenu, staggerIn } from "$lib/ui";
+  import { CardGrid, CardTile, ContextMenu } from "$lib/ui";
   import { addSoundsFromDialog, padMenuItems } from "./sound-actions";
+  import { displayedSounds, padGroup, reorderDisplayed } from "./sound-order";
   import SoundPad from "./SoundPad.svelte";
 
-  const STAGGER_STEP_MS = 25;
-  /** Matches the minimum height of a pad. */
-  const TILE_HEIGHT = "132px";
+  const items = $derived(displayedSounds().map((sound) => ({ id: sound.id, group: padGroup(sound.id), sound })));
 
-  const total = $derived(soundboard.sounds.length);
+  function dropMessage(id: string, position: number, total: number): string {
+    return t("cards.reorder.moved", { name: soundboard.find(id)?.name ?? id, position, total });
+  }
 </script>
 
-<ul class="grid" role="list" aria-label={t("soundboard.pad.list")}>
-  {#each soundboard.sounds as sound, index (sound.id)}
-    <li use:staggerIn={{ index, step: STAGGER_STEP_MS }}>
-      <ContextMenu items={padMenuItems(sound, index, total)} label={sound.name}>
-        <SoundPad {sound} />
-      </ContextMenu>
-    </li>
-  {/each}
-  <li use:staggerIn={{ index: total, step: STAGGER_STEP_MS }}>
-    <SavePresetTile
-      label={t("soundboard.add")}
-      style="--tile-height: {TILE_HEIGHT}"
-      onclick={() => void addSoundsFromDialog()}
-    />
-  </li>
-</ul>
-
-<style>
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
-    grid-auto-rows: minmax(132px, auto);
-    gap: var(--s-4);
-    margin: 0;
-    padding: 0 0 var(--lift-3);
-    list-style: none;
-  }
-
-  .grid > li {
-    min-width: 0;
-  }
-</style>
+<CardGrid {items} sortable label={t("soundboard.pad.list")} onreorder={(order) => void reorderDisplayed(order)} {dropMessage}>
+  {#snippet item(entry)}
+    <ContextMenu items={padMenuItems(entry.sound)} label={entry.sound.name}>
+      <SoundPad sound={entry.sound} />
+    </ContextMenu>
+  {/snippet}
+  {#snippet tail()}
+    <CardTile quiet icon="plus" name={t("soundboard.add")} onclick={() => void addSoundsFromDialog()} />
+  {/snippet}
+</CardGrid>

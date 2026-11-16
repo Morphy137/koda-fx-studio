@@ -1,6 +1,7 @@
 // Localised labels for open-ended backend values, with graceful fallbacks.
 import { t } from "$lib/i18n/index.svelte";
 import { formatNumber, type ParamDescriptor } from "./params";
+import { preferences } from "./prefs.svelte";
 import type {
   AppNotice,
   AudioEvent,
@@ -74,18 +75,31 @@ export function presetHint(presetId: string): string | null {
   return text === key ? null : text;
 }
 
-/** Display name of a preset entry: the localised name of a factory preset, the user's own name otherwise. */
+/**
+ * Display name of a preset entry: a built-in preset has the name the user gave it in "Edit
+ * appearance" or else its localised name; a user preset has its own name.
+ */
 export function presetEntryLabel(entry: PresetEntry): string {
-  return entry.kind === "factory" ? presetLabel(entry.id) : (entry.name ?? entry.id);
+  if (entry.kind !== "factory") return entry.name ?? entry.id;
+  return preferences.cardOverride("preset", entry.id)?.name ?? presetLabel(entry.id);
 }
 
 export function characterLabel(characterId: string): string {
   return translateFirst([`audio.character.${characterId}`], characterId);
 }
 
-/** Display name of a character entry: the localised name of a factory one, the user's own name otherwise. */
+/**
+ * Display name of a character entry: a built-in voice has the name the user gave it in "Edit
+ * appearance", else the one it was renamed to, else its localised name; a user voice has its own.
+ */
 export function characterEntryLabel(entry: CharacterEntry): string {
-  return entry.kind === "factory" ? characterLabel(entry.id) : (entry.name ?? entry.id);
+  if (entry.kind !== "factory") return entry.name ?? entry.id;
+  return preferences.cardOverride("voice", entry.id)?.name ?? entry.name ?? characterLabel(entry.id);
+}
+
+/** The localised built-in name of a preset or voice, ignoring any customisation. */
+export function defaultEntryLabel(kind: "preset" | "voice", id: string): string {
+  return kind === "preset" ? presetLabel(id) : characterLabel(id);
 }
 
 /** Short description of a voice character, or null when it has none. */

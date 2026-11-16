@@ -8,6 +8,7 @@
     SOUND_COLOURS,
     SOUND_MODES,
     errorLabel,
+    preferences,
     soundboard,
     type ServiceError,
     type SoundMode,
@@ -18,12 +19,15 @@
     Callout,
     ColorSwatchPicker,
     Drawer,
+    IconPicker,
     NumberField,
     SegmentedControl,
     Slider,
     TextField,
+    type IconName,
     type Swatch,
   } from "$lib/ui";
+  import { defaultSoundLook, iconChoices, soundLook } from "../cards/card-appearance";
   import FieldLabel from "./FieldLabel.svelte";
   import ShortcutField from "./ShortcutField.svelte";
   import { removeSound } from "./sound-actions";
@@ -60,6 +64,7 @@
 
   const sound = $derived(soundEditor.id ? soundboard.find(soundEditor.id) : undefined);
   const hue = $derived(sound ? soundHue(sound) : "accent");
+  const look = $derived(sound ? soundLook(sound) : null);
   const ready = $derived(sound !== undefined && isTrimmable(sound));
   const duration = $derived(sound?.duration_ms ?? 0);
   const info = $derived(sound ? soundboard.playback.get(sound.id) : undefined);
@@ -98,6 +103,14 @@
     startMs = sound.trim_start_ms;
     endMs = sound.trim_end_ms ?? sound.duration_ms ?? 0;
   });
+
+  /** The icon is the sound's own overlay; choosing the default one removes the overlay. */
+  function chooseIcon(icon: IconName) {
+    if (!sound) return;
+    preferences.setCardOverride("sound", sound.id, {
+      icon: icon === defaultSoundLook(sound).icon ? undefined : icon,
+    });
+  }
 
   async function commitName() {
     if (!sound || name === sound.name) return;
@@ -276,6 +289,19 @@
           onchange={(colour) => void soundboard.setColour(sound.id, colour as (typeof SOUND_COLOURS)[number])}
         />
       </section>
+
+      {#if look}
+        <section class="group" aria-labelledby="{ids}-icon">
+          <FieldLabel id="{ids}-icon" label={t("cards.edit.icon")} />
+          <IconPicker
+            value={look.icon}
+            options={iconChoices(look.icon)}
+            {hue}
+            aria-labelledby="{ids}-icon"
+            onchange={chooseIcon}
+          />
+        </section>
+      {/if}
 
       <section class="group" aria-labelledby="{ids}-shortcut">
         <FieldLabel

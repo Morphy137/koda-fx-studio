@@ -1,12 +1,12 @@
 <script lang="ts">
   // Preset management: the user's presets as rows with rename, overwrite, export and delete, plus
   // import and "save current as…". The operations are the ones Home's context menu uses.
-  import { chain, presetEntryLabel, presets } from "$lib/audio";
+  import { chain, presets } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { Button, EmptyState, Icon, IconButton, Panel, hueStyle, staggerIn } from "$lib/ui";
   import { deletePreset, exportPreset, importPreset, overwritePreset } from "$lib/screens/presets/preset-actions";
   import { presetDialog } from "$lib/screens/presets/preset-dialog.svelte";
-  import { presetVisual } from "$lib/screens/presets/preset-visuals";
+  import { presetLook } from "$lib/screens/cards/card-appearance";
 
   const ICON_SIZE = 22;
 </script>
@@ -24,8 +24,8 @@
   {:else}
     <ul class="rows" role="list">
       {#each presets.user as entry, index (entry.id)}
-        {@const visual = presetVisual(entry, index)}
-        {@const label = presetEntryLabel(entry)}
+        {@const visual = presetLook(entry)}
+        {@const label = visual.name}
         <li use:staggerIn={{ index }}>
           <Panel padding="md">
             <div class="row">

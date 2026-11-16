@@ -18,6 +18,40 @@ const PERSIST_DEBOUNCE_MS = 400;
 const SIDEBAR_COLLAPSED_KEY = "sidebar_collapsed";
 const LOCALE_KEY = "locale";
 const FAVORITE_CHARACTERS_KEY = "favorite_characters";
+const FAVORITE_SOUNDS_KEY = "favorite_sounds";
+const CARD_OVERRIDES_KEY = "card_overrides";
+
+/** The kinds of card whose look can be customised; the overlay is keyed `<kind>:<id>`. */
+export type CardKind = "voice" | "preset" | "sound";
+
+/** A customised look: only the fields the user changed (name only for built-in items). */
+export interface CardOverride {
+  name?: string;
+  colour?: string;
+  icon?: string;
+}
+
+const OVERRIDE_FIELDS = ["name", "colour", "icon"] as const;
+const OVERRIDE_KEY_PATTERN = /^(voice|preset|sound):./;
+
+function cardKey(kind: CardKind, id: string): string {
+  return `${kind}:${id}`;
+}
+
+function parseCardOverrides(value: unknown): Record<string, CardOverride> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const overrides: Record<string, CardOverride> = {};
+  for (const [key, raw] of Object.entries(value)) {
+    if (!OVERRIDE_KEY_PATTERN.test(key) || typeof raw !== "object" || raw === null) continue;
+    const entry: CardOverride = {};
+    for (const field of OVERRIDE_FIELDS) {
+      const text = (raw as Record<string, unknown>)[field];
+      if (typeof text === "string" && text.length > 0) entry[field] = text;
+    }
+    if (Object.keys(entry).length > 0) overrides[key] = entry;
+  }
+  return overrides;
+}
 
 function parseStringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -45,6 +79,9 @@ export class PreferencesStore {
   sidebarCollapsed = $state(false);
   behavior = $state<BehaviorSettings>({ ...DEFAULT_BEHAVIOR });
   favoriteCharacters = $state.raw<string[]>([]);
+  favoriteSounds = $state.raw<string[]>([]);
+  /** Customised names, colours and icons of cards, by `<kind>:<id>`; see `cardOverride`. */
+  cardOverrides = $state.raw<Record<string, CardOverride>>({});
 
   #known: UiPrefsObject = readStoredPrefs();
   #pending: UiPrefsObject = {};
@@ -112,6 +149,65 @@ export class PreferencesStore {
     this.#patch({ [FAVORITE_CHARACTERS_KEY]: next });
   }
 
+  isFavoriteSound(id: string): boolean {
+    return this.favoriteSounds.includes(id);
+  }
+
+  toggleFavoriteSound(id: string): void {
+    const next = this.isFavoriteSound(id)
+      ? this.favoriteSounds.filter((entry) => entry !== id)
+      : [...this.favoriteSounds, id];
+    this.favoriteSounds = next;
+    this.#patch({ [FAVORITE_SOUNDS_KEY]: next });
+  }
+
+  /** The customised look of a card, or undefined while it has the default one. */
+  cardOverride(kind: CardKind, id: string): CardOverride | undefined {
+    return this.cardOverrides[cardKey(kind, id)];
+  }
+
+  /** Merges `patch` into a card's look; a field set to undefined goes back to its default. */
+  setCardOverride(kind: CardKind, id: string, patch: { [field in keyof CardOverride]: string | undefined }): void {
+    const merged: CardOverride = { ...this.cardOverride(kind, id) };
+    for (const field of OVERRIDE_FIELDS) {
+      if (!(field in patch)) continue;
+      const value = patch[field];
+      if (value) merged[field] = value;
+      else delete merged[field];
+    }
+    this.#writeCardOverride(cardKey(kind, id), merged);
+  }
+
+  /** Puts a card back to its default look. */
+  resetCardOverride(kind: CardKind, id: string): void {
+    this.#writeCardOverride(cardKey(kind, id), {});
+  }
+
+  /** A renamed item keeps its look (and its favourite star) under its new id. */
+  renameCard(kind: CardKind, from: string, to: string): void {
+    if (from === to) return;
+    const existing = this.cardOverride(kind, from);
+    if (existing) {
+      this.#writeCardOverride(cardKey(kind, from), {});
+      this.#writeCardOverride(cardKey(kind, to), existing);
+    }
+    if (kind === "voice" && this.isFavoriteCharacter(from)) {
+      this.favoriteCharacters = this.favoriteCharacters.map((id) => (id === from ? to : id));
+      this.#patch({ [FAVORITE_CHARACTERS_KEY]: this.favoriteCharacters });
+    }
+    if (kind === "sound" && this.isFavoriteSound(from)) {
+      this.favoriteSounds = this.favoriteSounds.map((id) => (id === from ? to : id));
+      this.#patch({ [FAVORITE_SOUNDS_KEY]: this.favoriteSounds });
+    }
+  }
+
+  /** A deleted item leaves no look and no favourite star behind. */
+  forgetCard(kind: CardKind, id: string): void {
+    this.#writeCardOverride(cardKey(kind, id), {});
+    if (kind === "voice" && this.isFavoriteCharacter(id)) this.toggleFavoriteCharacter(id);
+    if (kind === "sound" && this.isFavoriteSound(id)) this.toggleFavoriteSound(id);
+  }
+
   /** Optimistic update of a behaviour switch; reverts if the backend refuses. */
   async updateBehavior(patch: BehaviorPatch): Promise<void> {
     const previous = this.behavior;
@@ -138,6 +234,15 @@ export class PreferencesStore {
     if (!stored.ok) reportError(stored.error);
   }
 
+  #writeCardOverride(key: string, entry: CardOverride): void {
+    const next = { ...this.cardOverrides };
+    if (Object.keys(entry).length > 0) next[key] = entry;
+    else if (key in next) delete next[key];
+    else return;
+    this.cardOverrides = next;
+    this.#patch({ [CARD_OVERRIDES_KEY]: next });
+  }
+
   #apply(prefs: UiPrefsObject): void {
     this.#adopting = true;
     try {
@@ -146,6 +251,8 @@ export class PreferencesStore {
       if (isLocale(prefs[LOCALE_KEY])) setLocale(prefs[LOCALE_KEY]);
       this.sidebarCollapsed = prefs[SIDEBAR_COLLAPSED_KEY] === true;
       this.favoriteCharacters = parseStringList(prefs[FAVORITE_CHARACTERS_KEY]);
+      this.favoriteSounds = parseStringList(prefs[FAVORITE_SOUNDS_KEY]);
+      this.cardOverrides = parseCardOverrides(prefs[CARD_OVERRIDES_KEY]);
     } finally {
       this.#adopting = false;
     }

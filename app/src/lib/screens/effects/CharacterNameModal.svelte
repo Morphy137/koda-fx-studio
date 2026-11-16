@@ -1,13 +1,12 @@
 <script lang="ts">
   // The dialog that names a character voice: "save current voice" and "rename".
-  import { characterEntryLabel, characters, errorLabel, type ServiceError } from "$lib/audio";
+  import { characterEntryLabel, characters, type ServiceError } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { Button, Modal, TextField, toast } from "$lib/ui";
+  import { characterNameError } from "./character-actions";
   import { characterDialog } from "./character-dialog.svelte";
 
   const MAX_NAME_LENGTH = 48;
-  const NAME_CONFLICT_CODE = "audio.preset_name_conflict";
-  const NAME_INVALID_CODE = "audio.invalid_preset_name";
 
   let name = $state("");
   let error = $state<ServiceError | null>(null);
@@ -25,13 +24,6 @@
     name = characterDialog.target ? characterEntryLabel(characterDialog.target) : "";
     error = null;
   });
-
-  /** The backend's name errors are worded for presets; characters get their own wording. */
-  function fieldError(failure: ServiceError): string {
-    if (failure.code === NAME_CONFLICT_CODE) return t("effects.characters.name_conflict");
-    if (failure.code === NAME_INVALID_CODE) return t("effects.characters.name_invalid");
-    return errorLabel(failure);
-  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -70,7 +62,7 @@
       placeholder={t("effects.characters.name_placeholder")}
       maxlength={MAX_NAME_LENGTH}
       autocomplete="off"
-      error={error ? fieldError(error) : false}
+      error={error ? characterNameError(error) : false}
     />
   </form>
   {#snippet footer()}

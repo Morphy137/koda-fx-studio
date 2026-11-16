@@ -6,6 +6,7 @@ import { audioApi, onParams } from "./api";
 import type { UnlistenFn } from "./backend";
 import { chain } from "./chain.svelte";
 import { attempt, guarded, reportError, type Result } from "./errors";
+import { preferences } from "./prefs.svelte";
 import type { PresetEntry } from "./types";
 
 export class PresetStore {
@@ -58,7 +59,10 @@ export class PresetStore {
 
   async rename(id: string, name: string): Promise<Result<PresetEntry>> {
     const result = await attempt(() => audioApi.presetRename(id, name));
-    if (result.ok) await this.#settle();
+    if (result.ok) {
+      preferences.renameCard("preset", id, result.value.id);
+      await this.#settle();
+    }
     return result;
   }
 
@@ -76,6 +80,7 @@ export class PresetStore {
       reportError(result.error);
       return false;
     }
+    preferences.forgetCard("preset", id);
     await this.#settle();
     return true;
   }

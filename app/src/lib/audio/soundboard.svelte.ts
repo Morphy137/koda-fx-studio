@@ -15,6 +15,7 @@ import type { UnlistenFn } from "./backend";
 import { t } from "$lib/i18n/index.svelte";
 import { toast } from "$lib/ui/toast/toast.svelte";
 import { attempt, guarded, reportError, type Result } from "./errors";
+import { preferences } from "./prefs.svelte";
 import { createThrottle, SLIDER_SEND_INTERVAL_MS } from "./throttle";
 import type {
   AddOutcome,
@@ -129,6 +130,7 @@ export class SoundboardStore {
     }
     this.sounds = this.sounds.filter((sound) => sound.id !== id);
     this.#volumeThrottles.delete(id);
+    preferences.forgetCard("sound", id);
     return true;
   }
 
@@ -150,16 +152,6 @@ export class SoundboardStore {
     }
     reportError(result.error);
     this.sounds = previous;
-  }
-
-  /** Moves a sound `offset` places (negative is earlier); stays put at either end. */
-  async move(id: string, offset: number): Promise<void> {
-    const ids = this.sounds.map((sound) => sound.id);
-    const from = ids.indexOf(id);
-    const to = from + offset;
-    if (from < 0 || to < 0 || to >= ids.length) return;
-    ids.splice(to, 0, ...ids.splice(from, 1));
-    await this.reorder(ids);
   }
 
   /** Throttled while a slider is dragged; the backend echoes the sound back as an event. */
