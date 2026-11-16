@@ -491,7 +491,7 @@
     "voice": "Voice",
     "effects": "Effects",
     "soundboard": "Soundboard",
-    "mixer": "Mixer",
+    "mixer": "Stream Safe",
     "device": "Device",
     "settings": "Settings"
   },
@@ -1260,6 +1260,7 @@
   "stream_safe": {
     "info_title": "Stream Safe",
     "info_body": "Stream Safe reads your Windows audio routing and lists anything that could put unwanted audio into your stream. It never changes Windows settings. Stream mode mutes the app's own monitoring while it is on.",
+    "page_lead": "Makes sure your calls and screen shares carry only your voice and what you choose. It checks your audio setup and shows which apps are playing and where.",
     "pill": "Stream Safe: {status}",
     "mode_label": "Stream mode",
     "mode_on": "Stream mode: on",
@@ -1271,7 +1272,8 @@
     "status_clear": "OK",
     "unknown_title": "Status unknown",
     "unknown_body": "The audio service has not reported a current observation. Do not assume the stream is safe.",
-    "findings_title": "Stream Safe findings",
+    "findings_title": "Setup check",
+    "findings_lead": "Things that could let people in the call hear sounds they shouldn't, with a button to fix each one.",
     "all_clear_title": "All clear",
     "all_clear_body": "Nothing in the latest check can leak into your stream.",
     "notes_title": "Notes",
@@ -1306,12 +1308,12 @@
         "body": "Windows returned an error: {detail}"
       },
       "communications_app_virtual": {
-        "title": "A communication app plays to a virtual cable",
+        "title": "A call app plays to a virtual cable",
         "body": "Discord or a marked app sends its audio into your microphone. Set its output to your headphones."
       },
       "app_routed_virtual": {
         "title": "An app plays to a virtual cable",
-        "body": "The sound of {detail} is going into your microphone. Use the output picker on its card to send it back to your headphones."
+        "body": "The sound of {detail} is going into your microphone. Open the ⋯ menu on its card and use Play on to send it back to your headphones."
       },
       "sessions_incomplete": {
         "title": "Some audio sessions could not be read",
@@ -1334,20 +1336,23 @@
         "body": "Windows keeps this option in an undocumented setting, so the app does not read it. If you use it, check it in the microphone's properties."
       }
     },
-    "sessions_title": "Audio sessions",
-    "sessions_info": "Every app playing audio, and the output it uses. Star an app to mark it as a communication app: Stream Safe then warns you if it plays to a virtual cable. Discord is always treated as one.",
+    "sessions_title": "Apps playing audio",
+    "sessions_lead": "The device under each name is where that app plays. The star marks a call app (Discord always is): Stream Safe warns if it plays into your virtual microphone.",
+    "sessions_info": "Every app playing audio, and the output it uses. Star an app to mark it as a call app: Stream Safe then warns you if it plays to a virtual cable. Discord is always treated as one. Optional and advanced: the ⋯ menu of a card (Play on) sends that app to a different output, like Windows Settings → System → Sound → Volume mixer. Apps you do not change follow the Windows default.",
     "no_sessions_title": "No audio sessions",
     "no_sessions_body": "Apps appear here while they play audio.",
     "system_sounds": "System sounds",
     "unknown_app": "Unknown application",
     "unknown_device": "Unknown device",
     "devices_hint": "Outputs: {devices}",
+    "own_app_meta": "Your processed voice → {device}",
+    "own_app_hint": "Fifine Studio itself. Your processed voice goes to {device}.",
     "session_menu": "Options for {name}",
     "level": "Level",
-    "communications_mark": "Communication app",
-    "communications_add": "Mark {name} as a communication app",
-    "communications_remove": "Unmark {name} as a communication app",
-    "communications_builtin": "Discord is always treated as a communication app",
+    "communications_mark": "Call app",
+    "communications_add": "Mark {name} as a call app",
+    "communications_remove": "Unmark {name} as a call app",
+    "communications_builtin": "Discord is always treated as a call app",
     "mock_label": "Mock scenario",
     "scenario_clear": "All clear",
     "scenario_warnings": "Warnings",
@@ -1360,34 +1365,31 @@
     "mock_cable_label": "Second cable",
     "mock_cable_absent": "Not installed",
     "mock_cable_present": "Installed",
+    "coming_later_title": "Coming later",
     "routing": {
-      "output_label": "Output of {name}",
       "windows_default": "Windows default",
       "windows_default_named": "Windows default ({device})",
-      "virtual_name": "{name} (virtual)",
+      "play_on": "Play on",
+      "virtual_heading": "Goes into your microphone",
       "virtual_description": "Its sound goes into your microphone",
       "virtual_badge": "Goes into your mic",
-      "custom_badge": "Custom output",
+      "custom_output": "Custom output",
       "reset": "Reset to Windows default",
-      "reset_for": "Reset the output of {name} to the Windows default",
       "reason_no_audio_context": "Windows cannot redirect this app's output.",
-      "reset_all": "Reset all",
+      "reset_all": "Reset app outputs",
       "reset_all_title": "Reset the output of every app?",
       "reset_all_message": "Every app on this PC goes back to the Windows default output, including changes you made in Windows settings. Nothing else changes.",
       "reset_all_confirm": "Reset all",
-      "unsupported_title": "App outputs cannot be changed from here",
+      "unsupported_title": "Changing an app's output isn't available here",
       "unsupported_body": "This version of Windows does not let Fifine Studio change the output of an app. You can still do it in Windows: open Settings → System → Sound → Volume mixer, then choose the output next to each app.",
       "unsupported_reason": "Details: {reason}",
       "open_volume_mixer": "Open Volume mixer",
       "open_manual": "Open Windows Settings → System → Sound → Volume mixer manually. No Windows setting has been changed."
     },
     "stream_mix": {
-      "title": "Stream mix",
-      "badge": "Not available yet",
-      "info_title": "About Stream mix",
-      "info_body": "Stream mix would send only the apps you choose to a second virtual cable, so OBS can capture them apart from your microphone. It needs a second cable (VB-Cable A+B). OBS can already capture a single app with Application Audio Capture.",
+      "body": "Stream mix is not available yet. It would send only the apps you choose to OBS through a second virtual cable (VB-Cable A+B). Meanwhile, OBS can already capture a single app with Application Audio Capture.",
       "cable_missing": "A second virtual cable is not installed.",
-      "cable_found": "Second cable found: {name}. Stream mix is not available yet."
+      "cable_found": "Second cable detected: {name}."
     }
   }
 }

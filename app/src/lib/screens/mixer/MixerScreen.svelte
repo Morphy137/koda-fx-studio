@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Mixer: Stream Safe findings (what could leak into the stream and where to fix it) and the
-  // audio sessions Windows reports, one card per app plus one for all "System sounds".
+  // Stream Safe screen (route /mixer): the setup check (what could leak into a call or screen share
+  // and where to fix it) and the apps playing audio, one card per app plus one for all "System
+  // sounds". Each card shows where the app plays; its menu can send the app to another output.
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { openUrl } from "@tauri-apps/plugin-opener";
@@ -32,12 +33,10 @@
   import { findingKey, partitionFindings, type FindingGroup } from "./findings.js";
   import SessionGlyph from "./SessionGlyph.svelte";
   import {
-    DEFAULT_ROUTE_VALUE,
     cardRouteState,
     defaultOutputName,
-    endpointFromValue,
-    routeOptions,
-    routeValue,
+    hasRouteOverride,
+    routeChoices,
     routingStatus,
     streamMixState,
   } from "./routing.js";
@@ -62,8 +61,6 @@
   let modeInfoAnchor = $state<HTMLButtonElement | undefined>();
   let sessionInfoOpen = $state(false);
   let sessionInfoAnchor = $state<HTMLButtonElement | undefined>();
-  let streamMixInfoOpen = $state(false);
-  let streamMixInfoAnchor = $state<HTMLButtonElement | undefined>();
   let settingsMessage = $state(false);
   let volumeMessage = $state(false);
 
@@ -85,10 +82,9 @@
   const devices = $derived(snapshot?.devices ?? []);
   const mix = $derived(streamMixState(routing));
   const defaultName = $derived(defaultOutputName(snapshot));
+  const showResetAll = $derived(routingState === "supported" && hasRouteOverride(sessions));
   const routeLabels = $derived({
     defaultLabel: defaultName ? t("stream_safe.routing.windows_default_named", { device: defaultName }) : t("stream_safe.routing.windows_default"),
-    virtualName: (name: string) => t("stream_safe.routing.virtual_name", { name }),
-    virtualDescription: t("stream_safe.routing.virtual_description"),
   });
 
   onMount(() => {
@@ -138,7 +134,40 @@
     return t(isMarked ? "stream_safe.communications_remove" : "stream_safe.communications_add", { name });
   }
 
-  function sessionMenu(session: SessionCard, markable: boolean, isMarked: boolean, overridden: boolean): MenuItem[] {
+  /** The routable app's "Play on" submenu: one radio per output, the current one checked.
+   * Virtual cables come last under their own heading, so the warning never depends on the
+   * label fitting the menu width. */
+  function playOnItem(session: SessionCard): MenuItem {
+    const choices = routeChoices(targets, session.route, routeLabels);
+    const radio = (choice: (typeof choices)[number]): MenuItem => ({
+      id: choice.id,
+      kind: "radio",
+      label: choice.label,
+      icon: choice.virtual ? "warning" : undefined,
+      checked: choice.checked,
+      disabled: streamSafe.busy,
+      onselect: () => {
+        if (!choice.checked) void streamSafeUi.setRoute(session.pid, choice.endpointId);
+      },
+    });
+    const virtual = choices.filter((choice) => choice.virtual);
+    const items: MenuItem[] = choices.filter((choice) => !choice.virtual).map(radio);
+    if (virtual.length > 0) {
+      items.push({ kind: "separator", id: "virtual-separator" });
+      items.push({ kind: "heading", id: "virtual-heading", label: t("stream_safe.routing.virtual_heading") });
+      items.push(...virtual.map(radio));
+    }
+    return {
+      id: "play-on",
+      kind: "submenu",
+      label: t("stream_safe.routing.play_on"),
+      icon: "volume",
+      disabled: streamSafe.busy,
+      items,
+    };
+  }
+
+  function sessionMenu(session: SessionCard, route: RouteState, markable: boolean, isMarked: boolean): MenuItem[] {
     const items: MenuItem[] = [];
     if (markable) {
       items.push({
@@ -150,16 +179,28 @@
         onselect: (checked) => void streamSafeUi.markCommunications(session.executable!, checked),
       });
     }
-    if (overridden) {
-      items.push({
-        id: "reset-route",
-        label: t("stream_safe.routing.reset"),
-        icon: "refresh",
-        disabled: streamSafe.busy,
-        onselect: () => void streamSafeUi.resetRoute(session.pid),
-      });
+    if (route.kind === "picker") {
+      items.push(playOnItem(session));
+      if (route.overridden) {
+        items.push({
+          id: "reset-route",
+          label: t("stream_safe.routing.reset"),
+          icon: "refresh",
+          disabled: streamSafe.busy,
+          onselect: () => void streamSafeUi.resetRoute(session.pid),
+        });
+      }
     }
     return items;
+  }
+
+  /** Tooltip of a card: the outputs, plus why an override or a missing menu matters. */
+  function cardHint(session: SessionCard, route: RouteState): string {
+    if (route.kind === "own_app") return t("stream_safe.own_app_hint", { device: devicesLabel(session) });
+    const parts = [t("stream_safe.devices_hint", { devices: devicesLabel(session) })];
+    if (route.overridden && route.virtual) parts.push(t("stream_safe.routing.virtual_description"));
+    if (route.reason) parts.push(t(`stream_safe.routing.reason_${route.reason}`));
+    return parts.join(". ");
   }
 
   function groupAction(group: FindingGroup): { label: string; run: () => void } | null {
@@ -191,67 +232,34 @@
   </li>
 {/snippet}
 
-{#snippet routePicker(session: SessionCard, name: string, route: RouteState)}
-  <div class="route">
-    <div class="route-pick">
-      <Select
-        bind:value={
-          () => routeValue(session.route),
-          (value) => void streamSafeUi.setRoute(session.pid, endpointFromValue(value ?? DEFAULT_ROUTE_VALUE))
-        }
-        options={routeOptions(targets, session.route, routeLabels)}
-        hue="blue"
-        disabled={streamSafe.busy}
-        aria-label={t("stream_safe.routing.output_label", { name })}
-      />
-      {#if route.overridden}
-        <IconButton
-          icon="refresh"
-          size="sm"
-          variant="soft"
-          hue="neutral"
-          label={t("stream_safe.routing.reset_for", { name })}
-          disabled={streamSafe.busy}
-          onclick={() => void streamSafeUi.resetRoute(session.pid)}
-        />
-      {/if}
-    </div>
-    {#if route.overridden}
-      <div class="route-marks">
-        <Badge hue="accent" variant="soft" size="sm">{t("stream_safe.routing.custom_badge")}</Badge>
-        {#if route.virtual}
-          <Badge hue="warn" variant="solid" size="sm" icon="warning">{t("stream_safe.routing.virtual_badge")}</Badge>
-        {/if}
-      </div>
-    {/if}
-  </div>
-{/snippet}
-
 <div class="mixer">
-  <PageHeader title={t("nav.mixer")} icon="sliders">
-    {#snippet actions()}
-      <IconButton
-        bind:ref={modeInfoAnchor}
-        icon="info"
-        size="sm"
-        variant="ghost"
-        hue="neutral"
-        label={t("presets.info_label", { name: t("stream_safe.info_title") })}
-        aria-expanded={modeInfoOpen}
-        aria-haspopup="dialog"
-        onclick={() => (modeInfoOpen = !modeInfoOpen)}
-      />
-      <Toggle
-        label={t("stream_safe.mode_label")}
-        checked={modeOn}
-        disabled={streamSafe.status !== "observed" || streamSafe.busy}
-        onchange={() => void streamSafeUi.toggle()}
-      />
-      <Badge hue={modeOn ? "ok" : "neutral"} variant={modeOn ? "solid" : "soft"} size="sm" dot>
-        {t(modeOn ? "stream_safe.state_on" : "stream_safe.state_off")}
-      </Badge>
-    {/snippet}
-  </PageHeader>
+  <div class="intro">
+    <PageHeader title={t("nav.mixer")} icon="sliders">
+      {#snippet actions()}
+        <IconButton
+          bind:ref={modeInfoAnchor}
+          icon="info"
+          size="sm"
+          variant="ghost"
+          hue="neutral"
+          label={t("presets.info_label", { name: t("stream_safe.info_title") })}
+          aria-expanded={modeInfoOpen}
+          aria-haspopup="dialog"
+          onclick={() => (modeInfoOpen = !modeInfoOpen)}
+        />
+        <Toggle
+          label={t("stream_safe.mode_label")}
+          checked={modeOn}
+          disabled={streamSafe.status !== "observed" || streamSafe.busy}
+          onchange={() => void streamSafeUi.toggle()}
+        />
+        <Badge hue={modeOn ? "ok" : "neutral"} variant={modeOn ? "solid" : "soft"} size="sm" dot>
+          {t(modeOn ? "stream_safe.state_on" : "stream_safe.state_off")}
+        </Badge>
+      {/snippet}
+    </PageHeader>
+    <p class="lead">{t("stream_safe.page_lead")}</p>
+  </div>
   <InfoPopover
     bind:open={modeInfoOpen}
     anchor={modeInfoAnchor ?? null}
@@ -288,9 +296,12 @@
   {/if}
 
   <section class="section" aria-labelledby={findingsId}>
-    <header class="head">
-      <h2 id={findingsId} class="display">{t("stream_safe.findings_title")}</h2>
-    </header>
+    <div class="heading">
+      <header class="head">
+        <h2 id={findingsId} class="display">{t("stream_safe.findings_title")}</h2>
+      </header>
+      <p class="section-lead">{t("stream_safe.findings_lead")}</p>
+    </div>
     {#if !snapshot}
       <Callout variant="warn" title={t("stream_safe.unknown_title")}>{t("stream_safe.unknown_body")}</Callout>
     {:else}
@@ -321,7 +332,7 @@
       {#if partition.notes.length > 0}
         <Collapsible variant="card">
           {#snippet trigger()}
-            <span class="notes-trigger">
+            <span class="fold-trigger">
               <Icon name="info" size={ROW_ICON_SIZE} />
               <span class="display">{t("stream_safe.notes_title")}</span>
               <Badge hue="info" variant="soft" size="sm">{partition.notes.length}</Badge>
@@ -339,27 +350,30 @@
 
   {#if snapshot}
     <section class="section" aria-labelledby={sessionsId}>
-      <header class="head">
-        <h2 id={sessionsId} class="display">{t("stream_safe.sessions_title")}</h2>
-        <IconButton
-          bind:ref={sessionInfoAnchor}
-          icon="info"
-          size="sm"
-          variant="ghost"
-          hue="neutral"
-          label={t("presets.info_label", { name: t("stream_safe.sessions_title") })}
-          aria-expanded={sessionInfoOpen}
-          aria-haspopup="dialog"
-          onclick={() => (sessionInfoOpen = !sessionInfoOpen)}
-        />
-        {#if routingState === "supported"}
-          <span class="head-action">
-            <Button size="sm" variant="soft" hue="neutral" icon="refresh" disabled={streamSafe.busy} onclick={() => void resetAllRoutes()}>
-              {t("stream_safe.routing.reset_all")}
-            </Button>
-          </span>
-        {/if}
-      </header>
+      <div class="heading">
+        <header class="head">
+          <h2 id={sessionsId} class="display">{t("stream_safe.sessions_title")}</h2>
+          <IconButton
+            bind:ref={sessionInfoAnchor}
+            icon="info"
+            size="sm"
+            variant="ghost"
+            hue="neutral"
+            label={t("presets.info_label", { name: t("stream_safe.sessions_title") })}
+            aria-expanded={sessionInfoOpen}
+            aria-haspopup="dialog"
+            onclick={() => (sessionInfoOpen = !sessionInfoOpen)}
+          />
+          {#if showResetAll}
+            <span class="head-action">
+              <Button size="sm" variant="soft" hue="neutral" icon="refresh" disabled={streamSafe.busy} onclick={() => void resetAllRoutes()}>
+                {t("stream_safe.routing.reset_all")}
+              </Button>
+            </span>
+          {/if}
+        </header>
+        <p class="section-lead">{t("stream_safe.sessions_lead")}</p>
+      </div>
       <InfoPopover
         bind:open={sessionInfoOpen}
         anchor={sessionInfoAnchor ?? null}
@@ -369,6 +383,64 @@
       >
         {t("stream_safe.sessions_info")}
       </InfoPopover>
+
+      {#if sessions.length === 0}
+        <EmptyState icon="volume" title={t("stream_safe.no_sessions_title")} description={t("stream_safe.no_sessions_body")} />
+      {:else}
+        <CardGrid items={sessions} label={t("stream_safe.sessions_title")}>
+          {#snippet item(session)}
+            {@const name = cardName(session)}
+            {@const route = cardRouteState(session, routing, devices)}
+            {@const ownApp = route.kind === "own_app"}
+            {@const builtin = !session.system && !ownApp && isBuiltInCommunications(session.executable)}
+            {@const markable = !session.system && !ownApp && canMarkCommunications(session.executable)}
+            {@const isMarked = builtin || (markable && isCommunicationsApp(session.executable, marked))}
+            {@const menu = sessionMenu(session, route, markable, isMarked)}
+            {#snippet tile()}
+              <CardTile
+                {name}
+                hue="blue"
+                hint={cardHint(session, route)}
+                progress={Math.max(0, Math.min(1, session.level))}
+                progressLabel={t("stream_safe.level")}
+                favorite={isMarked}
+                favoriteLabel={builtin ? t("stream_safe.communications_builtin") : markLabel(name, isMarked)}
+                onToggleFavorite={builtin || markable
+                  ? () => {
+                      if (markable && !markingDisabled) void streamSafeUi.markCommunications(session.executable!, !isMarked);
+                    }
+                  : undefined}
+                menuLabel={menu.length > 0 ? t("stream_safe.session_menu", { name }) : undefined}
+              >
+                {#snippet glyph()}<SessionGlyph bytes={session.icon_png} />{/snippet}
+                {#snippet meta()}
+                  {#if ownApp}
+                    <span class="device">{t("stream_safe.own_app_meta", { device: devicesLabel(session) })}</span>
+                  {:else if route.overridden && route.virtual}
+                    <!-- The badge alone: next to it the device name would shrink to nothing; the
+                         card tooltip still names the device. -->
+                    <span class="mark mark-virtual">
+                      <Badge hue="warn" variant="solid" size="sm" icon="warning">{t("stream_safe.routing.virtual_badge")}</Badge>
+                    </span>
+                  {:else}
+                    <span class="device">{devicesLabel(session)}</span>
+                    {#if route.overridden}
+                      <span class="mark">· {t("stream_safe.routing.custom_output")}</span>
+                    {/if}
+                  {/if}
+                {/snippet}
+              </CardTile>
+            {/snippet}
+            {#if menu.length > 0}
+              <ContextMenu items={menu} label={t("stream_safe.session_menu", { name })}>
+                {@render tile()}
+              </ContextMenu>
+            {:else}
+              {@render tile()}
+            {/if}
+          {/snippet}
+        </CardGrid>
+      {/if}
 
       {#if routingState === "unsupported"}
         <Callout variant="info" title={t("stream_safe.routing.unsupported_title")}>
@@ -386,86 +458,24 @@
           <Callout variant="info" role="status">{t("stream_safe.routing.open_manual")}</Callout>
         {/if}
       {/if}
+    </section>
 
-      {#if sessions.length === 0}
-        <EmptyState icon="volume" title={t("stream_safe.no_sessions_title")} description={t("stream_safe.no_sessions_body")} />
-      {:else}
-        <CardGrid items={sessions} label={t("stream_safe.sessions_title")}>
-          {#snippet item(session)}
-            {@const name = cardName(session)}
-            {@const builtin = !session.system && isBuiltInCommunications(session.executable)}
-            {@const markable = !session.system && canMarkCommunications(session.executable)}
-            {@const isMarked = builtin || (markable && isCommunicationsApp(session.executable, marked))}
-            {@const route = cardRouteState(session, routing, devices)}
-            {@const menu = sessionMenu(session, markable, isMarked, route.kind === "picker" && route.overridden)}
-            {#snippet tile()}
-              <CardTile
-                {name}
-                hue="blue"
-                hint={t("stream_safe.devices_hint", { devices: devicesLabel(session) })}
-                progress={Math.max(0, Math.min(1, session.level))}
-                progressLabel={t("stream_safe.level")}
-                favorite={isMarked}
-                favoriteLabel={builtin ? t("stream_safe.communications_builtin") : markLabel(name, isMarked)}
-                onToggleFavorite={builtin || markable
-                  ? () => {
-                      if (markable && !markingDisabled) void streamSafeUi.markCommunications(session.executable!, !isMarked);
-                    }
-                  : undefined}
-                menuLabel={menu.length > 0 ? t("stream_safe.session_menu", { name }) : undefined}
-              >
-                {#snippet glyph()}<SessionGlyph bytes={session.icon_png} />{/snippet}
-                {#snippet meta()}<span class="device">{devicesLabel(session)}</span>{/snippet}
-              </CardTile>
-            {/snippet}
-            <div class="session">
-              {#if menu.length > 0}
-                <ContextMenu items={menu} label={t("stream_safe.session_menu", { name })}>
-                  {@render tile()}
-                </ContextMenu>
-              {:else}
-                {@render tile()}
-              {/if}
-              {#if route.kind === "picker"}
-                {@render routePicker(session, name, route)}
-              {:else if route.reason}
-                <p class="route-reason">{t(`stream_safe.routing.reason_${route.reason}`)}</p>
-              {/if}
-            </div>
-          {/snippet}
-        </CardGrid>
-      {/if}
-
-      {#if routingState === "supported"}
-        <div class="stream-mix">
-          <Toggle label={t("stream_safe.stream_mix.title")} checked={false} disabled />
-          <Badge hue="neutral" variant="soft" size="sm">{t("stream_safe.stream_mix.badge")}</Badge>
-          <IconButton
-            bind:ref={streamMixInfoAnchor}
-            icon="info"
-            size="sm"
-            variant="ghost"
-            hue="neutral"
-            label={t("presets.info_label", { name: t("stream_safe.stream_mix.title") })}
-            aria-expanded={streamMixInfoOpen}
-            aria-haspopup="dialog"
-            onclick={() => (streamMixInfoOpen = !streamMixInfoOpen)}
-          />
-          <p class={["stream-mix-note", !mix.cable && "muted"]}>
+    <Collapsible variant="card">
+      {#snippet trigger()}
+        <span class="fold-trigger">
+          <Icon name="clock" size={ROW_ICON_SIZE} />
+          <span class="display">{t("stream_safe.coming_later_title")}</span>
+        </span>
+      {/snippet}
+      <div class="fold-body">
+        <p>{t("stream_safe.stream_mix.body")}</p>
+        {#if routing}
+          <p class="muted">
             {mix.cable ? t("stream_safe.stream_mix.cable_found", { name: mix.cable }) : t("stream_safe.stream_mix.cable_missing")}
           </p>
-        </div>
-        <InfoPopover
-          bind:open={streamMixInfoOpen}
-          anchor={streamMixInfoAnchor ?? null}
-          placement="bottom-start"
-          label={t("presets.info_label", { name: t("stream_safe.stream_mix.title") })}
-          title={t("stream_safe.stream_mix.info_title")}
-        >
-          {t("stream_safe.stream_mix.info_body")}
-        </InfoPopover>
-      {/if}
-    </section>
+        {/if}
+      </div>
+    </Collapsible>
   {/if}
 </div>
 
@@ -475,22 +485,44 @@
     gap: var(--s-5);
   }
 
+  .intro,
+  .heading {
+    display: grid;
+    gap: var(--s-2);
+    min-width: 0;
+  }
+
+  .heading {
+    gap: var(--s-1);
+  }
+
+  .lead,
+  .section-lead {
+    max-width: 70ch;
+    margin: 0;
+    color: var(--ink-soft);
+    line-height: 1.45;
+  }
+
+  .lead {
+    font-size: var(--fs-md);
+  }
+
+  .section-lead {
+    font-size: var(--fs-sm);
+  }
+
   .head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s-2);
-    margin-bottom: var(--s-3);
   }
 
   .section {
     display: grid;
     gap: var(--s-3);
     min-width: 0;
-  }
-
-  .section > .head {
-    margin-bottom: 0;
   }
 
   .head-action {
@@ -570,10 +602,27 @@
     padding-top: var(--s-2);
   }
 
-  .notes-trigger {
+  .fold-trigger {
     display: inline-flex;
     align-items: center;
     gap: var(--s-2);
+  }
+
+  .fold-body {
+    display: grid;
+    gap: var(--s-2);
+    max-width: 70ch;
+    padding-top: var(--s-2);
+  }
+
+  .fold-body p {
+    margin: 0;
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+  }
+
+  .fold-body .muted {
+    color: var(--ink-soft);
   }
 
   .device {
@@ -582,41 +631,14 @@
     text-overflow: ellipsis;
   }
 
-  .session {
-    display: grid;
-    gap: var(--s-2);
-    min-width: 0;
+  .mark {
+    flex: none;
   }
 
-  .route {
-    display: grid;
-    gap: var(--s-1);
-    min-width: 0;
-  }
-
-  .route-pick {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    min-width: 0;
-  }
-
-  .route-pick :global(.select) {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .route-marks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-1);
-  }
-
-  .route-reason {
-    margin: 0;
+  /* The warning badge sits in the 16px meta line of a card, so it is trimmed to that height. */
+  .mark-virtual :global(.badge) {
+    height: var(--s-4);
     padding: 0 var(--s-1);
-    color: var(--ink-soft);
-    font-size: var(--fs-sm);
   }
 
   .unsupported {
@@ -633,29 +655,6 @@
     font-size: var(--fs-sm);
     opacity: 0.8;
     overflow-wrap: anywhere;
-  }
-
-  .stream-mix {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s-3);
-    padding: var(--s-3) var(--s-4);
-    border-radius: var(--r-lg);
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: 0 var(--lift-1) 0 var(--shadow-color);
-  }
-
-  .stream-mix-note {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    font-size: var(--fs-sm);
-  }
-
-  .stream-mix-note.muted {
-    color: var(--ink-soft);
   }
 
   @media (max-width: 760px) {
