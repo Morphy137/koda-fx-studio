@@ -49,6 +49,7 @@ La build se lee con `RtlGetVersion`, que no está sujeta a los ajustes de compat
 
 **Verificado en esta máquina:** Windows 11 IoT Enterprise LTSC 2024, build **26100**, variante `21h2`.
 - Las pruebas `#[ignore]` de `crates/routing/tests/windows_policy.rs` pasan: `Set`/`Get`/`Clear` en ida y vuelta, y error por proceso en procesos sin audio.
+- La prueba de extremo a extremo `live_browser_route_round_trip` (en `crates/core-service/src/routing_service.rs`) pasa con Chrome abierto: se envió a otra salida, Windows devolvió esa ruta al leerla y se restauró al predeterminado. Justo después del cambio, la sesión seguía listada en la salida anterior: Windows mueve el flujo de forma asíncrona. La ruta y el aviso `app_routed_virtual` se actualizan al momento; los hallazgos que dependen del dispositivo de la sesión se actualizan en el siguiente refresco (40 ms con el mezclador visible, 2 s si no).
 - La prueba de `ClearAll` no se ejecutó (ver riesgos).
 - La variante `downlevel` no se ha probado: no hay un Windows 10 a mano.
 
