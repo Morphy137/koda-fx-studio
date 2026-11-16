@@ -60,7 +60,7 @@
     {:else if !soundboard.loaded}
       <div class="skeleton" aria-busy="true" aria-label={t("soundboard.loading")}>
         {#each { length: SKELETON_PADS } as _, index (index)}
-          <Skeleton height="132px" radius="var(--r-xl)" />
+          <Skeleton height="var(--card-h)" radius="var(--r-lg)" />
         {/each}
       </div>
     {:else if empty}
@@ -103,8 +103,8 @@
 
   .skeleton {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
-    gap: var(--s-4);
+    grid-template-columns: repeat(auto-fill, minmax(var(--card-col), 1fr));
+    gap: var(--s-3);
   }
 
   .retry {

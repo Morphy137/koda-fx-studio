@@ -34,7 +34,7 @@ export function modeLabel(mode: SoundMode): string {
 }
 
 export function colourLabel(colour: SoundColour): string {
-  return t(`soundboard.colour.${colour}`);
+  return t(`cards.colour.${colour}`);
 }
 
 /** Milliseconds as seconds with two decimals, the unit of the trim fields. */

@@ -1,18 +1,17 @@
 <script lang="ts">
   // A compact preset selector for the header: shows the active preset, or "Custom" once anything
   // was changed by hand, applies a preset on choice and saves the current voice as a new one.
-  import { chain, presetEntryLabel, presets } from "$lib/audio";
+  import { chain, presets } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { presetDialog } from "$lib/screens/presets/preset-dialog.svelte";
-  import { presetVisual } from "$lib/screens/presets/preset-visuals";
+  import { presetLook } from "$lib/screens/cards/card-appearance";
   import { IconButton, Select } from "$lib/ui";
 
   const options = $derived(
-    presets.entries.map((entry) => ({
-      value: entry.id,
-      label: presetEntryLabel(entry),
-      swatch: `var(--${presetVisual(entry, presets.user.indexOf(entry)).hue})`,
-    })),
+    presets.entries.map((entry) => {
+      const look = presetLook(entry);
+      return { value: entry.id, label: look.name, swatch: `var(--${look.hue})` };
+    }),
   );
 </script>
 

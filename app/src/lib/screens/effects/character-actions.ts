@@ -1,9 +1,28 @@
 // Operations on character voices: apply, rename and delete (confirmed) for every voice but Clean,
 // saving or reverting the active voice's edits, and restoring the factory voices (confirmed).
-import { characterEntryLabel, characters, chain, preferences, type CharacterEntry } from "$lib/audio";
+import {
+  characterEntryLabel,
+  characters,
+  chain,
+  errorLabel,
+  type CharacterEntry,
+  type ServiceError,
+} from "$lib/audio";
 import { t } from "$lib/i18n/index.svelte";
 import { confirmDialog, toast, type MenuItem } from "$lib/ui";
+import { appearanceDialog } from "../cards/appearance-dialog.svelte";
 import { characterDialog } from "./character-dialog.svelte";
+
+const NAME_CONFLICT_CODE = "audio.preset_name_conflict";
+const NAME_INVALID_CODE = "audio.invalid_preset_name";
+const CLEAN_VOICE_ID = "none";
+
+/** The backend's name errors are worded for presets; voices get their own wording. */
+export function characterNameError(failure: ServiceError): string {
+  if (failure.code === NAME_CONFLICT_CODE) return t("effects.characters.name_conflict");
+  if (failure.code === NAME_INVALID_CODE) return t("effects.characters.name_invalid");
+  return errorLabel(failure);
+}
 
 export function applyCharacter(entry: CharacterEntry): Promise<boolean> {
   return characters.apply(entry.id);
@@ -19,7 +38,6 @@ export async function deleteCharacter(entry: CharacterEntry): Promise<void> {
     danger: true,
   });
   if (!confirmed || !(await characters.remove(entry.id))) return;
-  if (preferences.isFavoriteCharacter(entry.id)) preferences.toggleFavoriteCharacter(entry.id);
   toast.ok(t("effects.characters.deleted", { name }));
 }
 
@@ -48,9 +66,12 @@ export async function restoreFactoryCharacters(): Promise<void> {
   toast.ok(t("effects.characters.restored"));
 }
 
-/** Context menu of a voice: apply, rename, delete. */
+/**
+ * Context menu of a voice: apply, rename (a voice the user saved; built-in voices are renamed in
+ * "Edit appearance"), edit appearance and, for every voice but Clean, delete.
+ */
 export function characterMenuItems(entry: CharacterEntry): MenuItem[] {
-  return [
+  const items: MenuItem[] = [
     {
       id: "apply",
       label: t("effects.characters.apply"),
@@ -59,12 +80,24 @@ export function characterMenuItems(entry: CharacterEntry): MenuItem[] {
       onselect: () => void applyCharacter(entry),
     },
     { kind: "separator" },
-    {
+  ];
+  if (entry.kind === "user") {
+    items.push({
       id: "rename",
       label: t("effects.characters.rename"),
       icon: "pencil",
       onselect: () => characterDialog.openRename(entry),
-    },
+    });
+  }
+  items.push({
+    id: "appearance",
+    label: t("cards.edit.menu"),
+    icon: "palette",
+    onselect: () => appearanceDialog.show({ kind: "voice", entry }),
+  });
+  if (entry.id === CLEAN_VOICE_ID) return items;
+  return [
+    ...items,
     { kind: "separator" },
     {
       id: "delete",

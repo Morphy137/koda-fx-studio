@@ -615,7 +615,6 @@
     "deleted": "Se eliminó «{name}»",
     "exported": "Exportado a {path}",
     "imported": "Se importó «{name}»",
-    "info": "Sobre este preajuste",
     "info_label": "Sobre {name}"
   },
   "settings": {
@@ -697,7 +696,7 @@
     },
     "empty": {
       "title": "No hay filtros en uso",
-      "description": "Tu voz solo pasa por la ganancia de entrada, el limitador de seguridad y la ganancia de salida. Añade supresión de ruido, un ecualizador o un compresor para darle forma."
+      "description": "Tu voz solo pasa por la ganancia de entrada y la de salida. Añade supresión de ruido, un ecualizador o un compresor para darle forma."
     },
     "add": {
       "button": "Añadir filtro",
@@ -706,7 +705,6 @@
       "added": "{module} añadido a la cadena.",
       "removed": "{module} quitado de la cadena.",
       "in_use": "En uso",
-      "always_on": "Siempre activo",
       "action_add": "Añadir a la cadena",
       "action_show": "Mostrar en la cadena",
       "info": "Cómo funciona {module}",
@@ -723,9 +721,10 @@
         "deesser": "Suaviza las \"s\" y \"t\" estridentes que la compresión y el brillo pueden exagerar.",
         "saturation": "Aporta calidez y densidad con una distorsión armónica suave.",
         "compressor": "Iguala las palabras fuertes y suaves para que tu voz mantenga un nivel estable.",
-        "limiter": "Red de seguridad que evita que los picos saturen. No se puede quitar.",
+        "limiter": "Red de seguridad que evita que los picos fuertes saturen y distorsionen tu voz. Si la quitas, la voz queda sin protección.",
         "unknown": "Un filtro adicional en tu cadena de voz."
-      }
+      },
+      "limiter_off_warning": "El limitador está desactivado: los picos fuertes ahora pueden saturar y distorsionar tu voz."
     },
     "info": {
       "what_title": "Qué hace",
@@ -992,8 +991,6 @@
     },
     "characters": {
       "title": "Voces de personaje",
-      "favorite_add": "Marcar {name} como favorito",
-      "favorite_remove": "Quitar {name} de favoritos",
       "user_hint": "Tu voz guardada",
       "save_tile": "Guardar voz actual",
       "save_as_new": "Guardar como voz nueva…",
@@ -1101,12 +1098,9 @@
       "playing": "Sonando",
       "loading": "Cargando",
       "preparing": "Preparando…",
-      "long": "Largo · bajo demanda",
+      "long": "Larga",
       "long_label": "Sonido largo: se carga al pulsarlo",
-      "unavailable": "No disponible",
-      "reload": "Recargar",
       "reload_label": "Recargar {name}",
-      "more": "Opciones de {name}",
       "seconds": "{value} s",
       "progress": "Reproducción de {name}",
       "list": "Sonidos"
@@ -1115,15 +1109,6 @@
       "one_shot": "Una vez",
       "loop": "Bucle",
       "toggle": "Alternar"
-    },
-    "colour": {
-      "accent": "Acento del tema",
-      "red": "Rojo",
-      "orange": "Naranja",
-      "yellow": "Amarillo",
-      "green": "Verde",
-      "blue": "Azul",
-      "purple": "Morado"
     },
     "menu": {
       "play": "Reproducir",
@@ -1190,6 +1175,81 @@
       "rejected": "{name}: {reason}",
       "rejected_more": "{count} archivos más no se añadieron.",
       "long": "«{name}» dura más de 60 segundos. Se carga al pulsarlo y se libera tras 10 minutos sin usarse."
+    }
+  },
+  "cards": {
+    "favorite_add": "Marcar {name} como favorito",
+    "favorite_remove": "Quitar {name} de favoritos",
+    "more": "Opciones de {name}",
+    "reorder": {
+      "moved": "{name} movido a la posición {position} de {total}."
+    },
+    "edit": {
+      "menu": "Editar apariencia",
+      "title": "Editar apariencia",
+      "name": "Nombre",
+      "colour": "Color",
+      "icon": "Icono",
+      "reset": "Restablecer apariencia",
+      "reset_done": "«{name}» vuelve a verse como al principio."
+    },
+    "colour": {
+      "accent": "Acento del tema",
+      "red": "Rojo",
+      "orange": "Naranja",
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "blue": "Azul",
+      "purple": "Morado"
+    },
+    "icon": {
+      "microphone": "Micrófono",
+      "headphones": "Auriculares",
+      "volume": "Altavoz",
+      "waveform": "Onda de audio",
+      "spectrum": "Espectro",
+      "equalizer": "Ecualizador",
+      "faders": "Faders",
+      "sliders": "Controles deslizantes",
+      "saturation": "Saturación",
+      "compressor": "Compresor",
+      "wand": "Varita",
+      "pads": "Pads",
+      "play": "Reproducir",
+      "refresh": "Repetir",
+      "record": "Grabar",
+      "music": "Nota musical",
+      "bell": "Campana",
+      "bolt": "Rayo",
+      "flame": "Llama",
+      "rocket": "Cohete",
+      "heart": "Corazón",
+      "star": "Estrella",
+      "smile": "Sonrisa",
+      "cloud": "Nube",
+      "sun": "Sol",
+      "moon": "Luna",
+      "gear": "Engranaje",
+      "palette": "Paleta",
+      "globe": "Mundo",
+      "power": "Encendido",
+      "clock": "Reloj",
+      "keyboard": "Teclado",
+      "pin": "Chincheta",
+      "char-high": "Voz aguda",
+      "char-deep": "Voz grave",
+      "char-chipmunk": "Ardilla",
+      "char-giant": "Gigante",
+      "char-demon": "Demonio",
+      "char-alien": "Alienígena",
+      "char-ghost": "Fantasma",
+      "char-robot": "Robot",
+      "char-child": "Niño",
+      "char-elder": "Anciano",
+      "char-radio": "Radio",
+      "char-megaphone": "Megáfono",
+      "char-synth": "Sintetizador",
+      "char-tuned": "Voz afinada"
     }
   }
 }

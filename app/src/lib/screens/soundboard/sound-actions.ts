@@ -3,7 +3,9 @@
 import { errorLabel, soundboard, type SoundInfo } from "$lib/audio";
 import { t } from "$lib/i18n/index.svelte";
 import { confirmDialog, toast, type MenuItem } from "$lib/ui";
+import { appearanceDialog } from "../cards/appearance-dialog.svelte";
 import { soundEditor } from "./sound-editor.svelte";
+import { moveSound, neighbourIndex } from "./sound-order";
 import { isPressable, modeLabel } from "./sound-visuals";
 
 /** Refused files that get a toast each; the rest are summarised in one more. */
@@ -58,8 +60,8 @@ export function pressPad(sound: SoundInfo): void {
   void soundboard.trigger(sound.id);
 }
 
-/** Context menu of a pad. */
-export function padMenuItems(sound: SoundInfo, position: number, total: number): MenuItem[] {
+/** Context menu of a pad; moving is inside the pad's group (favourites or the rest). */
+export function padMenuItems(sound: SoundInfo): MenuItem[] {
   const playing = isPlaying(sound.id) || sound.state === "preparing";
   const ready = isPressable(sound);
   return [
@@ -84,18 +86,24 @@ export function padMenuItems(sound: SoundInfo, position: number, total: number):
       onselect: () => soundEditor.show(sound.id, "name"),
     },
     {
+      id: "appearance",
+      label: t("cards.edit.menu"),
+      icon: "palette",
+      onselect: () => appearanceDialog.show({ kind: "sound", sound }),
+    },
+    {
       id: "move-earlier",
       label: t("soundboard.menu.move_earlier"),
       icon: "arrow-left",
-      disabled: position === 0,
-      onselect: () => void soundboard.move(sound.id, -1),
+      disabled: neighbourIndex(sound.id, -1) < 0,
+      onselect: () => void moveSound(sound.id, -1),
     },
     {
       id: "move-later",
       label: t("soundboard.menu.move_later"),
       icon: "arrow-right",
-      disabled: position === total - 1,
-      onselect: () => void soundboard.move(sound.id, 1),
+      disabled: neighbourIndex(sound.id, 1) < 0,
+      onselect: () => void moveSound(sound.id, 1),
     },
     ...(sound.state === "unavailable"
       ? [

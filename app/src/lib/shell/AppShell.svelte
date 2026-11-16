@@ -7,6 +7,7 @@
   import { page } from "$app/state";
   import { app, engine, preferences } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
+  import AppearanceDialog from "$lib/screens/cards/AppearanceDialog.svelte";
   import PresetNameModal from "$lib/screens/presets/PresetNameModal.svelte";
   import { ScrollArea, flyIn, tokenMs } from "$lib/ui";
   import LoadingScreen from "./LoadingScreen.svelte";
@@ -74,6 +75,7 @@
 </div>
 
 <PresetNameModal />
+<AppearanceDialog />
 
 <style>
   .app {

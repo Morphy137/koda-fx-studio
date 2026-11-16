@@ -6,6 +6,7 @@ import { audioApi, onParams } from "./api";
 import type { UnlistenFn } from "./backend";
 import { chain } from "./chain.svelte";
 import { attempt, guarded, reportError, type Result } from "./errors";
+import { preferences } from "./prefs.svelte";
 import type { CharacterEntry } from "./types";
 
 export class CharacterStore {
@@ -57,7 +58,10 @@ export class CharacterStore {
 
   async rename(id: string, name: string): Promise<Result<CharacterEntry>> {
     const result = await attempt(() => audioApi.characterRename(id, name));
-    if (result.ok) await this.#settle();
+    if (result.ok) {
+      preferences.renameCard("voice", id, result.value.id);
+      await this.#settle();
+    }
     return result;
   }
 
@@ -69,6 +73,7 @@ export class CharacterStore {
       return false;
     }
     chain.acceptValues(result.value);
+    preferences.forgetCard("voice", id);
     await this.#settle();
     return true;
   }

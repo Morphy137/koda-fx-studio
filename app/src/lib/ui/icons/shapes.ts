@@ -254,6 +254,23 @@ export const ICONS = {
   "char-tuned": {
     stroke: "M8.5 3.5v8a3.5 3.5 0 0 0 7 0v-8M12 15v5.5M10 20.5h4",
   },
+  bolt: { fill: "M13 3 6 13.5h5.5L10.5 21 18 10.5h-5.5z" },
+  heart: { fill: "M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" },
+  music: {
+    stroke: "M9 18V5.5l10-2V16M9 9l10-2",
+    fill: `${circle(6.5, 18, 2.5)}${circle(16.5, 16, 2.5)}`,
+  },
+  bell: { stroke: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4" },
+  smile: {
+    stroke: `${circle(12, 12, 9)}M8.5 14.5c1.8 2 5.2 2 7 0`,
+    fill: `${circle(9, 10, 0.8)}${circle(15, 10, 0.8)}`,
+  },
+  flame: { stroke: "M12 3c1 3.5 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.5 2-4.5.2 1.5 1 2.2 1.8 2.5C10 8.5 10.5 5.5 12 3z" },
+  rocket: {
+    stroke: "M12 3c3.5 2.5 5 6 4.5 10l-2 2.5h-5L7.5 13C7 9 8.5 5.5 12 3zM9.5 15.5 7 18.5l-2.5.5.5-2.5 2.5-1.5M14.5 15.5l2.5 3 2.5.5-.5-2.5-2.5-1.5M10 19.5l2 2 2-2",
+    fill: circle(12, 9.5, 1.5),
+  },
+  cloud: { stroke: "M7 18.5a4 4 0 0 1-.6-7.9A5.5 5.5 0 0 1 17 9.5a4.5 4.5 0 0 1 .5 9z" },
 } satisfies Record<string, IconShape>;
 
 export type IconName = keyof typeof ICONS;
