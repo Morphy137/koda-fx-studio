@@ -1115,6 +1115,7 @@ version = "0.1.0"
 dependencies = [
  "fs-audio-engine",
  "fs-dsp",
+ "fs-routing",
  "fs-soundboard",
  "fs-voice-fx",
  "realfft",
@@ -1163,6 +1164,9 @@ dependencies = [
 [[package]]
 name = "fs-routing"
 version = "0.1.0"
+dependencies = [
+ "windows",
+]
 
 [[package]]
 name = "fs-soundboard"

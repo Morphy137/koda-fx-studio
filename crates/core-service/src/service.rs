@@ -37,6 +37,7 @@ use crate::storage::user_presets::{
     UserPresetInfo, UserPresetStore, export_preset_file, is_user_preset_id,
 };
 use crate::storage::{PendingSave, SettingsStore, StorageNotice};
+use crate::stream_safe::{Monitoring, StreamMode};
 use crate::ui_prefs::{self, LOCALE_KEY};
 use crate::visual::VisualFrame;
 
@@ -92,6 +93,8 @@ pub struct AudioService {
     /// The software mute. Deliberately not persisted: a mute that survives a restart is the
     /// classic "why can nobody hear me" trap, so the application always starts unmuted.
     muted: bool,
+    /// Session-only monitor overlay; settings and mix remain the user's intended values.
+    stream_mode: Option<StreamMode>,
     visualizer_enabled: bool,
     session: Option<Session>,
     /// Set when parameter values changed by something other than a `set_param` call that
@@ -180,12 +183,10 @@ impl AudioService {
         handles.set_muted(self.muted);
         handles.set_visualizer_enabled(self.visualizer_enabled);
         let source = SoundboardSource::new(self.soundboard_audio.controller.attach_player());
-        let engine = Engine::start_with_source(
-            self.settings.to_engine_config(),
-            Box::new(chain),
-            Some(Box::new(source)),
-        )?;
-        engine.set_post_chain_config(self.soundboard_audio.mix);
+        let mut config = self.settings.to_engine_config();
+        config.monitor_enabled = self.effective_monitoring().voice;
+        let engine = Engine::start_with_source(config, Box::new(chain), Some(Box::new(source)))?;
+        engine.set_post_chain_config(self.effective_soundboard_mix());
         self.session = Some(Session { engine, handles });
         Ok(())
     }
@@ -224,6 +225,7 @@ impl AudioService {
             next.to_engine_config().validate()?;
         }
         self.settings = next;
+        self.sync_stream_intent();
         self.touch();
         if restart {
             self.stop();
@@ -241,9 +243,54 @@ impl AudioService {
     /// the application always starts with monitoring off.
     pub fn set_monitor_enabled(&mut self, enabled: bool) {
         self.settings.monitor_enabled = enabled;
+        self.sync_stream_intent();
         if let Some(session) = &self.session {
-            session.engine.set_monitor_enabled(enabled);
+            session
+                .engine
+                .set_monitor_enabled(self.effective_monitoring().voice);
         }
+    }
+
+    /// Toggle the session-only monitoring overlay without changing saved preferences.
+    pub fn toggle_stream_mode(&mut self) {
+        let intended = self.intended_monitoring();
+        let mode = self
+            .stream_mode
+            .get_or_insert_with(|| StreamMode::new(intended));
+        mode.set_intended(intended);
+        mode.set_active(!mode.is_active());
+        self.push_live_settings();
+        if let Some(session) = &self.session {
+            session
+                .engine
+                .set_post_chain_config(self.effective_soundboard_mix());
+        }
+    }
+
+    fn intended_monitoring(&self) -> Monitoring {
+        Monitoring {
+            voice: self.settings.monitor_enabled,
+            soundboard: self.soundboard_audio.mix.monitor_enabled,
+        }
+    }
+
+    fn sync_stream_intent(&mut self) {
+        let intended = self.intended_monitoring();
+        if let Some(mode) = &mut self.stream_mode {
+            mode.set_intended(intended);
+        }
+    }
+
+    fn effective_monitoring(&self) -> Monitoring {
+        self.stream_mode
+            .as_ref()
+            .map_or_else(|| self.intended_monitoring(), StreamMode::effective)
+    }
+
+    fn effective_soundboard_mix(&self) -> PostChainConfig {
+        let mut mix = self.soundboard_audio.mix;
+        mix.monitor_enabled = self.effective_monitoring().soundboard;
+        mix
     }
 
     pub fn set_monitor_gain_db(&mut self, gain_db: f32) {
@@ -851,19 +898,35 @@ impl AudioService {
     /// Current state for the UI. Engine levels cover the time since the previous snapshot. The
     /// settings omit the chain values; fetch those with [`param_values`](Self::param_values).
     pub fn snapshot(&mut self) -> AudioSnapshot {
+        self.build_snapshot(true)
+    }
+
+    /// Snapshot for secondary observers, without consuming engine meter windows.
+    pub fn observe_snapshot(&mut self) -> AudioSnapshot {
+        self.build_snapshot(false)
+    }
+
+    fn build_snapshot(&mut self, consume: bool) -> AudioSnapshot {
         self.settle_gate_learning();
         if let Some(session) = &mut self.session {
             session.handles.controller.collect_garbage();
         }
         AudioSnapshot {
             running: self.session.is_some(),
-            engine: self.session.as_ref().map(|session| session.engine.status()),
+            engine: self.session.as_ref().map(|session| {
+                if consume {
+                    session.engine.status()
+                } else {
+                    session.engine.observe_status()
+                }
+            }),
             settings: self.settings.without_chain(),
             meters: self
                 .session
                 .as_ref()
                 .map(|session| session.handles.read_meters()),
             muted: self.muted,
+            stream_mode_active: self.stream_mode.as_ref().is_some_and(StreamMode::is_active),
             chain_order: self.chain_order.ids(),
             visualizer: self.visualizer_enabled,
         }
@@ -1187,7 +1250,7 @@ impl AudioService {
         };
         session
             .engine
-            .set_monitor_enabled(self.settings.monitor_enabled);
+            .set_monitor_enabled(self.effective_monitoring().voice);
         session
             .engine
             .set_monitor_gain_db(self.settings.monitor_gain_db);
@@ -1240,11 +1303,12 @@ impl AudioService {
     /// opens the monitor stream even while voice monitoring is off.
     pub fn set_soundboard_mix(&mut self, mix: PostChainConfig) -> PostChainConfig {
         self.soundboard_audio.mix = mix.sanitised();
+        self.sync_stream_intent();
         self.soundboard.mark_dirty();
         if let Some(session) = &self.session {
             session
                 .engine
-                .set_post_chain_config(self.soundboard_audio.mix);
+                .set_post_chain_config(self.effective_soundboard_mix());
         }
         self.soundboard_audio.mix
     }
@@ -1265,6 +1329,93 @@ mod tests {
     fn descriptor(id: &str) -> ParamDescriptor {
         let position = registry().position(id).unwrap();
         registry().descriptors()[position].clone()
+    }
+
+    #[test]
+    fn snapshot_reports_stream_mode_inactive_by_default() {
+        let mut service = AudioService::new();
+        let snapshot = serde_json::to_value(service.snapshot()).unwrap();
+        assert_eq!(snapshot["stream_mode_active"], false);
+    }
+
+    #[test]
+    fn stream_mode_keeps_intended_soundboard_mix_through_edits_save_and_engine_restart() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        let mut settings = service.settings();
+        settings.capture_device_id = Some("test-missing-capture".into());
+        settings.cable_device_id = Some("test-missing-cable".into());
+        settings.monitor_device_id = Some("test-missing-monitor".into());
+        settings.monitor_enabled = true;
+        service.apply_settings(settings).unwrap();
+        let mix = PostChainConfig {
+            monitor_enabled: true,
+            ..PostChainConfig::default()
+        };
+        service.set_soundboard_mix(mix);
+        service.start().unwrap();
+        assert!(
+            service
+                .session
+                .as_ref()
+                .unwrap()
+                .engine
+                .post_chain_config()
+                .monitor_enabled
+        );
+        service.toggle_stream_mode();
+        assert!(
+            !service
+                .session
+                .as_ref()
+                .unwrap()
+                .engine
+                .post_chain_config()
+                .monitor_enabled
+        );
+        service.set_soundboard_mix(PostChainConfig {
+            monitor_enabled: false,
+            ..mix
+        });
+        service.set_soundboard_mix(mix);
+        assert!(service.soundboard_mix().monitor_enabled);
+        assert!(
+            !service
+                .session
+                .as_ref()
+                .unwrap()
+                .engine
+                .post_chain_config()
+                .monitor_enabled
+        );
+        let mut settings = service.settings();
+        settings.capture_device_id = Some("another-missing-capture".into());
+        service.apply_settings(settings).unwrap();
+        assert!(!service.snapshot().engine.unwrap().monitor_enabled);
+        assert!(
+            !service
+                .session
+                .as_ref()
+                .unwrap()
+                .engine
+                .post_chain_config()
+                .monitor_enabled
+        );
+        service.flush().unwrap();
+        let mut restored = open(&dir);
+        assert!(!restored.snapshot().stream_mode_active);
+        assert!(restored.soundboard_mix().monitor_enabled);
+        service.toggle_stream_mode();
+        assert!(service.snapshot().engine.unwrap().monitor_enabled);
+        assert!(
+            service
+                .session
+                .as_ref()
+                .unwrap()
+                .engine
+                .post_chain_config()
+                .monitor_enabled
+        );
     }
 
     #[test]
@@ -1668,6 +1819,27 @@ mod tests {
 
     fn reversed() -> Vec<String> {
         ChainOrder::default().ids().into_iter().rev().collect()
+    }
+
+    #[test]
+    fn frontend_preferences_cannot_overwrite_marked_communications_apps() {
+        let mut service = AudioService::new();
+        service.set_communications_executables(vec!["Teams.exe".into()]).unwrap();
+        service.set_frontend_ui_prefs(serde_json::json!({"theme":"dark", "communications_executables": []})).unwrap();
+        assert_eq!(service.communications_executables(), vec!["Teams.exe"]);
+        assert_eq!(service.ui_prefs()["theme"], "dark");
+    }
+
+    #[test]
+    fn marked_communications_apps_persist_without_losing_other_preferences() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.set_ui_prefs(serde_json::json!({"theme":"dark"})).unwrap();
+        service.set_communications_executables(vec!["Teams.exe".into()]).unwrap();
+        save_now(&mut service);
+        let restored = open(&dir);
+        assert_eq!(restored.communications_executables(), vec!["Teams.exe"]);
+        assert_eq!(restored.ui_prefs()["theme"], "dark");
     }
 
     #[test]
@@ -2683,6 +2855,7 @@ mod tests {
                 prev_character: None,
                 toggle_fx: Some("F10".to_owned()),
                 hold_fx: Some("Ctrl+Shift+H".to_owned()),
+                ..ShortcutBindings::default()
             };
             assert_eq!(service.set_shortcuts(custom.clone()).unwrap(), custom);
             service.apply_character("ghost").unwrap();

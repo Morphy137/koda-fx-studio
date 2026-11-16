@@ -296,6 +296,7 @@ mod tests {
             prev_character: None,
             toggle_fx: Some("F14".to_owned()),
             hold_fx: Some("F15".to_owned()),
+            toggle_stream_mode: None,
         };
         let bytes = serde_json::to_vec(&custom.to_json()).unwrap();
         let restored = parse(&bytes).unwrap().file;
