@@ -5,9 +5,11 @@
 //! accumulating across reconnections. Per-thread lifecycle flags are in `signals`.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
+use std::time::Instant;
 
 use crate::config::{clamp_monitor_gain_db, db_to_linear};
-use crate::drift::PullReport;
+use crate::drift::{PullReport, producer_lead_frames};
+use crate::format::ENGINE_SAMPLE_RATE;
 use crate::meter::AtomicMeter;
 use crate::post_chain::{DuckSettings, PostChainConfig, PostMixSettings, PostSourceSlot};
 use crate::status::{EngineState, PathStatus};
@@ -93,6 +95,11 @@ pub struct SharedState {
     processor_latency_frames: AtomicU32,
     captured_frames: AtomicU64,
     capture_discontinuities: AtomicU64,
+    /// Reference point of the capture burst timestamps.
+    capture_epoch: Instant,
+    /// When the last capture burst was queued, in nanoseconds since `capture_epoch`.
+    capture_burst_nanos: AtomicU64,
+    capture_burst_frames: AtomicU32,
 
     pub input_meter: AtomicMeter,
     pub output_meter: AtomicMeter,
@@ -124,6 +131,9 @@ impl SharedState {
             processor_latency_frames: AtomicU32::new(0),
             captured_frames: AtomicU64::new(0),
             capture_discontinuities: AtomicU64::new(0),
+            capture_epoch: Instant::now(),
+            capture_burst_nanos: AtomicU64::new(0),
+            capture_burst_frames: AtomicU32::new(0),
             input_meter: AtomicMeter::default(),
             output_meter: AtomicMeter::default(),
             cable: PathCounters::default(),
@@ -319,7 +329,28 @@ impl SharedState {
     pub fn capture_discontinuities(&self) -> u64 {
         self.capture_discontinuities.load(Ordering::Relaxed)
     }
+
+    /// Notes that a capture burst of `frames` frames was queued on the output rings at `at`.
+    pub fn record_capture_burst(&self, frames: u32, at: Instant) {
+        let nanos = at.saturating_duration_since(self.capture_epoch).as_nanos();
+        self.capture_burst_frames.store(frames, Ordering::Relaxed);
+        self.capture_burst_nanos
+            .store(u64::try_from(nanos).unwrap_or(u64::MAX), Ordering::Release);
+    }
+
+    /// Frames of the last capture burst a steady producer would not have delivered by `now`
+    /// (zero before the first burst). The output threads leave them out of their fill level.
+    pub fn capture_lead_frames(&self, now: Instant) -> f64 {
+        let burst_nanos = self.capture_burst_nanos.load(Ordering::Acquire);
+        let frames = self.capture_burst_frames.load(Ordering::Relaxed);
+        let now_nanos = now.saturating_duration_since(self.capture_epoch).as_nanos();
+        let elapsed_nanos = now_nanos.saturating_sub(u128::from(burst_nanos));
+        let elapsed_seconds = elapsed_nanos as f64 / NANOS_PER_SECOND;
+        producer_lead_frames(frames, elapsed_seconds, ENGINE_SAMPLE_RATE)
+    }
 }
+
+const NANOS_PER_SECOND: f64 = 1.0e9;
 
 #[cfg(test)]
 mod tests {
@@ -384,6 +415,22 @@ mod tests {
         assert!((shared.monitor_gain_linear() - 0.501_187).abs() < 1e-4);
         shared.set_monitor_gain_db(f32::NAN);
         assert_eq!(shared.monitor_gain_db(), crate::config::MIN_MONITOR_GAIN_DB);
+    }
+
+    #[test]
+    fn the_capture_lead_follows_the_last_burst() {
+        use std::time::Duration;
+        let shared = SharedState::new(false, 0.0);
+        let start = Instant::now();
+        assert_eq!(shared.capture_lead_frames(start), 0.0, "no burst yet");
+        shared.record_capture_burst(480, start);
+        assert_eq!(shared.capture_lead_frames(start), 480.0);
+        let half = shared.capture_lead_frames(start + Duration::from_millis(5));
+        assert!((half - 240.0).abs() < 1e-6, "{half}");
+        assert_eq!(
+            shared.capture_lead_frames(start + Duration::from_millis(50)),
+            0.0
+        );
     }
 
     #[test]

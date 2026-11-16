@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rtrb::Consumer;
 use windows::Win32::Media::Audio::IMMDeviceEnumerator;
@@ -101,6 +101,17 @@ impl MonitorSource {
 
 impl StereoSource for MonitorSource {
     fn fill(&mut self, out: &mut [[f32; 2]]) -> bool {
+        let lead = self.shared.capture_lead_frames(Instant::now());
+        self.fill_with_capture_lead(out, lead)
+    }
+}
+
+impl MonitorSource {
+    /// Fills one device request. `capture_lead_frames` is the part of the last capture burst
+    /// that arrived ahead of a steady producer: the monitor requests a whole capture period at a
+    /// time, so without it the controller would see the fill jump by a burst whenever drift
+    /// moves a burst across a request.
+    fn fill_with_capture_lead(&mut self, out: &mut [[f32; 2]], capture_lead_frames: f64) -> bool {
         let enabled = self.shared.monitor_needed();
         if !enabled && self.gain.is_silent() {
             self.compensator.flush();
@@ -110,7 +121,9 @@ impl StereoSource for MonitorSource {
         if enabled {
             self.shared.set_monitor_feed(true);
         }
-        let report = self.compensator.pull(out);
+        let report = self
+            .compensator
+            .pull_with_producer_lead(out, capture_lead_frames);
         self.shared
             .monitor
             .record_pull(&report, self.compensator.is_primed());
@@ -279,3 +292,7 @@ fn enter_and_enumerate() -> Result<(RealtimeThread, IMMDeviceEnumerator)> {
     let enumerator = create_enumerator()?;
     Ok((realtime, enumerator))
 }
+
+#[cfg(test)]
+#[path = "monitor_tests.rs"]
+mod tests;
