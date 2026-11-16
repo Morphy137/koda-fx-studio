@@ -697,7 +697,7 @@
     },
     "empty": {
       "title": "No filters in use",
-      "description": "Your voice only passes through the input gain, the safety limiter and the output gain. Add noise suppression, an equalizer or a compressor to shape it."
+      "description": "Your voice only passes through the input gain and the output gain. Add noise suppression, an equalizer or a compressor to shape it."
     },
     "add": {
       "button": "Add filter",
@@ -706,7 +706,6 @@
       "added": "{module} added to the chain.",
       "removed": "{module} removed from the chain.",
       "in_use": "In use",
-      "always_on": "Always on",
       "action_add": "Add to chain",
       "action_show": "Show in chain",
       "info": "How {module} works",
@@ -723,9 +722,10 @@
         "deesser": "Softens harsh \"s\" and \"t\" sounds that compression and brightness can exaggerate.",
         "saturation": "Adds warmth and density with gentle harmonic distortion.",
         "compressor": "Evens out loud and quiet words so your voice stays at a steady level.",
-        "limiter": "Safety net that stops peaks from clipping. It cannot be removed.",
+        "limiter": "Safety net that stops loud peaks from clipping and distorting your voice. Removing it leaves the voice unprotected.",
         "unknown": "An extra filter in your voice chain."
-      }
+      },
+      "limiter_off_warning": "The limiter is off: loud peaks can now clip and distort your voice."
     },
     "info": {
       "what_title": "What it does",

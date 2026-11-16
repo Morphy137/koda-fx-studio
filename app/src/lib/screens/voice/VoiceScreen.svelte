@@ -31,7 +31,7 @@
 
   /** Parameters and the module order have both arrived. */
   const ready = $derived(chain.loaded && chain.chainOrder.length > 0);
-  /** No module the user could remove is in use: only the gain stages and the safety limiter run. */
+  /** No module is in use: only the gain stages run. */
   const nothingAdded = $derived(!visibleOrder().some(isRemovableModule));
 
   // A preset shows exactly the modules it enables, so it ends the pins of modules kept open by hand.

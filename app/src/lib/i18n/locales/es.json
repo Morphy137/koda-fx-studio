@@ -697,7 +697,7 @@
     },
     "empty": {
       "title": "No hay filtros en uso",
-      "description": "Tu voz solo pasa por la ganancia de entrada, el limitador de seguridad y la ganancia de salida. Añade supresión de ruido, un ecualizador o un compresor para darle forma."
+      "description": "Tu voz solo pasa por la ganancia de entrada y la de salida. Añade supresión de ruido, un ecualizador o un compresor para darle forma."
     },
     "add": {
       "button": "Añadir filtro",
@@ -706,7 +706,6 @@
       "added": "{module} añadido a la cadena.",
       "removed": "{module} quitado de la cadena.",
       "in_use": "En uso",
-      "always_on": "Siempre activo",
       "action_add": "Añadir a la cadena",
       "action_show": "Mostrar en la cadena",
       "info": "Cómo funciona {module}",
@@ -723,9 +722,10 @@
         "deesser": "Suaviza las \"s\" y \"t\" estridentes que la compresión y el brillo pueden exagerar.",
         "saturation": "Aporta calidez y densidad con una distorsión armónica suave.",
         "compressor": "Iguala las palabras fuertes y suaves para que tu voz mantenga un nivel estable.",
-        "limiter": "Red de seguridad que evita que los picos saturen. No se puede quitar.",
+        "limiter": "Red de seguridad que evita que los picos fuertes saturen y distorsionen tu voz. Si la quitas, la voz queda sin protección.",
         "unknown": "Un filtro adicional en tu cadena de voz."
-      }
+      },
+      "limiter_off_warning": "El limitador está desactivado: los picos fuertes ahora pueden saturar y distorsionar tu voz."
     },
     "info": {
       "what_title": "Qué hace",

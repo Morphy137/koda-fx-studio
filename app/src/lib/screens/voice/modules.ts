@@ -25,19 +25,12 @@ export function controlHue(hue: UiHue): ControlHue {
   return (HUES as readonly string[]).includes(hue) ? (hue as ControlHue) : "accent";
 }
 
-/**
- * Modules the user cannot remove from the chain: the limiter is the last safety net against
- * clipping (every factory preset keeps it on), so it always stays visible.
- */
-export const MANDATORY_MODULES: readonly string[] = ["limiter"];
+/** The clipping protection: removable like any filter, but taking it out earns a warning. */
+export const LIMITER_MODULE = "limiter";
 
-export function isMandatoryModule(moduleId: string): boolean {
-  return MANDATORY_MODULES.includes(moduleId);
-}
-
-/** A fixed or mandatory module is always drawn; the others only while in use. */
+/** Every module but the fixed gain stages can be removed from the chain. */
 export function isRemovableModule(moduleId: string): boolean {
-  return !isFixedModule(moduleId) && !isMandatoryModule(moduleId);
+  return !isFixedModule(moduleId);
 }
 
 export type ModuleGroupId = "cleanup" | "tone" | "dynamics" | "other";

@@ -10,7 +10,7 @@
   import { addFilterPanel } from "./add-filter.svelte";
   import { addModule } from "./module-actions";
   import { moduleInfo } from "./ModuleInfoModal.svelte";
-  import { isFixedModule, isMandatoryModule, MODULE_GROUP_ORDER, moduleGroup, moduleRank } from "./modules";
+  import { isFixedModule, MODULE_GROUP_ORDER, moduleGroup, moduleRank } from "./modules";
   import { selection } from "./selection.svelte";
   import { isModuleShown } from "./visible-modules.svelte";
 
@@ -77,9 +77,7 @@
                   <span class="head">
                     <span class="name">{moduleLabel(entry.id)}</span>
                     {#if entry.inUse}
-                      <Badge hue="ink" size="sm">
-                        {isMandatoryModule(entry.id) ? t("voice.add.always_on") : t("voice.add.in_use")}
-                      </Badge>
+                      <Badge hue="ink" size="sm">{t("voice.add.in_use")}</Badge>
                     {/if}
                   </span>
                   <span class="desc">{describe(entry.id)}</span>

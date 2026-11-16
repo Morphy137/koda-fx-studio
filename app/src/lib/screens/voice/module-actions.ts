@@ -2,7 +2,8 @@
 import { chain, moduleLabel } from "$lib/audio";
 import { t } from "$lib/i18n/index.svelte";
 import { addFilterPanel } from "./add-filter.svelte";
-import { INPUT_MODULE, isFixedModule, isRemovableModule, mergeVisibleOrder } from "./modules";
+import { toast } from "$lib/ui";
+import { INPUT_MODULE, LIMITER_MODULE, isFixedModule, isRemovableModule, mergeVisibleOrder } from "./modules";
 import { selection } from "./selection.svelte";
 import { visibleOrder } from "./visible-modules.svelte";
 
@@ -34,9 +35,17 @@ export function reorderVisible(visible: string[]): void {
   void chain.setChainOrder(mergeVisibleOrder(chain.chainOrder, visible));
 }
 
+/** Non-blocking notice that the voice is no longer protected against clipping. */
+function warnIfLimiter(moduleId: string): void {
+  if (moduleId === LIMITER_MODULE) toast.warn(t("voice.add.limiter_off_warning"));
+}
+
 /** The on/off switch as the Voice screen uses it: a module switched off stays on screen for now. */
 export function switchModule(moduleId: string, enabled: boolean): void {
-  if (!enabled) selection.pin(moduleId);
+  if (!enabled) {
+    selection.pin(moduleId);
+    warnIfLimiter(moduleId);
+  }
   chain.setModuleEnabled(moduleId, enabled);
 }
 
@@ -58,4 +67,5 @@ export function removeModule(moduleId: string): void {
   chain.setModuleEnabled(moduleId, false);
   if (selection.moduleId === moduleId) selection.select(neighbour ?? INPUT_MODULE);
   selection.liveMessage = t("voice.add.removed", { module: moduleLabel(moduleId) });
+  warnIfLimiter(moduleId);
 }
