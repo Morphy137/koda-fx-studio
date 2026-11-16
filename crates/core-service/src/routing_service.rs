@@ -4,7 +4,7 @@ use crate::{
     stream_safe::{self, Action, CableMode, Inputs, Severity},
 };
 use fs_audio_engine::{DeviceFlow, DeviceKind, EngineState, StreamMode as EngineStreamMode};
-use fs_routing::{Backend, Session, SessionState, Worker};
+use fs_routing::{Backend, DefaultRenderRoles, Session, SessionState, Worker};
 use serde::Serialize;
 use std::sync::{Mutex, PoisonError};
 
@@ -49,6 +49,10 @@ pub struct FindingView {
 pub struct StreamSafeSnapshot {
     pub stream_mode_active: bool,
     pub cable_mode: &'static str,
+    pub default_output_id: Option<String>,
+    pub default_output_error: Option<String>,
+    pub communications_output_id: Option<String>,
+    pub communications_output_error: Option<String>,
     pub default_output_virtual: Option<bool>,
     pub communications_virtual: Option<bool>,
     pub communications_executables: Vec<String>,
@@ -57,7 +61,7 @@ pub struct StreamSafeSnapshot {
     pub device_error: Option<String>,
     pub sessions: Vec<SessionView>,
     pub session_error: Option<String>,
-    /// The Windows backend does not register session notifications; sessions can be missing.
+    /// Whether the latest session enumeration succeeded (not an atomic inventory).
     pub sessions_complete: bool,
     pub findings: Vec<FindingView>,
 }
@@ -79,8 +83,10 @@ fn is_known_virtual_render(device: &AudioDevice) -> bool {
             .any(|name| device.name.eq_ignore_ascii_case(name)))
 }
 
-fn make_snapshot(
+fn build_snapshot(
     audio: &mut AudioService,
+    roles: DefaultRenderRoles,
+    sessions_complete: bool,
     sessions: Vec<SessionView>,
     session_error: Option<String>,
     devices: Vec<AudioDevice>,
@@ -97,9 +103,17 @@ fn make_snapshot(
             EngineStreamMode::Shared | EngineStreamMode::SharedFallback => CableMode::Shared,
         })
         .unwrap_or(CableMode::Unknown);
+    let (default_output_id, default_output_error) = match roles.console {
+        Ok(id) => (Some(id), None),
+        Err(error) => (None, Some(error)),
+    };
+    let (communications_output_id, communications_output_error) = match roles.communications {
+        Ok(id) => (Some(id), None),
+        Err(error) => (None, Some(error)),
+    };
     let default_output_virtual = devices
         .iter()
-        .find(|d| d.flow == DeviceFlow::Render && d.is_default)
+        .find(|d| d.flow == DeviceFlow::Render && Some(&d.id) == default_output_id.as_ref())
         .filter(|_| device_error.is_none())
         .and_then(|d| is_known_virtual_render(d).then_some(true));
     let marked = audio.communications_executables();
@@ -125,7 +139,7 @@ fn make_snapshot(
         })
         .collect();
     let communications_virtual =
-        crate::communications::communications_virtual(&descriptors, &marked, false);
+        crate::communications::communications_virtual(&descriptors, &marked, sessions_complete);
     let listen = None;
     let findings = stream_safe::evaluate(Inputs {
         cable_mode,
@@ -176,6 +190,10 @@ fn make_snapshot(
             CableMode::Shared => "shared",
             CableMode::Unknown => "unknown",
         },
+        default_output_id,
+        default_output_error,
+        communications_output_id,
+        communications_output_error,
         default_output_virtual,
         communications_virtual,
         communications_executables: marked,
@@ -184,7 +202,7 @@ fn make_snapshot(
         device_error,
         sessions,
         session_error,
-        sessions_complete: false,
+        sessions_complete,
         findings,
     }
 }
@@ -198,6 +216,8 @@ pub struct RoutingService {
 struct Cache {
     sessions: Vec<SessionView>,
     session_error: Option<String>,
+    sessions_complete: bool,
+    roles: Option<DefaultRenderRoles>,
     devices: Vec<AudioDevice>,
     device_error: Option<String>,
 }
@@ -241,7 +261,16 @@ impl RoutingService {
         } else {
             self.worker.refresh_identity().map(Some)
         };
+        let roles = self
+            .worker
+            .observations()
+            .unwrap_or_else(|error| DefaultRenderRoles {
+                console: Err(error.clone()),
+                communications: Err(error),
+            });
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        cache.roles = Some(roles);
+        cache.sessions_complete = matches!(&result, Ok(Some(_)));
         match result {
             Ok(Some(sessions)) => {
                 cache.sessions = sessions.into_iter().map(Into::into).collect();
@@ -273,8 +302,13 @@ impl RoutingService {
     }
     pub fn snapshot(&self, audio: &mut AudioService) -> StreamSafeSnapshot {
         let cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
-        make_snapshot(
+        build_snapshot(
             audio,
+            cache.roles.clone().unwrap_or_else(|| DefaultRenderRoles {
+                console: Err("Default render roles not yet collected".into()),
+                communications: Err("Default render roles not yet collected".into()),
+            }),
+            cache.sessions_complete,
             cache.sessions.clone(),
             cache.session_error.clone(),
             cache.devices.clone(),
@@ -290,6 +324,173 @@ mod tests {
         Arc,
         atomic::{AtomicUsize, Ordering},
     };
+
+    fn make_snapshot(
+        audio: &mut AudioService,
+        sessions: Vec<SessionView>,
+        session_error: Option<String>,
+        devices: Vec<AudioDevice>,
+        device_error: Option<String>,
+    ) -> StreamSafeSnapshot {
+        let id = devices
+            .iter()
+            .find(|d| d.flow == DeviceFlow::Render && d.is_default)
+            .map(|d| d.id.clone())
+            .ok_or_else(|| "no default".to_string());
+        let complete = session_error.is_none();
+        build_snapshot(
+            audio,
+            DefaultRenderRoles {
+                console: id,
+                communications: Err("not observed".into()),
+            },
+            complete,
+            sessions,
+            session_error,
+            devices,
+            device_error,
+        )
+    }
+
+    struct RolesBackend;
+    impl Backend for RolesBackend {
+        fn snapshot(&mut self) -> Result<Vec<Session>, String> {
+            Ok(vec![])
+        }
+        fn snapshot_identity(&mut self) -> Result<Vec<Session>, String> {
+            Ok(vec![])
+        }
+        fn observations(&mut self) -> fs_routing::DefaultRenderRoles {
+            fs_routing::DefaultRenderRoles {
+                console: Ok("headphones".into()),
+                communications: Err("communications HRESULT 0x80070490".into()),
+            }
+        }
+    }
+    #[test]
+    fn successful_snapshot_exposes_independent_roles_and_completeness() {
+        let routing = RoutingService::new(RolesBackend);
+        routing.refresh_sessions();
+        let snapshot = routing.snapshot(&mut AudioService::new());
+        assert!(snapshot.sessions_complete);
+        assert_eq!(snapshot.communications_virtual, Some(false));
+        assert_eq!(snapshot.default_output_id.as_deref(), Some("headphones"));
+        assert_eq!(snapshot.default_output_error, None);
+        assert_eq!(snapshot.communications_output_id, None);
+        assert_eq!(
+            snapshot.communications_output_error.as_deref(),
+            Some("communications HRESULT 0x80070490")
+        );
+    }
+
+    #[test]
+    fn role_id_not_device_default_flag_selects_console_classification() {
+        let devices = vec![
+            AudioDevice {
+                id: "headphones".into(),
+                name: "Headphones".into(),
+                flow: DeviceFlow::Render,
+                is_default: true,
+                kind: DeviceKind::Other,
+            },
+            AudioDevice {
+                id: "cable".into(),
+                name: "Cable".into(),
+                flow: DeviceFlow::Render,
+                is_default: false,
+                kind: DeviceKind::VirtualCable,
+            },
+        ];
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            DefaultRenderRoles {
+                console: Ok("cable".into()),
+                communications: Ok("headphones".into()),
+            },
+            true,
+            vec![],
+            None,
+            devices,
+            None,
+        );
+        assert_eq!(snapshot.default_output_virtual, Some(true));
+        assert_eq!(snapshot.default_output_id.as_deref(), Some("cable"));
+        assert_eq!(
+            snapshot.communications_output_id.as_deref(),
+            Some("headphones")
+        );
+        assert!(
+            snapshot
+                .findings
+                .iter()
+                .any(|f| f.code == "stream_safe.default_output_virtual")
+        );
+    }
+
+    #[test]
+    fn missing_or_failed_role_never_implies_physical_output() {
+        let device = AudioDevice {
+            id: "physical-looking".into(),
+            name: "Headphones".into(),
+            flow: DeviceFlow::Render,
+            is_default: true,
+            kind: DeviceKind::Other,
+        };
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            DefaultRenderRoles {
+                console: Ok(device.id.clone()),
+                communications: Err("HRESULT 0x80070490".into()),
+            },
+            true,
+            vec![],
+            None,
+            vec![device],
+            None,
+        );
+        assert_eq!(snapshot.default_output_virtual, None);
+        assert_eq!(
+            snapshot.communications_output_error.as_deref(),
+            Some("HRESULT 0x80070490")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "read-only inspection of the current Windows audio endpoints"]
+    fn live_role_observations_map_to_render_inventory() {
+        let routing = RoutingService::platform();
+        let mut audio = AudioService::new();
+        routing.refresh_sessions();
+        routing.refresh_devices(&audio);
+        let snapshot = routing.snapshot(&mut audio);
+        println!(
+            "console={:?} error={:?}, communications={:?} error={:?}, session_error={:?}, device_error={:?}",
+            snapshot.default_output_id,
+            snapshot.default_output_error,
+            snapshot.communications_output_id,
+            snapshot.communications_output_error,
+            snapshot.session_error,
+            snapshot.device_error
+        );
+        for id in [
+            snapshot.default_output_id.as_ref(),
+            snapshot.communications_output_id.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let device = snapshot
+                .devices
+                .iter()
+                .find(|d| d.flow == DeviceFlow::Render && &d.id == id);
+            println!(
+                "role maps to device: {:?}",
+                device.as_ref().map(|d| &d.name)
+            );
+            assert!(device.is_some(), "role id absent from device inventory");
+        }
+    }
 
     struct CountingBackend {
         metered: Arc<AtomicUsize>,

@@ -77,5 +77,6 @@ export const streamSafeUi = {
     } catch (error) { reportError(toServiceError(error)); } finally { streamSafe.busy = false; }
   },
   mock: backendMode === 'mock',
+  get scenario() { return scenario; },
   setScenario: (value: string) => { if (backendMode !== 'mock') return; scenario = value; mockVoice = true; mockSoundboard = true; mockListener?.(example()); },
 };

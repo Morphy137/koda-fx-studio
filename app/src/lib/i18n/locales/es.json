@@ -1254,7 +1254,15 @@
     }
   },
   "stream_safe": {
+    "checks_clear": "Comprobaciones realizadas sin hallazgos",
+    "listen_disclaimer": "No se pudo comprobar Escuchar en Windows. Verifícalo manualmente; no se garantiza la privacidad de la transmisión.",
+    "system_sounds": "Sonidos del sistema",
+    "unknown_device": "Dispositivo desconocido",
+    "session_menu": "Opciones de sesión",
     "info_title": "Stream Safe",
+    "mode_label": "Modo de transmisión",
+    "state_on": "Activo",
+    "state_off": "Inactivo",
     "info_body": "Las observaciones de solo lectura pueden estar incompletas. El modo de transmisión suprime temporalmente la monitorización de la app; no cambia Windows ni garantiza privacidad.",
     "mode_on": "Modo transmisión: activo",
     "mode_off": "Modo transmisión: inactivo",

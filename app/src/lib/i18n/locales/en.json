@@ -1254,7 +1254,15 @@
     }
   },
   "stream_safe": {
+    "checks_clear": "Completed checks clear",
+    "listen_disclaimer": "Windows Listen could not be checked. Verify it manually; stream privacy is not guaranteed.",
+    "system_sounds": "System sounds",
+    "unknown_device": "Unknown device",
+    "session_menu": "Session options",
     "info_title": "Stream Safe",
+    "mode_label": "Stream mode",
+    "state_on": "On",
+    "state_off": "Off",
     "info_body": "Read-only observations can be incomplete. Stream mode temporarily suppresses app monitoring; it does not change Windows settings or guarantee stream privacy.",
     "mode_on": "Stream mode: on",
     "mode_off": "Stream mode: off",

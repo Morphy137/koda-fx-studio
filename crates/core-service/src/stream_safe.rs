@@ -94,7 +94,7 @@ pub fn evaluate(inputs: Inputs) -> Vec<Finding> {
     add(
         inputs.listen.is_none(),
         "stream_safe.listen_unknown",
-        Severity::Warning,
+        Severity::Info,
         Action::InspectListen,
     );
     result
@@ -159,6 +159,21 @@ mod tests {
             soundboard_monitor: false,
             listen: Some(false),
         }
+    }
+    #[test]
+    fn unknown_listen_is_informational_not_a_warning() {
+        let findings = evaluate(Inputs {
+            listen: None,
+            ..safe_inputs()
+        });
+        assert_eq!(
+            findings,
+            [Finding {
+                code: "stream_safe.listen_unknown",
+                severity: Severity::Info,
+                action: Action::InspectListen
+            }]
+        );
     }
     #[test]
     fn known_safe_state_has_no_findings() {

@@ -11,5 +11,30 @@ export function pngDataUrl(bytes) {
 
 /** @param {{display_name?: string | null, executable?: string | null}} session @param {string} fallback */
 export function sessionName(session, fallback) {
-  return session.display_name?.trim() || session.executable?.trim().split(/[\\/]/).pop() || fallback;
+  const display = session.display_name?.trim();
+  if (display && !display.startsWith('@')) return display;
+  return session.executable?.trim().split(/[\\/]/).pop()?.replace(/\.exe$/i, '') || fallback;
+}
+
+/** @param {{pid: number, display_name?: string | null}} session */
+export function isSystemSession(session) {
+  return session.pid === 0 || !!session.display_name?.trim().startsWith('@');
+}
+
+/** @param {import('$lib/audio/stream-safe.svelte').StreamSafeSession[]} sessions */
+export function groupSessions(sessions) {
+  /** @type {(import('$lib/audio/stream-safe.svelte').StreamSafeSession & {id: string})[]} */
+  const result = [];
+  for (const session of sessions) {
+    const system = isSystemSession(session);
+    const id = system ? 'system' : `${session.endpoint_id}:${session.instance_id}`;
+    const existing = system ? result.find(item => item.id === id) : undefined;
+    if (existing) {
+      existing.level = Math.max(existing.level, session.level);
+      const names = new Set([...(existing.endpoint_name?.split(', ') ?? []), session.endpoint_name].filter(Boolean));
+      existing.endpoint_name = [...names].join(', ');
+    }
+    else result.push({ ...session, ...(system ? { pid: 0 } : {}), id });
+  }
+  return result;
 }

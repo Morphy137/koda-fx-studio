@@ -3,6 +3,37 @@
 use fs_routing::{WindowsBackend, Worker};
 
 #[test]
+#[ignore = "read-only real Windows role and session proof"]
+fn windows_default_roles_and_session_snapshot() {
+    let worker = Worker::spawn(WindowsBackend);
+    let roles = worker.observations().expect("worker available");
+    eprintln!("console endpoint ID: {:?}", roles.console);
+    eprintln!("communications endpoint ID: {:?}", roles.communications);
+    let sessions = worker.refresh_identity();
+    match &sessions {
+        Ok(sessions) => {
+            eprintln!("session snapshot succeeded: {} sessions", sessions.len());
+            for session in sessions {
+                eprintln!(
+                    "endpoint {} ({}) session {}",
+                    session.endpoint_name, session.endpoint_id, session.display_name
+                );
+            }
+        }
+        Err(error) => eprintln!("session snapshot failed: {error}"),
+    }
+    assert!(
+        roles.console.as_ref().is_ok_and(|id| !id.is_empty()),
+        "console role unavailable"
+    );
+    assert!(
+        roles.communications.as_ref().is_ok_and(|id| !id.is_empty()),
+        "communications role unavailable"
+    );
+    assert!(sessions.is_ok(), "session enumeration failed");
+}
+
+#[test]
 #[ignore = "requires active Windows audio endpoints; run with cargo test -p fs-routing --test windows_sessions -- --ignored --nocapture"]
 fn windows_worker_can_enumerate_render_sessions() {
     let worker = Worker::spawn(WindowsBackend);

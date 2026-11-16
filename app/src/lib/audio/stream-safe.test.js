@@ -72,9 +72,40 @@ test("malformed observation cannot become a safe indicator", async () => {
 
 test('monitoring info alone is clear but incomplete observations stay unknown', async () => {
   const { indicatorStatus } = await import('./stream-safe.js');
-  const snapshot = { cable_mode: 'exclusive', listen: false, communications_virtual: false, default_output_virtual: false, sessions_complete: true, findings: [{ severity: 'info' }] };
+  const snapshot = { cable_mode: 'exclusive', listen: false, communications_virtual: false, default_output_virtual: false, sessions_complete: true, findings: [{ code: 'stream_safe.voice_monitor', severity: 'info' }] };
   assert.equal(indicatorStatus(snapshot), 'clear');
+  assert.equal(indicatorStatus({ ...snapshot, findings: [{ code: 'stream_safe.new_risk', severity: 'info' }] }), 'unknown');
   assert.equal(indicatorStatus({ ...snapshot, listen: null }), 'unknown');
+});
+
+test('completed checks can be clear while Listen remains explicitly unknown', async () => {
+  const { checksClear } = await import('./stream-safe.js');
+  const snapshot = { cable_mode: 'exclusive', listen: null, communications_virtual: false, default_output_virtual: false, sessions_complete: true, findings: [{ code: 'stream_safe.listen_unknown', severity: 'warning' }] };
+  assert.equal(checksClear(snapshot), true);
+  assert.equal((await import('./stream-safe.js')).indicatorStatus(snapshot), 'unknown');
+  assert.equal(checksClear({ ...snapshot, communications_virtual: null }), false);
+  assert.equal(checksClear({ ...snapshot, findings: [{ code: 'stream_safe.cable_shared', severity: 'warning' }] }), false);
+  assert.equal(checksClear({ ...snapshot, listen: true }), false);
+  assert.equal(checksClear({ ...snapshot, listen: undefined }), false);
+  assert.notEqual((await import('./stream-safe.js')).indicatorStatus({ ...snapshot, findings: [], listen: false, default_output_virtual: true }), 'clear');
+});
+
+test('clear mock leaves only the unverified Listen check', async () => {
+  const { mockSnapshot } = await import('./stream-safe-mock.js');
+  const snapshot = mockSnapshot('clear');
+  assert.equal(snapshot.cable_mode, 'exclusive');
+  assert.equal(snapshot.default_output_virtual, false);
+  assert.equal(snapshot.communications_virtual, false);
+  assert.equal(snapshot.sessions_complete, true);
+  assert.deepEqual(snapshot.findings.map(f => f.code), ['stream_safe.listen_unknown']);
+  assert.equal(snapshot.findings[0].severity, 'info');
+});
+
+test('clear mock includes system sounds for grouping', async () => {
+  const { mockSnapshot } = await import('./stream-safe-mock.js');
+  const systems = mockSnapshot('clear').sessions.filter(session => session.pid === 0);
+  assert.equal(systems.length, 2);
+  assert.equal(systems[0].endpoint_id, systems[1].endpoint_id);
 });
 
 test('mock monitoring findings are informational', async () => {

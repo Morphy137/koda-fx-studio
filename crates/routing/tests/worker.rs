@@ -1,4 +1,30 @@
-use fs_routing::{Backend, Session, Worker};
+use fs_routing::{Backend, DefaultRenderRoles, Session, Worker};
+
+#[test]
+fn observations_preserve_distinct_role_results_on_worker() {
+    struct Roles;
+    impl Backend for Roles {
+        fn snapshot(&mut self) -> Result<Vec<Session>, String> {
+            Err("snapshot failed".into())
+        }
+        fn observations(&mut self) -> DefaultRenderRoles {
+            DefaultRenderRoles {
+                console: Ok("console-id".into()),
+                communications: Err("HRESULT 0x80070490".into()),
+            }
+        }
+    }
+    let worker = Worker::spawn(Roles);
+    let roles = worker.observations().unwrap();
+    assert_eq!(roles.console.as_deref(), Ok("console-id"));
+    assert_eq!(roles.communications.unwrap_err(), "HRESULT 0x80070490");
+    assert_eq!(
+        worker.refresh_identity().unwrap_err(),
+        "identity-only snapshots unsupported by backend"
+    );
+    worker.set_active(true).unwrap();
+    assert_eq!(worker.refresh().unwrap_err(), "snapshot failed");
+}
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},

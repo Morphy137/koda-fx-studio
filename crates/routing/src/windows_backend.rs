@@ -5,7 +5,8 @@
 
 use crate::icon::IconCache;
 use crate::inventory::Inventory;
-use crate::{Backend, Session, SessionState};
+use crate::version_info::VersionInfoCache;
+use crate::{Backend, DefaultRenderRoles, Session, SessionState};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::os::windows::ffi::OsStringExt;
@@ -16,9 +17,9 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     AudioSessionStateActive, AudioSessionStateExpired, AudioSessionStateInactive,
-    DEVICE_STATE_ACTIVE, IAudioSessionControl, IAudioSessionControl2, IAudioSessionManager2,
+    DEVICE_STATE_ACTIVE, ERole, IAudioSessionControl, IAudioSessionControl2, IAudioSessionManager2,
     IAudioSessionNotification, IAudioSessionNotification_Impl, IMMDevice, IMMDeviceEnumerator,
-    MMDeviceEnumerator, eRender,
+    MMDeviceEnumerator, eCommunications, eConsole, eRender,
 };
 use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
@@ -72,6 +73,7 @@ struct State {
     endpoints: BTreeMap<String, Endpoint>,
     inventory: Inventory<IAudioSessionControl>,
     icons: IconCache,
+    versions: VersionInfoCache,
     enumerator: IMMDeviceEnumerator,
     _com: ComGuard,
 }
@@ -152,9 +154,28 @@ impl Backend for WindowsBackend {
     fn snapshot_identity(&mut self) -> Result<Vec<Session>, String> {
         collect_snapshot(false)
     }
+
+    fn observations(&mut self) -> DefaultRenderRoles {
+        match with_state(|state| {
+            Ok(DefaultRenderRoles {
+                console: state.default_render(eConsole),
+                communications: state.default_render(eCommunications),
+            })
+        }) {
+            Ok(roles) => roles,
+            Err(error) => DefaultRenderRoles {
+                console: Err(error.clone()),
+                communications: Err(error),
+            },
+        }
+    }
 }
 
 fn collect_snapshot(meters: bool) -> Result<Vec<Session>, String> {
+    with_state(|state| state.snapshot(meters))
+}
+
+fn with_state<T>(f: impl FnOnce(&mut State) -> Result<T, String>) -> Result<T, String> {
     STATE
         .try_with(|state| {
             let mut state = state
@@ -169,14 +190,14 @@ fn collect_snapshot(meters: bool) -> Result<Vec<Session>, String> {
                     endpoints: BTreeMap::new(),
                     inventory: Inventory::default(),
                     icons: IconCache::default(),
+                    versions: VersionInfoCache::new(256),
                     enumerator,
                     _com: com,
                 });
             }
-            state
+            f(state
                 .as_mut()
-                .ok_or("session state initialization failed")?
-                .snapshot(meters)
+                .ok_or("session state initialization failed")?)
         })
         .map_err(|_| "session state is unavailable")?
 }
@@ -193,6 +214,20 @@ fn instance_id(control: &IAudioSessionControl) -> Result<String, String> {
 }
 
 impl State {
+    fn default_render(&self, role: ERole) -> Result<String, String> {
+        // SAFETY: documented read-only endpoint lookup on this worker's MTA.
+        let device =
+            unsafe { self.enumerator.GetDefaultAudioEndpoint(eRender, role) }.map_err(|e| {
+                format!(
+                    "GetDefaultAudioEndpoint HRESULT {:#010X}: {e}",
+                    e.code().0 as u32
+                )
+            })?;
+        let id = unsafe { device.GetId() }
+            .map_err(|e| format!("GetId HRESULT {:#010X}: {e}", e.code().0 as u32))?;
+        take_string(id)
+    }
+
     fn add_endpoint(&mut self, id: &str, name: String, device: &IMMDevice) -> Result<(), String> {
         // SAFETY: the device is live and the interface type is supplied by Rust.
         let manager: IAudioSessionManager2 = unsafe { device.Activate(CLSCTX_ALL, None) }
@@ -288,7 +323,14 @@ impl State {
             };
             let mut expired = Vec::new();
             for (session_id, control) in sessions.iter() {
-                let session = describe(id, &endpoint.name, control, meters, &mut self.icons)?;
+                let session = describe(
+                    id,
+                    &endpoint.name,
+                    control,
+                    meters,
+                    &mut self.icons,
+                    &mut self.versions,
+                )?;
                 if session.state == SessionState::Expired {
                     expired.push(session_id.clone());
                 } else {
@@ -309,6 +351,7 @@ fn describe(
     control: &IAudioSessionControl,
     meters: bool,
     icons: &mut IconCache,
+    versions: &mut VersionInfoCache,
 ) -> Result<Session, String> {
     let info: IAudioSessionControl2 = control
         .cast()
@@ -335,6 +378,7 @@ fn describe(
         unsafe { control.GetDisplayName() }
             .map_err(|e| format!("session {instance_id} name: {e}"))?,
     )?;
+
     let level = if meters {
         let meter: IAudioMeterInformation = control
             .cast()
@@ -349,6 +393,15 @@ fn describe(
         .as_deref()
         .and_then(|path| path.file_name())
         .map(|name| name.to_string_lossy().into_owned());
+    let description = path.as_deref().and_then(|path| versions.lookup(path));
+    // S_OK means system sounds; S_FALSE means an ordinary session.
+    let system_sounds = unsafe { info.IsSystemSoundsSession() }.0 == 0;
+    let display_name = session_display_name(
+        &display_name,
+        description.as_deref(),
+        executable.as_deref(),
+        system_sounds,
+    );
     Ok(Session {
         endpoint_id: endpoint_id.to_owned(),
         endpoint_name: endpoint_name.to_owned(),
@@ -360,4 +413,80 @@ fn describe(
         state,
         level,
     })
+}
+
+fn session_display_name(
+    name: &str,
+    description: Option<&str>,
+    executable: Option<&str>,
+    system_sounds: bool,
+) -> String {
+    if system_sounds {
+        return name.to_owned();
+    }
+    let name = name.trim();
+    let usable_name = !name.is_empty() && !name.starts_with('@');
+    let generic = executable.is_some_and(|exe| name.eq_ignore_ascii_case(exe));
+    if usable_name && !generic {
+        return name.to_owned();
+    }
+    description
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with('@'))
+        .or(usable_name.then_some(name))
+        .or(executable)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[cfg(test)]
+mod display_name_tests {
+    use super::session_display_name;
+
+    #[test]
+    fn uses_file_description_instead_of_executable_session_name() {
+        assert_eq!(
+            session_display_name(
+                "chrome.exe",
+                Some("Google Chrome"),
+                Some("chrome.exe"),
+                false
+            ),
+            "Google Chrome"
+        );
+    }
+
+    #[test]
+    fn resource_names_use_description_or_basename() {
+        assert_eq!(
+            session_display_name(
+                "@app.dll,-1",
+                Some("Google Chrome"),
+                Some("chrome.exe"),
+                false
+            ),
+            "Google Chrome"
+        );
+        assert_eq!(
+            session_display_name("@app.dll,-1", None, Some("chrome.exe"), false),
+            "chrome.exe"
+        );
+        assert_eq!(session_display_name("@app.dll,-1", None, None, false), "");
+    }
+
+    #[test]
+    fn preserves_explicit_session_and_system_sounds_names() {
+        assert_eq!(
+            session_display_name("Music", Some("Player"), Some("player.exe"), false),
+            "Music"
+        );
+        assert_eq!(
+            session_display_name("@system.dll,-1", Some("Host"), Some("host.exe"), true),
+            "@system.dll,-1"
+        );
+        assert_eq!(
+            session_display_name("", Some("  "), Some("player.exe"), false),
+            "player.exe"
+        );
+    }
 }

@@ -15,6 +15,8 @@ mod icon;
 #[cfg(windows)]
 mod inventory;
 #[cfg(windows)]
+mod version_info;
+#[cfg(windows)]
 mod windows_backend;
 #[cfg(windows)]
 pub use windows_backend::WindowsBackend;
@@ -72,6 +74,14 @@ pub fn diff_sessions(old: &[Session], new: &[Session]) -> SessionDiff {
     result
 }
 
+/// Endpoint IDs for Windows render roles, independently resolved. IDs describe
+/// routing, not whether a device is physical or virtual.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DefaultRenderRoles {
+    pub console: Result<String, String>,
+    pub communications: Result<String, String>,
+}
+
 /// Snapshot provider; called exclusively on the worker thread.
 pub trait Backend: Send + 'static {
     fn snapshot(&mut self) -> Result<Vec<Session>, String>;
@@ -80,12 +90,20 @@ pub trait Backend: Send + 'static {
     fn snapshot_identity(&mut self) -> Result<Vec<Session>, String> {
         Err("identity-only snapshots unsupported by backend".into())
     }
+
+    fn observations(&mut self) -> DefaultRenderRoles {
+        DefaultRenderRoles {
+            console: Err("default render roles unsupported by backend".into()),
+            communications: Err("default render roles unsupported by backend".into()),
+        }
+    }
 }
 
 enum Command {
     Active(bool, std::sync::mpsc::Sender<()>),
     Refresh(std::sync::mpsc::Sender<Result<Option<Vec<Session>>, String>>),
     Identity(std::sync::mpsc::Sender<Result<Vec<Session>, String>>),
+    Observations(std::sync::mpsc::Sender<DefaultRenderRoles>),
 }
 
 /// A demand-driven worker. Metered refreshes are disabled while inactive;
@@ -116,6 +134,9 @@ impl Worker {
                     Command::Identity(reply) => {
                         let _ = reply.send(backend.snapshot_identity());
                     }
+                    Command::Observations(reply) => {
+                        let _ = reply.send(backend.observations());
+                    }
                 }
             }
         });
@@ -139,11 +160,22 @@ impl Worker {
     }
 
     /// Collect sessions even while hidden, without reading peak meters.
+    /// `Ok` means this snapshot completed; `Err` means it did not. This is not
+    /// a guarantee that rapidly changing sessions were observed atomically.
     pub fn refresh_identity(&self) -> Result<Vec<Session>, String> {
         let (tx, rx) = std::sync::mpsc::channel();
         self.sender
             .send(Command::Identity(tx))
             .map_err(|e| e.to_string())?;
         rx.recv().map_err(|e| e.to_string())?
+    }
+
+    /// Read both default render roles on the same worker as session snapshots.
+    pub fn observations(&self) -> Result<DefaultRenderRoles, String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.sender
+            .send(Command::Observations(tx))
+            .map_err(|e| e.to_string())?;
+        rx.recv().map_err(|e| e.to_string())
     }
 }

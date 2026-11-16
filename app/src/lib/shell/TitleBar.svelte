@@ -5,7 +5,7 @@
   import { app, engine } from "$lib/audio";
   import { onMount } from "svelte";
   import { indicatorStatus } from "$lib/audio/stream-safe.js";
-  import { InfoPopover } from "$lib/ui";
+  import { InfoPopover, hueStyle } from "$lib/ui";
   import { streamSafe, streamSafeUi } from "$lib/audio/stream-safe.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { Icon } from "$lib/ui";
@@ -28,7 +28,7 @@
     <span class="name display" data-tauri-drag-region>{t("app.title")}</span>
   </div>
   <span class="spacer" data-tauri-drag-region></span>
-  <button bind:this={anchor} class:warning={status === 'warning'} class:clear={status === 'clear'} class="stream-status" title={reason} aria-expanded={open} onclick={() => open = !open}>{t('stream_safe.info_title')}: {t(`stream_safe.status_${status}`)}</button>
+  <button bind:this={anchor} class="stream-status display-sm" style={hueStyle(status === 'warning' ? 'warn' : status === 'clear' ? 'ok' : 'neutral')} title={reason} aria-expanded={open} aria-haspopup="dialog" onclick={() => open = !open}><Icon name={status === 'warning' ? 'warning' : status === 'clear' ? 'check' : 'info'} size={14} />{t('stream_safe.info_title')}: {t(`stream_safe.status_${status}`)}</button>
   <InfoPopover bind:open {anchor} label={t('stream_safe.info_title')} title={t('stream_safe.info_title')}>
     <p>{reason}</p><a href="/mixer" onclick={() => open = false}>{t('stream_safe.open_mixer')}</a>
   </InfoPopover>
@@ -79,10 +79,10 @@
     letter-spacing: 0.08em;
   }
 
-  .stream-status { border: 1px solid currentColor; border-radius: var(--r-pill); padding: 3px 9px; background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
-  .stream-status.warning { background: var(--warn); color: var(--on-warn); }
-  .stream-status.clear { background: var(--ok); color: var(--on-ok); }
-  .stream-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stream-status, .stream-mode { display: inline-flex; align-items: center; gap: var(--s-1); height: var(--titlebar-pill-height); padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--c); color: var(--on-c); box-shadow: 0 var(--lift-1) 0 var(--c-deep); font-size: var(--fs-sm); line-height: 1; white-space: nowrap; }
+  .stream-status { --on-warn: var(--sunken); cursor: pointer; }
+  .stream-status:focus-visible { box-shadow: var(--focus-ring); }
+  .stream-mode { background: var(--accent); color: var(--on-accent); box-shadow: 0 var(--lift-1) 0 var(--accent-deep); }
   .spacer {
     flex: 1;
     align-self: stretch;
