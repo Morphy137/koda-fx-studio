@@ -1,3 +1,149 @@
-//! Per-process loopback capture, per-app routing and Stream Safe mixes.
-//!
-//! Placeholder crate. See `docs/roadmap.md` for the phase that implements it.
+//! Per-process audio session information.
+
+#[cfg(windows)]
+extern crate self as windows_core;
+#[cfg(windows)]
+#[doc(hidden)]
+pub use windows::core::{
+    AsImpl, ComObject, ComObjectInner, ComObjectInterface, DYNAMIC_CAST_IID, GUID, HRESULT,
+    IInspectable, IInspectable_Vtbl, IUnknown, IUnknownImpl, Interface, InterfaceRef,
+    StaticComObject, imp,
+};
+
+#[cfg(windows)]
+mod icon;
+#[cfg(windows)]
+mod inventory;
+#[cfg(windows)]
+mod windows_backend;
+#[cfg(windows)]
+pub use windows_backend::WindowsBackend;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionState {
+    Active,
+    Inactive,
+    Expired,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Session {
+    pub endpoint_id: String,
+    pub endpoint_name: String,
+    pub instance_id: String,
+    pub pid: u32,
+    pub executable: Option<String>,
+    pub display_name: String,
+    pub icon_png: Option<Vec<u8>>,
+    pub state: SessionState,
+    pub level: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SessionDiff {
+    pub added: Vec<Session>,
+    pub updated: Vec<Session>,
+    pub removed: Vec<(String, String)>,
+}
+
+/// Compare snapshots by endpoint and unique session-instance ID, preserving input order.
+pub fn diff_sessions(old: &[Session], new: &[Session]) -> SessionDiff {
+    let mut result = SessionDiff::default();
+    for session in new {
+        match old
+            .iter()
+            .find(|s| s.endpoint_id == session.endpoint_id && s.instance_id == session.instance_id)
+        {
+            None => result.added.push(session.clone()),
+            Some(previous) if previous != session => result.updated.push(session.clone()),
+            Some(_) => {}
+        }
+    }
+    for session in old {
+        if !new
+            .iter()
+            .any(|s| s.endpoint_id == session.endpoint_id && s.instance_id == session.instance_id)
+        {
+            result
+                .removed
+                .push((session.endpoint_id.clone(), session.instance_id.clone()));
+        }
+    }
+    result
+}
+
+/// Snapshot provider; called exclusively on the worker thread.
+pub trait Backend: Send + 'static {
+    fn snapshot(&mut self) -> Result<Vec<Session>, String>;
+
+    /// Collect identity without accessing peak meters.
+    fn snapshot_identity(&mut self) -> Result<Vec<Session>, String> {
+        Err("identity-only snapshots unsupported by backend".into())
+    }
+}
+
+enum Command {
+    Active(bool, std::sync::mpsc::Sender<()>),
+    Refresh(std::sync::mpsc::Sender<Result<Option<Vec<Session>>, String>>),
+    Identity(std::sync::mpsc::Sender<Result<Vec<Session>, String>>),
+}
+
+/// A demand-driven worker. Metered refreshes are disabled while inactive;
+/// identity-only refreshes are always available when the backend supports them.
+pub struct Worker {
+    sender: std::sync::mpsc::Sender<Command>,
+}
+
+impl Worker {
+    pub fn spawn(mut backend: impl Backend) -> Self {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut active = false;
+            while let Ok(command) = receiver.recv() {
+                match command {
+                    Command::Active(value, reply) => {
+                        active = value;
+                        let _ = reply.send(());
+                    }
+                    Command::Refresh(reply) => {
+                        let result = if active {
+                            backend.snapshot().map(Some)
+                        } else {
+                            Ok(None)
+                        };
+                        let _ = reply.send(result);
+                    }
+                    Command::Identity(reply) => {
+                        let _ = reply.send(backend.snapshot_identity());
+                    }
+                }
+            }
+        });
+        Self { sender }
+    }
+
+    pub fn set_active(&self, active: bool) -> Result<(), String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.sender
+            .send(Command::Active(active, tx))
+            .map_err(|e| e.to_string())?;
+        rx.recv().map_err(|e| e.to_string())
+    }
+
+    pub fn refresh(&self) -> Result<Option<Vec<Session>>, String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.sender
+            .send(Command::Refresh(tx))
+            .map_err(|e| e.to_string())?;
+        rx.recv().map_err(|e| e.to_string())?
+    }
+
+    /// Collect sessions even while hidden, without reading peak meters.
+    pub fn refresh_identity(&self) -> Result<Vec<Session>, String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.sender
+            .send(Command::Identity(tx))
+            .map_err(|e| e.to_string())?;
+        rx.recv().map_err(|e| e.to_string())?
+    }
+}
