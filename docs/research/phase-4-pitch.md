@@ -1,5 +1,73 @@
 # Fase 4 — mediciones de pitch y formantes
 
+## Investigación de calidad posterior — error de octava del detector corregido
+
+**Resultado:** la causa medida era el detector de tono, no el motor PSOLA. El
+umbral con el que elegía el periodo estaba pegado a la mejor coincidencia
+(`mejor × 1,25 + 0,01`); cuando dos pulsos glotales consecutivos difieren un
+poco, como en cualquier voz real, el doble del periodo coincide mejor que el
+periodo y el detector bajaba una octava de forma intermitente. PSOLA recibía
+entonces un periodo doble y duplicaba o descartaba ciclos: de ahí la
+ondulación, las caídas y el tono de salida equivocado. A 90 Hz no ocurría
+porque el doble del periodo queda fuera del rango de 60 a 500 Hz.
+
+El detector ahora acepta el primer mínimo que no sea más de 0,05 peor que el
+mejor, y considera sonoro todo lo que quede por debajo de 0,30 (antes 0,15,
+que dejaba fuera voces con aire). Con la señal exigente:
+
+| F0 | Ondulación antes | Ondulación después | Caídas bajo −3 dB | Residuo antes | Residuo después |
+|---:|---:|---:|---:|---:|---:|
+| 90 Hz | 1,87–2,72 dB | 1,87–2,72 dB | 0 → 0 | 0,22–2,08 % | 0,22–2,08 % |
+| 160 Hz | 5,47–7,03 dB | 1,93–2,81 dB | 1–6 → 0 | 22,39–44,80 % | 1,05–2,24 % |
+| 250 Hz | 5,40–6,58 dB | 2,39–3,06 dB | 1–4 → 0 | 20,93–52,29 % | 1,12–1,68 % |
+
+El tono de salida pasa de errores de varios puntos porcentuales a menos del
+0,1 %. La ondulación restante se acerca a lo que impone la propia señal: sus
+pulsos alternan ±10 % (1,7 dB entre vecinos), así que el objetivo inicial de
+1,5 dB no era alcanzable con este estímulo. `pitch_quality.rs` queda como
+prueba de regresión con límites de 3,5 dB, ninguna caída, 4 % de residuo y
+0,5 % de error de tono.
+
+Se probó además rehacer PSOLA con ventanas de dos intervalos de síntesis,
+normalización por el peso acumulado y sin compensación de nivel. No mejoró las
+mediciones (1,3–3,1 dB), perdía hasta 6 dB de nivel en algunos casos y anulaba
+tonos puros al subir una octava, así que se descartó. Latencia y coste de CPU
+no cambian. **Nadie ha escuchado todavía el resultado con voz real.**
+
+### Mediciones previas a la corrección
+
+Se añadió `pitch_quality.rs` para medir un segundo estable a 48 kHz con
+vocales sintéticas de 90, 160 y 250 Hz, pitch −7, −3, +3 y +7 y formantes
+−3, 0 y +3. La envolvente es RMS en dos periodos nominales, muestreada cada
+milisegundo; se informa su intervalo pico a pico y su desviación RMS en dB
+respecto de la mediana. Las caídas se cuentan respecto de esa mediana. La
+envolvente suavizada puede ocultar cortes más breves que la ventana.
+
+Una señal exigente usa pulsos asimétricos, resonadores, vibrato, aspiración y
+alternancia de amplitud de ±10 % entre ciclos. Es un estímulo de estrés, no
+un modelo fisiológico validado. Para las doce combinaciones por frecuencia:
+
+| F0 | Ondulación pico a pico | Caídas bajo −3 dB | Caídas bajo −6 dB | Residuo espectral |
+|---:|---:|---:|---:|---:|
+| 90 Hz | 1,87–2,72 dB | 0 | 0 | 0,22–2,08 % |
+| 160 Hz | 5,47–7,03 dB | 1–6 | 0 | 22,39–44,80 % |
+| 250 Hz | 5,40–6,58 dB | 1–4 | 0 | 20,93–52,29 % |
+
+El residuo es energía fuera de bandas armónicas estimadas localmente; incluye
+aspiración, modulación, filtración espectral y errores del estimador, y omite
+distorsión dentro de las bandas. No es una medición directa de calidad audible.
+El peor caso, 160 Hz con +7 semitonos y formantes neutros, medía 7,03 dB y
+cinco caídas bajo −3 dB.
+
+En un experimento, ampliar las ventanas y normalizar sus pesos redujo ese caso
+a 4,35 dB y ninguna caída, sin cumplir el límite. Otras variantes de marcas y
+suavizado tampoco lo cumplieron y se retiraron. Un prototipo aislado de
+Signalsmith con bloques de 2.560 muestras e intervalo de 640 midió 53,33 ms
+de latencia de impulso neutral y 0,77–1,08 % de un núcleo; la integración
+experimental dio 6,51 dB y 17 caídas en el mismo caso y produjo regresiones
+en otras pruebas. Se retiró y no se añadió la dependencia. Con el detector
+equivocado de octava ningún motor podía medir bien, lo que explica estas cifras.
+
 ## Estado y alcance
 
 Prototipo en Rust puro, sin dependencias nuevas: detector YIN decimado,

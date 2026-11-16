@@ -4,6 +4,14 @@
 //! allocates fixed buffers; processing and reset do not allocate or do I/O.
 //! A complete analysis window (about 34 ms) is needed after construction/reset.
 
+/// Normalised difference above which a window is treated as unvoiced. Breathy
+/// or noisy voiced speech commonly reaches 0.2, so the limit sits above that.
+const VOICED_DIFFERENCE_LIMIT: f32 = 0.30;
+
+/// How much worse than the best match an earlier minimum may be and still be
+/// taken as the period.
+const NEAR_BEST_MARGIN: f32 = 0.05;
+
 /// Latest fundamental-frequency estimate.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PitchEstimate {
@@ -194,7 +202,9 @@ impl PitchDetector {
             }
         }
         // Select the earliest minimum close to the best in-range match. A
-        // fixed threshold alone can mistake a dominant harmonic for F0.
+        // fixed threshold alone can mistake a dominant harmonic for F0, while
+        // a threshold glued to the best match picks twice the period whenever
+        // consecutive glottal pulses differ slightly, as they do in real voices.
         let mut best = 1.0_f32;
         for lag in self.min_lag..=self.max_lag {
             let center = self.difference[lag];
@@ -202,7 +212,10 @@ impl PitchDetector {
                 best = best.min(center);
             }
         }
-        let threshold = (best * 1.25 + 0.01).clamp(0.03, 0.15);
+        if best >= VOICED_DIFFERENCE_LIMIT {
+            return;
+        }
+        let threshold = (best + NEAR_BEST_MARGIN).min(VOICED_DIFFERENCE_LIMIT);
         for lag in self.min_lag..=self.max_lag {
             let left = self.difference[lag - 1];
             let center = self.difference[lag];
@@ -274,6 +287,29 @@ mod tests {
             assert!(
                 result.voiced && (result.frequency_hz / frequency - 1.0).abs() < 0.015,
                 "frequency={frequency}, harmonic={harmonic}, result={result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn alternating_pulse_strength_does_not_halve_the_detected_pitch() {
+        let rate = 48_000.0;
+        for frequency in [130.0_f32, 160.0, 220.0, 250.0] {
+            // Glottal pulses of real voices differ from one cycle to the next.
+            // Twice the period then matches slightly better than the period.
+            let period = rate / frequency;
+            let input: Vec<f32> = (0..9_600)
+                .map(|n| {
+                    let cycle = (n as f32 / period) as usize;
+                    let phase = (n as f32 / period).fract();
+                    let strength = if cycle.is_multiple_of(2) { 1.1 } else { 0.9 };
+                    0.4 * strength * (-12.0 * phase).exp() * (TAU * 4.0 * phase).sin()
+                })
+                .collect();
+            let result = PitchDetector::new(rate).process(&input);
+            assert!(
+                result.voiced && (result.frequency_hz / frequency - 1.0).abs() < 0.02,
+                "frequency={frequency}, result={result:?}"
             );
         }
     }
