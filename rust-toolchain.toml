@@ -1,0 +1,5 @@
+# Pinned so local builds and CI use the same compiler and lints.
+# Update deliberately, together with .github/workflows/ci.yml.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
