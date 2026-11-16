@@ -1062,7 +1062,8 @@
         "next_character": "Next voice character",
         "prev_character": "Previous voice character",
         "toggle_fx": "Toggle voice FX",
-        "hold_fx": "Hold to enable voice FX (PTT)"
+        "hold_fx": "Hold to enable voice FX (PTT)",
+        "toggle_stream_mode": "Toggle Stream Mode"
       }
     }
   },
@@ -1251,5 +1252,61 @@
       "char-synth": "Synth",
       "char-tuned": "Tuned voice"
     }
+  },
+  "stream_safe": {
+    "info_title": "Stream Safe",
+    "info_body": "Read-only observations can be incomplete. Stream mode temporarily suppresses app monitoring; it does not change Windows settings or guarantee stream privacy.",
+    "mode_on": "Stream mode: on",
+    "mode_off": "Stream mode: off",
+    "mock_label": "Mock scenario",
+    "scenario_unknown": "Unknown",
+    "scenario_shared": "Shared cable",
+    "scenario_routing": "Routing risks",
+    "scenario_clear": "Exclusive cable",
+    "unknown_title": "Status unknown",
+    "unknown_app": "Unknown application",
+    "unknown_body": "The backend could not provide a current observation. Do not assume the stream is safe.",
+    "findings_title": "Stream Safe findings",
+    "no_findings": "No findings in this observation; privacy is not guaranteed.",
+    "incomplete": " Some checks are unknown.",
+    "sessions_title": "Audio sessions",
+    "session_error": "Sessions unavailable",
+    "sessions_incomplete": "Session enumeration is incomplete; some applications may be missing.",
+    "no_sessions": "No sessions reported.",
+    "level": "Session level",
+    "cable_shared": "Cable is in shared mode",
+    "cable_unknown": "Cable mode is unknown",
+    "communications_virtual": "Communications output is virtual",
+    "default_output_virtual": "Default output is virtual",
+    "voice_monitor": "Voice monitoring is enabled",
+    "soundboard_monitor": "Soundboard monitoring is enabled",
+    "listen_enabled": "Listen to this device is enabled",
+    "listen_unknown": "Listen to this device is unknown",
+    "action": {
+      "retry_exclusive": "Check exclusive cable access",
+      "inspect_cable": "Inspect the cable configuration",
+      "use_physical_output": "Inspect output device choices",
+      "disable_voice_monitor": "Review voice monitoring",
+      "disable_soundboard_monitor": "Review soundboard monitoring",
+      "disable_listen": "Review Windows Listen settings manually",
+      "inspect_listen": "Inspect Windows Listen settings manually",
+      "inspect_output": "Inspect output device choices"
+    },
+    "communications_unknown": "Communications output is unknown",
+    "default_output_unknown": "Default output is unknown",
+    "status_unknown": "Unknown",
+    "status_warning": "Review",
+    "status_clear": "No findings",
+    "open_mixer": "Open Mixer",
+    "scenario_all": "All risks",
+    "fix_disable_voice_monitor": "Disable voice monitoring",
+    "fix_disable_soundboard_monitor": "Disable soundboard monitoring",
+    "open_windows": "Open Windows sound settings",
+    "windows_manual": "Open Windows Settings → System → Sound manually. Listen settings are in the input device properties. No Windows settings have been changed.",
+    "open_device": "Open device settings",
+    "communications_help": "Mark communication apps to include their audio sessions in Stream Safe checks. This applies to all sessions of the executable.",
+    "communications_mark": "Communication app",
+    "communications_builtin": "Discord is always detected as a communication app.",
+    "communications_unavailable": "Executable unavailable; this session cannot be marked."
   }
 }

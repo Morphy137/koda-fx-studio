@@ -18,6 +18,7 @@ import type {
   PresetEntry,
   ReconnectReason,
   ServiceError,
+  SoundInfo,
   ShortcutAction,
   ShortcutBindings,
   ShortcutsState,
@@ -229,7 +230,7 @@ function normalizeHiddenCharacters(value: unknown): string[] {
 
 function normalizeShortcuts(value: unknown): ShortcutBindings {
   try {
-    return validateShortcuts(value);
+    return validateShortcuts({ ...DEFAULT_SHORTCUT_BINDINGS, ...(typeof value === "object" && value !== null ? value : {}) });
   } catch {
     return { ...DEFAULT_SHORTCUT_BINDINGS };
   }
@@ -1062,7 +1063,14 @@ export class MockBackend {
   }
 
   #setShortcuts(raw: unknown): ShortcutsState {
-    this.#state.shortcuts = validateShortcuts(raw);
+    const validated = validateShortcuts(raw);
+    const sounds = this.#soundboard.commands().soundboard_list({}) as SoundInfo[];
+    for (const binding of Object.values(validated)) {
+      if (binding !== null && sounds.some((sound) => sound.shortcut !== null && canonicalBindingKey(sound.shortcut) === canonicalBindingKey(binding))) {
+        throw fail("audio.shortcut_conflict", binding);
+      }
+    }
+    this.#state.shortcuts = validated;
     this.#queueSave();
     const state = this.#shortcutsState();
     this.#emit("shortcuts://changed", state);
@@ -1070,11 +1078,7 @@ export class MockBackend {
   }
 
   #resetShortcuts(): ShortcutsState {
-    this.#state.shortcuts = { ...DEFAULT_SHORTCUT_BINDINGS };
-    this.#queueSave();
-    const state = this.#shortcutsState();
-    this.#emit("shortcuts://changed", state);
-    return state;
+    return this.#setShortcuts({ ...DEFAULT_SHORTCUT_BINDINGS });
   }
 
   /* --------------------------------- preferences, notices --------------------------------- */

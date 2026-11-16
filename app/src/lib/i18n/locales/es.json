@@ -1062,7 +1062,8 @@
         "next_character": "Siguiente personaje de voz",
         "prev_character": "Personaje de voz anterior",
         "toggle_fx": "Alternar efectos de voz",
-        "hold_fx": "Mantener para activar efectos de voz"
+        "hold_fx": "Mantener para activar efectos de voz",
+        "toggle_stream_mode": "Alternar modo de transmisión"
       }
     }
   },
@@ -1251,5 +1252,61 @@
       "char-synth": "Sintetizador",
       "char-tuned": "Voz afinada"
     }
+  },
+  "stream_safe": {
+    "info_title": "Stream Safe",
+    "info_body": "Las observaciones de solo lectura pueden estar incompletas. El modo de transmisión suprime temporalmente la monitorización de la app; no cambia Windows ni garantiza privacidad.",
+    "mode_on": "Modo transmisión: activo",
+    "mode_off": "Modo transmisión: inactivo",
+    "mock_label": "Escenario simulado",
+    "scenario_unknown": "Desconocido",
+    "scenario_shared": "Cable compartido",
+    "scenario_routing": "Riesgos de rutas",
+    "scenario_clear": "Cable exclusivo",
+    "unknown_title": "Estado desconocido",
+    "unknown_app": "Aplicación desconocida",
+    "unknown_body": "No hay una observación actual del servicio. No supongas que la transmisión es segura.",
+    "findings_title": "Hallazgos de Stream Safe",
+    "no_findings": "No hay hallazgos en esta observación; la privacidad no está garantizada.",
+    "incomplete": " Algunas comprobaciones son desconocidas.",
+    "sessions_title": "Sesiones de audio",
+    "session_error": "Sesiones no disponibles",
+    "sessions_incomplete": "La enumeración está incompleta; pueden faltar aplicaciones.",
+    "no_sessions": "No se informaron sesiones.",
+    "level": "Nivel de sesión",
+    "cable_shared": "El cable está en modo compartido",
+    "cable_unknown": "El modo del cable es desconocido",
+    "communications_virtual": "La salida de comunicaciones es virtual",
+    "default_output_virtual": "La salida predeterminada es virtual",
+    "voice_monitor": "La monitorización de voz está activa",
+    "soundboard_monitor": "La monitorización de sonidos está activa",
+    "listen_enabled": "Escuchar este dispositivo está activado",
+    "listen_unknown": "El estado de Escuchar este dispositivo es desconocido",
+    "action": {
+      "retry_exclusive": "Revisa el acceso exclusivo al cable",
+      "inspect_cable": "Revisa la configuración del cable",
+      "use_physical_output": "Revisa los dispositivos de salida",
+      "disable_voice_monitor": "Revisa la monitorización de voz",
+      "disable_soundboard_monitor": "Revisa la monitorización de sonidos",
+      "disable_listen": "Revisa manualmente la opción Escuchar de Windows",
+      "inspect_listen": "Revisa manualmente la opción Escuchar de Windows",
+      "inspect_output": "Revisa los dispositivos de salida"
+    },
+    "communications_unknown": "La salida de comunicaciones es desconocida",
+    "default_output_unknown": "La salida predeterminada es desconocida",
+    "status_unknown": "Desconocido",
+    "status_warning": "Revisar",
+    "status_clear": "Sin hallazgos",
+    "open_mixer": "Abrir mezclador",
+    "scenario_all": "Todos los riesgos",
+    "fix_disable_voice_monitor": "Desactivar monitoreo de voz",
+    "fix_disable_soundboard_monitor": "Desactivar monitoreo de sonidos",
+    "open_windows": "Abrir ajustes de sonido de Windows",
+    "windows_manual": "Abre Configuración de Windows → Sistema → Sonido manualmente. La opción Escuchar está en las propiedades del dispositivo de entrada. No se ha cambiado ninguna configuración de Windows.",
+    "open_device": "Abrir ajustes de dispositivo",
+    "communications_help": "Marca las aplicaciones de comunicación para incluir sus sesiones de audio en las comprobaciones de Stream Safe. Se aplica a todas las sesiones del ejecutable.",
+    "communications_mark": "Aplicación de comunicación",
+    "communications_builtin": "Discord siempre se detecta como aplicación de comunicación.",
+    "communications_unavailable": "Ejecutable no disponible; no se puede marcar esta sesión."
   }
 }
