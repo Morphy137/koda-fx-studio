@@ -50,6 +50,15 @@ pub fn shared_target_padding_frames(period_frames: u32, buffer_frames: u32) -> u
     period_frames.min(buffer_frames)
 }
 
+/// Frames of the last capture burst that a steady producer would not have delivered yet,
+/// `elapsed_seconds` after the burst was queued: the whole burst right after it arrived, nothing
+/// once its duration has passed.
+pub fn producer_lead_frames(burst_frames: u32, elapsed_seconds: f64, sample_rate: u32) -> f64 {
+    let burst = f64::from(burst_frames);
+    let delivered = elapsed_seconds.max(0.0) * f64::from(sample_rate);
+    (burst - delivered).clamp(0.0, burst)
+}
+
 /// Frames to write so the padding reaches `target_frames`; zero when it is already there.
 pub fn writable_frames(target_frames: u32, padding_frames: u32) -> u32 {
     target_frames.saturating_sub(padding_frames)
@@ -122,6 +131,17 @@ mod tests {
         assert_eq!(shared_target_padding_frames(480, 1_056), 480);
         assert_eq!(shared_target_padding_frames(480, 300), 300);
         assert_eq!(shared_target_padding_frames(0, 1_056), 1_056);
+    }
+
+    #[test]
+    fn the_producer_lead_runs_down_over_one_burst() {
+        assert_eq!(producer_lead_frames(480, 0.0, SAMPLE_RATE), 480.0);
+        assert_eq!(producer_lead_frames(480, 0.005, SAMPLE_RATE), 240.0);
+        assert_eq!(producer_lead_frames(480, 0.010, SAMPLE_RATE), 0.0);
+        assert_eq!(producer_lead_frames(480, 3.0, SAMPLE_RATE), 0.0);
+        // A clock read just before the burst was stamped must not exceed the burst.
+        assert_eq!(producer_lead_frames(480, -0.001, SAMPLE_RATE), 480.0);
+        assert_eq!(producer_lead_frames(0, 0.0, SAMPLE_RATE), 0.0);
     }
 
     #[test]

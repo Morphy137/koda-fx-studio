@@ -133,6 +133,24 @@ impl<F: Frame> DriftCompensator<F> {
 
     /// Fills `out` with resampled audio, or with silence while priming.
     pub fn pull(&mut self, out: &mut [F]) -> PullReport {
+        self.pull_with_producer_lead(out, 0.0)
+    }
+
+    /// Like [`DriftCompensator::pull`], with `producer_lead_frames` of the queued frames known to
+    /// have arrived ahead of a steady producer (see [`super::producer_lead_frames`]); they are left
+    /// out of the fill the controller steers.
+    ///
+    /// The producer delivers whole bursts, so the raw fill seen at a request depends on where the
+    /// request falls in the burst cycle. When the output requests as much as one burst per event
+    /// (the monitor), that position hardly moves, and every time clock drift carries a burst
+    /// across a request the raw fill jumps by a whole burst: the controller then swings the ratio
+    /// to its limit (an audible pitch wobble), and while the jump flickers back and forth under
+    /// scheduling jitter it starts playback with no margin, so late bursts cause underruns.
+    pub fn pull_with_producer_lead(
+        &mut self,
+        out: &mut [F],
+        producer_lead_frames: f64,
+    ) -> PullReport {
         let mut report = PullReport::priming();
         if !self.primed {
             let startup_discarded = match self.try_prime() {
@@ -149,7 +167,13 @@ impl<F: Frame> DriftCompensator<F> {
         report.resync_discarded_frames = self.resync_if_overfull();
 
         let dt_seconds = out.len() as f64 / self.settings.sample_rate;
-        let fill = self.consumer.slots() as f64;
+        let queued = self.consumer.slots() as f64;
+        let lead = if producer_lead_frames.is_finite() {
+            producer_lead_frames.clamp(0.0, queued)
+        } else {
+            0.0
+        };
+        let fill = queued - lead;
         let smoothed = self.fill_filter.update(fill, dt_seconds);
         let error = smoothed - self.settings.target_fill_frames as f64;
         let ratio = self.controller.update(error, dt_seconds);
@@ -357,6 +381,26 @@ mod tests {
         rig.compensator.set_fill_levels(960, 1_000);
         assert!(!rig.compensator.is_primed());
         assert_eq!(rig.compensator.target_fill_frames(), 960);
+    }
+
+    #[test]
+    fn the_producer_lead_is_left_out_of_the_steered_fill() {
+        let run = |lead: f64| {
+            let mut rig = rig(576, 576);
+            push_constant(&mut rig.producer, 576);
+            let mut out = [0.0f32; CABLE_REQUEST];
+            rig.compensator.pull(&mut out);
+            // A burst lands just before the next request.
+            push_constant(&mut rig.producer, 480);
+            rig.compensator.pull_with_producer_lead(&mut out, lead)
+        };
+        let raw = run(0.0);
+        let corrected = run(480.0);
+        assert!(corrected.smoothed_fill_frames < raw.smoothed_fill_frames);
+        assert!(corrected.ratio < raw.ratio);
+        // A lead larger than the queue or not a number cannot push the fill out of range.
+        assert!(run(1.0e9).smoothed_fill_frames >= 0.0);
+        assert_eq!(run(f64::NAN), raw);
     }
 
     #[test]
