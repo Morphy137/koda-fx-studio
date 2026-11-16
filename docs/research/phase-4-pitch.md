@@ -234,15 +234,22 @@ es una garantía de peor caso. Comando:
 
 | Entrada | Pitch | Formantes | Promedio | % de 10 ms | Máximo observado |
 |---|---:|---:|---:|---:|---:|
-| 160 Hz | −12 | 0 | 52,963 µs | 0,530 % | 107,700 µs |
-| 160 Hz | 0 | 0 | 53,756 µs | 0,538 % | 122,900 µs |
-| 160 Hz | +12 | 0 | 66,899 µs | 0,669 % | 159,400 µs |
-| 160 Hz | 0 | −12 | 113,505 µs | 1,135 % | 291,200 µs |
-| 160 Hz | 0 | +12 | 107,439 µs | 1,074 % | 193,300 µs |
-| 160 Hz | −12 | +12 | 104,191 µs | 1,042 % | 178,000 µs |
-| 160 Hz | +12 | +12 | 177,319 µs | 1,773 % | 314,000 µs |
-| 60 Hz | −12 | +12 | 109,219 µs | 1,092 % | 403,600 µs |
-| 500 Hz | +12 | +12 | 180,573 µs | 1,806 % | 313,300 µs |
+| 160 Hz | −12 | 0 | 57,053 µs | 0,571 % | 146,700 µs |
+| 160 Hz | 0 | 0 | 54,777 µs | 0,548 % | 100,600 µs |
+| 160 Hz | +12 | 0 | 67,075 µs | 0,671 % | 116,100 µs |
+| 160 Hz | 0 | −12 | 110,434 µs | 1,104 % | 223,600 µs |
+| 160 Hz | 0 | +12 | 108,080 µs | 1,081 % | 188,900 µs |
+| 160 Hz | −12 | +12 | 109,891 µs | 1,099 % | 230,300 µs |
+| 160 Hz | +12 | +12 | 173,830 µs | 1,738 % | 301,200 µs |
+| 60 Hz | −12 | +12 | 110,829 µs | 1,108 % | 399,900 µs |
+| 500 Hz | +12 | +12 | 172,460 µs | 1,725 % | 355,100 µs |
+| Ruido/voz alternos | −12 | 0 | 64,882 µs | 0,649 % | 172,800 µs |
+| Ruido/voz alternos | +12 | +12 | 224,411 µs | 2,244 % | 701,300 µs |
+| Ruido/voz alternos | −12 | −12 | 161,808 µs | 1,618 % | 381,200 µs |
+
+Las filas "ruido/voz alternos" (añadidas con la ruta de ruido) alternan ruido y
+voz cada 100 ms: durante cada fundido corren las dos rutas. Tras ese cambio la
+ruta sonora sigue costando lo mismo que antes.
 
 No se midió la carga completa de la aplicación ni el peor caso en estéreo o con
 un juego abierto. La prueba de asignaciones y liberaciones pasó en mono y

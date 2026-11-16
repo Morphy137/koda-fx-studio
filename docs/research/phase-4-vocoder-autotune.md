@@ -148,12 +148,12 @@ verificar de oído.**
 
 | Procesador | Mono, media | Estéreo, media | Máximo observado |
 |---|---|---|---|
-| Vocoder 16 bandas | 88 µs (0,88 %) | 142 µs (1,42 %) | 245 µs |
-| Vocoder 24 bandas | 130 µs (1,30 %) | 203 µs (2,03 %) | 332 µs |
-| Vocoder 32 bandas | 166 µs (1,66 %) | 266 µs (2,66 %) | 491 µs |
-| Auto-tune (varios ajustes) | 53 a 57 µs (0,5 a 0,6 %) | 66 a 81 µs (0,7 a 0,8 %) | 478 µs |
+| Vocoder 16 bandas | 90 µs (0,90 %) | 139 µs (1,39 %) | 217 µs |
+| Vocoder 24 bandas | 129 µs (1,29 %) | 204 µs (2,04 %) | 386 µs |
+| Vocoder 32 bandas | 165 µs (1,65 %) | 261 µs (2,61 %) | 359 µs |
+| Auto-tune (varios ajustes) | 54 µs (0,54 %) | 59 a 63 µs (0,6 %) | 255 µs |
 
-Medido con `cargo test --release -p fs-voice-fx --test vocoder_autotune_alloc -- --ignored --nocapture`; los máximos incluyen ruido del sistema operativo. El vocoder cuesta el doble que antes por los filtros de cuarto orden; la máquina estaba además cargada por otra compilación, así que las cifras son pesimistas.
+Medido con `cargo test --release -p fs-voice-fx --test vocoder_autotune_alloc -- --ignored --nocapture`; los máximos incluyen ruido del sistema operativo. El vocoder cuesta el doble que antes por los filtros de cuarto orden.
 
 ## Verificación
 
