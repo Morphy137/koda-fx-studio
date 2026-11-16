@@ -110,18 +110,26 @@ fn sustained_active_processing_does_not_allocate_or_free() {
             FREES.load(Ordering::Relaxed),
         );
         let mut difference = 0.0_f64;
-        for block in 0..120 {
+        let mut random = 5_u32;
+        for block in 0..160 {
+            // Alternate voiced and unvoiced stretches so the noise path and
+            // both cross-fades run too; the last 60 blocks stay voiced.
+            let unvoiced = block < 100 && (block / 12) % 2 == 1;
             for channel in 0..channels {
                 for (i, sample) in buffer.channel_mut(channel).iter_mut().enumerate() {
-                    *sample = 0.3
-                        * (std::f32::consts::TAU * 160.0 * (block * 480 + i) as f32 / 48_000.0)
-                            .sin();
+                    *sample = if unvoiced {
+                        random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        (f64::from(random) / f64::from(u32::MAX) - 0.5) as f32 * 0.3
+                    } else {
+                        0.3 * (std::f32::consts::TAU * 160.0 * (block * 480 + i) as f32 / 48_000.0)
+                            .sin()
+                    };
                 }
             }
             COUNTING.with(|flag| flag.set(true));
             shifter.process(&mut buffer);
             COUNTING.with(|flag| flag.set(false));
-            if block >= 60 {
+            if block >= 120 {
                 for (i, &sample) in buffer.channel(0).iter().enumerate() {
                     let n = block * 480 + i - latency;
                     let dry = 0.3 * (std::f32::consts::TAU * 160.0 * n as f32 / 48_000.0).sin();
@@ -178,6 +186,43 @@ fn processing_cost_on_harmonic_signal() {
         eprintln!(
             "pitch={pitch}, formant={formant}, input={hz} Hz: latency={} frames, mean={:.3} us ({:.3} % of 10 ms), max={worst:.3} us",
             shifter.latency_frames(),
+            total / BLOCKS as f64,
+            total / BLOCKS as f64 / 100.0
+        );
+    }
+    // Unvoiced input alternating with voice every 100 ms: the noise path,
+    // and both paths at once during each cross-fade.
+    for (pitch, formant) in [(-12.0, 0.0), (12.0, 12.0), (-12.0, -12.0)] {
+        let mut shifter = PitchFormantShifter::new();
+        shifter.params().pitch_semitones.set(pitch);
+        shifter.params().formant_semitones.set(formant);
+        shifter.prepare(&ProcessSpec {
+            sample_rate: 48_000.0,
+            max_block_frames: 480,
+            channels: 1,
+        });
+        let mut buffer = AudioBuffer::new(1, 480);
+        let mut random = 9_u32;
+        let mut total = 0.0;
+        let mut worst = 0.0_f64;
+        for block in 0..BLOCKS {
+            for (i, x) in buffer.channel_mut(0).iter_mut().enumerate() {
+                *x = if (block / 10) % 2 == 0 {
+                    random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    (f64::from(random) / f64::from(u32::MAX) - 0.5) as f32 * 0.3
+                } else {
+                    0.45 * ((block * 480 + i) as f32 * std::f32::consts::TAU * 160.0 / 48_000.0)
+                        .sin()
+                };
+            }
+            let start = Instant::now();
+            shifter.process(&mut buffer);
+            let us = start.elapsed().as_secs_f64() * 1.0e6;
+            total += us;
+            worst = worst.max(us);
+        }
+        eprintln!(
+            "noise/voice alternating, pitch={pitch}, formant={formant}: mean={:.3} us ({:.3} % of 10 ms), max={worst:.3} us",
             total / BLOCKS as f64,
             total / BLOCKS as f64 / 100.0
         );

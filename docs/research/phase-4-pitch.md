@@ -1,5 +1,67 @@
 # Fase 4 — mediciones de pitch y formantes
 
+## Sonidos sordos ("s", siseo, aire) — zumbido eléctrico corregido
+
+**Causa medida.** Con cualquier voz de pitch, el ruido sordo se sintetizaba con
+granos de un periodo fijo de 160 Hz (o el último periodo sonoro, retenido
+80 ms), separados `periodo / ratio` y con ventanas Hann de un periodo que casi
+no se solapan. Eso modula en amplitud el ruido a 160·ratio Hz: un zumbido. La
+nueva prueba `pitch_unvoiced.rs` mide el espectro de modulación de la
+envolvente (x²) en 100–400 Hz respecto del de la entrada, el cociente
+pico/mediana de ese espectro en 60–500 Hz (una línea espectral indica
+zumbido), la autocorrelación normalizada de la señal y de su envolvente en
+retardos de periodos de 60–480 Hz, el nivel y la ventana de 5 ms más baja.
+Antes del cambio, con ruido blanco, rosa y una "s" sintética (ruido de
+4–10 kHz) a pitch ±3, ±7 y ±12:
+
+| Medida | Antes | Después |
+|---|---:|---:|
+| Energía de modulación 100–400 Hz | −2,0 a +19,8 dB (blanco y "s": +5,7 a +19,8) | 0,0 dB |
+| Pico/mediana de modulación | 13–653 | 1,3–2,4 (igual que la entrada) |
+| Autocorrelación de la envolvente | +0,21 a +0,46 | 0,00 |
+| Ventana de 5 ms más baja / entrada | 0,21–1,13 | 1,00 |
+| Nivel | ±0,1 dB | ±0,0 dB |
+
+**Cambio.** El ruido sordo tiene ahora su propia ruta: se conserva el
+espaciado de análisis (sin repetir ni descartar, ratio 1), no se alinea con
+picos, no se resta la media y las ventanas Hann abarcan dos saltos de 10 ms,
+de modo que su suma es plana. Con formantes neutros la ruta reconstruye la
+entrada exactamente. Con formantes, los granos se remuestrean; dos granos
+vecinos ya no son idénticos, así que cada solapamiento se normaliza con la
+correlación medida entre ambos (suma en amplitud si son iguales, en potencia
+si no están correlacionados). Además, al remuestrear, granos vecinos reutilizan
+muestras con un retardo fijo, lo que medía +0,66 de autocorrelación a +12/+12
+(un peine con "tono de repetición"); un desplazamiento aleatorio por grano,
+proporcional a |ratio − 1| y de hasta un salto, lo deja en +0,02. Las rutas
+sonora y sorda se cruzan con potencia constante: 3 ms al entrar en voz (para no
+dejar oír la voz original al empezar una palabra) y 10 ms al salir. La
+retención del periodo sonoro baja de 80 a 30 ms: el detector va unos 23 ms
+por delante de la fuente sintetizada, así que el cambio cae cerca del final
+real de la vocal. La compensación de nivel aprende solo con la ruta sonora y
+se mantiene durante el ruido.
+
+Con formantes (0/+4, +5/+3, −5/−4, ±12/±12), el ruido no muestra periodicidad
+(pico/mediana ≤ 2,2, autocorrelación ≤ +0,06 con retardos escalados por el
+factor de formante); el nivel queda dentro de 1 dB de lo esperado. Lo esperado
+descuenta lo que el desplazamiento empuja por encima de Nyquist (ruido blanco
+a +12: −3,65 dB), y la modulación lenta extra de un ruido comprimido en una
+banda más estrecha (hasta +3 dB al bajar una octava).
+
+En vocal → "s" → vocal a pitch ±7 y ±12 con formantes −3/0/+3: las vocales
+mantienen el tono pedido (±2 %), no hay huecos (ventana de 20 ms más baja ≥
+0,83 de la entrada), ni saltos de nivel (10 ms más fuertes ≤ 1,06), y la
+periodicidad de la envolvente en la fricativa pasó de +0,25–0,46 a ≤ +0,015.
+Las pruebas de inicio de voz (`pitch_onset.rs`) dan las mismas cifras que
+antes porque la planificación de granos sonoros sigue siendo continua.
+
+Pruebas sustituidas: las que exigían que el ruido sordo **difiriera** de la
+entrada retardada (`even_tiny_nonzero_pitch_or_formant_processes_unvoiced_audio`,
+`noise_burst_is_transformed_without_dropouts`,
+`unvoiced_noise_is_transformed_at_extreme_pitch` y la comprobación final de
+`changing_pitch_and_voiced_unvoiced_transitions_recover`) codificaban el diseño
+anterior. Ahora exigen nivel ±1 dB y continuidad. **Sin verificar de oído**:
+fricativas reales, voz susurrada y el cruce en consonantes sonoras (z, v).
+
 ## Investigación de calidad posterior — error de octava del detector corregido
 
 **Resultado:** la causa medida era el detector de tono, no el motor PSOLA. El
@@ -76,8 +138,8 @@ Pitch y formantes usan controles atómicos independientes, con rampas. En
 estéreo cada canal tiene su propia detección; si ambas frecuencias coinciden,
 comparten la posición de granos, con transición suave. Si no coinciden se
 procesan por separado. Con cualquiera de los controles activo, los segmentos
-no sonoros también se sintetizan: se conserva el último periodo válido durante
-80 ms y después se usa un periodo fijo correspondiente a 160 Hz. El análisis
+no sonoros pasan por la ruta de ruido descrita arriba (sin cambio de tono,
+solo de formantes); el último periodo válido se conserva 30 ms. El análisis
 se hace sobre la entrada actual y la síntesis sobre el historial, usando el
 retardo de 40 ms como anticipación. No se mezcla la señal directa en la ruta
 activa. El procesador mantiene la síntesis preparada aun con controles

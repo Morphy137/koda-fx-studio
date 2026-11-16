@@ -4,8 +4,8 @@
 //! and smoothed parameter changes. Each channel has an independent detector;
 //! stereo channels with matching pitch share grain timing. Neutral controls
 //! use a latency-matched dry path. While either control is active, unvoiced
-//! input is synthesized too; a recent voiced period is held briefly before
-//! falling back to a fixed period.
+//! input takes a noise path that keeps its timing and level (only the formant
+//! control changes it), so no pitch-rate buzz is imposed on hiss or breath.
 //! The reported 40 ms at 48 kHz is the exact neutral-path delay and the
 //! nominal voiced-grain alignment: individual active-path events can move in
 //! time as a consequence of pitch-synchronous overlap-add.
