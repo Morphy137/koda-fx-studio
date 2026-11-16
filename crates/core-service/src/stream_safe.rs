@@ -46,6 +46,8 @@ pub struct Inputs {
     pub communications_app_virtual: bool,
     /// Every active render endpoint and session was read.
     pub sessions_complete: bool,
+    /// An application's own output (per-app routing) is a virtual cable.
+    pub app_routed_virtual: bool,
     pub voice_monitor: bool,
     pub soundboard_monitor: bool,
     pub listen: Option<bool>,
@@ -104,6 +106,14 @@ pub fn evaluate(inputs: Inputs) -> Vec<Finding> {
         "stream_safe.communications_app_virtual",
         Severity::Problem,
         Action::UsePhysicalOutput,
+    );
+    // Deliberate for some (music for the call), so a warning: the app plays into the
+    // microphone. The per-app device picker undoes it.
+    add(
+        inputs.app_routed_virtual,
+        "stream_safe.app_routed_virtual",
+        Severity::Warning,
+        Action::None,
     );
     add(
         !inputs.sessions_complete,
@@ -197,10 +207,26 @@ mod tests {
             communications_output_virtual: Some(false),
             communications_app_virtual: false,
             sessions_complete: true,
+            app_routed_virtual: false,
             voice_monitor: false,
             soundboard_monitor: false,
             listen: Some(false),
         }
+    }
+    #[test]
+    fn an_app_routed_to_a_cable_is_a_warning() {
+        let findings = evaluate(Inputs {
+            app_routed_virtual: true,
+            ..safe_inputs()
+        });
+        assert_eq!(
+            findings,
+            [Finding {
+                code: "stream_safe.app_routed_virtual",
+                severity: Severity::Warning,
+                action: Action::None,
+            }]
+        );
     }
     #[test]
     fn unknown_listen_is_informational_not_a_warning() {

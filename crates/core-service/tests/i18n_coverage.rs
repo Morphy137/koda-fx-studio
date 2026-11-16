@@ -11,7 +11,7 @@ const EN: &str = include_str!("../../../app/src/lib/i18n/locales/en.json");
 const ES: &str = include_str!("../../../app/src/lib/i18n/locales/es.json");
 
 /// Error codes of this service the UI must be able to explain (without the `audio.` prefix).
-const ERROR_KEYS: [&str; 32] = [
+const ERROR_KEYS: [&str; 36] = [
     "unknown_param",
     "invalid_param_value",
     "unknown_preset",
@@ -44,6 +44,10 @@ const ERROR_KEYS: [&str; 32] = [
     "sound_busy",
     "invalid_sound_settings",
     "invalid_sound_order",
+    "route_unsupported",
+    "route_not_routable",
+    "route_unknown_device",
+    "route_process_unavailable",
 ];
 /// Notices the application raises at startup (`audio.notice.*`).
 const NOTICE_KEYS: [&str; 6] = [
