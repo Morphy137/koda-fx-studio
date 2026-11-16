@@ -8,11 +8,11 @@ import { soundboard } from './soundboard.svelte';
 import { reportError, toServiceError } from './errors';
 import type { AudioDevice } from './types';
 
-export interface StreamSafeSession { endpoint_id: string; endpoint_name: string; instance_id: string; pid: number; executable: string | null; display_name: string; icon_png: number[] | null; state: 'active' | 'inactive' | 'expired'; level: number }
-export interface StreamSafeFinding { code: string; severity: 'info' | 'warning'; action: string }
-export interface StreamSafeSnapshot { stream_mode_active: boolean; cable_mode: 'exclusive' | 'shared' | 'unknown'; default_output_virtual: boolean | null; communications_virtual: boolean | null; listen: boolean | null; devices: AudioDevice[]; device_error: string | null; sessions: StreamSafeSession[]; session_error: string | null; sessions_complete: boolean; communications_executables: string[]; findings: StreamSafeFinding[] }
+export interface StreamSafeSession { endpoint_id: string; endpoint_name: string; instance_id: string; pid: number; executable: string | null; display_name: string; system_sounds: boolean; icon_png: number[] | null; state: 'active' | 'inactive' | 'expired'; level: number }
+export interface StreamSafeFinding { code: string; severity: 'info' | 'warning' | 'problem'; action: string; detail: string | null }
+export interface StreamSafeSnapshot { stream_mode_active: boolean; cable_mode: 'exclusive' | 'shared' | 'unknown'; default_output_virtual: boolean | null; communications_output_virtual: boolean | null; communications_app_virtual: boolean | null; listen: boolean | null; devices: AudioDevice[]; device_error: string | null; sessions: StreamSafeSession[]; session_error: string | null; sessions_complete: boolean; enumeration_failures: string[]; communications_executables: string[]; findings: StreamSafeFinding[] }
 
-let scenario = 'unknown';
+let scenario = 'warnings';
 let mockMode = false;
 let mockVoice = true;
 let mockSoundboard = true;

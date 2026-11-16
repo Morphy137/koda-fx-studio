@@ -37,23 +37,14 @@ export function createStreamSafeController(api, update) {
   };
 }
 
-/** Completed checks only; Listen may remain unverified and must be disclosed.
- * @param {import('./stream-safe.svelte').StreamSafeSnapshot | null} snapshot */
-export function checksClear(snapshot) {
-  return !!snapshot && snapshot.cable_mode === 'exclusive' && snapshot.communications_virtual === false &&
-    snapshot.default_output_virtual === false && (snapshot.listen === false || snapshot.listen === null) && snapshot.sessions_complete === true &&
-    !snapshot.device_error && !snapshot.session_error && Array.isArray(snapshot.findings) &&
-    snapshot.findings.every(f => f.code === 'stream_safe.listen_unknown');
-}
-
-/** Never label missing or incomplete observations safe.
- * @param {import('./stream-safe.svelte').StreamSafeSnapshot | null} snapshot */
+/** Pill state: `unknown` only when there is no valid observation. Info findings (notes,
+ * monitoring) never raise it; any problem outranks any warning.
+ * @param {import('./stream-safe.svelte').StreamSafeSnapshot | null} snapshot
+ * @returns {'unknown' | 'problem' | 'warning' | 'clear'} */
 export function indicatorStatus(snapshot) {
   if (!snapshot || !Array.isArray(snapshot.findings)) return 'unknown';
-  if (checksClear(snapshot) && snapshot.listen == null) return 'unknown';
-  if (snapshot.findings?.some(f => f.severity === 'warning')) return 'warning';
-  if (snapshot.findings.some(f => f.severity !== 'info' || !['stream_safe.voice_monitor', 'stream_safe.soundboard_monitor'].includes(f.code))) return 'unknown';
-  if (snapshot.cable_mode !== 'exclusive' || snapshot.listen !== false || snapshot.communications_virtual !== false || snapshot.default_output_virtual !== false || snapshot.sessions_complete !== true || snapshot.device_error || snapshot.session_error || !Array.isArray(snapshot.findings)) return 'unknown';
+  if (snapshot.findings.some(f => f.severity === 'problem')) return 'problem';
+  if (snapshot.findings.some(f => f.severity !== 'info')) return 'warning';
   return 'clear';
 }
 

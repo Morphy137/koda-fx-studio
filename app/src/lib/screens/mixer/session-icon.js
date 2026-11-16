@@ -9,21 +9,25 @@ export function pngDataUrl(bytes) {
   return `data:image/png;base64,${btoa(binary)}`;
 }
 
-/** @param {{display_name?: string | null, executable?: string | null}} session @param {string} fallback */
+/** Friendly name: the backend's name (file description when it has one), else the
+ * executable without `.exe`, else the localized fallback. Resource references are never shown.
+ * @param {{display_name?: string | null, executable?: string | null}} session @param {string} fallback */
 export function sessionName(session, fallback) {
   const display = session.display_name?.trim();
   if (display && !display.startsWith('@')) return display;
   return session.executable?.trim().split(/[\\/]/).pop()?.replace(/\.exe$/i, '') || fallback;
 }
 
-/** @param {{pid: number, display_name?: string | null}} session */
+/** @param {{system_sounds?: boolean, pid: number, display_name?: string | null}} session */
 export function isSystemSession(session) {
-  return session.pid === 0 || !!session.display_name?.trim().startsWith('@');
+  return !!session.system_sounds || session.pid === 0 || !!session.display_name?.trim().startsWith('@');
 }
 
-/** @param {import('$lib/audio/stream-safe.svelte').StreamSafeSession[]} sessions */
+/** One card per application session, and one card for every Windows "System sounds"
+ * session whatever its output; `devices` lists each output the card covers.
+ * @param {import('$lib/audio/stream-safe.svelte').StreamSafeSession[]} sessions */
 export function groupSessions(sessions) {
-  /** @type {(import('$lib/audio/stream-safe.svelte').StreamSafeSession & {id: string})[]} */
+  /** @type {(import('$lib/audio/stream-safe.svelte').StreamSafeSession & {id: string, system: boolean, devices: string[]})[]} */
   const result = [];
   for (const session of sessions) {
     const system = isSystemSession(session);
@@ -31,10 +35,10 @@ export function groupSessions(sessions) {
     const existing = system ? result.find(item => item.id === id) : undefined;
     if (existing) {
       existing.level = Math.max(existing.level, session.level);
-      const names = new Set([...(existing.endpoint_name?.split(', ') ?? []), session.endpoint_name].filter(Boolean));
-      existing.endpoint_name = [...names].join(', ');
+      if (session.endpoint_name && !existing.devices.includes(session.endpoint_name)) existing.devices.push(session.endpoint_name);
+    } else {
+      result.push({ ...session, id, system, executable: system ? null : session.executable, devices: session.endpoint_name ? [session.endpoint_name] : [] });
     }
-    else result.push({ ...session, ...(system ? { pid: 0 } : {}), id });
   }
   return result;
 }

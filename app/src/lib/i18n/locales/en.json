@@ -1254,67 +1254,96 @@
     }
   },
   "stream_safe": {
-    "checks_clear": "Completed checks clear",
-    "listen_disclaimer": "Windows Listen could not be checked. Verify it manually; stream privacy is not guaranteed.",
-    "system_sounds": "System sounds",
-    "unknown_device": "Unknown device",
-    "session_menu": "Session options",
     "info_title": "Stream Safe",
+    "info_body": "Stream Safe reads your Windows audio routing and lists anything that could put unwanted audio into your stream. It never changes Windows settings. Stream mode mutes the app's own monitoring while it is on.",
+    "pill": "Stream Safe: {status}",
     "mode_label": "Stream mode",
+    "mode_on": "Stream mode: on",
     "state_on": "On",
     "state_off": "Off",
-    "info_body": "Read-only observations can be incomplete. Stream mode temporarily suppresses app monitoring; it does not change Windows settings or guarantee stream privacy.",
-    "mode_on": "Stream mode: on",
-    "mode_off": "Stream mode: off",
-    "mock_label": "Mock scenario",
-    "scenario_unknown": "Unknown",
-    "scenario_shared": "Shared cable",
-    "scenario_routing": "Routing risks",
-    "scenario_clear": "Exclusive cable",
-    "unknown_title": "Status unknown",
-    "unknown_app": "Unknown application",
-    "unknown_body": "The backend could not provide a current observation. Do not assume the stream is safe.",
-    "findings_title": "Stream Safe findings",
-    "no_findings": "No findings in this observation; privacy is not guaranteed.",
-    "incomplete": " Some checks are unknown.",
-    "sessions_title": "Audio sessions",
-    "session_error": "Sessions unavailable",
-    "sessions_incomplete": "Session enumeration is incomplete; some applications may be missing.",
-    "no_sessions": "No sessions reported.",
-    "level": "Session level",
-    "cable_shared": "Cable is in shared mode",
-    "cable_unknown": "Cable mode is unknown",
-    "communications_virtual": "Communications output is virtual",
-    "default_output_virtual": "Default output is virtual",
-    "voice_monitor": "Voice monitoring is enabled",
-    "soundboard_monitor": "Soundboard monitoring is enabled",
-    "listen_enabled": "Listen to this device is enabled",
-    "listen_unknown": "Listen to this device is unknown",
-    "action": {
-      "retry_exclusive": "Check exclusive cable access",
-      "inspect_cable": "Inspect the cable configuration",
-      "use_physical_output": "Inspect output device choices",
-      "disable_voice_monitor": "Review voice monitoring",
-      "disable_soundboard_monitor": "Review soundboard monitoring",
-      "disable_listen": "Review Windows Listen settings manually",
-      "inspect_listen": "Inspect Windows Listen settings manually",
-      "inspect_output": "Inspect output device choices"
-    },
-    "communications_unknown": "Communications output is unknown",
-    "default_output_unknown": "Default output is unknown",
     "status_unknown": "Unknown",
     "status_warning": "Review",
-    "status_clear": "No findings",
-    "open_mixer": "Open Mixer",
-    "scenario_all": "All risks",
-    "fix_disable_voice_monitor": "Disable voice monitoring",
-    "fix_disable_soundboard_monitor": "Disable soundboard monitoring",
+    "status_problem": "Problem",
+    "status_clear": "OK",
+    "unknown_title": "Status unknown",
+    "unknown_body": "The audio service has not reported a current observation. Do not assume the stream is safe.",
+    "findings_title": "Stream Safe findings",
+    "all_clear_title": "All clear",
+    "all_clear_body": "Nothing in the latest check can leak into your stream.",
+    "notes_title": "Notes",
     "open_windows": "Open Windows sound settings",
-    "windows_manual": "Open Windows Settings → System → Sound manually. Listen settings are in the input device properties. No Windows settings have been changed.",
     "open_device": "Open device settings",
-    "communications_help": "Mark communication apps to include their audio sessions in Stream Safe checks. This applies to all sessions of the executable.",
+    "windows_manual": "Open Windows Settings → System → Sound manually. No Windows setting has been changed.",
+    "fix_disable_voice_monitor": "Turn off voice monitoring",
+    "fix_disable_soundboard_monitor": "Turn off soundboard monitoring",
+    "finding": {
+      "cable_shared": {
+        "title": "Virtual cable is in shared mode",
+        "body": "Discord's full-screen share can capture it and repeat your voice. Restart the engine to retry exclusive mode."
+      },
+      "cable_unknown": {
+        "title": "Virtual cable is not running",
+        "body": "The engine is not sending audio to the cable, so its mode cannot be checked."
+      },
+      "default_output_virtual": {
+        "title": "Default output is a virtual cable",
+        "body": "Apps that play to the default output are mixed into your microphone. Choose your headphones instead."
+      },
+      "default_output_unknown": {
+        "title": "Default output could not be read",
+        "body": "Windows returned an error: {detail}"
+      },
+      "communications_virtual": {
+        "title": "Default communication device is a virtual cable",
+        "body": "Calls and notifications that use it are mixed into your microphone. Choose your headphones instead."
+      },
+      "communications_unknown": {
+        "title": "Default communication device could not be read",
+        "body": "Windows returned an error: {detail}"
+      },
+      "communications_app_virtual": {
+        "title": "A communication app plays to a virtual cable",
+        "body": "Discord or a marked app sends its audio into your microphone. Set its output to your headphones."
+      },
+      "sessions_incomplete": {
+        "title": "Some audio sessions could not be read",
+        "body": "Skipped: {detail}"
+      },
+      "voice_monitor": {
+        "title": "Voice monitoring is on",
+        "body": "You hear your processed voice in your headphones. Stream mode turns it off while you stream."
+      },
+      "soundboard_monitor": {
+        "title": "Soundboard monitoring is on",
+        "body": "You hear the soundboard in your headphones. Stream mode turns it off while you stream."
+      },
+      "listen_enabled": {
+        "title": "Listen to this device is on",
+        "body": "Windows plays the microphone to another output."
+      },
+      "listen_unknown": {
+        "title": "Listen to this device is not checked",
+        "body": "Windows keeps this option in an undocumented setting, so the app does not read it. If you use it, check it in the microphone's properties."
+      }
+    },
+    "sessions_title": "Audio sessions",
+    "sessions_info": "Every app playing audio, and the output it uses. Star an app to mark it as a communication app: Stream Safe then warns you if it plays to a virtual cable. Discord is always treated as one.",
+    "no_sessions_title": "No audio sessions",
+    "no_sessions_body": "Apps appear here while they play audio.",
+    "system_sounds": "System sounds",
+    "unknown_app": "Unknown application",
+    "unknown_device": "Unknown device",
+    "devices_hint": "Outputs: {devices}",
+    "session_menu": "Options for {name}",
+    "level": "Level",
     "communications_mark": "Communication app",
-    "communications_builtin": "Discord is always detected as a communication app.",
-    "communications_unavailable": "Executable unavailable; this session cannot be marked."
+    "communications_add": "Mark {name} as a communication app",
+    "communications_remove": "Unmark {name} as a communication app",
+    "communications_builtin": "Discord is always treated as a communication app",
+    "mock_label": "Mock scenario",
+    "scenario_clear": "All clear",
+    "scenario_warnings": "Warnings",
+    "scenario_problems": "Problems",
+    "scenario_all": "Everything"
   }
 }

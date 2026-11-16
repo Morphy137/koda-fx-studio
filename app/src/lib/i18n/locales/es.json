@@ -1254,67 +1254,96 @@
     }
   },
   "stream_safe": {
-    "checks_clear": "Comprobaciones realizadas sin hallazgos",
-    "listen_disclaimer": "No se pudo comprobar Escuchar en Windows. Verifícalo manualmente; no se garantiza la privacidad de la transmisión.",
-    "system_sounds": "Sonidos del sistema",
-    "unknown_device": "Dispositivo desconocido",
-    "session_menu": "Opciones de sesión",
     "info_title": "Stream Safe",
-    "mode_label": "Modo de transmisión",
+    "info_body": "Stream Safe lee el enrutamiento de audio de Windows y muestra todo lo que podría colar audio no deseado en tu transmisión. Nunca cambia la configuración de Windows. El modo transmisión silencia la monitorización propia de la app mientras está activo.",
+    "pill": "Stream Safe: {status}",
+    "mode_label": "Modo transmisión",
+    "mode_on": "Modo transmisión: activo",
     "state_on": "Activo",
     "state_off": "Inactivo",
-    "info_body": "Las observaciones de solo lectura pueden estar incompletas. El modo de transmisión suprime temporalmente la monitorización de la app; no cambia Windows ni garantiza privacidad.",
-    "mode_on": "Modo transmisión: activo",
-    "mode_off": "Modo transmisión: inactivo",
-    "mock_label": "Escenario simulado",
-    "scenario_unknown": "Desconocido",
-    "scenario_shared": "Cable compartido",
-    "scenario_routing": "Riesgos de rutas",
-    "scenario_clear": "Cable exclusivo",
-    "unknown_title": "Estado desconocido",
-    "unknown_app": "Aplicación desconocida",
-    "unknown_body": "No hay una observación actual del servicio. No supongas que la transmisión es segura.",
-    "findings_title": "Hallazgos de Stream Safe",
-    "no_findings": "No hay hallazgos en esta observación; la privacidad no está garantizada.",
-    "incomplete": " Algunas comprobaciones son desconocidas.",
-    "sessions_title": "Sesiones de audio",
-    "session_error": "Sesiones no disponibles",
-    "sessions_incomplete": "La enumeración está incompleta; pueden faltar aplicaciones.",
-    "no_sessions": "No se informaron sesiones.",
-    "level": "Nivel de sesión",
-    "cable_shared": "El cable está en modo compartido",
-    "cable_unknown": "El modo del cable es desconocido",
-    "communications_virtual": "La salida de comunicaciones es virtual",
-    "default_output_virtual": "La salida predeterminada es virtual",
-    "voice_monitor": "La monitorización de voz está activa",
-    "soundboard_monitor": "La monitorización de sonidos está activa",
-    "listen_enabled": "Escuchar este dispositivo está activado",
-    "listen_unknown": "El estado de Escuchar este dispositivo es desconocido",
-    "action": {
-      "retry_exclusive": "Revisa el acceso exclusivo al cable",
-      "inspect_cable": "Revisa la configuración del cable",
-      "use_physical_output": "Revisa los dispositivos de salida",
-      "disable_voice_monitor": "Revisa la monitorización de voz",
-      "disable_soundboard_monitor": "Revisa la monitorización de sonidos",
-      "disable_listen": "Revisa manualmente la opción Escuchar de Windows",
-      "inspect_listen": "Revisa manualmente la opción Escuchar de Windows",
-      "inspect_output": "Revisa los dispositivos de salida"
-    },
-    "communications_unknown": "La salida de comunicaciones es desconocida",
-    "default_output_unknown": "La salida predeterminada es desconocida",
     "status_unknown": "Desconocido",
     "status_warning": "Revisar",
-    "status_clear": "Sin hallazgos",
-    "open_mixer": "Abrir mezclador",
-    "scenario_all": "Todos los riesgos",
-    "fix_disable_voice_monitor": "Desactivar monitoreo de voz",
-    "fix_disable_soundboard_monitor": "Desactivar monitoreo de sonidos",
+    "status_problem": "Problema",
+    "status_clear": "Correcto",
+    "unknown_title": "Estado desconocido",
+    "unknown_body": "El servicio de audio no ha enviado una observación actual. No supongas que la transmisión es segura.",
+    "findings_title": "Hallazgos de Stream Safe",
+    "all_clear_title": "Todo en orden",
+    "all_clear_body": "Nada de la última comprobación puede colarse en tu transmisión.",
+    "notes_title": "Notas",
     "open_windows": "Abrir ajustes de sonido de Windows",
-    "windows_manual": "Abre Configuración de Windows → Sistema → Sonido manualmente. La opción Escuchar está en las propiedades del dispositivo de entrada. No se ha cambiado ninguna configuración de Windows.",
-    "open_device": "Abrir ajustes de dispositivo",
-    "communications_help": "Marca las aplicaciones de comunicación para incluir sus sesiones de audio en las comprobaciones de Stream Safe. Se aplica a todas las sesiones del ejecutable.",
+    "open_device": "Abrir ajustes del dispositivo",
+    "windows_manual": "Abre manualmente Configuración de Windows → Sistema → Sonido. No se ha cambiado ninguna configuración de Windows.",
+    "fix_disable_voice_monitor": "Desactivar monitorización de voz",
+    "fix_disable_soundboard_monitor": "Desactivar monitorización de sonidos",
+    "finding": {
+      "cable_shared": {
+        "title": "El cable virtual está en modo compartido",
+        "body": "La pantalla compartida completa de Discord puede capturarlo y repetir tu voz. Reinicia el motor para reintentar el modo exclusivo."
+      },
+      "cable_unknown": {
+        "title": "El cable virtual no está activo",
+        "body": "El motor no está enviando audio al cable, así que no se puede comprobar su modo."
+      },
+      "default_output_virtual": {
+        "title": "La salida predeterminada es un cable virtual",
+        "body": "Las aplicaciones que suenan por la salida predeterminada se mezclan con tu micrófono. Elige tus audífonos."
+      },
+      "default_output_unknown": {
+        "title": "No se pudo leer la salida predeterminada",
+        "body": "Windows devolvió un error: {detail}"
+      },
+      "communications_virtual": {
+        "title": "El dispositivo de comunicaciones predeterminado es un cable virtual",
+        "body": "Las llamadas y notificaciones que lo usan se mezclan con tu micrófono. Elige tus audífonos."
+      },
+      "communications_unknown": {
+        "title": "No se pudo leer el dispositivo de comunicaciones predeterminado",
+        "body": "Windows devolvió un error: {detail}"
+      },
+      "communications_app_virtual": {
+        "title": "Una aplicación de comunicación suena por un cable virtual",
+        "body": "Discord o una aplicación marcada envía su audio a tu micrófono. Cambia su salida a tus audífonos."
+      },
+      "sessions_incomplete": {
+        "title": "No se pudieron leer algunas sesiones de audio",
+        "body": "Omitido: {detail}"
+      },
+      "voice_monitor": {
+        "title": "La monitorización de voz está activa",
+        "body": "Oyes tu voz procesada en los audífonos. El modo transmisión la desactiva mientras transmites."
+      },
+      "soundboard_monitor": {
+        "title": "La monitorización de sonidos está activa",
+        "body": "Oyes los sonidos en los audífonos. El modo transmisión la desactiva mientras transmites."
+      },
+      "listen_enabled": {
+        "title": "Escuchar este dispositivo está activado",
+        "body": "Windows reproduce el micrófono por otra salida."
+      },
+      "listen_unknown": {
+        "title": "Escuchar este dispositivo no se comprueba",
+        "body": "Windows guarda esta opción en un ajuste no documentado, así que la app no la lee. Si la usas, revísala en las propiedades del micrófono."
+      }
+    },
+    "sessions_title": "Sesiones de audio",
+    "sessions_info": "Cada aplicación que reproduce audio y la salida que usa. Marca una aplicación con la estrella para indicar que es de comunicación: Stream Safe te avisará si suena por un cable virtual. Discord siempre se considera una.",
+    "no_sessions_title": "No hay sesiones de audio",
+    "no_sessions_body": "Las aplicaciones aparecen aquí mientras reproducen audio.",
+    "system_sounds": "Sonidos del sistema",
+    "unknown_app": "Aplicación desconocida",
+    "unknown_device": "Dispositivo desconocido",
+    "devices_hint": "Salidas: {devices}",
+    "session_menu": "Opciones de {name}",
+    "level": "Nivel",
     "communications_mark": "Aplicación de comunicación",
-    "communications_builtin": "Discord siempre se detecta como aplicación de comunicación.",
-    "communications_unavailable": "Ejecutable no disponible; no se puede marcar esta sesión."
+    "communications_add": "Marcar {name} como aplicación de comunicación",
+    "communications_remove": "Desmarcar {name} como aplicación de comunicación",
+    "communications_builtin": "Discord siempre se considera una aplicación de comunicación",
+    "mock_label": "Escenario simulado",
+    "scenario_clear": "Todo en orden",
+    "scenario_warnings": "Avisos",
+    "scenario_problems": "Problemas",
+    "scenario_all": "Todo"
   }
 }
