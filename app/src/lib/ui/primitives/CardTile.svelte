@@ -1,0 +1,435 @@
+<script lang="ts">
+  // The compact card every collection uses (voices, chain presets, sounds) and, with `quiet`, the
+  // "add / save" tile that ends each grid: one size, one radius, one shadow, one type scale. An icon
+  // chip and the name share a row; an optional secondary line (`meta`) sits under the name. The
+  // on-card buttons (favourite star, overflow menu) and the marks (active check, unsaved edits,
+  // playback progress) keep fixed positions and always use the card's on-colour. A long name is
+  // clipped with an ellipsis; the tooltip carries the full name and the description.
+  //
+  // The overflow button asks the surrounding `ContextMenu` to open by dispatching a context-menu
+  // event, so the card must be rendered inside one when `menuLabel` is given.
+  import type { Snippet } from "svelte";
+  import type { HTMLButtonAttributes } from "svelte/elements";
+  import { hueStyle, type Hue } from "../hue";
+  import Icon from "../icons/Icon.svelte";
+  import type { IconName } from "../icons/shapes";
+  import { press, tokenMs } from "../motion";
+  import { tooltip } from "./tooltip-state.svelte";
+
+  interface Props extends Omit<HTMLButtonAttributes, "children" | "name"> {
+    name: string;
+    icon?: IconName;
+    hue?: Hue;
+    /** Description added to the tooltip after the full name. */
+    hint?: string | null;
+    /** Raised and checked: the voice or preset in use. */
+    active?: boolean;
+    /** Raised without a check: a sound that is playing. */
+    playing?: boolean;
+    /** The quiet "add" look: a neutral block instead of a coloured one. */
+    quiet?: boolean;
+    /** A sound that is still loading (inert and dimmed) or whose file cannot be used. */
+    status?: "loading" | "unavailable";
+    /** Marks the card as having unsaved edits; the text is the accessible name of the mark. */
+    modifiedLabel?: string;
+    /** Playback progress from 0 to 1; the bar is only drawn when it is a number. */
+    progress?: number | null;
+    progressLabel?: string;
+    favorite?: boolean;
+    /** Accessible name of the star button (it also shows as its tooltip). */
+    favoriteLabel?: string;
+    onToggleFavorite?: () => void;
+    /** Accessible name of the overflow button; without it the button is not drawn. */
+    menuLabel?: string;
+    /** Replaces the icon inside the chip (a spinner, for instance). */
+    glyph?: Snippet;
+    /** The secondary line under the name. */
+    meta?: Snippet;
+    ref?: HTMLButtonElement;
+  }
+
+  const ICON_SIZE = 22;
+  const BADGE_ICON_SIZE = 12;
+  const ACTION_ICON_SIZE = 16;
+  const BOUNCE_FRAMES: Keyframe[] = [
+    { transform: "scale(1)" },
+    { transform: "scale(0.95)", offset: 0.35 },
+    { transform: "scale(1.03)", offset: 0.7 },
+    { transform: "scale(1)" },
+  ];
+
+  let {
+    name,
+    icon,
+    hue = "accent",
+    hint = null,
+    active = false,
+    playing = false,
+    quiet = false,
+    status,
+    modifiedLabel,
+    progress = null,
+    progressLabel,
+    favorite = false,
+    favoriteLabel,
+    onToggleFavorite,
+    menuLabel,
+    glyph,
+    meta,
+    ref = $bindable(),
+    class: className,
+    style,
+    onclick,
+    ...rest
+  }: Props = $props();
+
+  const tip = $derived(hint ? `${name}. ${hint}` : name);
+  const hasStar = $derived(Boolean(onToggleFavorite));
+
+  function playBounce() {
+    const duration = tokenMs("--dur-4");
+    if (duration > 0) ref?.animate(BOUNCE_FRAMES, { duration, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
+  }
+
+  /** Asks the surrounding context menu to open next to the button. */
+  function openMenu(event: MouseEvent & { currentTarget: HTMLElement }) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.bottom,
+      }),
+    );
+  }
+</script>
+
+<div
+  class={[
+    "card-tile",
+    active && "active",
+    playing && "playing",
+    quiet && "quiet",
+    status,
+    hasStar && "has-star",
+    className,
+  ]}
+  style="{hueStyle(hue)}{style ?? ''}"
+>
+  <button
+    bind:this={ref}
+    type="button"
+    class="card slab"
+    aria-pressed={quiet || status ? undefined : active || playing}
+    aria-busy={status === "loading" || undefined}
+    disabled={status === "loading"}
+    onclick={(event) => {
+      playBounce();
+      onclick?.(event);
+    }}
+    use:press
+    use:tooltip={{ text: tip, placement: "bottom" }}
+    {...rest}
+  >
+    <span class="icon" aria-hidden="true">
+      {#if glyph}
+        {@render glyph()}
+      {:else if icon}
+        <Icon name={icon} size={ICON_SIZE} />
+      {/if}
+      {#if active && !quiet}
+        <span class="badge"><Icon name="check" size={BADGE_ICON_SIZE} /></span>
+      {/if}
+    </span>
+    <span class="text">
+      <span class="name display">{name}</span>
+      {#if meta}
+        <span class="meta">{@render meta()}</span>
+      {/if}
+    </span>
+    {#if modifiedLabel}
+      <span class="modified" role="img" aria-label={modifiedLabel}>
+        <Icon name="pencil" size={BADGE_ICON_SIZE} />
+      </span>
+    {/if}
+    {#if progress !== null}
+      <span
+        class="progress"
+        role="progressbar"
+        aria-label={progressLabel}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress * 100)}
+      >
+        <span class="progress-fill" style:--fraction={progress}></span>
+      </span>
+    {/if}
+  </button>
+
+  {#if menuLabel}
+    <button
+      type="button"
+      class="action more"
+      aria-label={menuLabel}
+      aria-haspopup="menu"
+      onclick={openMenu}
+      use:press
+      use:tooltip={{ text: menuLabel, placement: "top" }}
+    >
+      <span class="face"><Icon name="more-horizontal" size={ACTION_ICON_SIZE} /></span>
+    </button>
+  {/if}
+
+  {#if onToggleFavorite}
+    <button
+      type="button"
+      class={["action", "star", favorite && "favorited"]}
+      aria-label={favoriteLabel}
+      aria-pressed={favorite}
+      onclick={(event) => {
+        event.stopPropagation();
+        // Toggling reorders the grid, and moving this focused button fires `blur` mid-reconcile: hide
+        // the tooltip first so that blur finds nothing to hide (Svelte forbids that state write).
+        event.currentTarget.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        onToggleFavorite?.();
+      }}
+      use:press
+      use:tooltip={{ text: favoriteLabel ?? "", placement: "top" }}
+    >
+      <span class="face"><Icon name={favorite ? "star-filled" : "star"} size={ACTION_ICON_SIZE} /></span>
+    </button>
+  {/if}
+</div>
+
+<style>
+  .card-tile {
+    position: relative;
+    height: var(--card-h);
+  }
+
+  .card {
+    --lift: var(--lift-2);
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    width: 100%;
+    height: 100%;
+    padding: 0 calc(var(--ctl-md) + var(--s-1)) 0 var(--s-3);
+    border-radius: var(--r-lg);
+    background: var(--c);
+    color: var(--on-c);
+    text-align: left;
+  }
+
+  .active .card,
+  .playing .card {
+    --lift: var(--lift-3);
+  }
+
+  .icon {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--ctl-md);
+    height: var(--ctl-md);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--on-c) 16%, transparent);
+    transition: transform var(--dur-3) var(--ease-spring);
+  }
+
+  .card:hover:not(:disabled) .icon,
+  .card:focus-visible .icon {
+    transform: rotate(-8deg) scale(1.06);
+  }
+
+  .badge {
+    position: absolute;
+    right: calc(var(--s-1) * -1.5);
+    bottom: calc(var(--s-1) * -1.5);
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--r-pill);
+    background: var(--on-c);
+    color: var(--c);
+  }
+
+  .text {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .name {
+    min-width: 0;
+    font-size: var(--fs-md);
+    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+    height: var(--s-4);
+    overflow: hidden;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+    opacity: 0.9;
+  }
+
+  .modified {
+    position: absolute;
+    top: calc(var(--s-1) * -1);
+    left: calc(var(--s-1) * -1);
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--r-pill);
+    background: var(--on-c);
+    color: var(--c);
+    box-shadow: 0 var(--lift-1) 0 var(--c-deep);
+  }
+
+  .progress {
+    position: absolute;
+    inset: auto var(--s-3) var(--s-1);
+    height: var(--s-1);
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--on-c) 22%, transparent);
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: var(--r-pill);
+    background: var(--on-c);
+    transform: scaleX(var(--fraction));
+    transform-origin: left center;
+  }
+
+  /* The on-card buttons: a 40 px hit target around a chip in the card's on-colour. */
+  .action {
+    position: absolute;
+    top: 50%;
+    right: var(--s-1);
+    display: grid;
+    place-items: center;
+    width: var(--ctl-md);
+    height: var(--ctl-md);
+    border-radius: var(--r-pill);
+    color: var(--on-c);
+    transform: translateY(-50%);
+    transition:
+      opacity var(--dur-2) var(--ease-out),
+      transform var(--dur-3) var(--ease-spring);
+  }
+
+  .action:active {
+    transform: translateY(-50%) scale(0.9);
+  }
+
+  .face {
+    display: grid;
+    place-items: center;
+    width: calc(var(--ctl-md) - var(--s-3));
+    height: calc(var(--ctl-md) - var(--s-3));
+    border-radius: var(--r-pill);
+    /* Opaque on the card colour, so the name never shows through the chip. */
+    background: color-mix(in srgb, var(--on-c) 16%, var(--c));
+    transition:
+      background-color var(--dur-2) var(--ease-out),
+      color var(--dur-2) var(--ease-out);
+  }
+
+  .action:hover .face {
+    background: color-mix(in srgb, var(--on-c) 28%, var(--c));
+  }
+
+  .star {
+    opacity: 0.78;
+  }
+
+  .card-tile:hover .star,
+  .star:focus-visible,
+  .star.favorited {
+    opacity: 1;
+  }
+
+  .star.favorited .face {
+    background: var(--on-c);
+    color: var(--c);
+  }
+
+  .more {
+    right: var(--s-1);
+    opacity: 0;
+  }
+
+  .has-star .more {
+    right: calc(var(--ctl-md) + var(--s-1));
+  }
+
+  .card-tile:hover .more,
+  .card-tile:focus-within .more,
+  .more[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .more {
+      opacity: 1;
+    }
+  }
+
+  /* The quiet "add" tile: a neutral block with a plain chip. */
+  .quiet .card {
+    --shade: var(--shadow-color);
+    background: var(--surface);
+    color: var(--ink-soft);
+  }
+
+  .quiet .icon {
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    color: var(--ink);
+    transition:
+      transform var(--dur-3) var(--ease-spring),
+      background-color var(--dur-2) var(--ease-out),
+      color var(--dur-2) var(--ease-out);
+  }
+
+  .quiet .card:hover .icon,
+  .quiet .card:focus-visible .icon {
+    transform: rotate(90deg) scale(1.08);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .loading .card {
+    opacity: 0.8;
+  }
+
+  .loading .card,
+  .unavailable .card {
+    color: var(--ink-soft);
+  }
+
+  .unavailable .icon {
+    background: var(--warn);
+    color: var(--on-warn);
+  }
+</style>

@@ -74,6 +74,9 @@
   --ctl-sm: 32px;
   --ctl-md: 40px;
   --ctl-lg: 48px;
+  /* Compact cards (voices, presets, sounds and their add tiles) share one size and one grid. */
+  --card-h: 64px;
+  --card-col: 208px;
 
   color-scheme: light;
 }
