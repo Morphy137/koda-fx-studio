@@ -19,6 +19,6 @@
     "core:window:allow-set-cursor-visible",
     "core:window:allow-set-cursor-position",
     "opener:default",
-    { "identifier": "opener:allow-open-url", "allow": [{ "url": "ms-settings:sound" }] }
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "ms-settings:sound" }, { "url": "ms-settings:apps-volume" }] }
   ]
 }

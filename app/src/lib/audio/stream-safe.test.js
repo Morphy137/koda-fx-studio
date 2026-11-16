@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStreamSafeController, fixMonitor, indicatorStatus } from './stream-safe.js';
-import { mockSnapshot } from './stream-safe-mock.js';
+import { mockSnapshot, setMockRoute } from './stream-safe-mock.js';
 
 test('backend failure leaves status unknown, never safe', async () => {
   const states = [];
@@ -78,4 +78,70 @@ test('stream mode removes the monitoring findings from the mock', () => {
   assert.equal(monitors(false).length, 2);
   assert.ok(monitors(false).every(f => f.severity === 'info'));
   assert.equal(monitors(true).length, 0);
+});
+
+const appByName = (snapshot, name) => snapshot.sessions.find(s => s.display_name === name);
+
+test('mock routing is supported by default and system sounds are never routable', () => {
+  const snapshot = mockSnapshot('clear');
+  assert.equal(snapshot.routing.status, 'supported');
+  assert.deepEqual(snapshot.routing.targets.map(t => t.is_virtual), [false, false, true]);
+  assert.equal(snapshot.routing.stream_mix.available, false);
+  assert.equal(snapshot.routing.stream_mix.second_cable, null);
+  for (const session of snapshot.sessions) {
+    assert.equal(session.route.routable, !session.system_sounds);
+    if (session.system_sounds) assert.equal(session.route.not_routable, 'system_sounds');
+  }
+  assert.equal(new Set(snapshot.sessions.filter(s => s.pid !== 0).map(s => s.pid)).size, 3, 'app pids are unique');
+  assert.ok(snapshot.devices.some(d => d.id === snapshot.default_output_id));
+});
+
+test('an override moves the session to the routed output and a virtual one raises the finding', () => {
+  const chrome = appByName(mockSnapshot('clear'), 'Google Chrome');
+  const toSpeakers = appByName(mockSnapshot('clear', false, 0, true, true, { overrides: { [chrome.pid]: 'mock-speakers' } }), 'Google Chrome');
+  assert.equal(toSpeakers.endpoint_id, 'mock-speakers');
+  assert.equal(toSpeakers.route.override_id, 'mock-speakers');
+  assert.equal(toSpeakers.route.override_name, toSpeakers.endpoint_name);
+  assert.equal(mockSnapshot('clear', false, 0, true, true, { overrides: { [chrome.pid]: 'mock-speakers' } }).findings.some(f => f.code === 'stream_safe.app_routed_virtual'), false);
+
+  const snapshot = mockSnapshot('clear', false, 0, true, true, { overrides: { [chrome.pid]: 'mock-cable' } });
+  const finding = snapshot.findings.find(f => f.code === 'stream_safe.app_routed_virtual');
+  assert.equal(finding.severity, 'warning');
+  assert.equal(finding.action, 'none');
+  assert.equal(finding.detail, 'Google Chrome');
+  assert.equal(appByName(snapshot, 'Google Chrome').route.override_id, 'mock-cable');
+});
+
+test('setting, clearing and rejecting mock routes mirrors the backend', () => {
+  const chrome = appByName(mockSnapshot('clear'), 'Google Chrome').pid;
+  const set = setMockRoute({}, chrome, 'mock-headphones');
+  assert.deepEqual(set, { [chrome]: 'mock-headphones' });
+  assert.deepEqual(setMockRoute(set, chrome, null), {});
+  assert.deepEqual(setMockRoute({}, chrome, null), {});
+  const code = expected => error => error.code === expected;
+  assert.throws(() => setMockRoute({}, 0, 'mock-speakers'), code('audio.route_not_routable'));
+  assert.throws(() => setMockRoute({}, chrome, 'nowhere'), code('audio.route_unknown_device'));
+  assert.throws(() => setMockRoute({}, chrome, 'mock-speakers', 'unsupported'), code('audio.route_unsupported'));
+  assert.throws(() => setMockRoute({}, chrome, null, 'pending'), code('audio.route_unsupported'));
+});
+
+test('mock routing unsupported or pending offers no routes and ignores stored overrides', () => {
+  const chrome = appByName(mockSnapshot('clear'), 'Google Chrome').pid;
+  const overrides = { [chrome]: 'mock-cable' };
+  const unsupported = mockSnapshot('clear', false, 0, true, true, { status: 'unsupported', overrides });
+  assert.equal(unsupported.routing.status, 'unsupported');
+  assert.ok(unsupported.routing.reason);
+  assert.deepEqual(unsupported.routing.targets, []);
+  assert.equal(appByName(unsupported, 'Google Chrome').route.not_routable, 'unsupported');
+  assert.equal(appByName(unsupported, 'Google Chrome').route.override_id, null);
+  assert.equal(unsupported.findings.some(f => f.code === 'stream_safe.app_routed_virtual'), false);
+  const pending = mockSnapshot('clear', false, 0, true, true, { status: 'pending' });
+  assert.equal(pending.routing.reason, null);
+  assert.equal(appByName(pending, 'Google Chrome').route.not_routable, 'pending');
+});
+
+test('the mock second cable only changes the Stream mix block', () => {
+  const snapshot = mockSnapshot('clear', false, 0, true, true, { secondCable: true });
+  assert.ok(snapshot.routing.stream_mix.second_cable);
+  assert.equal(snapshot.routing.stream_mix.available, false);
 });

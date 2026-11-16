@@ -114,6 +114,14 @@ pub enum ServiceError {
     InvalidSoundSettings(&'static str),
     #[error("the order must list every sound of the library exactly once")]
     InvalidSoundOrder,
+    #[error("per-app output routing is unavailable: {0}")]
+    RouteUnsupported(String),
+    #[error("this application's output cannot be changed")]
+    RouteNotRoutable,
+    #[error("output device `{0}` is not an active output")]
+    RouteUnknownDevice(String),
+    #[error("the application has no audio stream in Windows: {0}")]
+    RouteProcessUnavailable(String),
 }
 
 impl ServiceError {
@@ -154,6 +162,10 @@ impl ServiceError {
             Self::SoundBusy => CODE_SOUND_BUSY,
             Self::InvalidSoundSettings(_) => "audio.invalid_sound_settings",
             Self::InvalidSoundOrder => "audio.invalid_sound_order",
+            Self::RouteUnsupported(_) => "audio.route_unsupported",
+            Self::RouteNotRoutable => "audio.route_not_routable",
+            Self::RouteUnknownDevice(_) => "audio.route_unknown_device",
+            Self::RouteProcessUnavailable(_) => "audio.route_process_unavailable",
         }
     }
 }

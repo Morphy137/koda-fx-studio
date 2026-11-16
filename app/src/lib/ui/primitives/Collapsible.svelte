@@ -107,9 +107,19 @@
     color: var(--ink-faint);
   }
 
+  /* A flex row, not an inline span: inline content would sit on the body font's baseline strut
+     and ride above the centre (by about 3 px next to an icon). */
   .trigger-content {
+    display: flex;
     flex: 1;
+    align-items: center;
     min-width: 0;
+  }
+
+  /* Upper-case display titles reserve descender room they never use; trimming the line box to
+     the cap height centres the letters themselves, not the font's line box. */
+  .trigger-content :global(:is(.display, .display-sm, .display-lg)) {
+    text-box: trim-both cap alphabetic;
   }
 
   .chevron {

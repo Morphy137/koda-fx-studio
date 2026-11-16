@@ -169,7 +169,11 @@
       "sound_load_failed": "No se pudo cargar el sonido.",
       "sound_busy": "El reproductor de sonidos está ocupado. Inténtalo de nuevo.",
       "invalid_sound_settings": "Ese ajuste del sonido no es válido: {message}",
-      "invalid_sound_order": "Ese orden de sonidos no es válido."
+      "invalid_sound_order": "Ese orden de sonidos no es válido.",
+      "route_unsupported": "Esta versión de Windows no permite que la aplicación cambie la salida de otra aplicación.",
+      "route_not_routable": "No se puede cambiar la salida de esa aplicación.",
+      "route_unknown_device": "Esa salida ya no está disponible. Elige otra.",
+      "route_process_unavailable": "Esa aplicación se cerró o ahora no tiene audio en Windows. Reproduce algo en ella y vuelve a intentarlo."
     },
     "notice": {
       "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
@@ -487,7 +491,7 @@
     "voice": "Voz",
     "effects": "Efectos",
     "soundboard": "Sonidos",
-    "mixer": "Mezclador",
+    "mixer": "Stream Safe",
     "device": "Dispositivo",
     "settings": "Ajustes"
   },
@@ -1256,6 +1260,7 @@
   "stream_safe": {
     "info_title": "Stream Safe",
     "info_body": "Stream Safe lee el enrutamiento de audio de Windows y muestra todo lo que podría colar audio no deseado en tu transmisión. Nunca cambia la configuración de Windows. El modo transmisión silencia la monitorización propia de la app mientras está activo.",
+    "page_lead": "Comprueba que tus llamadas y pantallas compartidas lleven solo tu voz y lo que tú elijas. Revisa tu configuración de audio y muestra qué apps están sonando y por dónde.",
     "pill": "Stream Safe: {status}",
     "mode_label": "Modo transmisión",
     "mode_on": "Modo transmisión: activo",
@@ -1267,9 +1272,9 @@
     "status_clear": "Correcto",
     "unknown_title": "Estado desconocido",
     "unknown_body": "El servicio de audio no ha enviado una observación actual. No supongas que la transmisión es segura.",
-    "findings_title": "Hallazgos de Stream Safe",
+    "findings_title": "Revisión de la configuración",
+    "findings_lead": "Cosas que podrían hacer que los demás en la llamada oigan sonidos que no deberían, con un botón para arreglar cada una.",
     "all_clear_title": "Todo en orden",
-    "all_clear_body": "Nada de la última comprobación puede colarse en tu transmisión.",
     "notes_title": "Notas",
     "open_windows": "Abrir ajustes de sonido de Windows",
     "open_device": "Abrir ajustes del dispositivo",
@@ -1302,8 +1307,12 @@
         "body": "Windows devolvió un error: {detail}"
       },
       "communications_app_virtual": {
-        "title": "Una aplicación de comunicación suena por un cable virtual",
+        "title": "Una app de llamadas suena por un cable virtual",
         "body": "Discord o una aplicación marcada envía su audio a tu micrófono. Cambia su salida a tus audífonos."
+      },
+      "app_routed_virtual": {
+        "title": "Una aplicación suena por un cable virtual",
+        "body": "El sonido de {detail} entra en tu micrófono. Abre el menú ⋯ de su tarjeta y usa Reproducir en para devolverlo a tus audífonos."
       },
       "sessions_incomplete": {
         "title": "No se pudieron leer algunas sesiones de audio",
@@ -1326,24 +1335,60 @@
         "body": "Windows guarda esta opción en un ajuste no documentado, así que la app no la lee. Si la usas, revísala en las propiedades del micrófono."
       }
     },
-    "sessions_title": "Sesiones de audio",
-    "sessions_info": "Cada aplicación que reproduce audio y la salida que usa. Marca una aplicación con la estrella para indicar que es de comunicación: Stream Safe te avisará si suena por un cable virtual. Discord siempre se considera una.",
+    "sessions_title": "Apps con audio",
+    "sessions_lead": "El dispositivo bajo cada nombre es donde suena esa app. La estrella marca una app de llamadas (Discord siempre lo es): Stream Safe avisa si suena por tu micrófono virtual.",
+    "sessions_info": "Cada aplicación que reproduce audio y la salida que usa. Marca una aplicación con la estrella para indicar que es de llamadas: Stream Safe te avisará si suena por un cable virtual. Discord siempre se considera una. Opcional y avanzado: el menú ⋯ de una tarjeta (Reproducir en) envía esa app a otra salida, igual que Configuración de Windows → Sistema → Sonido → Mezclador de volumen. Las apps que no cambies siguen la salida predeterminada de Windows.",
     "no_sessions_title": "No hay sesiones de audio",
     "no_sessions_body": "Las aplicaciones aparecen aquí mientras reproducen audio.",
     "system_sounds": "Sonidos del sistema",
     "unknown_app": "Aplicación desconocida",
     "unknown_device": "Dispositivo desconocido",
     "devices_hint": "Salidas: {devices}",
+    "own_app_meta": "Tu voz procesada → {device}",
+    "own_app_hint": "Fifine Studio en sí. Tu voz procesada va a {device}.",
     "session_menu": "Opciones de {name}",
     "level": "Nivel",
-    "communications_mark": "Aplicación de comunicación",
-    "communications_add": "Marcar {name} como aplicación de comunicación",
-    "communications_remove": "Desmarcar {name} como aplicación de comunicación",
-    "communications_builtin": "Discord siempre se considera una aplicación de comunicación",
+    "communications_add": "Marcar {name} como app de llamadas",
+    "communications_remove": "Desmarcar {name} como app de llamadas",
+    "communications_builtin": "Discord siempre se considera una app de llamadas",
     "mock_label": "Escenario simulado",
     "scenario_clear": "Todo en orden",
     "scenario_warnings": "Avisos",
     "scenario_problems": "Problemas",
-    "scenario_all": "Todo"
+    "scenario_all": "Todo",
+    "mock_routing_label": "Enrutado simulado",
+    "mock_routing_supported": "Compatible",
+    "mock_routing_unsupported": "No compatible",
+    "mock_routing_pending": "Pendiente",
+    "mock_cable_label": "Segundo cable",
+    "mock_cable_absent": "No instalado",
+    "mock_cable_present": "Instalado",
+    "routing": {
+      "windows_default": "Predeterminada de Windows",
+      "windows_default_named": "Predeterminada de Windows ({device})",
+      "play_on": "Reproducir en",
+      "virtual_heading": "Entra en tu micrófono",
+      "virtual_description": "Su sonido entra en tu micrófono",
+      "virtual_badge": "Entra en tu micro",
+      "custom_output": "Salida personalizada",
+      "reset": "Volver a la predeterminada de Windows",
+      "reason_no_audio_context": "Windows no puede redirigir la salida de esta aplicación.",
+      "reset_all": "Restablecer salidas",
+      "reset_all_title": "¿Restablecer la salida de todas las aplicaciones?",
+      "reset_all_message": "Todas las aplicaciones de este PC vuelven a la salida predeterminada de Windows, incluidos los cambios que hiciste en la configuración de Windows. Nada más cambia.",
+      "reset_all_confirm": "Restablecer todo",
+      "unsupported_title": "Aquí no se puede cambiar la salida de una app",
+      "unsupported_body": "Esta versión de Windows no permite que Fifine Studio cambie la salida de una aplicación. Aun así puedes hacerlo en Windows: abre Configuración → Sistema → Sonido → Mezclador de volumen y elige la salida junto a cada aplicación.",
+      "unsupported_reason": "Detalles: {reason}",
+      "open_volume_mixer": "Abrir mezclador de volumen",
+      "open_manual": "Abre manualmente Configuración de Windows → Sistema → Sonido → Mezclador de volumen. No se ha cambiado ningún ajuste de Windows."
+    },
+    "stream_mix": {
+      "body": "La mezcla de stream aún no está disponible. Enviaría a OBS solo las apps que elijas, a través de un segundo cable virtual (VB-Cable A+B). Mientras tanto, OBS ya puede capturar una sola app con Captura de audio de aplicación.",
+      "cable_missing": "No hay un segundo cable virtual instalado.",
+      "cable_found": "Segundo cable detectado: {name}."
+    },
+    "communications_mark_short": "Marcar como app de llamadas",
+    "communications_unmark_short": "Desmarcar como app de llamadas"
   }
 }

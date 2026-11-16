@@ -175,6 +175,17 @@
     }, SUBMENU_HOVER_DELAY_MS);
   }
 
+  /** Leaving the panel with the mouse clears the hover highlight (the highlighted item is the
+   * focused one), as native menus do. While a submenu is open the pointer is on its way there,
+   * and the parent item stays marked by `.open`. */
+  function onPointerLeave(event: PointerEvent) {
+    if (event.pointerType !== "mouse" || openSubmenu) return;
+    clearTimeout(hoverTimer);
+    if (panel && document.activeElement !== panel && panel.contains(document.activeElement)) {
+      panel.focus({ preventScroll: true });
+    }
+  }
+
   $effect(() => {
     if (!panel) return;
     if (focusFirst) focusEntry(enabledPosition(-1, 1));
@@ -202,6 +213,7 @@
   use:layer={{ kind: "popover", anchor: anchorElement, onDismiss: dismiss }}
   transition:popIn
   {onkeydown}
+  onpointerleave={onPointerLeave}
 >
   {#each items as item, index (item.id ?? index)}
     {#if item.kind === "separator"}

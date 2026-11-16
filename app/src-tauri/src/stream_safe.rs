@@ -1,7 +1,8 @@
-//! Tauri bridge for Stream Safe snapshots.
+//! Tauri bridge for Stream Safe snapshots and per-app output routing.
 use crate::audio;
 use fs_core_service::{
-    AudioService,
+    AudioService, ServiceError,
+    app_routing::{RouteTarget, RoutingView, SessionRoute},
     routing_service::{RoutingService, StreamSafeSnapshot},
 };
 use std::sync::{
@@ -10,6 +11,11 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
+
+/// Every snapshot while the mixer is visible, and on any routing change.
+const SNAPSHOT_EVENT: &str = "stream-safe://snapshot";
+/// A route, the routing support state or the list of outputs changed. Payload: `RoutingView`.
+const ROUTING_EVENT: &str = "stream-safe://routing-changed";
 
 pub struct StreamSafeRuntime {
     routing: RoutingService,
@@ -62,6 +68,84 @@ pub fn stream_safe_toggle_mode(
     audio.toggle_stream_mode();
     runtime.routing.snapshot(&mut audio)
 }
+/// Whether per-app routing works here and why not, the outputs and the Stream mix option.
+#[tauri::command]
+pub fn stream_safe_routing_status(
+    runtime: State<'_, StreamSafeRuntime>,
+    service: State<'_, Mutex<AudioService>>,
+) -> RoutingView {
+    runtime.routing.snapshot(&mut audio::lock(&service)).routing
+}
+
+/// Outputs an application can be sent to.
+#[tauri::command]
+pub fn stream_safe_routing_targets(
+    runtime: State<'_, StreamSafeRuntime>,
+    service: State<'_, Mutex<AudioService>>,
+) -> Vec<RouteTarget> {
+    stream_safe_routing_status(runtime, service).targets
+}
+
+/// The persisted output of a process, read back from Windows on the last refresh.
+#[tauri::command]
+pub fn stream_safe_routing_get(
+    runtime: State<'_, StreamSafeRuntime>,
+    service: State<'_, Mutex<AudioService>>,
+    pid: u32,
+) -> Option<SessionRoute> {
+    runtime
+        .routing
+        .snapshot(&mut audio::lock(&service))
+        .sessions
+        .into_iter()
+        .find(|s| s.pid == pid)
+        .map(|s| s.route)
+}
+
+/// Sends an application to an output; `endpoint_id: null` returns it to the Windows default.
+#[tauri::command]
+pub fn stream_safe_routing_set(
+    app: AppHandle,
+    runtime: State<'_, StreamSafeRuntime>,
+    service: State<'_, Mutex<AudioService>>,
+    pid: u32,
+    endpoint_id: Option<String>,
+) -> Result<StreamSafeSnapshot, ServiceError> {
+    let result = runtime.routing.set_app_route(pid, endpoint_id);
+    publish_routing(&app, &runtime, &service);
+    result.map(|()| runtime.routing.snapshot(&mut audio::lock(&service)))
+}
+
+#[tauri::command]
+pub fn stream_safe_routing_clear(
+    app: AppHandle,
+    runtime: State<'_, StreamSafeRuntime>,
+    service: State<'_, Mutex<AudioService>>,
+    pid: u32,
+) -> Result<StreamSafeSnapshot, ServiceError> {
+    stream_safe_routing_set(app, runtime, service, pid, None)
+}
+
+/// Resets every application to the Windows default output (the Windows "Reset" button).
+#[tauri::command]
+pub fn stream_safe_routing_clear_all(
+    app: AppHandle,
+    runtime: State<'_, StreamSafeRuntime>,
+    service: State<'_, Mutex<AudioService>>,
+) -> Result<StreamSafeSnapshot, ServiceError> {
+    let result = runtime.routing.clear_all_routes();
+    publish_routing(&app, &runtime, &service);
+    result.map(|()| runtime.routing.snapshot(&mut audio::lock(&service)))
+}
+
+/// Emits the fresh snapshot and routing state, so every view (and the title bar
+/// indicator) reflects a route change even when the mixer is hidden.
+fn publish_routing(app: &AppHandle, runtime: &StreamSafeRuntime, service: &Mutex<AudioService>) {
+    let snapshot = runtime.routing.snapshot(&mut audio::lock(service));
+    let _ = app.emit(ROUTING_EVENT, snapshot.routing.clone());
+    let _ = app.emit(SNAPSHOT_EVENT, snapshot);
+}
+
 pub fn shutdown(app: &AppHandle) {
     let runtime = app.state::<StreamSafeRuntime>();
     runtime.stopped.store(true, Ordering::Release);
@@ -71,6 +155,7 @@ pub fn spawn_publisher(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last_slow = Instant::now() - Duration::from_secs(2);
         let mut last_session = last_slow;
+        let mut last_routing = None;
         loop {
             let runtime = app.state::<StreamSafeRuntime>();
             if runtime.stopped.load(Ordering::Acquire) {
@@ -90,13 +175,22 @@ pub fn spawn_publisher(app: AppHandle) {
                 runtime
                     .routing
                     .refresh_devices(&audio::lock(&app.state::<Mutex<AudioService>>()));
+                runtime.routing.refresh_routes();
+                let signature = runtime.routing.routing_signature();
+                if last_routing.as_ref() != Some(&signature) {
+                    // Also covers routes changed outside the app (the Windows settings page).
+                    if last_routing.is_some() {
+                        publish_routing(&app, &runtime, &app.state::<Mutex<AudioService>>());
+                    }
+                    last_routing = Some(signature);
+                }
                 last_slow = Instant::now();
             }
             if visible {
                 let snapshot = runtime
                     .routing
                     .snapshot(&mut audio::lock(&app.state::<Mutex<AudioService>>()));
-                let _ = app.emit("stream-safe://snapshot", snapshot);
+                let _ = app.emit(SNAPSHOT_EVENT, snapshot);
             }
             std::thread::sleep(Duration::from_millis(40));
         }

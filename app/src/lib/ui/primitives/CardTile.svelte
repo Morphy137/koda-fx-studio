@@ -83,12 +83,15 @@
     ...rest
   }: Props = $props();
 
+  // The whole tile (card and its on-card buttons) bounces as one.
+  let tile = $state<HTMLDivElement>();
+
   const tip = $derived(hint ? `${name}. ${hint}` : name);
   const hasStar = $derived(Boolean(onToggleFavorite));
 
   function playBounce() {
     const duration = tokenMs("--dur-4");
-    if (duration > 0) ref?.animate(BOUNCE_FRAMES, { duration, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
+    if (duration > 0) tile?.animate(BOUNCE_FRAMES, { duration, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
   }
 
   /** Asks the surrounding context menu to open next to the button. */
@@ -106,6 +109,7 @@
 </script>
 
 <div
+  bind:this={tile}
   class={[
     "card-tile",
     active && "active",
@@ -113,6 +117,7 @@
     quiet && "quiet",
     status,
     hasStar && "has-star",
+    progress !== null && "has-progress",
     className,
   ]}
   style="{hueStyle(hue)}{style ?? ''}"
@@ -204,8 +209,37 @@
 
 <style>
   .card-tile {
+    /* Mirrors the card's slab state (see `.slab` in base.css) so the on-card buttons, which sit
+       outside the card button, rise and sink with it instead of staying put. */
+    --tile-lift: var(--lift-2);
+    --tile-push: 0;
+    /* Room the playback bar takes at the bottom; content is centred in what is left above it. */
+    --bar-room: 0px;
     position: relative;
     height: var(--card-h);
+  }
+
+  .card-tile.active,
+  .card-tile.playing {
+    --tile-lift: var(--lift-3);
+  }
+
+  .card-tile.has-progress {
+    --bar-room: calc(var(--s-1) * 2);
+  }
+
+  .card-tile:has(> .card:hover:not(:disabled, [data-pressed="true"])),
+  .card-tile:has(> .action:hover) {
+    --tile-push: -0.25;
+  }
+
+  .card-tile:has(> .card[data-pressed="true"]:not(:disabled)) {
+    --tile-push: 1;
+  }
+
+  /* Hovering an on-card button lifts the card too: one tile, one motion. */
+  .card-tile:has(> .action:hover) > .card:not(:disabled) {
+    --push: -0.25;
   }
 
   .card {
@@ -216,7 +250,7 @@
     gap: var(--s-3);
     width: 100%;
     height: 100%;
-    padding: 0 calc(var(--ctl-md) + var(--s-1)) 0 var(--s-3);
+    padding: 0 calc(var(--ctl-md) + var(--s-1)) var(--bar-room) var(--s-3);
     border-radius: var(--r-lg);
     background: var(--c);
     color: var(--on-c);
@@ -324,7 +358,7 @@
   /* The on-card buttons: a 40 px hit target around a chip in the card's on-colour. */
   .action {
     position: absolute;
-    top: 50%;
+    top: calc(50% - var(--bar-room) / 2);
     right: var(--s-1);
     display: grid;
     place-items: center;
@@ -332,14 +366,14 @@
     height: var(--ctl-md);
     border-radius: var(--r-pill);
     color: var(--on-c);
-    transform: translateY(-50%);
+    transform: translateY(calc(-50% + var(--tile-push) * var(--tile-lift)));
     transition:
       opacity var(--dur-2) var(--ease-out),
       transform var(--dur-3) var(--ease-spring);
   }
 
   .action:active {
-    transform: translateY(-50%) scale(0.9);
+    transform: translateY(calc(-50% + var(--tile-push) * var(--tile-lift))) scale(0.9);
   }
 
   .face {
@@ -383,9 +417,10 @@
     right: calc(var(--ctl-md) + var(--s-1));
   }
 
+  /* Keyboard focus only: after the menu closes, focus returns to this button, and a mouse user
+     who has moved away must not see it stay visible. */
   .card-tile:hover .more,
-  .card-tile:focus-within .more,
-  .more[aria-expanded="true"] {
+  .card-tile:has(:focus-visible) .more {
     opacity: 1;
   }
 
