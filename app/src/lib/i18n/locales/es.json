@@ -1062,7 +1062,8 @@
         "next_character": "Siguiente personaje de voz",
         "prev_character": "Personaje de voz anterior",
         "toggle_fx": "Alternar efectos de voz",
-        "hold_fx": "Mantener para activar efectos de voz"
+        "hold_fx": "Mantener para activar efectos de voz",
+        "toggle_stream_mode": "Alternar modo de transmisión"
       }
     }
   },
@@ -1251,5 +1252,98 @@
       "char-synth": "Sintetizador",
       "char-tuned": "Voz afinada"
     }
+  },
+  "stream_safe": {
+    "info_title": "Stream Safe",
+    "info_body": "Stream Safe lee el enrutamiento de audio de Windows y muestra todo lo que podría colar audio no deseado en tu transmisión. Nunca cambia la configuración de Windows. El modo transmisión silencia la monitorización propia de la app mientras está activo.",
+    "pill": "Stream Safe: {status}",
+    "mode_label": "Modo transmisión",
+    "mode_on": "Modo transmisión: activo",
+    "state_on": "Activo",
+    "state_off": "Inactivo",
+    "status_unknown": "Desconocido",
+    "status_warning": "Revisar",
+    "status_problem": "Problema",
+    "status_clear": "Correcto",
+    "unknown_title": "Estado desconocido",
+    "unknown_body": "El servicio de audio no ha enviado una observación actual. No supongas que la transmisión es segura.",
+    "findings_title": "Hallazgos de Stream Safe",
+    "all_clear_title": "Todo en orden",
+    "all_clear_body": "Nada de la última comprobación puede colarse en tu transmisión.",
+    "notes_title": "Notas",
+    "open_windows": "Abrir ajustes de sonido de Windows",
+    "open_device": "Abrir ajustes del dispositivo",
+    "windows_manual": "Abre manualmente Configuración de Windows → Sistema → Sonido. No se ha cambiado ninguna configuración de Windows.",
+    "fix_disable_voice_monitor": "Desactivar monitorización de voz",
+    "fix_disable_soundboard_monitor": "Desactivar monitorización de sonidos",
+    "finding": {
+      "cable_shared": {
+        "title": "El cable virtual está en modo compartido",
+        "body": "La pantalla compartida completa de Discord puede capturarlo y repetir tu voz. Reinicia el motor para reintentar el modo exclusivo."
+      },
+      "cable_unknown": {
+        "title": "El cable virtual no está activo",
+        "body": "El motor no está enviando audio al cable, así que no se puede comprobar su modo."
+      },
+      "default_output_virtual": {
+        "title": "La salida predeterminada es un cable virtual",
+        "body": "Las aplicaciones que suenan por la salida predeterminada se mezclan con tu micrófono. Elige tus audífonos."
+      },
+      "default_output_unknown": {
+        "title": "No se pudo leer la salida predeterminada",
+        "body": "Windows devolvió un error: {detail}"
+      },
+      "communications_virtual": {
+        "title": "El dispositivo de comunicaciones predeterminado es un cable virtual",
+        "body": "Las llamadas y notificaciones que lo usan se mezclan con tu micrófono. Elige tus audífonos."
+      },
+      "communications_unknown": {
+        "title": "No se pudo leer el dispositivo de comunicaciones predeterminado",
+        "body": "Windows devolvió un error: {detail}"
+      },
+      "communications_app_virtual": {
+        "title": "Una aplicación de comunicación suena por un cable virtual",
+        "body": "Discord o una aplicación marcada envía su audio a tu micrófono. Cambia su salida a tus audífonos."
+      },
+      "sessions_incomplete": {
+        "title": "No se pudieron leer algunas sesiones de audio",
+        "body": "Omitido: {detail}"
+      },
+      "voice_monitor": {
+        "title": "La monitorización de voz está activa",
+        "body": "Oyes tu voz procesada en los audífonos. El modo transmisión la desactiva mientras transmites."
+      },
+      "soundboard_monitor": {
+        "title": "La monitorización de sonidos está activa",
+        "body": "Oyes los sonidos en los audífonos. El modo transmisión la desactiva mientras transmites."
+      },
+      "listen_enabled": {
+        "title": "Escuchar este dispositivo está activado",
+        "body": "Windows reproduce el micrófono por otra salida."
+      },
+      "listen_unknown": {
+        "title": "Escuchar este dispositivo no se comprueba",
+        "body": "Windows guarda esta opción en un ajuste no documentado, así que la app no la lee. Si la usas, revísala en las propiedades del micrófono."
+      }
+    },
+    "sessions_title": "Sesiones de audio",
+    "sessions_info": "Cada aplicación que reproduce audio y la salida que usa. Marca una aplicación con la estrella para indicar que es de comunicación: Stream Safe te avisará si suena por un cable virtual. Discord siempre se considera una.",
+    "no_sessions_title": "No hay sesiones de audio",
+    "no_sessions_body": "Las aplicaciones aparecen aquí mientras reproducen audio.",
+    "system_sounds": "Sonidos del sistema",
+    "unknown_app": "Aplicación desconocida",
+    "unknown_device": "Dispositivo desconocido",
+    "devices_hint": "Salidas: {devices}",
+    "session_menu": "Opciones de {name}",
+    "level": "Nivel",
+    "communications_mark": "Aplicación de comunicación",
+    "communications_add": "Marcar {name} como aplicación de comunicación",
+    "communications_remove": "Desmarcar {name} como aplicación de comunicación",
+    "communications_builtin": "Discord siempre se considera una aplicación de comunicación",
+    "mock_label": "Escenario simulado",
+    "scenario_clear": "Todo en orden",
+    "scenario_warnings": "Avisos",
+    "scenario_problems": "Problemas",
+    "scenario_all": "Todo"
   }
 }

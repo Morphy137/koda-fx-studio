@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ComingSoon from "$lib/screens/soon/ComingSoon.svelte";
+  import MixerScreen from "$lib/screens/mixer/MixerScreen.svelte";
 </script>
 
-<ComingSoon id="mixer" />
+<MixerScreen />

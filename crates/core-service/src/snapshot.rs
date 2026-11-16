@@ -25,6 +25,8 @@ pub struct AudioSnapshot {
     pub meters: Option<ChainMeters>,
     /// The software mute (never persisted: the application always starts unmuted).
     pub muted: bool,
+    /// Whether the session-only Stream Mode monitoring overlay is active.
+    pub stream_mode_active: bool,
     /// The order of the seven reorderable modules, first to last.
     pub chain_order: Vec<String>,
     /// Whether the UI has the visualiser switched on (see `AudioService::set_visualizer_enabled`).

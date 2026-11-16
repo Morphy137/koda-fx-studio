@@ -137,6 +137,8 @@ export interface ChainMeters {
 }
 
 export interface AudioSnapshot {
+  /** Session-only stream mode when reported by the backend. */
+  stream_mode_active?: boolean;
   running: boolean;
   engine: EngineStatus | null;
   settings: AudioSettings;
@@ -274,13 +276,14 @@ export const DEFAULT_BEHAVIOR: BehaviorSettings = {
 
 /* -------------------------------- Voice FX & shortcuts -------------------------------- */
 
-export type ShortcutAction = "next_character" | "prev_character" | "toggle_fx" | "hold_fx";
+export type ShortcutAction = "next_character" | "prev_character" | "toggle_fx" | "hold_fx" | "toggle_stream_mode";
 
 export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   "next_character",
   "prev_character",
   "toggle_fx",
   "hold_fx",
+  "toggle_stream_mode",
 ];
 
 export interface ShortcutBindings {
@@ -288,6 +291,7 @@ export interface ShortcutBindings {
   prev_character: string | null;
   toggle_fx: string | null;
   hold_fx: string | null;
+  toggle_stream_mode: string | null;
 }
 
 export interface ShortcutsState {
@@ -301,6 +305,7 @@ export const DEFAULT_SHORTCUT_BINDINGS: ShortcutBindings = {
   prev_character: "Ctrl+Shift+F9",
   toggle_fx: "Ctrl+Shift+F11",
   hold_fx: "Ctrl+Shift+F12",
+  toggle_stream_mode: null,
 };
 
 export const DEFAULT_SHORTCUTS_STATE: ShortcutsState = {

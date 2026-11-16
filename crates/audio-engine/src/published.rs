@@ -61,6 +61,17 @@ impl Published {
 
 /// Builds the status from atomics and the published state (pure, hardware independent).
 pub(crate) fn status_snapshot(shared: &SharedState, published: &PublishedState) -> EngineStatus {
+    build_status(shared, published, false)
+}
+
+pub(crate) fn take_status_snapshot(
+    shared: &SharedState,
+    published: &PublishedState,
+) -> EngineStatus {
+    build_status(shared, published, true)
+}
+
+fn build_status(shared: &SharedState, published: &PublishedState, consume: bool) -> EngineStatus {
     let infos = &published.infos;
     let cable_path = shared.cable.snapshot();
     let monitor_path = shared.monitor.snapshot();
@@ -90,8 +101,16 @@ pub(crate) fn status_snapshot(shared: &SharedState, published: &PublishedState) 
         monitor_enabled: shared.monitor_enabled(),
         monitor_stream_open,
         monitor_gain_db: shared.monitor_gain_db(),
-        input: shared.input_meter.take(),
-        output: shared.output_meter.take(),
+        input: if consume {
+            shared.input_meter.take()
+        } else {
+            shared.input_meter.peek()
+        },
+        output: if consume {
+            shared.output_meter.take()
+        } else {
+            shared.output_meter.peek()
+        },
         hardware_muted: shared.hardware_muted(),
         cable_path,
         monitor_path,
@@ -162,6 +181,27 @@ mod tests {
             smoothed_fill_frames: fill,
             ratio: 1.0001,
         }
+    }
+
+    #[test]
+    fn observation_does_not_consume_meter_window() {
+        let shared = SharedState::new(false, 0.0);
+        shared.input_meter.record(&[0.5, -0.5]);
+        shared.output_meter.record(&[0.25, -0.25]);
+        let state = running_state(MonitorAvailability::Available);
+        for _ in 0..3 {
+            let observed = status_snapshot(&shared, &state);
+            assert_eq!(observed.input.peak, 0.5);
+            assert_eq!(observed.input.rms, 0.5);
+            assert_eq!(observed.output.peak, 0.25);
+            assert_eq!(observed.output.rms, 0.25);
+        }
+        let drained = take_status_snapshot(&shared, &state);
+        assert_eq!(drained.input.peak, 0.5);
+        assert_eq!(drained.input.rms, 0.5);
+        assert_eq!(drained.output.peak, 0.25);
+        assert_eq!(drained.output.rms, 0.25);
+        assert_eq!(take_status_snapshot(&shared, &state).input.peak, 0.0);
     }
 
     #[test]

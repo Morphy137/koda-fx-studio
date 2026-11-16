@@ -18,7 +18,28 @@ pub(crate) fn validate(value: Value) -> Result<Map<String, Value>, ServiceError>
         });
     };
     let size = serde_json::to_vec(&map).map_or(usize::MAX, |bytes| bytes.len());
-    if size > MAX_UI_PREFS_BYTES {
+    if size > MAX_UI_PREFS_BYTES
+        || map.get("communications_executables").is_some_and(|value| {
+            value.as_array().is_none_or(|items| {
+                items.len() > 128
+                    || items.iter().any(|item| {
+                        item.as_str().is_none_or(|name| {
+                            name.len() > 255
+                                || name.len() <= 4
+                                || !name.to_ascii_lowercase().ends_with(".exe")
+                                || name.chars().any(|c| {
+                                    c.is_control()
+                                        || matches!(
+                                            c,
+                                            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+                                        )
+                                })
+                                || name.trim() != name
+                        })
+                    })
+            })
+        })
+    {
         return Err(ServiceError::InvalidUiPrefs {
             limit: MAX_UI_PREFS_BYTES,
         });
@@ -39,6 +60,18 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn communications_executables_reject_invalid_names_without_changing_other_preferences() {
+        let mut audio = crate::AudioService::new();
+        audio.set_ui_prefs(json!({"theme":"dark"})).unwrap();
+        assert!(
+            audio
+                .set_ui_prefs(json!({"communications_executables":["../bad.exe"]}))
+                .is_err()
+        );
+        assert_eq!(audio.ui_prefs(), json!({"theme":"dark"}));
+    }
 
     #[test]
     fn an_object_is_accepted_unchanged() {

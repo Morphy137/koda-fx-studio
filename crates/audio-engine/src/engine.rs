@@ -134,6 +134,11 @@ impl Engine {
 
     /// Snapshot of the engine. Levels cover the time since the previous call.
     pub fn status(&self) -> EngineStatus {
+        crate::published::take_status_snapshot(&self.shared, &self.published.snapshot())
+    }
+
+    /// Observes status without consuming the accumulated meter window.
+    pub fn observe_status(&self) -> EngineStatus {
         status_snapshot(&self.shared, &self.published.snapshot())
     }
 

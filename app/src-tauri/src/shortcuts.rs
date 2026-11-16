@@ -6,7 +6,7 @@
 //! / `audio://params` when bindings change or hotkeys fire.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use fs_core_service::{AudioService, ParamValues, ServiceError, ShortcutBindings, SoundShortcut};
@@ -25,6 +25,7 @@ enum ShortcutAction {
     PrevCharacter,
     ToggleFx,
     HoldFx,
+    ToggleStreamMode,
 }
 
 impl ShortcutAction {
@@ -34,6 +35,7 @@ impl ShortcutAction {
             Self::PrevCharacter => "prev_character",
             Self::ToggleFx => "toggle_fx",
             Self::HoldFx => "hold_fx",
+            Self::ToggleStreamMode => "toggle_stream_mode",
         }
     }
 }
@@ -61,6 +63,7 @@ const HOLD_RESTORE_ON: u8 = 2;
 pub struct ShortcutsRuntime {
     inner: Mutex<RuntimeInner>,
     hold_fx: AtomicU8,
+    stream_mode_held: AtomicBool,
 }
 
 #[derive(Default)]
@@ -96,7 +99,7 @@ impl HotkeyBackend for TauriHotkeyBackend<'_> {
     }
 }
 
-fn binding_entries(bindings: &ShortcutBindings) -> [(ShortcutAction, Option<&str>); 4] {
+fn binding_entries(bindings: &ShortcutBindings) -> [(ShortcutAction, Option<&str>); 5] {
     [
         (
             ShortcutAction::NextCharacter,
@@ -108,6 +111,10 @@ fn binding_entries(bindings: &ShortcutBindings) -> [(ShortcutAction, Option<&str
         ),
         (ShortcutAction::ToggleFx, bindings.toggle_fx.as_deref()),
         (ShortcutAction::HoldFx, bindings.hold_fx.as_deref()),
+        (
+            ShortcutAction::ToggleStreamMode,
+            bindings.toggle_stream_mode.as_deref(),
+        ),
     ]
 }
 
@@ -128,6 +135,7 @@ fn apply_with_sounds(
 ) -> ShortcutsState {
     let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
     runtime.hold_fx.store(HOLD_IDLE, Ordering::Release);
+    runtime.stream_mode_held.store(false, Ordering::Release);
     if let Err(err) = backend.unregister_all() {
         eprintln!("could not unregister existing global shortcuts: {err}");
     }
@@ -295,8 +303,42 @@ pub fn handle_event(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) 
     let Some(action) = action else {
         return;
     };
+    if action == ShortcutAction::ToggleStreamMode {
+        if dispatch_stream_mode_action(&runtime, &service, event.state) {
+            let snapshot = audio::lock(&service).observe_snapshot();
+            let _ = app.emit("audio://snapshot", snapshot);
+        }
+        return;
+    }
     if let Some(values) = execute_action(&runtime, &service, action, event.state) {
         emit_params(app, &values);
+    }
+}
+
+fn dispatch_stream_mode_action(
+    runtime: &ShortcutsRuntime,
+    service: &Mutex<AudioService>,
+    state: ShortcutState,
+) -> bool {
+    let mut changed = false;
+    dispatch_stream_mode(runtime, state, || {
+        audio::lock(service).toggle_stream_mode();
+        changed = true;
+    });
+    changed
+}
+
+fn dispatch_stream_mode(
+    runtime: &ShortcutsRuntime,
+    state: ShortcutState,
+    mut toggle: impl FnMut(),
+) {
+    match state {
+        ShortcutState::Released => runtime.stream_mode_held.store(false, Ordering::Release),
+        ShortcutState::Pressed if !runtime.stream_mode_held.swap(true, Ordering::AcqRel) => {
+            toggle()
+        }
+        ShortcutState::Pressed => {}
     }
 }
 
@@ -434,6 +476,70 @@ mod tests {
     }
 
     #[test]
+    fn stream_mode_dispatch_toggles_service_and_ignores_repeat() {
+        let runtime = ShortcutsRuntime::default();
+        let service = Mutex::new(AudioService::new());
+        dispatch_stream_mode_action(&runtime, &service, ShortcutState::Pressed);
+        assert!(
+            serde_json::to_value(audio::lock(&service).snapshot()).unwrap()["stream_mode_active"]
+                == true
+        );
+        dispatch_stream_mode_action(&runtime, &service, ShortcutState::Pressed);
+        assert!(
+            serde_json::to_value(audio::lock(&service).snapshot()).unwrap()["stream_mode_active"]
+                == true
+        );
+        dispatch_stream_mode_action(&runtime, &service, ShortcutState::Released);
+        dispatch_stream_mode_action(&runtime, &service, ShortcutState::Pressed);
+        assert!(
+            serde_json::to_value(audio::lock(&service).snapshot()).unwrap()["stream_mode_active"]
+                == false
+        );
+    }
+
+    #[test]
+    fn stream_mode_dispatch_toggles_once_per_press() {
+        let runtime = ShortcutsRuntime::default();
+        let mut calls = 0;
+        let mut toggle = || {
+            calls += 1;
+        };
+        dispatch_stream_mode(&runtime, ShortcutState::Pressed, &mut toggle);
+        dispatch_stream_mode(&runtime, ShortcutState::Pressed, &mut toggle);
+        dispatch_stream_mode(&runtime, ShortcutState::Released, &mut toggle);
+        dispatch_stream_mode(&runtime, ShortcutState::Pressed, &mut toggle);
+        assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn configured_stream_mode_shortcut_registers_and_reports_os_conflicts() {
+        let bindings = ShortcutBindings {
+            toggle_stream_mode: Some("Ctrl+Alt+S".to_owned()),
+            ..ShortcutBindings::default()
+        };
+        let shortcut: Shortcut = "Ctrl+Alt+S".parse().unwrap();
+        let runtime = ShortcutsRuntime::default();
+        let backend = FakeHotkeyBackend::new(None);
+        let state = apply_with(&runtime, &backend, bindings.clone());
+        assert!(state.warnings.is_empty());
+        assert_eq!(
+            runtime.inner.lock().unwrap().registered.get(&shortcut.id()),
+            Some(&ShortcutAction::ToggleStreamMode)
+        );
+        let failing = FakeHotkeyBackend::new(Some(shortcut));
+        let state = apply_with(&runtime, &failing, bindings);
+        assert!(state.warnings.contains_key("toggle_stream_mode"));
+        assert!(
+            !runtime
+                .inner
+                .lock()
+                .unwrap()
+                .registered
+                .contains_key(&shortcut.id())
+        );
+    }
+
+    #[test]
     fn default_shortcuts_parse_and_register_without_warnings() {
         let runtime = ShortcutsRuntime::default();
         let backend = FakeHotkeyBackend::new(None);
@@ -456,6 +562,7 @@ mod tests {
             prev_character: Some("Ctrl+Shift+F9".to_owned()),
             toggle_fx: None,
             hold_fx: Some("Ctrl+Shift+F12".to_owned()),
+            ..Default::default()
         };
 
         let state = apply_with(&runtime, &backend, bindings);

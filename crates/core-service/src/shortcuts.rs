@@ -24,6 +24,7 @@ pub struct ShortcutBindings {
     pub prev_character: Option<String>,
     pub toggle_fx: Option<String>,
     pub hold_fx: Option<String>,
+    pub toggle_stream_mode: Option<String>,
 }
 
 impl Default for ShortcutBindings {
@@ -33,6 +34,7 @@ impl Default for ShortcutBindings {
             prev_character: Some(DEFAULT_PREV_CHARACTER_SHORTCUT.to_owned()),
             toggle_fx: Some(DEFAULT_TOGGLE_FX_SHORTCUT.to_owned()),
             hold_fx: Some(DEFAULT_HOLD_FX_SHORTCUT.to_owned()),
+            toggle_stream_mode: None,
         }
     }
 }
@@ -45,6 +47,7 @@ impl ShortcutBindings {
             &self.prev_character,
             &self.toggle_fx,
             &self.hold_fx,
+            &self.toggle_stream_mode,
         ]
         .into_iter()
         .filter_map(|binding| binding.as_deref())
@@ -57,6 +60,7 @@ impl ShortcutBindings {
         let prev_character = normalize_binding(self.prev_character)?;
         let toggle_fx = normalize_binding(self.toggle_fx)?;
         let hold_fx = normalize_binding(self.hold_fx)?;
+        let toggle_stream_mode = normalize_binding(self.toggle_stream_mode)?;
 
         let mut seen = HashSet::new();
         for binding in [
@@ -64,6 +68,7 @@ impl ShortcutBindings {
             prev_character.as_deref(),
             toggle_fx.as_deref(),
             hold_fx.as_deref(),
+            toggle_stream_mode.as_deref(),
         ]
         .into_iter()
         .flatten()
@@ -81,6 +86,7 @@ impl ShortcutBindings {
             prev_character,
             toggle_fx,
             hold_fx,
+            toggle_stream_mode,
         })
     }
 
@@ -97,6 +103,11 @@ impl ShortcutBindings {
             prev_character: binding_field(map, "prev_character", defaults.prev_character),
             toggle_fx: binding_field(map, "toggle_fx", defaults.toggle_fx),
             hold_fx: binding_field(map, "hold_fx", defaults.hold_fx),
+            toggle_stream_mode: binding_field(
+                map,
+                "toggle_stream_mode",
+                defaults.toggle_stream_mode,
+            ),
         };
         loaded.deduplicate_lenient();
         loaded
@@ -109,6 +120,7 @@ impl ShortcutBindings {
             &mut self.prev_character,
             &mut self.toggle_fx,
             &mut self.hold_fx,
+            &mut self.toggle_stream_mode,
         ] {
             if let Some(binding) = slot.as_deref()
                 && !seen.insert(canonical_binding_key(binding))
@@ -203,6 +215,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stream_mode_binding_is_persisted_and_rejects_action_conflicts() {
+        let bindings = ShortcutBindings::from_value_lenient(Some(&json!({
+            "toggle_stream_mode": "Ctrl+Alt+S"
+        })));
+        assert_eq!(
+            serde_json::to_value(&bindings).unwrap()["toggle_stream_mode"],
+            "Ctrl+Alt+S"
+        );
+        let collision = ShortcutBindings::from_value_lenient(Some(&json!({
+            "toggle_stream_mode": "Shift+Control+F11"
+        })));
+        assert_eq!(
+            serde_json::to_value(collision).unwrap()["toggle_stream_mode"],
+            serde_json::Value::Null
+        );
+        let mut value = serde_json::to_value(bindings).unwrap();
+        value["toggle_stream_mode"] = json!("Shift+Control+F11");
+        let invalid: ShortcutBindings = serde_json::from_value(value).unwrap();
+        assert!(invalid.validated().is_err());
+    }
+
+    #[test]
     fn defaults_are_valid_and_unique() {
         let defaults = ShortcutBindings::default();
         assert_eq!(defaults.clone().validated().unwrap(), defaults);
@@ -215,6 +249,7 @@ mod tests {
             prev_character: None,
             toggle_fx: Some("Alt+F8".to_owned()),
             hold_fx: Some("F13".to_owned()),
+            toggle_stream_mode: None,
         };
         let validated = custom.validated().unwrap();
         assert_eq!(
