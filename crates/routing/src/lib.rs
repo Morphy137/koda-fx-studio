@@ -6,7 +6,7 @@ extern crate self as windows_core;
 #[doc(hidden)]
 pub use windows::core::{
     AsImpl, ComObject, ComObjectInner, ComObjectInterface, DYNAMIC_CAST_IID, GUID, HRESULT,
-    IInspectable, IInspectable_Vtbl, IUnknown, IUnknownImpl, Interface, InterfaceRef,
+    IInspectable, IInspectable_Vtbl, IUnknown, IUnknownImpl, Interface, InterfaceRef, RuntimeName,
     StaticComObject, imp,
 };
 
@@ -14,12 +14,17 @@ pub use windows::core::{
 mod icon;
 #[cfg(windows)]
 mod inventory;
+pub mod policy;
 #[cfg(windows)]
 mod version_info;
 #[cfg(windows)]
 mod windows_backend;
 #[cfg(windows)]
+mod windows_policy;
+#[cfg(windows)]
 pub use windows_backend::WindowsBackend;
+#[cfg(windows)]
+pub use windows_policy::{WindowsPolicy, current_windows_build};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionState {
