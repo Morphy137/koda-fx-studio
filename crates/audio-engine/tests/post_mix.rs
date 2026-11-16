@@ -382,6 +382,49 @@ fn the_monitor_voice_without_a_source_is_just_the_scaled_voice() {
 }
 
 #[test]
+fn a_boosted_monitor_voice_is_bent_below_full_scale_instead_of_clipped() {
+    // +12 dB (the highest monitor gain) on a voice limited at -1 dBFS.
+    let boost = 10f32.powf(12.0 / 20.0);
+    let settings = PostMixSettings {
+        monitor_voice_gain: boost,
+        ..PostMixSettings::default()
+    };
+    let mut previous = 0.0;
+    for voice_db in [-12.0f32, -9.0, -6.0, -1.0] {
+        let voice = 10f32.powf(voice_db / 20.0);
+        let mut mixer = PostMixer::new(BLOCK);
+        let mut idle = Steady {
+            frame: [0.0; 2],
+            playing: false,
+        };
+        let mixed = run(&mut mixer, &mut idle, &settings, voice, 2);
+        let expected = fs_audio_engine::safety_stage(voice * boost);
+        assert!(voice * boost > SAFETY_KNEE && expected <= 1.0);
+        assert!(
+            expected >= previous,
+            "louder input must not come out quieter"
+        );
+        previous = expected;
+        assert!(mixed.monitor.iter().all(|f| *f == [expected; 2]));
+        // The cable is not touched by the monitor gain.
+        assert!(mixed.cable.iter().all(|f| *f == [voice; 2]));
+    }
+}
+
+#[test]
+fn a_unity_monitor_voice_stays_bit_identical_to_the_cable() {
+    let mut mixer = PostMixer::new(BLOCK);
+    let mut idle = Steady {
+        frame: [0.0; 2],
+        playing: false,
+    };
+    let voice = 0.95;
+    let mixed = run(&mut mixer, &mut idle, &PostMixSettings::default(), voice, 2);
+    assert!(mixed.monitor.iter().all(|f| *f == [voice; 2]));
+    assert_eq!(mixed.monitor, mixed.cable);
+}
+
+#[test]
 fn gain_changes_are_smoothed_not_stepped() {
     let mut mixer = PostMixer::new(BLOCK);
     let mut source = steady(0.5, 0.5);
