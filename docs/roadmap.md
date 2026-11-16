@@ -201,16 +201,16 @@ Toda la Fase 2 se controla desde la UI; uso de CPU de la UI en reposo < 2 %.
 > **Estado (2026-11-15), ronda 3:** vocoder de canales (16 a 32 bandas, portadora interna, sin latencia) y auto-tune por escala (40 ms de latencia) implementados en `crates/voice-fx` y conectados como `fx_vocoder` y `fx_autotune`; el bloque fijo queda auto-tune, tono, vocoder, anillo, bitcrusher, radio, eco, reverb. Dos voces de fábrica nuevas (`synth`, `tuned`), voces propias del usuario (guardar, renombrar, borrar, en archivos `.fscharacter`), y corregidos "mantener para efecto", la grabación de atajos y el bucle del tooltip. Mediciones en `docs/research/phase-4-vocoder-autotune.md`. Con auto-tune y tono activos a la vez la latencia añadida es de 80 ms (la interfaz lo avisa). **Sigue sin escucharse con voz real**; el auto-tune solo se probó con tonos sintéticos.
 
 ### Tareas
-- [ ] **4.1 Pitch shift** en tiempo real, de −12 a +12 semitonos. Empezar midiendo la latencia y la calidad de Signalsmith Stretch (MIT, vía binding C++ con `cc`) con bloques cortos frente a un PSOLA propio, y elegir con esos datos: la configuración por defecto de Signalsmith usa bloques largos, pensados para música.
-- [ ] **4.2 Formantes** independientes del pitch (envolvente espectral por LPC o cepstrum).
-- [ ] **4.3 Robot / Dalek** (modulación en anillo + bitcrusher).
-- [ ] **4.4 Radio / teléfono / walkie** (paso banda + distorsión + estática + "beep" de PTT).
-- [ ] **4.5 Reverb algorítmica** (red de retardos realimentados, sin archivos) con ajustes de fábrica: cueva, catedral, baño, sala. _(Antes: convolución con IRs incluidas; cambiado el 2026-11-14.)_
-- [ ] **4.6 Delay / eco** con feedback y ping-pong.
-- [ ] **4.7 Vocoder** (16–32 bandas con portadora interna) y **auto-tune** (detección YIN + corrección a escala).
-- [ ] **4.8 Presets de personajes:** ardilla, gigante, demonio, alien, fantasma, robot, niño, anciano, radio, megáfono… con iconos.
-- [ ] **4.9 Atajos globales** (`tauri-plugin-global-shortcut`): cambiar preset, "mantener para efecto" y bypass total.
-- [ ] **4.10 Pantalla Efectos:** cuadrícula de voces con vista previa en vivo, favoritos y editor de preset (combinar módulos).
+- [x] **4.1 Pitch shift** en tiempo real, de −12 a +12 semitonos. Empezar midiendo la latencia y la calidad de Signalsmith Stretch (MIT, vía binding C++ con `cc`) con bloques cortos frente a un PSOLA propio, y elegir con esos datos: la configuración por defecto de Signalsmith usa bloques largos, pensados para música.
+- [x] **4.2 Formantes** independientes del pitch (envolvente espectral por LPC o cepstrum).
+- [x] **4.3 Robot / Dalek** (modulación en anillo + bitcrusher).
+- [x] **4.4 Radio / teléfono / walkie** (paso banda + distorsión + estática + "beep" de PTT).
+- [x] **4.5 Reverb algorítmica** (red de retardos realimentados, sin archivos) con ajustes de fábrica: cueva, catedral, baño, sala. _(Antes: convolución con IRs incluidas; cambiado el 2026-11-14.)_
+- [x] **4.6 Delay / eco** con feedback y ping-pong.
+- [x] **4.7 Vocoder** (16–32 bandas con portadora interna) y **auto-tune** (detección YIN + corrección a escala).
+- [x] **4.8 Presets de personajes:** ardilla, gigante, demonio, alien, fantasma, robot, niño, anciano, radio, megáfono… con iconos.
+- [x] **4.9 Atajos globales** (`tauri-plugin-global-shortcut`): cambiar preset, "mantener para efecto" y bypass total.
+- [x] **4.10 Pantalla Efectos:** cuadrícula de voces con vista previa en vivo, favoritos y editor de preset (combinar módulos).
 
 ### Criterio de aceptación
 Cambio de preset sin cortes (crossfade); latencia agregada por el pitch shift dentro del presupuesto fijado tras la medición de 4.1 (referencia inicial: ≤ 40 ms).
@@ -226,12 +226,12 @@ Cambio de preset sin cortes (crossfade); latencia agregada por el pitch shift de
 > - **Limitaciones conocidas:** sin fundido en el punto de bucle; un MP3, OGG o FLAC truncado justo en un límite de paquete se carga como un archivo más corto.
 
 ### Tareas
-- [ ] **5.1 Decodificación** WAV/MP3/OGG/FLAC (`symphonia`), precargados y resampleados a 48 kHz.
-- [ ] **5.2 Reproductor polifónico** mezclado en el micrófono virtual **y** en tu monitoreo; volumen por sonido; modos uno, repetir y detener.
-- [ ] **5.3 Ducking** de la voz mientras suena un sonido (opcional).
-- [ ] **5.4 Atajos por sonido** y pantalla Soundboard (cuadrícula, arrastrar archivos, recortar inicio y fin).
+- [x] **5.1 Decodificación** WAV/MP3/OGG/FLAC (`symphonia`), precargados y resampleados a 48 kHz.
+- [x] **5.2 Reproductor polifónico** mezclado en el micrófono virtual **y** en tu monitoreo; volumen por sonido; modos uno, repetir y detener.
+- [x] **5.3 Ducking** de la voz mientras suena un sonido (opcional).
+- [x] **5.4 Atajos por sonido** y pantalla Soundboard (cuadrícula, arrastrar archivos, recortar inicio y fin).
 - [ ] **5.6 Reverb con archivos del usuario (opcional):** cargar una respuesta de impulso propia (WAV) y aplicarla por convolución particionada (`realfft`). La app no incluye ni distribuye archivos: el usuario elige los suyos. La lectura del archivo usa el decodificador de 5.1, fuera de `voice-fx`, que solo recibe las muestras ya cargadas.
-- [ ] **5.5 Monitoreo, pulido:** mezcla de monitoreo independiente (voz y soundboard con volúmenes separados) y aviso de realimentación. El monitoreo básico ya existe desde la tarea 1.8.
+- [x] **5.5 Monitoreo, pulido** _(hecho salvo el aviso de realimentación, que queda pendiente)_**:** mezcla de monitoreo independiente (voz y soundboard con volúmenes separados) y aviso de realimentación. El monitoreo básico ya existe desde la tarea 1.8.
 
 ### Criterio de aceptación
 Los sonidos se oyen en Discord y en tus audífonos.
