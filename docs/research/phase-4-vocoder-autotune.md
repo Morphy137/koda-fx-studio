@@ -68,6 +68,27 @@ podría acercarse al umbral de fricativa.
 
 **Límites conocidos:** con portadora grave y bandas estrechas (100 Hz) una banda puede no contener ningún armónico y quedar muda. Las bandas bajas tienen rizado por la rectificación (a 100 Hz, release corto). Cambiar `bands` desliza las frecuencias de los filtros y puede sonar como un barrido breve.
 
+## Personaje `ghost`
+
+El fantasma anterior era sobre todo un eco: un delay ping-pong de 220 ms con
+realimentación 0,48 dentro de una reverberación. Ahora es un susurro que
+tiembla dentro de un espacio enorme, con los efectos existentes:
+
+| Antes | Después |
+|---|---|
+| pitch −1,5, formantes +2,5 | pitch 0, formantes +3 (más fino, sin cuerpo) |
+| delay 220 ms, realimentación 0,48, mezcla 0,28 | sin delay |
+| — | vocoder con portadora de ruido puro, mezcla 0,5 (capa de susurro) |
+| — | modulador en anillo a 10 Hz (mínimo del control), mezcla 0,2 (temblor) |
+| reverb 0,92 / 3,0 s / amortiguación 0,45 / pre-delay 55 ms / mezcla 0,55 | reverb 0,95 / 5,0 s / 0,3 (más aire) / pre-delay 90 ms / mezcla 0,45 |
+
+Medido con `ghost_character.rs` (cadena reconstruida en el orden de la
+aplicación): un clic deja un eco discreto que sobresale 29,0 dB de su entorno
+antes y 2,8 dB después (cola difusa); la periodicidad de una vocal sostenida
+baja de 0,99 a 0,44 (voz aireada, susurrada); la variación de la envolvente
+en tramas de 10 ms sube de 3,7 a 7,7 dB por el temblor. Que suene "a fantasma"
+no se puede medir: **sin verificar de oído**.
+
 ## Auto-tune (`fs_voice_fx::pitch::{AutoTune, AutoTuneParams}`)
 
 **Diseño.** Reutiliza `PitchDetector` (YIN) y `Psola` sin modificarlos; `PitchFormantShifter` no cambia.

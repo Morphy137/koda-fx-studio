@@ -132,20 +132,22 @@ const CHARACTERS: [CharacterPreset; 15] = [
         id: "ghost",
         overrides: &[
             ("fx_pitch.enabled", Val::Bool(true)),
-            ("fx_pitch.pitch_semitones", Val::Float(-1.5)),
-            ("fx_pitch.formant_semitones", Val::Float(2.5)),
-            ("fx_delay.enabled", Val::Bool(true)),
-            ("fx_delay.time_ms", Val::Float(220.0)),
-            ("fx_delay.feedback", Val::Float(0.48)),
-            ("fx_delay.damping_hz", Val::Float(2800.0)),
-            ("fx_delay.ping_pong", Val::Bool(true)),
-            ("fx_delay.mix", Val::Float(0.28)),
+            ("fx_pitch.pitch_semitones", Val::Float(0.0)),
+            ("fx_pitch.formant_semitones", Val::Float(3.0)),
+            // A whisper layer: the vocoder with a pure noise carrier.
+            ("fx_vocoder.enabled", Val::Bool(true)),
+            ("fx_vocoder.noise", Val::Float(1.0)),
+            ("fx_vocoder.mix", Val::Float(0.5)),
+            // A slow amplitude waver.
+            ("fx_ringmod.enabled", Val::Bool(true)),
+            ("fx_ringmod.carrier_hz", Val::Float(10.0)),
+            ("fx_ringmod.mix", Val::Float(0.2)),
             ("fx_reverb.enabled", Val::Bool(true)),
-            ("fx_reverb.size", Val::Float(0.92)),
-            ("fx_reverb.decay_time_s", Val::Float(3.0)),
-            ("fx_reverb.damping", Val::Float(0.45)),
-            ("fx_reverb.pre_delay_ms", Val::Float(55.0)),
-            ("fx_reverb.mix", Val::Float(0.55)),
+            ("fx_reverb.size", Val::Float(0.95)),
+            ("fx_reverb.decay_time_s", Val::Float(5.0)),
+            ("fx_reverb.damping", Val::Float(0.3)),
+            ("fx_reverb.pre_delay_ms", Val::Float(90.0)),
+            ("fx_reverb.mix", Val::Float(0.45)),
         ],
     },
     CharacterPreset {
@@ -510,6 +512,15 @@ mod tests {
         assert!(formant("high") < pitch("high") && formant("deep") > pitch("deep"));
         assert!(formant("child") >= 0.8 * pitch("child"));
         assert!(formant("elder") < 0.0 && formant("elder") < pitch("elder"));
+    }
+
+    #[test]
+    fn ghost_is_a_whisper_in_a_space_not_an_echo() {
+        let ghost = resolve("ghost", &registry().defaults()).unwrap();
+        assert_eq!(ghost["fx_delay.enabled"], ParamValue::Bool(false));
+        assert_eq!(ghost["fx_vocoder.enabled"], ParamValue::Bool(true));
+        assert_eq!(ghost["fx_vocoder.noise"], ParamValue::Float(1.0));
+        assert_eq!(ghost["fx_reverb.enabled"], ParamValue::Bool(true));
     }
 
     #[test]
