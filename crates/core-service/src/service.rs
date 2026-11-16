@@ -1824,8 +1824,14 @@ mod tests {
     #[test]
     fn frontend_preferences_cannot_overwrite_marked_communications_apps() {
         let mut service = AudioService::new();
-        service.set_communications_executables(vec!["Teams.exe".into()]).unwrap();
-        service.set_frontend_ui_prefs(serde_json::json!({"theme":"dark", "communications_executables": []})).unwrap();
+        service
+            .set_communications_executables(vec!["Teams.exe".into()])
+            .unwrap();
+        service
+            .set_frontend_ui_prefs(
+                serde_json::json!({"theme":"dark", "communications_executables": []}),
+            )
+            .unwrap();
         assert_eq!(service.communications_executables(), vec!["Teams.exe"]);
         assert_eq!(service.ui_prefs()["theme"], "dark");
     }
@@ -1834,8 +1840,12 @@ mod tests {
     fn marked_communications_apps_persist_without_losing_other_preferences() {
         let dir = TempDir::new();
         let mut service = open(&dir);
-        service.set_ui_prefs(serde_json::json!({"theme":"dark"})).unwrap();
-        service.set_communications_executables(vec!["Teams.exe".into()]).unwrap();
+        service
+            .set_ui_prefs(serde_json::json!({"theme":"dark"}))
+            .unwrap();
+        service
+            .set_communications_executables(vec!["Teams.exe".into()])
+            .unwrap();
         save_now(&mut service);
         let restored = open(&dir);
         assert_eq!(restored.communications_executables(), vec!["Teams.exe"]);
