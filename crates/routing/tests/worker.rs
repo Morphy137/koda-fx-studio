@@ -1,4 +1,4 @@
-use fs_routing::{Backend, DefaultRenderRoles, Session, Worker};
+use fs_routing::{Backend, Observations, Session, Worker};
 
 #[test]
 fn observations_preserve_distinct_role_results_on_worker() {
@@ -7,10 +7,11 @@ fn observations_preserve_distinct_role_results_on_worker() {
         fn snapshot(&mut self) -> Result<Vec<Session>, String> {
             Err("snapshot failed".into())
         }
-        fn observations(&mut self) -> DefaultRenderRoles {
-            DefaultRenderRoles {
+        fn observations(&mut self) -> Observations {
+            Observations {
                 console: Ok("console-id".into()),
                 communications: Err("HRESULT 0x80070490".into()),
+                enumeration_failures: vec!["endpoint X: E_FAIL".into()],
             }
         }
     }
@@ -18,6 +19,7 @@ fn observations_preserve_distinct_role_results_on_worker() {
     let roles = worker.observations().unwrap();
     assert_eq!(roles.console.as_deref(), Ok("console-id"));
     assert_eq!(roles.communications.unwrap_err(), "HRESULT 0x80070490");
+    assert_eq!(roles.enumeration_failures, ["endpoint X: E_FAIL"]);
     assert_eq!(
         worker.refresh_identity().unwrap_err(),
         "identity-only snapshots unsupported by backend"

@@ -6,10 +6,13 @@ pub enum CableMode {
     Shared,
     Unknown,
 }
+/// `Problem`: the stream can carry audio it should not. `Warning`: a check could not
+/// be completed or a setting is degraded. `Info`: worth knowing, never a leak.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
     Info,
     Warning,
+    Problem,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -20,6 +23,9 @@ pub enum Action {
     DisableListen,
     InspectListen,
     InspectCable,
+    InspectOutput,
+    /// Nothing the user can change; the finding only reports what failed.
+    None,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Finding {
@@ -27,11 +33,19 @@ pub struct Finding {
     pub severity: Severity,
     pub action: Action,
 }
+/// One observation. `None` means the check itself failed (the caller reports why);
+/// it is never a stand-in for "not virtual".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Inputs {
     pub cable_mode: CableMode,
-    pub communications_virtual: bool,
-    pub default_output_virtual: bool,
+    /// Windows default output (console role) is a virtual cable.
+    pub default_output_virtual: Option<bool>,
+    /// Windows default communications output is a virtual cable.
+    pub communications_output_virtual: Option<bool>,
+    /// A communication app (Discord or user-marked) plays to a virtual cable.
+    pub communications_app_virtual: bool,
+    /// Every active render endpoint and session was read.
+    pub sessions_complete: bool,
     pub voice_monitor: bool,
     pub soundboard_monitor: bool,
     pub listen: Option<bool>,
@@ -52,7 +66,7 @@ pub fn evaluate(inputs: Inputs) -> Vec<Finding> {
     add(
         inputs.cable_mode == CableMode::Shared,
         "stream_safe.cable_shared",
-        Severity::Warning,
+        Severity::Problem,
         Action::RetryExclusive,
     );
     add(
@@ -62,16 +76,40 @@ pub fn evaluate(inputs: Inputs) -> Vec<Finding> {
         Action::InspectCable,
     );
     add(
-        inputs.communications_virtual,
-        "stream_safe.communications_virtual",
-        Severity::Warning,
+        inputs.default_output_virtual == Some(true),
+        "stream_safe.default_output_virtual",
+        Severity::Problem,
         Action::UsePhysicalOutput,
     );
     add(
-        inputs.default_output_virtual,
-        "stream_safe.default_output_virtual",
+        inputs.default_output_virtual.is_none(),
+        "stream_safe.default_output_unknown",
         Severity::Warning,
+        Action::InspectOutput,
+    );
+    add(
+        inputs.communications_output_virtual == Some(true),
+        "stream_safe.communications_virtual",
+        Severity::Problem,
         Action::UsePhysicalOutput,
+    );
+    add(
+        inputs.communications_output_virtual.is_none(),
+        "stream_safe.communications_unknown",
+        Severity::Warning,
+        Action::InspectOutput,
+    );
+    add(
+        inputs.communications_app_virtual,
+        "stream_safe.communications_app_virtual",
+        Severity::Problem,
+        Action::UsePhysicalOutput,
+    );
+    add(
+        !inputs.sessions_complete,
+        "stream_safe.sessions_incomplete",
+        Severity::Warning,
+        Action::None,
     );
     add(
         inputs.voice_monitor,
@@ -88,9 +126,11 @@ pub fn evaluate(inputs: Inputs) -> Vec<Finding> {
     add(
         inputs.listen == Some(true),
         "stream_safe.listen_enabled",
-        Severity::Warning,
+        Severity::Problem,
         Action::DisableListen,
     );
+    // Listen lives in an undocumented endpoint property; the app does not read it, so
+    // it is a note, never a warning.
     add(
         inputs.listen.is_none(),
         "stream_safe.listen_unknown",
@@ -153,8 +193,10 @@ mod tests {
     fn safe_inputs() -> Inputs {
         Inputs {
             cable_mode: CableMode::Exclusive,
-            communications_virtual: false,
-            default_output_virtual: false,
+            default_output_virtual: Some(false),
+            communications_output_virtual: Some(false),
+            communications_app_virtual: false,
+            sessions_complete: true,
             voice_monitor: false,
             soundboard_monitor: false,
             listen: Some(false),
@@ -180,6 +222,43 @@ mod tests {
         assert!(evaluate(safe_inputs()).is_empty());
     }
     #[test]
+    fn failed_role_lookups_are_unknown_warnings_with_inspect_action() {
+        let findings = evaluate(Inputs {
+            default_output_virtual: None,
+            communications_output_virtual: None,
+            ..safe_inputs()
+        });
+        assert_eq!(
+            findings,
+            [
+                Finding {
+                    code: "stream_safe.default_output_unknown",
+                    severity: Severity::Warning,
+                    action: Action::InspectOutput
+                },
+                Finding {
+                    code: "stream_safe.communications_unknown",
+                    severity: Severity::Warning,
+                    action: Action::InspectOutput
+                }
+            ]
+        );
+    }
+    #[test]
+    fn incomplete_enumeration_is_a_warning_without_action() {
+        assert_eq!(
+            evaluate(Inputs {
+                sessions_complete: false,
+                ..safe_inputs()
+            }),
+            [Finding {
+                code: "stream_safe.sessions_incomplete",
+                severity: Severity::Warning,
+                action: Action::None
+            }]
+        );
+    }
+    #[test]
     fn unedited_monitoring_restores_all_combinations() {
         for voice in [false, true] {
             for soundboard in [false, true] {
@@ -196,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn shared_cable_warns_with_action() {
+    fn shared_cable_is_a_problem_with_action() {
         assert_eq!(
             evaluate(Inputs {
                 cable_mode: CableMode::Shared,
@@ -204,7 +283,7 @@ mod tests {
             }),
             vec![Finding {
                 code: "stream_safe.cable_shared",
-                severity: Severity::Warning,
+                severity: Severity::Problem,
                 action: Action::RetryExclusive
             }]
         );
@@ -212,22 +291,24 @@ mod tests {
     #[test]
     fn reports_all_other_risks_and_unknown_listen() {
         let found = evaluate(Inputs {
-            communications_virtual: true,
-            default_output_virtual: true,
+            communications_output_virtual: Some(true),
+            communications_app_virtual: true,
+            default_output_virtual: Some(true),
             voice_monitor: true,
             soundboard_monitor: true,
             listen: None,
             ..safe_inputs()
         });
-        let codes: Vec<_> = found.iter().map(|f| f.code).collect();
+        let codes: Vec<_> = found.iter().map(|f| (f.code, f.severity)).collect();
         assert_eq!(
             codes,
             [
-                "stream_safe.communications_virtual",
-                "stream_safe.default_output_virtual",
-                "stream_safe.voice_monitor",
-                "stream_safe.soundboard_monitor",
-                "stream_safe.listen_unknown"
+                ("stream_safe.default_output_virtual", Severity::Problem),
+                ("stream_safe.communications_virtual", Severity::Problem),
+                ("stream_safe.communications_app_virtual", Severity::Problem),
+                ("stream_safe.voice_monitor", Severity::Info),
+                ("stream_safe.soundboard_monitor", Severity::Info),
+                ("stream_safe.listen_unknown", Severity::Info)
             ]
         );
     }
@@ -283,7 +364,7 @@ mod tests {
                 },
                 Finding {
                     code: "stream_safe.listen_enabled",
-                    severity: Severity::Warning,
+                    severity: Severity::Problem,
                     action: Action::DisableListen
                 }
             ]

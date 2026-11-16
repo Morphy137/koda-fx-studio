@@ -4,7 +4,7 @@ use crate::{
     stream_safe::{self, Action, CableMode, Inputs, Severity},
 };
 use fs_audio_engine::{DeviceFlow, DeviceKind, EngineState, StreamMode as EngineStreamMode};
-use fs_routing::{Backend, DefaultRenderRoles, Session, SessionState, Worker};
+use fs_routing::{Backend, Observations, Session, SessionState, Worker};
 use serde::Serialize;
 use std::sync::{Mutex, PoisonError};
 
@@ -16,6 +16,7 @@ pub struct SessionView {
     pub pid: u32,
     pub executable: Option<String>,
     pub display_name: String,
+    pub system_sounds: bool,
     pub icon_png: Option<Vec<u8>>,
     pub state: &'static str,
     pub level: f32,
@@ -29,6 +30,7 @@ impl From<Session> for SessionView {
             pid: s.pid,
             executable: s.executable,
             display_name: s.display_name,
+            system_sounds: s.system_sounds,
             icon_png: s.icon_png,
             state: match s.state {
                 SessionState::Active => "active",
@@ -44,6 +46,8 @@ pub struct FindingView {
     pub code: &'static str,
     pub severity: &'static str,
     pub action: &'static str,
+    /// Why a check could not complete (the failing call and its error code).
+    pub detail: Option<String>,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct StreamSafeSnapshot {
@@ -54,21 +58,25 @@ pub struct StreamSafeSnapshot {
     pub communications_output_id: Option<String>,
     pub communications_output_error: Option<String>,
     pub default_output_virtual: Option<bool>,
-    pub communications_virtual: Option<bool>,
+    pub communications_output_virtual: Option<bool>,
+    /// A communication app plays to a virtual cable; `None` when sessions cannot tell.
+    pub communications_app_virtual: Option<bool>,
     pub communications_executables: Vec<String>,
     pub listen: Option<bool>,
     pub devices: Vec<AudioDevice>,
     pub device_error: Option<String>,
     pub sessions: Vec<SessionView>,
     pub session_error: Option<String>,
-    /// Whether the latest session enumeration succeeded (not an atomic inventory).
+    /// Every active render endpoint and session was read (not an atomic inventory).
     pub sessions_complete: bool,
+    /// What the latest enumeration skipped, each entry naming the endpoint or session.
+    pub enumeration_failures: Vec<String>,
     pub findings: Vec<FindingView>,
 }
-/// Friendly names are heuristics, not driver identity: renamed cables and other
-/// virtual devices remain unknown. Exact matches avoid broad vendor/name guesses;
-/// Windows names can also be spoofed, so a match is not proof of device identity.
-/// The existing engine kind is also name-based and may use broader matching.
+/// Friendly names are heuristics, not driver identity: a renamed cable is classified
+/// as physical. Exact matches avoid broad vendor/name guesses; Windows names can also
+/// be spoofed, so a match is not proof of device identity. The existing engine kind is
+/// also name-based and may use broader matching.
 fn is_known_virtual_render(device: &AudioDevice) -> bool {
     device.flow == DeviceFlow::Render
         && (device.kind == DeviceKind::VirtualCable
@@ -83,10 +91,62 @@ fn is_known_virtual_render(device: &AudioDevice) -> bool {
             .any(|name| device.name.eq_ignore_ascii_case(name)))
 }
 
+/// Classifies one render endpoint by ID. `Err` says why it could not be classified;
+/// an endpoint present in the active render list and not a known cable is physical.
+fn classify_render(
+    devices: &[AudioDevice],
+    device_error: Option<&str>,
+    id: &str,
+) -> Result<bool, String> {
+    if let Some(error) = device_error {
+        return Err(format!("device list: {error}"));
+    }
+    devices
+        .iter()
+        .find(|d| d.flow == DeviceFlow::Render && d.id == id)
+        .map(is_known_virtual_render)
+        .ok_or_else(|| format!("endpoint {id} is not in the active render device list"))
+}
+
+fn classify_role(
+    role: Result<String, String>,
+    devices: &[AudioDevice],
+    device_error: Option<&str>,
+) -> (Option<String>, Result<bool, String>) {
+    match role {
+        Ok(id) => {
+            let class = classify_render(devices, device_error, &id);
+            (Some(id), class)
+        }
+        Err(error) => (None, Err(error)),
+    }
+}
+
+fn severity_name(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Info => "info",
+        Severity::Warning => "warning",
+        Severity::Problem => "problem",
+    }
+}
+
+fn action_name(action: Action) -> &'static str {
+    match action {
+        Action::RetryExclusive => "retry_exclusive",
+        Action::UsePhysicalOutput => "use_physical_output",
+        Action::DisableVoiceMonitor => "disable_voice_monitor",
+        Action::DisableSoundboardMonitor => "disable_soundboard_monitor",
+        Action::DisableListen => "disable_listen",
+        Action::InspectListen => "inspect_listen",
+        Action::InspectCable => "inspect_cable",
+        Action::InspectOutput => "inspect_output",
+        Action::None => "none",
+    }
+}
+
 fn build_snapshot(
     audio: &mut AudioService,
-    roles: DefaultRenderRoles,
-    sessions_complete: bool,
+    observations: Observations,
     sessions: Vec<SessionView>,
     session_error: Option<String>,
     devices: Vec<AudioDevice>,
@@ -103,34 +163,22 @@ fn build_snapshot(
             EngineStreamMode::Shared | EngineStreamMode::SharedFallback => CableMode::Shared,
         })
         .unwrap_or(CableMode::Unknown);
-    let (default_output_id, default_output_error) = match roles.console {
-        Ok(id) => (Some(id), None),
-        Err(error) => (None, Some(error)),
-    };
-    let (communications_output_id, communications_output_error) = match roles.communications {
-        Ok(id) => (Some(id), None),
-        Err(error) => (None, Some(error)),
-    };
-    let default_output_virtual = devices
-        .iter()
-        .find(|d| d.flow == DeviceFlow::Render && Some(&d.id) == default_output_id.as_ref())
-        .filter(|_| device_error.is_none())
-        .and_then(|d| is_known_virtual_render(d).then_some(true));
+    let device_error_ref = device_error.as_deref();
+    let (default_output_id, default_output) =
+        classify_role(observations.console, &devices, device_error_ref);
+    let (communications_output_id, communications_output) =
+        classify_role(observations.communications, &devices, device_error_ref);
+    let sessions_complete = session_error.is_none() && observations.enumeration_failures.is_empty();
     let marked = audio.communications_executables();
     let descriptors: Vec<_> = sessions
         .iter()
         .map(|s| {
-            let endpoint = devices
-                .iter()
-                .find(|d| d.flow == DeviceFlow::Render && d.id == s.endpoint_id)
-                .filter(|_| device_error.is_none())
-                .map_or(crate::communications::EndpointClass::Unknown, |d| {
-                    if is_known_virtual_render(d) {
-                        crate::communications::EndpointClass::Virtual
-                    } else {
-                        crate::communications::EndpointClass::Unknown
-                    }
-                });
+            use crate::communications::EndpointClass;
+            let endpoint = match classify_render(&devices, device_error_ref, &s.endpoint_id) {
+                Ok(true) => EndpointClass::Virtual,
+                Ok(false) => EndpointClass::Physical,
+                Err(_) => EndpointClass::Unknown,
+            };
             crate::communications::SessionDescriptor {
                 executable: s.executable.as_deref(),
                 active: s.state == "active",
@@ -138,51 +186,37 @@ fn build_snapshot(
             }
         })
         .collect();
-    let communications_virtual =
+    let communications_app_virtual =
         crate::communications::communications_virtual(&descriptors, &marked, sessions_complete);
     let listen = None;
     let findings = stream_safe::evaluate(Inputs {
         cable_mode,
-        communications_virtual: communications_virtual.unwrap_or(false),
-        default_output_virtual: default_output_virtual.unwrap_or(false),
+        default_output_virtual: default_output.as_ref().ok().copied(),
+        communications_output_virtual: communications_output.as_ref().ok().copied(),
+        communications_app_virtual: communications_app_virtual == Some(true),
+        sessions_complete,
         voice_monitor: state.settings.monitor_enabled && !state.stream_mode_active,
         soundboard_monitor: audio.soundboard_mix_settings().monitor_enabled
             && !state.stream_mode_active,
         listen,
     });
-    let mut findings: Vec<FindingView> = findings
+    let enumeration_detail = session_error
+        .clone()
+        .or_else(|| (!sessions_complete).then(|| observations.enumeration_failures.join("; ")));
+    let findings = findings
         .into_iter()
         .map(|f| FindingView {
             code: f.code,
-            severity: match f.severity {
-                Severity::Info => "info",
-                Severity::Warning => "warning",
-            },
-            action: match f.action {
-                Action::RetryExclusive => "retry_exclusive",
-                Action::UsePhysicalOutput => "use_physical_output",
-                Action::DisableVoiceMonitor => "disable_voice_monitor",
-                Action::DisableSoundboardMonitor => "disable_soundboard_monitor",
-                Action::DisableListen => "disable_listen",
-                Action::InspectListen => "inspect_listen",
-                Action::InspectCable => "inspect_cable",
+            severity: severity_name(f.severity),
+            action: action_name(f.action),
+            detail: match f.code {
+                "stream_safe.default_output_unknown" => default_output.clone().err(),
+                "stream_safe.communications_unknown" => communications_output.clone().err(),
+                "stream_safe.sessions_incomplete" => enumeration_detail.clone(),
+                _ => None,
             },
         })
         .collect();
-    if communications_virtual.is_none() {
-        findings.push(FindingView {
-            code: "stream_safe.communications_unknown",
-            severity: "warning",
-            action: "inspect_output",
-        });
-    }
-    if default_output_virtual.is_none() {
-        findings.push(FindingView {
-            code: "stream_safe.default_output_unknown",
-            severity: "warning",
-            action: "inspect_output",
-        });
-    }
     StreamSafeSnapshot {
         stream_mode_active: state.stream_mode_active,
         cable_mode: match cable_mode {
@@ -190,12 +224,13 @@ fn build_snapshot(
             CableMode::Shared => "shared",
             CableMode::Unknown => "unknown",
         },
+        default_output_virtual: default_output.as_ref().ok().copied(),
+        default_output_error: default_output.err(),
         default_output_id,
-        default_output_error,
+        communications_output_virtual: communications_output.as_ref().ok().copied(),
+        communications_output_error: communications_output.err(),
         communications_output_id,
-        communications_output_error,
-        default_output_virtual,
-        communications_virtual,
+        communications_app_virtual,
         communications_executables: marked,
         listen,
         devices,
@@ -203,6 +238,7 @@ fn build_snapshot(
         sessions,
         session_error,
         sessions_complete,
+        enumeration_failures: observations.enumeration_failures,
         findings,
     }
 }
@@ -216,8 +252,7 @@ pub struct RoutingService {
 struct Cache {
     sessions: Vec<SessionView>,
     session_error: Option<String>,
-    sessions_complete: bool,
-    roles: Option<DefaultRenderRoles>,
+    observations: Option<Observations>,
     devices: Vec<AudioDevice>,
     device_error: Option<String>,
 }
@@ -261,16 +296,13 @@ impl RoutingService {
         } else {
             self.worker.refresh_identity().map(Some)
         };
-        let roles = self
+        // Read right after the snapshot so its enumeration failures describe it.
+        let observations = self
             .worker
             .observations()
-            .unwrap_or_else(|error| DefaultRenderRoles {
-                console: Err(error.clone()),
-                communications: Err(error),
-            });
+            .unwrap_or_else(Observations::failed);
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
-        cache.roles = Some(roles);
-        cache.sessions_complete = matches!(&result, Ok(Some(_)));
+        cache.observations = Some(observations);
         match result {
             Ok(Some(sessions)) => {
                 cache.sessions = sessions.into_iter().map(Into::into).collect();
@@ -304,11 +336,10 @@ impl RoutingService {
         let cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         build_snapshot(
             audio,
-            cache.roles.clone().unwrap_or_else(|| DefaultRenderRoles {
-                console: Err("Default render roles not yet collected".into()),
-                communications: Err("Default render roles not yet collected".into()),
-            }),
-            cache.sessions_complete,
+            cache
+                .observations
+                .clone()
+                .unwrap_or_else(|| Observations::failed("Default render roles not yet collected")),
             cache.sessions.clone(),
             cache.session_error.clone(),
             cache.devices.clone(),
@@ -325,31 +356,223 @@ mod tests {
         atomic::{AtomicUsize, Ordering},
     };
 
-    fn make_snapshot(
-        audio: &mut AudioService,
-        sessions: Vec<SessionView>,
-        session_error: Option<String>,
-        devices: Vec<AudioDevice>,
-        device_error: Option<String>,
-    ) -> StreamSafeSnapshot {
-        let id = devices
-            .iter()
-            .find(|d| d.flow == DeviceFlow::Render && d.is_default)
-            .map(|d| d.id.clone())
-            .ok_or_else(|| "no default".to_string());
-        let complete = session_error.is_none();
-        build_snapshot(
-            audio,
-            DefaultRenderRoles {
-                console: id,
-                communications: Err("not observed".into()),
-            },
-            complete,
-            sessions,
-            session_error,
+    fn render(id: &str, name: &str, kind: DeviceKind) -> AudioDevice {
+        AudioDevice {
+            id: id.into(),
+            name: name.into(),
+            flow: DeviceFlow::Render,
+            is_default: false,
+            kind,
+        }
+    }
+    fn session(endpoint: &str, executable: &str) -> SessionView {
+        SessionView {
+            endpoint_id: endpoint.into(),
+            endpoint_name: endpoint.into(),
+            instance_id: "1".into(),
+            pid: 1,
+            executable: Some(executable.into()),
+            display_name: executable.into(),
+            system_sounds: false,
+            icon_png: None,
+            state: "active",
+            level: 0.0,
+        }
+    }
+    fn roles(console: &str, communications: &str) -> Observations {
+        Observations {
+            console: Ok(console.into()),
+            communications: Ok(communications.into()),
+            enumeration_failures: Vec::new(),
+        }
+    }
+    fn codes(snapshot: &StreamSafeSnapshot) -> Vec<&'static str> {
+        snapshot.findings.iter().map(|f| f.code).collect()
+    }
+    fn finding<'a>(snapshot: &'a StreamSafeSnapshot, code: &str) -> Option<&'a FindingView> {
+        snapshot.findings.iter().find(|f| f.code == code)
+    }
+
+    #[test]
+    fn physical_role_outputs_are_known_not_unknown() {
+        // Regression: a resolved physical output used to map to "unknown".
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            roles("headphones", "headphones"),
+            vec![],
+            None,
+            vec![render("headphones", "Headphones (USB)", DeviceKind::Other)],
+            None,
+        );
+        assert_eq!(snapshot.default_output_virtual, Some(false));
+        assert_eq!(snapshot.communications_output_virtual, Some(false));
+        assert_eq!(snapshot.communications_app_virtual, Some(false));
+        assert!(snapshot.sessions_complete);
+        let found = codes(&snapshot);
+        for unexpected in [
+            "stream_safe.default_output_unknown",
+            "stream_safe.communications_unknown",
+            "stream_safe.sessions_incomplete",
+        ] {
+            assert!(!found.contains(&unexpected), "{found:?}");
+        }
+    }
+
+    #[test]
+    fn role_ids_select_classification_independently() {
+        let devices = vec![
+            render("headphones", "Headphones", DeviceKind::Other),
+            render("cable", "CABLE Input", DeviceKind::VirtualCable),
+        ];
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            roles("headphones", "cable"),
+            vec![],
+            None,
             devices,
-            device_error,
-        )
+            None,
+        );
+        assert_eq!(snapshot.default_output_virtual, Some(false));
+        assert_eq!(snapshot.communications_output_virtual, Some(true));
+        assert_eq!(snapshot.communications_output_id.as_deref(), Some("cable"));
+        let problem = finding(&snapshot, "stream_safe.communications_virtual").unwrap();
+        assert_eq!(problem.severity, "problem");
+        assert_eq!(problem.action, "use_physical_output");
+        assert!(finding(&snapshot, "stream_safe.default_output_virtual").is_none());
+    }
+
+    #[test]
+    fn failed_role_lookup_reports_the_error_code() {
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            Observations {
+                console: Ok("headphones".into()),
+                communications: Err("GetDefaultAudioEndpoint 0x80070490: Element not found.".into()),
+                enumeration_failures: Vec::new(),
+            },
+            vec![],
+            None,
+            vec![render("headphones", "Headphones", DeviceKind::Other)],
+            None,
+        );
+        assert_eq!(snapshot.default_output_virtual, Some(false));
+        assert_eq!(snapshot.communications_output_virtual, None);
+        let unknown = finding(&snapshot, "stream_safe.communications_unknown").unwrap();
+        assert_eq!(unknown.severity, "warning");
+        assert!(unknown.detail.as_deref().unwrap().contains("0x80070490"));
+        assert!(finding(&snapshot, "stream_safe.default_output_unknown").is_none());
+    }
+
+    #[test]
+    fn device_list_failure_makes_roles_unknown_with_reason() {
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            roles("cable", "cable"),
+            vec![],
+            None,
+            vec![render("cable", "CABLE Input", DeviceKind::VirtualCable)],
+            Some("enumerate failed".into()),
+        );
+        assert_eq!(snapshot.default_output_virtual, None);
+        let unknown = finding(&snapshot, "stream_safe.default_output_unknown").unwrap();
+        assert_eq!(
+            unknown.detail.as_deref(),
+            Some("device list: enumerate failed")
+        );
+    }
+
+    #[test]
+    fn enumeration_failures_name_what_failed() {
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            Observations {
+                enumeration_failures: vec!["Speakers: session manager: 0x88890004".into()],
+                ..roles("headphones", "headphones")
+            },
+            vec![],
+            None,
+            vec![render("headphones", "Headphones", DeviceKind::Other)],
+            None,
+        );
+        assert!(!snapshot.sessions_complete);
+        let notice = finding(&snapshot, "stream_safe.sessions_incomplete").unwrap();
+        assert_eq!(notice.action, "none");
+        assert_eq!(
+            notice.detail.as_deref(),
+            Some("Speakers: session manager: 0x88890004")
+        );
+    }
+
+    #[test]
+    fn marked_active_session_on_virtual_endpoint_is_reported() {
+        let mut audio = AudioService::new();
+        audio
+            .set_ui_prefs(serde_json::json!({"communications_executables": ["teams.exe"]}))
+            .unwrap();
+        let snapshot = build_snapshot(
+            &mut audio,
+            roles("headphones", "headphones"),
+            vec![session("cable", "Teams.EXE")],
+            None,
+            vec![
+                render("headphones", "Headphones", DeviceKind::Other),
+                render("cable", "CABLE Input", DeviceKind::VirtualCable),
+            ],
+            None,
+        );
+        assert_eq!(snapshot.communications_app_virtual, Some(true));
+        assert!(finding(&snapshot, "stream_safe.communications_app_virtual").is_some());
+    }
+
+    #[test]
+    fn vb_cable_variant_outputs_are_reported_for_default_and_communications() {
+        for name in [
+            "CABLE-A Input (VB-Audio Cable A)",
+            "CABLE-B Input (VB-Audio Cable B)",
+            "CABLE-C Input (VB-Audio Cable C)",
+            "CABLE-D Input (VB-Audio Cable D)",
+            "Hi-Fi Cable Input (VB-Audio Hi-Fi Cable)",
+        ] {
+            let snapshot = build_snapshot(
+                &mut AudioService::new(),
+                roles("cable", "cable"),
+                vec![session("cable", "discord.exe")],
+                None,
+                vec![render("cable", name, DeviceKind::Other)],
+                None,
+            );
+            assert_eq!(snapshot.default_output_virtual, Some(true), "{name}");
+            assert_eq!(snapshot.communications_output_virtual, Some(true), "{name}");
+            assert_eq!(snapshot.communications_app_virtual, Some(true), "{name}");
+        }
+    }
+
+    #[test]
+    fn missing_observations_are_explicitly_unknown() {
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            Observations::failed("worker gone"),
+            Vec::new(),
+            Some("unavailable".into()),
+            Vec::new(),
+            Some("devices unavailable".into()),
+        );
+        assert_eq!(snapshot.cable_mode, "unknown");
+        assert_eq!(snapshot.default_output_virtual, None);
+        assert_eq!(snapshot.communications_output_virtual, None);
+        assert_eq!(snapshot.communications_app_virtual, None);
+        assert_eq!(
+            finding(&snapshot, "stream_safe.default_output_unknown")
+                .and_then(|f| f.detail.as_deref()),
+            Some("worker gone")
+        );
+        assert_eq!(
+            finding(&snapshot, "stream_safe.sessions_incomplete").and_then(|f| f.detail.as_deref()),
+            Some("unavailable")
+        );
+        for code in ["stream_safe.cable_unknown", "stream_safe.listen_unknown"] {
+            assert!(finding(&snapshot, code).is_some(), "{code}");
+        }
     }
 
     struct RolesBackend;
@@ -360,98 +583,25 @@ mod tests {
         fn snapshot_identity(&mut self) -> Result<Vec<Session>, String> {
             Ok(vec![])
         }
-        fn observations(&mut self) -> fs_routing::DefaultRenderRoles {
-            fs_routing::DefaultRenderRoles {
+        fn observations(&mut self) -> Observations {
+            Observations {
                 console: Ok("headphones".into()),
-                communications: Err("communications HRESULT 0x80070490".into()),
+                communications: Err("GetDefaultAudioEndpoint 0x80070490".into()),
+                enumeration_failures: Vec::new(),
             }
         }
     }
     #[test]
-    fn successful_snapshot_exposes_independent_roles_and_completeness() {
+    fn worker_observations_reach_the_snapshot() {
         let routing = RoutingService::new(RolesBackend);
         routing.refresh_sessions();
         let snapshot = routing.snapshot(&mut AudioService::new());
         assert!(snapshot.sessions_complete);
-        assert_eq!(snapshot.communications_virtual, Some(false));
         assert_eq!(snapshot.default_output_id.as_deref(), Some("headphones"));
-        assert_eq!(snapshot.default_output_error, None);
         assert_eq!(snapshot.communications_output_id, None);
         assert_eq!(
             snapshot.communications_output_error.as_deref(),
-            Some("communications HRESULT 0x80070490")
-        );
-    }
-
-    #[test]
-    fn role_id_not_device_default_flag_selects_console_classification() {
-        let devices = vec![
-            AudioDevice {
-                id: "headphones".into(),
-                name: "Headphones".into(),
-                flow: DeviceFlow::Render,
-                is_default: true,
-                kind: DeviceKind::Other,
-            },
-            AudioDevice {
-                id: "cable".into(),
-                name: "Cable".into(),
-                flow: DeviceFlow::Render,
-                is_default: false,
-                kind: DeviceKind::VirtualCable,
-            },
-        ];
-        let snapshot = build_snapshot(
-            &mut AudioService::new(),
-            DefaultRenderRoles {
-                console: Ok("cable".into()),
-                communications: Ok("headphones".into()),
-            },
-            true,
-            vec![],
-            None,
-            devices,
-            None,
-        );
-        assert_eq!(snapshot.default_output_virtual, Some(true));
-        assert_eq!(snapshot.default_output_id.as_deref(), Some("cable"));
-        assert_eq!(
-            snapshot.communications_output_id.as_deref(),
-            Some("headphones")
-        );
-        assert!(
-            snapshot
-                .findings
-                .iter()
-                .any(|f| f.code == "stream_safe.default_output_virtual")
-        );
-    }
-
-    #[test]
-    fn missing_or_failed_role_never_implies_physical_output() {
-        let device = AudioDevice {
-            id: "physical-looking".into(),
-            name: "Headphones".into(),
-            flow: DeviceFlow::Render,
-            is_default: true,
-            kind: DeviceKind::Other,
-        };
-        let snapshot = build_snapshot(
-            &mut AudioService::new(),
-            DefaultRenderRoles {
-                console: Ok(device.id.clone()),
-                communications: Err("HRESULT 0x80070490".into()),
-            },
-            true,
-            vec![],
-            None,
-            vec![device],
-            None,
-        );
-        assert_eq!(snapshot.default_output_virtual, None);
-        assert_eq!(
-            snapshot.communications_output_error.as_deref(),
-            Some("HRESULT 0x80070490")
+            Some("GetDefaultAudioEndpoint 0x80070490")
         );
     }
 
@@ -465,31 +615,33 @@ mod tests {
         routing.refresh_devices(&audio);
         let snapshot = routing.snapshot(&mut audio);
         println!(
-            "console={:?} error={:?}, communications={:?} error={:?}, session_error={:?}, device_error={:?}",
+            "console={:?} virtual={:?} error={:?}; communications={:?} virtual={:?} error={:?}",
             snapshot.default_output_id,
+            snapshot.default_output_virtual,
             snapshot.default_output_error,
             snapshot.communications_output_id,
+            snapshot.communications_output_virtual,
             snapshot.communications_output_error,
+        );
+        println!(
+            "sessions={} complete={} failures={:?} session_error={:?} device_error={:?}",
+            snapshot.sessions.len(),
+            snapshot.sessions_complete,
+            snapshot.enumeration_failures,
             snapshot.session_error,
             snapshot.device_error
         );
-        for id in [
-            snapshot.default_output_id.as_ref(),
-            snapshot.communications_output_id.as_ref(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let device = snapshot
-                .devices
-                .iter()
-                .find(|d| d.flow == DeviceFlow::Render && &d.id == id);
+        for s in &snapshot.sessions {
             println!(
-                "role maps to device: {:?}",
-                device.as_ref().map(|d| &d.name)
+                "  {:?} exe={:?} system={} on {}",
+                s.display_name, s.executable, s.system_sounds, s.endpoint_name
             );
-            assert!(device.is_some(), "role id absent from device inventory");
         }
+        for f in &snapshot.findings {
+            println!("  finding {} {} {:?}", f.severity, f.code, f.detail);
+        }
+        assert!(snapshot.default_output_virtual.is_some());
+        assert!(snapshot.communications_output_virtual.is_some());
     }
 
     struct CountingBackend {
@@ -534,158 +686,6 @@ mod tests {
         assert_eq!(metered.load(Ordering::SeqCst), 1);
         assert_eq!(identity.load(Ordering::SeqCst), 1);
     }
-    #[test]
-    fn marked_active_session_on_virtual_endpoint_is_reported() {
-        let mut audio = AudioService::new();
-        audio
-            .set_ui_prefs(serde_json::json!({"communications_executables": ["teams.exe"]}))
-            .unwrap();
-        let session = SessionView {
-            endpoint_id: "cable".into(),
-            endpoint_name: "Cable".into(),
-            instance_id: "1".into(),
-            pid: 1,
-            executable: Some("Teams.EXE".into()),
-            display_name: "Teams".into(),
-            icon_png: None,
-            state: "active",
-            level: 0.0,
-        };
-        let device = AudioDevice {
-            id: "cable".into(),
-            name: "Cable".into(),
-            flow: DeviceFlow::Render,
-            is_default: false,
-            kind: DeviceKind::VirtualCable,
-        };
-        let snapshot = make_snapshot(&mut audio, vec![session], None, vec![device], None);
-        assert_eq!(snapshot.communications_virtual, Some(true));
-        assert!(
-            snapshot
-                .findings
-                .iter()
-                .any(|finding| finding.code == "stream_safe.communications_virtual")
-        );
-        assert!(
-            !snapshot
-                .findings
-                .iter()
-                .any(|finding| finding.code == "stream_safe.communications_unknown")
-        );
-    }
-    #[test]
-    fn vb_cable_variant_outputs_are_reported_for_default_and_communications() {
-        for name in [
-            "CABLE-A Input (VB-Audio Cable A)",
-            "CABLE-B Input (VB-Audio Cable B)",
-            "CABLE-C Input (VB-Audio Cable C)",
-            "CABLE-D Input (VB-Audio Cable D)",
-            "Hi-Fi Cable Input (VB-Audio Hi-Fi Cable)",
-        ] {
-            let mut audio = AudioService::new();
-            let device = AudioDevice {
-                id: "cable".into(),
-                name: name.into(),
-                flow: DeviceFlow::Render,
-                is_default: true,
-                kind: DeviceKind::Other,
-            };
-            let session = SessionView {
-                endpoint_id: "cable".into(),
-                endpoint_name: name.into(),
-                instance_id: "1".into(),
-                pid: 1,
-                executable: Some("discord.exe".into()),
-                display_name: "Discord".into(),
-                icon_png: None,
-                state: "active",
-                level: 0.0,
-            };
-            let snapshot = make_snapshot(&mut audio, vec![session], None, vec![device], None);
-            assert_eq!(snapshot.default_output_virtual, Some(true), "{name}");
-            assert_eq!(snapshot.communications_virtual, Some(true), "{name}");
-            assert!(
-                snapshot
-                    .findings
-                    .iter()
-                    .any(|f| f.code == "stream_safe.default_output_virtual"),
-                "{name}"
-            );
-            assert!(
-                snapshot
-                    .findings
-                    .iter()
-                    .any(|f| f.code == "stream_safe.communications_virtual"),
-                "{name}"
-            );
-        }
-    }
-    #[test]
-    fn unclassified_and_renamed_outputs_remain_unknown() {
-        for name in [
-            "My renamed cable",
-            "Speakers (Realtek)",
-            "CABLE-A Input (Other vendor)",
-        ] {
-            let device = AudioDevice {
-                id: "output".into(),
-                name: name.into(),
-                flow: DeviceFlow::Render,
-                is_default: true,
-                kind: DeviceKind::Other,
-            };
-            let session = SessionView {
-                endpoint_id: "output".into(),
-                endpoint_name: name.into(),
-                instance_id: "1".into(),
-                pid: 1,
-                executable: Some("discord.exe".into()),
-                display_name: "Discord".into(),
-                icon_png: None,
-                state: "active",
-                level: 0.0,
-            };
-            let snapshot = make_snapshot(
-                &mut AudioService::new(),
-                vec![session],
-                None,
-                vec![device],
-                None,
-            );
-            assert_eq!(snapshot.default_output_virtual, None, "{name}");
-            assert_eq!(snapshot.communications_virtual, None, "{name}");
-            assert!(
-                snapshot
-                    .findings
-                    .iter()
-                    .any(|f| f.code == "stream_safe.default_output_unknown")
-            );
-            assert!(
-                snapshot
-                    .findings
-                    .iter()
-                    .any(|f| f.code == "stream_safe.communications_unknown")
-            );
-        }
-    }
-    #[test]
-    fn device_error_invalidates_even_a_known_default_output() {
-        let device = AudioDevice {
-            id: "output".into(),
-            name: "CABLE-A Input (VB-Audio Cable A)".into(),
-            flow: DeviceFlow::Render,
-            is_default: true,
-            kind: DeviceKind::Other,
-        };
-        let snapshot = make_snapshot(
-            &mut AudioService::new(),
-            vec![],
-            None,
-            vec![device],
-            Some("failed".into()),
-        );
-        assert_eq!(snapshot.default_output_virtual, None);
-    }
     struct FailedBackend;
     impl Backend for FailedBackend {
         fn snapshot(&mut self) -> Result<Vec<Session>, String> {
@@ -703,44 +703,5 @@ mod tests {
         assert!(snapshot.sessions.is_empty());
         assert_eq!(snapshot.session_error.as_deref(), Some("session failure"));
         assert!(!snapshot.sessions_complete);
-    }
-    #[test]
-    fn missing_observations_are_explicitly_unknown() {
-        let mut audio = crate::AudioService::new();
-        let snapshot = make_snapshot(
-            &mut audio,
-            Vec::new(),
-            Some("unavailable".into()),
-            Vec::new(),
-            Some("devices unavailable".into()),
-        );
-        assert_eq!(snapshot.cable_mode, "unknown");
-        assert_eq!(snapshot.default_output_virtual, None);
-        assert_eq!(snapshot.communications_virtual, None);
-        assert!(
-            snapshot
-                .findings
-                .iter()
-                .any(|f| f.code == "stream_safe.communications_unknown")
-        );
-        assert!(
-            snapshot
-                .findings
-                .iter()
-                .any(|f| f.code == "stream_safe.default_output_unknown")
-        );
-        assert!(
-            snapshot
-                .findings
-                .iter()
-                .any(|f| f.code == "stream_safe.cable_unknown")
-        );
-        assert!(
-            snapshot
-                .findings
-                .iter()
-                .any(|f| f.code == "stream_safe.listen_unknown")
-        );
-        assert_eq!(snapshot.session_error.as_deref(), Some("unavailable"));
     }
 }

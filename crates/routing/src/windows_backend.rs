@@ -6,20 +6,20 @@
 use crate::icon::IconCache;
 use crate::inventory::Inventory;
 use crate::version_info::VersionInfoCache;
-use crate::{Backend, DefaultRenderRoles, Session, SessionState};
+use crate::{Backend, Observations, Session, SessionState};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, S_OK};
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     AudioSessionStateActive, AudioSessionStateExpired, AudioSessionStateInactive,
     DEVICE_STATE_ACTIVE, ERole, IAudioSessionControl, IAudioSessionControl2, IAudioSessionManager2,
-    IAudioSessionNotification, IAudioSessionNotification_Impl, IMMDevice, IMMDeviceEnumerator,
-    MMDeviceEnumerator, eCommunications, eConsole, eRender,
+    IAudioSessionNotification, IAudioSessionNotification_Impl, IMMDevice, IMMDeviceCollection,
+    IMMDeviceEnumerator, MMDeviceEnumerator, eCommunications, eConsole, eRender,
 };
 use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
@@ -74,6 +74,8 @@ struct State {
     inventory: Inventory<IAudioSessionControl>,
     icons: IconCache,
     versions: VersionInfoCache,
+    /// What the latest snapshot skipped; reset at the start of every snapshot.
+    failures: Vec<String>,
     enumerator: IMMDeviceEnumerator,
     _com: ComGuard,
 }
@@ -155,18 +157,16 @@ impl Backend for WindowsBackend {
         collect_snapshot(false)
     }
 
-    fn observations(&mut self) -> DefaultRenderRoles {
+    fn observations(&mut self) -> Observations {
         match with_state(|state| {
-            Ok(DefaultRenderRoles {
+            Ok(Observations {
                 console: state.default_render(eConsole),
                 communications: state.default_render(eCommunications),
+                enumeration_failures: state.failures.clone(),
             })
         }) {
-            Ok(roles) => roles,
-            Err(error) => DefaultRenderRoles {
-                console: Err(error.clone()),
-                communications: Err(error),
-            },
+            Ok(observations) => observations,
+            Err(error) => Observations::failed(error),
         }
     }
 }
@@ -191,6 +191,7 @@ fn with_state<T>(f: impl FnOnce(&mut State) -> Result<T, String>) -> Result<T, S
                     inventory: Inventory::default(),
                     icons: IconCache::default(),
                     versions: VersionInfoCache::new(256),
+                    failures: Vec::new(),
                     enumerator,
                     _com: com,
                 });
@@ -216,15 +217,9 @@ fn instance_id(control: &IAudioSessionControl) -> Result<String, String> {
 impl State {
     fn default_render(&self, role: ERole) -> Result<String, String> {
         // SAFETY: documented read-only endpoint lookup on this worker's MTA.
-        let device =
-            unsafe { self.enumerator.GetDefaultAudioEndpoint(eRender, role) }.map_err(|e| {
-                format!(
-                    "GetDefaultAudioEndpoint HRESULT {:#010X}: {e}",
-                    e.code().0 as u32
-                )
-            })?;
-        let id = unsafe { device.GetId() }
-            .map_err(|e| format!("GetId HRESULT {:#010X}: {e}", e.code().0 as u32))?;
+        let device = unsafe { self.enumerator.GetDefaultAudioEndpoint(eRender, role) }
+            .map_err(|e| format!("GetDefaultAudioEndpoint {}", hresult(&e)))?;
+        let id = unsafe { device.GetId() }.map_err(|e| format!("GetId {}", hresult(&e)))?;
         take_string(id)
     }
 
@@ -265,31 +260,29 @@ impl State {
         Ok(())
     }
 
+    /// One unreadable endpoint or session is recorded in `failures` and skipped, so it
+    /// cannot hide every other application; only a failed endpoint enumeration is fatal.
     fn snapshot(&mut self, meters: bool) -> Result<Vec<Session>, String> {
+        self.failures.clear();
         // SAFETY: live enumerator and valid constants.
         let devices = unsafe {
             self.enumerator
                 .EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)
         }
-        .map_err(|e| format!("enumerate active render endpoints: {e}"))?;
-        let count = unsafe { devices.GetCount() }.map_err(|e| format!("endpoint count: {e}"))?;
+        .map_err(|e| format!("enumerate active render endpoints: {}", hresult(&e)))?;
+        let count = unsafe { devices.GetCount() }
+            .map_err(|e| format!("endpoint count: {}", hresult(&e)))?;
         let mut current = Vec::new();
         for index in 0..count {
-            let device = unsafe { devices.Item(index) }
-                .map_err(|e| format!("endpoint {index} disappeared: {e}"))?;
-            let id =
-                take_string(unsafe { device.GetId() }.map_err(|e| format!("endpoint ID: {e}"))?)?;
-            let store = unsafe { device.OpenPropertyStore(STGM_READ) }
-                .map_err(|e| format!("endpoint {id} property store: {e}"))?;
-            let name = unsafe { store.GetValue(&PKEY_Device_FriendlyName) }
-                .map_err(|e| format!("endpoint {id} name: {e}"))?
-                .to_string();
-            if let Some(endpoint) = self.endpoints.get_mut(&id) {
-                endpoint.name = name;
-            } else {
-                self.add_endpoint(&id, name, &device)?;
+            match self.refresh_endpoint(&devices, index) {
+                Ok(id) => current.push(id),
+                Err((Some(id), error)) => {
+                    // Keep a known endpoint's sessions; its name is simply not refreshed.
+                    current.push(id);
+                    self.failures.push(error);
+                }
+                Err((None, error)) => self.failures.push(error),
             }
-            current.push(id);
         }
         self.endpoints.retain(|id, _| current.contains(id));
         self.inventory
@@ -297,23 +290,13 @@ impl State {
         for (id, endpoint) in &self.endpoints {
             let pending =
                 std::mem::take(&mut *endpoint.pending.lock().unwrap_or_else(|e| e.into_inner()));
-            let ids = pending
-                .iter()
-                .map(|control| instance_id(&control.0))
-                .collect::<Result<Vec<_>, _>>();
-            let ids = match ids {
-                Ok(ids) => ids,
-                Err(error) => {
-                    endpoint
-                        .pending
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .extend(pending);
-                    return Err(error);
+            for control in pending {
+                match instance_id(&control.0) {
+                    Ok(session_id) => self.inventory.insert(id, &session_id, control.0),
+                    Err(error) => self
+                        .failures
+                        .push(format!("{}: new session: {error}", endpoint.name)),
                 }
-            };
-            for (control, session_id) in pending.into_iter().zip(ids) {
-                self.inventory.insert(id, &session_id, control.0);
             }
         }
         let mut output = Vec::new();
@@ -323,18 +306,19 @@ impl State {
             };
             let mut expired = Vec::new();
             for (session_id, control) in sessions.iter() {
-                let session = describe(
+                match describe(
                     id,
                     &endpoint.name,
                     control,
                     meters,
                     &mut self.icons,
                     &mut self.versions,
-                )?;
-                if session.state == SessionState::Expired {
-                    expired.push(session_id.clone());
-                } else {
-                    output.push(session);
+                ) {
+                    Ok(session) if session.state == SessionState::Expired => {
+                        expired.push(session_id.clone());
+                    }
+                    Ok(session) => output.push(session),
+                    Err(error) => self.failures.push(format!("{}: {error}", endpoint.name)),
                 }
             }
             for id in expired {
@@ -343,6 +327,42 @@ impl State {
         }
         Ok(output)
     }
+
+    /// Reads one endpoint and registers it on first sight. The error carries the endpoint
+    /// ID when it is already known, so the caller can keep that endpoint's sessions.
+    fn refresh_endpoint(
+        &mut self,
+        devices: &IMMDeviceCollection,
+        index: u32,
+    ) -> Result<String, (Option<String>, String)> {
+        let device = unsafe { devices.Item(index) }
+            .map_err(|e| (None, format!("endpoint {index}: {}", hresult(&e))))?;
+        let id = unsafe { device.GetId() }
+            .map_err(|e| (None, format!("endpoint {index} ID: {}", hresult(&e))))
+            .and_then(|id| take_string(id).map_err(|e| (None, e)))?;
+        let known = self.endpoints.contains_key(&id).then(|| id.clone());
+        let name = unsafe { device.OpenPropertyStore(STGM_READ) }
+            .and_then(|store| unsafe { store.GetValue(&PKEY_Device_FriendlyName) })
+            .map(|value| value.to_string())
+            .map_err(|e| {
+                (
+                    known.clone(),
+                    format!("endpoint {id} name: {}", hresult(&e)),
+                )
+            })?;
+        if let Some(endpoint) = self.endpoints.get_mut(&id) {
+            endpoint.name = name;
+        } else {
+            self.add_endpoint(&id, name.clone(), &device)
+                .map_err(|e| (None, format!("{name}: {e}")))?;
+        }
+        Ok(id)
+    }
+}
+
+/// `0x8007xxxx: message`, the form the UI shows when a Windows call fails.
+fn hresult(error: &windows::core::Error) -> String {
+    format!("{:#010X}: {}", error.code().0 as u32, error.message())
 }
 
 fn describe(
@@ -395,7 +415,7 @@ fn describe(
         .map(|name| name.to_string_lossy().into_owned());
     let description = path.as_deref().and_then(|path| versions.lookup(path));
     // S_OK means system sounds; S_FALSE means an ordinary session.
-    let system_sounds = unsafe { info.IsSystemSoundsSession() }.0 == 0;
+    let system_sounds = unsafe { info.IsSystemSoundsSession() } == S_OK;
     let display_name = session_display_name(
         &display_name,
         description.as_deref(),
@@ -409,6 +429,7 @@ fn describe(
         pid,
         executable,
         display_name,
+        system_sounds,
         icon_png,
         state,
         level,
@@ -421,8 +442,10 @@ fn session_display_name(
     executable: Option<&str>,
     system_sounds: bool,
 ) -> String {
+    // Its name is a resource reference such as `@%SystemRoot%\System32\AudioSrv.Dll,-202`;
+    // the UI shows a translated label instead.
     if system_sounds {
-        return name.to_owned();
+        return String::new();
     }
     let name = name.trim();
     let usable_name = !name.is_empty() && !name.starts_with('@');
@@ -475,14 +498,14 @@ mod display_name_tests {
     }
 
     #[test]
-    fn preserves_explicit_session_and_system_sounds_names() {
+    fn preserves_explicit_names_and_blanks_system_sounds() {
         assert_eq!(
             session_display_name("Music", Some("Player"), Some("player.exe"), false),
             "Music"
         );
         assert_eq!(
             session_display_name("@system.dll,-1", Some("Host"), Some("host.exe"), true),
-            "@system.dll,-1"
+            ""
         );
         assert_eq!(
             session_display_name("", Some("  "), Some("player.exe"), false),

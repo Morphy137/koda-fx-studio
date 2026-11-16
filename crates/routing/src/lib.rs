@@ -36,6 +36,8 @@ pub struct Session {
     pub pid: u32,
     pub executable: Option<String>,
     pub display_name: String,
+    /// The Windows "System sounds" session; its display name is a resource reference.
+    pub system_sounds: bool,
     pub icon_png: Option<Vec<u8>>,
     pub state: SessionState,
     pub level: f32,
@@ -74,12 +76,28 @@ pub fn diff_sessions(old: &[Session], new: &[Session]) -> SessionDiff {
     result
 }
 
-/// Endpoint IDs for Windows render roles, independently resolved. IDs describe
-/// routing, not whether a device is physical or virtual.
+/// Routing facts collected next to session snapshots on the worker thread.
+/// Endpoint IDs for Windows render roles are resolved independently; an ID
+/// describes routing, not whether a device is physical or virtual.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DefaultRenderRoles {
+pub struct Observations {
     pub console: Result<String, String>,
     pub communications: Result<String, String>,
+    /// Endpoints or sessions the latest snapshot skipped, each naming what failed.
+    /// Empty when every active render endpoint and session was read.
+    pub enumeration_failures: Vec<String>,
+}
+
+impl Observations {
+    /// Every observation failed for the same reason (worker unavailable, not yet collected).
+    pub fn failed(reason: impl Into<String>) -> Self {
+        let reason = reason.into();
+        Self {
+            console: Err(reason.clone()),
+            communications: Err(reason),
+            enumeration_failures: Vec::new(),
+        }
+    }
 }
 
 /// Snapshot provider; called exclusively on the worker thread.
@@ -91,11 +109,8 @@ pub trait Backend: Send + 'static {
         Err("identity-only snapshots unsupported by backend".into())
     }
 
-    fn observations(&mut self) -> DefaultRenderRoles {
-        DefaultRenderRoles {
-            console: Err("default render roles unsupported by backend".into()),
-            communications: Err("default render roles unsupported by backend".into()),
-        }
+    fn observations(&mut self) -> Observations {
+        Observations::failed("default render roles unsupported by backend")
     }
 }
 
@@ -103,7 +118,7 @@ enum Command {
     Active(bool, std::sync::mpsc::Sender<()>),
     Refresh(std::sync::mpsc::Sender<Result<Option<Vec<Session>>, String>>),
     Identity(std::sync::mpsc::Sender<Result<Vec<Session>, String>>),
-    Observations(std::sync::mpsc::Sender<DefaultRenderRoles>),
+    Observations(std::sync::mpsc::Sender<Observations>),
 }
 
 /// A demand-driven worker. Metered refreshes are disabled while inactive;
@@ -171,7 +186,7 @@ impl Worker {
     }
 
     /// Read both default render roles on the same worker as session snapshots.
-    pub fn observations(&self) -> Result<DefaultRenderRoles, String> {
+    pub fn observations(&self) -> Result<Observations, String> {
         let (tx, rx) = std::sync::mpsc::channel();
         self.sender
             .send(Command::Observations(tx))

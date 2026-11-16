@@ -8,6 +8,7 @@ fn session(id: &str, level: f32) -> Session {
         pid: 7,
         executable: None,
         display_name: "App".into(),
+        system_sounds: false,
         icon_png: None,
         state: SessionState::Active,
         level,
