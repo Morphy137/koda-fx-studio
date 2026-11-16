@@ -93,6 +93,13 @@ fn is_known_virtual_render(device: &AudioDevice) -> bool {
                 "CABLE-C Input (VB-Audio Cable C)",
                 "CABLE-D Input (VB-Audio Cable D)",
                 "Hi-Fi Cable Input (VB-Audio Hi-Fi Cable)",
+                // 16-channel inputs of the same cables: the engine never opens them, but
+                // what plays there reaches the cable output (the microphone) all the same.
+                "CABLE In 16ch (VB-Audio Virtual Cable)",
+                "CABLE-A In 16ch (VB-Audio Cable A)",
+                "CABLE-B In 16ch (VB-Audio Cable B)",
+                "CABLE-C In 16ch (VB-Audio Cable C)",
+                "CABLE-D In 16ch (VB-Audio Cable D)",
             ]
             .iter()
             .any(|name| device.name.eq_ignore_ascii_case(name)))
@@ -694,6 +701,8 @@ mod tests {
             "CABLE-C Input (VB-Audio Cable C)",
             "CABLE-D Input (VB-Audio Cable D)",
             "Hi-Fi Cable Input (VB-Audio Hi-Fi Cable)",
+            "CABLE In 16ch (VB-Audio Virtual Cable)",
+            "CABLE-A In 16ch (VB-Audio Cable A)",
         ] {
             let snapshot = build_snapshot(
                 &mut AudioService::new(),
