@@ -205,6 +205,31 @@ fn pitch_and_formant_controls_are_independent() {
     }
 }
 
+/// Prints how far pitch and the spectral envelope actually move across the
+/// whole control range, in semitones, for the fixture's 1200 Hz envelope peak.
+/// The envelope is sampled at output harmonics, so its resolution is about
+/// half an output F0.
+#[test]
+#[ignore = "measurement; run explicitly in release mode"]
+fn print_pitch_and_formant_reach() {
+    let input = formant_fixture();
+    for pitch in [-12.0_f32, -7.0, 0.0, 7.0, 12.0] {
+        let mut row = String::new();
+        for formant in [-12.0_f32, -9.0, -6.0, -3.0, 0.0, 3.0, 6.0, 9.0, 12.0] {
+            let (output, _) = run(&input, pitch, formant);
+            let tail = &output[48_000..60_000];
+            let f0 = fundamental(tail);
+            let peak = envelope_peak(tail, f0);
+            row.push_str(&format!(
+                " f{formant:+}: F0 {:+.2} st, envelope {:+.2} st;",
+                12.0 * (f0 / 120.0).log2(),
+                12.0 * (peak / 1_200.0).log2()
+            ));
+        }
+        eprintln!("pitch {pitch:+}:{row}");
+    }
+}
+
 #[test]
 fn formant_extremes_preserve_pure_tone_fundamental() {
     for hz in [80.0_f32, 120.0, 220.0] {
@@ -380,23 +405,24 @@ fn changing_pitch_and_voiced_unvoiced_transitions_recover() {
             "segment={segment}, f0={f0}, expected={expected}"
         );
     }
+    // Unvoiced sound keeps the analysis spacing (see `pitch_unvoiced.rs`),
+    // so after the transition the noise must come back at its own level.
     let start = 2 * 48_000 + 24_000;
     let actual = &output[start + latency..3 * 48_000];
     let source = &noise[24_000..24_000 + actual.len()];
     let power: f64 = source.iter().map(|&x| f64::from(x).powi(2)).sum();
-    let error: f64 = actual
-        .iter()
-        .zip(source)
-        .map(|(&a, &b)| f64::from(a - b).powi(2))
-        .sum();
+    let output_power: f64 = actual.iter().map(|&x| f64::from(x).powi(2)).sum();
+    let level_db = 10.0 * (output_power / power).log10();
     assert!(
-        error > power * 0.04,
-        "unvoiced transition leaked the delayed input: {error}"
+        level_db.abs() < 1.0,
+        "unvoiced level after a voiced segment: {level_db:+.2} dB"
     );
 }
 
+// Noise is not pitch-shifted (no periodicity may be imposed on it), but it must
+// pass through the active path at its own level, without dropouts.
 #[test]
-fn unvoiced_noise_is_transformed_at_extreme_pitch() {
+fn unvoiced_noise_keeps_its_level_at_extreme_pitch() {
     let mut state = 2_u32;
     let input: Vec<f32> = (0..48_000)
         .map(|_| {
@@ -410,19 +436,10 @@ fn unvoiced_noise_is_transformed_at_extreme_pitch() {
         let source = &input[12_000..12_000 + actual.len()];
         let source_power: f64 = source.iter().map(|&x| f64::from(x).powi(2)).sum();
         let output_power: f64 = actual.iter().map(|&x| f64::from(x).powi(2)).sum();
-        let error: f64 = actual
-            .iter()
-            .zip(source)
-            .map(|(&a, &b)| f64::from(a - b).powi(2))
-            .sum();
+        let level_db = 10.0 * (output_power / source_power).log10();
         assert!(
-            error > 0.04 * source_power,
-            "pitch {pitch}, noise error {error}"
-        );
-        assert!(
-            (0.0625..=6.25).contains(&(output_power / source_power)),
-            "pitch {pitch}, noise power ratio {}",
-            output_power / source_power
+            level_db.abs() < 1.0,
+            "pitch {pitch}, noise level {level_db:+.2} dB"
         );
     }
 }

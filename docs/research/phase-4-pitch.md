@@ -1,5 +1,118 @@
 # Fase 4 — mediciones de pitch y formantes
 
+## Voces de pitch más extremas y distintas entre sí
+
+**Alcance medido** (`print_pitch_and_formant_reach`, vocal de 120 Hz con un
+pico de envolvente en 1.200 Hz). Pitch ±12 llega exactamente (F0 −12,00 y
++12,00 st con cualquier formante). La envolvente se desplaza lo pedido en todo
+el rango: con pitch 0, formantes −12/−9/−6/−3/+3/+6/+9/+12 miden −12,00,
+−8,84, −6,17, −3,86, +3,16, +5,83, +9,19 y +12,00 st. Las desviaciones caben
+en la resolución de la medida (la envolvente solo se muestrea en los
+armónicos de salida); con pitch +12 y formantes −12 el pico más cercano cae
+en 480 Hz (−15,86 st) por esa razón. El control funcionaba: las voces se
+parecían porque los valores eran pequeños y cercanos entre sí.
+
+**Valores** (pitch / formantes en semitonos):
+
+| Voz | Antes | Después | Resto |
+|---|---|---|---|
+| high | +3 / +2 | +5 / +2,5 | — |
+| deep | −3 / −2 | −5 / −2,5 | — |
+| chipmunk | +7 / +6 | +12 / +9 | — |
+| giant | −6 / −5,5 | −5 / −9 | reverb 0,65→0,85 tamaño, 1,4→2,0 s, pre-delay 25→45 ms, mezcla 0,22→0,25 |
+| demon | −5,5 / −4,5 | −12 / −6 | anillo 32→30 Hz y 0,35→0,25; sin delay ping-pong; reverb oscura (amortiguación 0,7→0,85, 2,0→2,5 s, mezcla 0,35→0,30) |
+| child | +4,5 / +5 | +7 / +6 | — |
+| elder | −2,5 / −1,5 | +1 / −3 | banda de radio sin cambios |
+
+Criterio: high y deep son naturales (los formantes se mueven la mitad que el
+tono); chipmunk sube una octava con garganta diminuta; giant mueve sobre todo
+los formantes (cuerpo enorme) con sala; demon tiene la mayor caída de tono y
+un gruñido de anillo de baja frecuencia en una reverberación oscura; child
+mueve formantes casi tanto como el tono (garganta pequeña); elder alarga la
+garganta sin bajar el tono. `pitch_voices_are_ordered_and_clearly_apart`
+fija ese orden y al menos 2 st de distancia entre cada par.
+
+**Calidad en los ajustes nuevos** (`print_character_voice_quality`, vocal
+exigente a 110 y 200 Hz; límites de regresión: 3,5 dB, 4 %, 0,5 %):
+
+| Voz | Ondulación | Caídas | Residuo | Error de F0 |
+|---|---:|---:|---:|---:|
+| high +5/+2,5 | 2,27–2,46 dB | 0 | 1,25–2,57 % | < 0,1 % |
+| deep −5/−2,5 | 1,84–1,87 dB | 0 | 0,82–1,70 % | < 0,1 % |
+| chipmunk +12/+9 | 2,16–2,60 dB | 0 | 1,49–3,08 % | < 0,1 % |
+| giant −5/−9 | 1,66–2,03 dB | 0 | 0,75–1,84 % | < 0,1 % |
+| demon −12/−6 | 1,54–2,32 dB | 0 | 0,13–0,30 % | < 0,1 % |
+| child +7/+6 | 1,81–1,95 dB | 0 | 2,18–2,56 % | < 0,1 % |
+| elder +1/−3 | 1,82–2,08 dB | 0 | 1,21–2,87 % | 0,1 % |
+
+Las bajadas grandes no miden peor: −12 es el caso más limpio porque cada grano
+coincide con un periodo de cada dos. Entre candidatas para demon, −10/−6 midió
+3,06–3,35 dB y −9/−5 2,83–2,87 dB, por eso se eligió −12. Estas métricas son
+de vocales sintéticas estables; **no miden aspereza ni naturalidad**, y nadie
+ha escuchado los ajustes nuevos con voz real.
+
+## Sonidos sordos ("s", siseo, aire) — zumbido eléctrico corregido
+
+**Causa medida.** Con cualquier voz de pitch, el ruido sordo se sintetizaba con
+granos de un periodo fijo de 160 Hz (o el último periodo sonoro, retenido
+80 ms), separados `periodo / ratio` y con ventanas Hann de un periodo que casi
+no se solapan. Eso modula en amplitud el ruido a 160·ratio Hz: un zumbido. La
+nueva prueba `pitch_unvoiced.rs` mide el espectro de modulación de la
+envolvente (x²) en 100–400 Hz respecto del de la entrada, el cociente
+pico/mediana de ese espectro en 60–500 Hz (una línea espectral indica
+zumbido), la autocorrelación normalizada de la señal y de su envolvente en
+retardos de periodos de 60–480 Hz, el nivel y la ventana de 5 ms más baja.
+Antes del cambio, con ruido blanco, rosa y una "s" sintética (ruido de
+4–10 kHz) a pitch ±3, ±7 y ±12:
+
+| Medida | Antes | Después |
+|---|---:|---:|
+| Energía de modulación 100–400 Hz | −2,0 a +19,8 dB (blanco y "s": +5,7 a +19,8) | 0,0 dB |
+| Pico/mediana de modulación | 13–653 | 1,3–2,4 (igual que la entrada) |
+| Autocorrelación de la envolvente | +0,21 a +0,46 | 0,00 |
+| Ventana de 5 ms más baja / entrada | 0,21–1,13 | 1,00 |
+| Nivel | ±0,1 dB | ±0,0 dB |
+
+**Cambio.** El ruido sordo tiene ahora su propia ruta: se conserva el
+espaciado de análisis (sin repetir ni descartar, ratio 1), no se alinea con
+picos, no se resta la media y las ventanas Hann abarcan dos saltos de 10 ms,
+de modo que su suma es plana. Con formantes neutros la ruta reconstruye la
+entrada exactamente. Con formantes, los granos se remuestrean; dos granos
+vecinos ya no son idénticos, así que cada solapamiento se normaliza con la
+correlación medida entre ambos (suma en amplitud si son iguales, en potencia
+si no están correlacionados). Además, al remuestrear, granos vecinos reutilizan
+muestras con un retardo fijo, lo que medía +0,66 de autocorrelación a +12/+12
+(un peine con "tono de repetición"); un desplazamiento aleatorio por grano,
+proporcional a |ratio − 1| y de hasta un salto, lo deja en +0,02. Las rutas
+sonora y sorda se cruzan con potencia constante: 3 ms al entrar en voz (para no
+dejar oír la voz original al empezar una palabra) y 10 ms al salir. La
+retención del periodo sonoro baja de 80 a 30 ms: el detector va unos 23 ms
+por delante de la fuente sintetizada, así que el cambio cae cerca del final
+real de la vocal. La compensación de nivel aprende solo con la ruta sonora y
+se mantiene durante el ruido.
+
+Con formantes (0/+4, +5/+3, −5/−4, ±12/±12), el ruido no muestra periodicidad
+(pico/mediana ≤ 2,2, autocorrelación ≤ +0,06 con retardos escalados por el
+factor de formante); el nivel queda dentro de 1 dB de lo esperado. Lo esperado
+descuenta lo que el desplazamiento empuja por encima de Nyquist (ruido blanco
+a +12: −3,65 dB), y la modulación lenta extra de un ruido comprimido en una
+banda más estrecha (hasta +3 dB al bajar una octava).
+
+En vocal → "s" → vocal a pitch ±7 y ±12 con formantes −3/0/+3: las vocales
+mantienen el tono pedido (±2 %), no hay huecos (ventana de 20 ms más baja ≥
+0,83 de la entrada), ni saltos de nivel (10 ms más fuertes ≤ 1,06), y la
+periodicidad de la envolvente en la fricativa pasó de +0,25–0,46 a ≤ +0,015.
+Las pruebas de inicio de voz (`pitch_onset.rs`) dan las mismas cifras que
+antes porque la planificación de granos sonoros sigue siendo continua.
+
+Pruebas sustituidas: las que exigían que el ruido sordo **difiriera** de la
+entrada retardada (`even_tiny_nonzero_pitch_or_formant_processes_unvoiced_audio`,
+`noise_burst_is_transformed_without_dropouts`,
+`unvoiced_noise_is_transformed_at_extreme_pitch` y la comprobación final de
+`changing_pitch_and_voiced_unvoiced_transitions_recover`) codificaban el diseño
+anterior. Ahora exigen nivel ±1 dB y continuidad. **Sin verificar de oído**:
+fricativas reales, voz susurrada y el cruce en consonantes sonoras (z, v).
+
 ## Investigación de calidad posterior — error de octava del detector corregido
 
 **Resultado:** la causa medida era el detector de tono, no el motor PSOLA. El
@@ -76,8 +189,8 @@ Pitch y formantes usan controles atómicos independientes, con rampas. En
 estéreo cada canal tiene su propia detección; si ambas frecuencias coinciden,
 comparten la posición de granos, con transición suave. Si no coinciden se
 procesan por separado. Con cualquiera de los controles activo, los segmentos
-no sonoros también se sintetizan: se conserva el último periodo válido durante
-80 ms y después se usa un periodo fijo correspondiente a 160 Hz. El análisis
+no sonoros pasan por la ruta de ruido descrita arriba (sin cambio de tono,
+solo de formantes); el último periodo válido se conserva 30 ms. El análisis
 se hace sobre la entrada actual y la síntesis sobre el historial, usando el
 retardo de 40 ms como anticipación. No se mezcla la señal directa en la ruta
 activa. El procesador mantiene la síntesis preparada aun con controles
@@ -121,15 +234,22 @@ es una garantía de peor caso. Comando:
 
 | Entrada | Pitch | Formantes | Promedio | % de 10 ms | Máximo observado |
 |---|---:|---:|---:|---:|---:|
-| 160 Hz | −12 | 0 | 52,963 µs | 0,530 % | 107,700 µs |
-| 160 Hz | 0 | 0 | 53,756 µs | 0,538 % | 122,900 µs |
-| 160 Hz | +12 | 0 | 66,899 µs | 0,669 % | 159,400 µs |
-| 160 Hz | 0 | −12 | 113,505 µs | 1,135 % | 291,200 µs |
-| 160 Hz | 0 | +12 | 107,439 µs | 1,074 % | 193,300 µs |
-| 160 Hz | −12 | +12 | 104,191 µs | 1,042 % | 178,000 µs |
-| 160 Hz | +12 | +12 | 177,319 µs | 1,773 % | 314,000 µs |
-| 60 Hz | −12 | +12 | 109,219 µs | 1,092 % | 403,600 µs |
-| 500 Hz | +12 | +12 | 180,573 µs | 1,806 % | 313,300 µs |
+| 160 Hz | −12 | 0 | 57,053 µs | 0,571 % | 146,700 µs |
+| 160 Hz | 0 | 0 | 54,777 µs | 0,548 % | 100,600 µs |
+| 160 Hz | +12 | 0 | 67,075 µs | 0,671 % | 116,100 µs |
+| 160 Hz | 0 | −12 | 110,434 µs | 1,104 % | 223,600 µs |
+| 160 Hz | 0 | +12 | 108,080 µs | 1,081 % | 188,900 µs |
+| 160 Hz | −12 | +12 | 109,891 µs | 1,099 % | 230,300 µs |
+| 160 Hz | +12 | +12 | 173,830 µs | 1,738 % | 301,200 µs |
+| 60 Hz | −12 | +12 | 110,829 µs | 1,108 % | 399,900 µs |
+| 500 Hz | +12 | +12 | 172,460 µs | 1,725 % | 355,100 µs |
+| Ruido/voz alternos | −12 | 0 | 64,882 µs | 0,649 % | 172,800 µs |
+| Ruido/voz alternos | +12 | +12 | 224,411 µs | 2,244 % | 701,300 µs |
+| Ruido/voz alternos | −12 | −12 | 161,808 µs | 1,618 % | 381,200 µs |
+
+Las filas "ruido/voz alternos" (añadidas con la ruta de ruido) alternan ruido y
+voz cada 100 ms: durante cada fundido corren las dos rutas. Tras ese cambio la
+ruta sonora sigue costando lo mismo que antes.
 
 No se midió la carga completa de la aplicación ni el peor caso en estéreo o con
 un juego abierto. La prueba de asignaciones y liberaciones pasó en mono y

@@ -72,7 +72,7 @@
         disabled={!monitoring}
         ariaLabel={t("audio.monitor.volume")}
         editLabel={t("common.type_value")}
-        format={(db) => db.toFixed(0)}
+        format={(db) => t("audio.unit.db", { value: `${db > 0 ? "+" : ""}${db.toFixed(0)}` })}
         oninput={(db) => engine.setMonitorGainDb(db)}
       />
     </div>

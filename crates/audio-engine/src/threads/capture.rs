@@ -7,6 +7,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 
 use fs_dsp::processor::Processor;
 use rtrb::Producer;
@@ -226,6 +227,10 @@ fn drain_capture_packets(
             packet.samples(channels)
         };
         pipeline.process_packet(samples, channels, packet.frames(), silent);
+        shared.record_capture_burst(
+            u32::try_from(packet.frames()).unwrap_or(u32::MAX),
+            Instant::now(),
+        );
     }
     Ok(())
 }

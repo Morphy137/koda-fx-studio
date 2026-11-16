@@ -1,4 +1,6 @@
-//! Onsets and unvoiced intervals must not leak an unmodified delayed signal.
+//! Voiced onsets must not leak the unmodified delayed voice. Unvoiced intervals
+//! keep their analysis spacing (see `pitch_unvoiced.rs`) and must keep their
+//! level without dropouts.
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
 use fs_voice_fx::pitch::PitchFormantShifter;
 use std::f32::consts::TAU;
@@ -153,7 +155,7 @@ fn onset_original_f0_is_suppressed_for_both_pitch_directions_and_channels() {
 }
 
 #[test]
-fn noise_burst_is_transformed_without_dropouts() {
+fn noise_burst_keeps_its_level_without_dropouts() {
     let onset = RATE / 5;
     let burst = noise(RATE / 4);
     let mut input = vec![0.0; RATE * 3 / 4];
@@ -168,8 +170,6 @@ fn noise_burst_is_transformed_without_dropouts() {
         let actual = &output[0][start + latency..end + latency];
         let ref_rms = rms(source);
         let level = rms(actual) / ref_rms;
-        let difference: Vec<f32> = actual.iter().zip(source).map(|(a, b)| a - b).collect();
-        let diff = rms(&difference) / ref_rms;
         let min_window = actual
             .as_chunks::<{ RATE / 200 }>()
             .0
@@ -177,11 +177,12 @@ fn noise_burst_is_transformed_without_dropouts() {
             .map(|chunk| rms(chunk))
             .fold(f64::INFINITY, f64::min)
             / ref_rms;
-        eprintln!(
-            "noise pitch={pitch:+}: rms_ratio={level:.4}, difference_rms_ratio={diff:.4}, min_5ms_rms_ratio={min_window:.4}"
-        );
-        if !(0.25..=2.5).contains(&level) || diff < 0.20 || min_window < 0.10 {
-            failures.push(format!("pitch={pitch:+}: rms_ratio={level:.4} (0.25..=2.5), diff={diff:.4} (>=0.20), min_5ms={min_window:.4} (>=0.10)"));
+        eprintln!("noise pitch={pitch:+}: rms_ratio={level:.4}, min_5ms_rms_ratio={min_window:.4}");
+        // +-1 dB, and no 5 ms window below half the burst's level.
+        if !(0.89..=1.12).contains(&level) || min_window < 0.5 {
+            failures.push(format!(
+                "pitch={pitch:+}: rms_ratio={level:.4} (0.89..=1.12), min_5ms={min_window:.4} (>=0.5)"
+            ));
         }
     }
     assert!(
@@ -289,16 +290,25 @@ fn low_fundamental_onset_reports_short_and_long_window_energy() {
 }
 
 #[test]
-fn even_tiny_nonzero_pitch_or_formant_processes_unvoiced_audio() {
+fn tiny_nonzero_controls_keep_unvoiced_audio_intact() {
     let input = noise(RATE / 2);
     for (pitch, formant) in [(0.001, 0.0), (0.0, 0.001), (1.0e-10, 0.0), (0.0, 1.0e-10)] {
         let (output, latency) = run_controls(std::slice::from_ref(&input), pitch, formant);
         let actual = &output[0][latency + RATE / 10..];
         let source = &input[RATE / 10..RATE / 10 + actual.len()];
-        let difference: Vec<f32> = actual.iter().zip(source).map(|(a, b)| a - b).collect();
+        // The waveform may differ slightly (resampler pass band, one-sample
+        // grain offsets); the level and continuity must not.
+        let level_db = 20.0 * (rms(actual) / rms(source)).log10();
+        let min_window = actual
+            .as_chunks::<{ RATE / 200 }>()
+            .0
+            .iter()
+            .map(|chunk| rms(chunk))
+            .fold(f64::INFINITY, f64::min)
+            / rms(source);
         assert!(
-            rms(&difference) > rms(source) * 0.05,
-            "pitch={pitch}, formant={formant}: unprocessed noise"
+            level_db.abs() < 0.5 && min_window > 0.5,
+            "pitch={pitch}, formant={formant}: level {level_db:+.2} dB, quietest 5 ms {min_window:.3}"
         );
     }
 }

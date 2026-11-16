@@ -783,6 +783,103 @@ mod tests {
         snake
     }
 
+    /// Fundamental near `guess` by normalised autocorrelation of `signal`.
+    fn fundamental(signal: &[f32], rate: f32, guess: f32) -> f32 {
+        let lo = (rate / (guess * 1.2)) as usize;
+        let hi = (rate / (guess / 1.2)) as usize;
+        let correlation = |lag: usize| {
+            let (mut xy, mut xx, mut yy) = (0.0_f64, 0.0_f64, 0.0_f64);
+            for (a, b) in signal.iter().zip(&signal[lag..]) {
+                xy += f64::from(*a) * f64::from(*b);
+                xx += f64::from(*a).powi(2);
+                yy += f64::from(*b).powi(2);
+            }
+            xy / (xx * yy).sqrt().max(1e-30)
+        };
+        let lag = (lo..=hi)
+            .max_by(|&a, &b| correlation(a).total_cmp(&correlation(b)))
+            .unwrap();
+        let (a, b, c) = (correlation(lag - 1), correlation(lag), correlation(lag + 1));
+        let offset = 0.5 * (a - c) / (a - 2.0 * b + c);
+        rate / (lag as f32 + offset as f32)
+    }
+
+    /// The key and scale reach the DSP as strings through the same choice
+    /// closures the service writes, and they change the notes it tunes to.
+    #[test]
+    fn autotune_key_and_scale_choices_change_the_tuned_note() {
+        use fs_dsp::processor::{AudioBuffer, ProcessSpec};
+        const RATE: f32 = 48_000.0;
+        // 40 cents above C#4 (MIDI 61).
+        let input_hz = 440.0 * ((61.4_f32 - 69.0) / 12.0).exp2();
+        for (key, scale, expected_note) in [
+            ("c", "chromatic", 61.0_f32),
+            ("c", "major", 62.0),
+            ("d", "major", 61.0),
+            ("c", "pentatonic_minor", 60.0),
+            ("a", "pentatonic_minor", 62.0),
+        ] {
+            let mut assembly = assemble();
+            let write = |assembly: &Assembly, id: &str, value: ParamValue| {
+                let position = assembly
+                    .descriptors
+                    .iter()
+                    .position(|descriptor| descriptor.id == id)
+                    .unwrap();
+                let target = &assembly.targets[position];
+                match (target, &value) {
+                    (ParamTarget::Choice { options, set, .. }, ParamValue::Choice(option)) => {
+                        set(options.iter().position(|o| o == option).unwrap());
+                    }
+                    (ParamTarget::Float(param), ParamValue::Float(number)) => param.set(*number),
+                    _ => panic!("{id}: unexpected target"),
+                }
+                assert_eq!(target.read(), Some(value), "{id} did not reach the DSP");
+            };
+            write(
+                &assembly,
+                "fx_autotune.key",
+                ParamValue::Choice(key.to_owned()),
+            );
+            write(
+                &assembly,
+                "fx_autotune.scale",
+                ParamValue::Choice(scale.to_owned()),
+            );
+            write(&assembly, "fx_autotune.speed_ms", ParamValue::Float(0.0));
+            write(&assembly, "fx_autotune.amount", ParamValue::Float(1.0));
+            let (_, tuner) = assembly
+                .processors
+                .iter_mut()
+                .find(|(id, _)| *id == FX_AUTOTUNE.processor_id)
+                .unwrap();
+            let spec = ProcessSpec {
+                sample_rate: RATE,
+                max_block_frames: 480,
+                channels: 1,
+            };
+            tuner.prepare(&spec);
+            let mut buffer = AudioBuffer::for_spec(&spec);
+            let mut output = Vec::new();
+            for block in 0..150 {
+                for (i, sample) in buffer.channel_mut(0).iter_mut().enumerate() {
+                    let t = (block * 480 + i) as f32 / RATE;
+                    let phase = std::f32::consts::TAU * input_hz * t;
+                    *sample = 0.4 * phase.sin() + 0.2 * (2.0 * phase).sin();
+                }
+                tuner.process(&mut buffer);
+                output.extend_from_slice(buffer.channel(0));
+            }
+            let expected_hz = 440.0 * ((expected_note - 69.0) / 12.0).exp2();
+            let measured = fundamental(&output[48_000..60_000], RATE, expected_hz);
+            let cents = 1_200.0 * (measured / expected_hz).log2();
+            assert!(
+                cents.abs() < 10.0,
+                "key {key}, scale {scale}: {measured} Hz is {cents} cents from MIDI {expected_note}"
+            );
+        }
+    }
+
     #[test]
     fn eq_settings_default_to_the_dsp_defaults_for_an_empty_map() {
         let bands = eq_band_settings(&BTreeMap::new());

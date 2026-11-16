@@ -29,6 +29,7 @@ const DEFAULT_DUCK_DEPTH_DB: f32 = 12.0;
 const DEFAULT_DUCK_ATTACK_MS: f32 = 20.0;
 const DEFAULT_DUCK_RELEASE_MS: f32 = 400.0;
 const MS_PER_SECOND: f32 = 1_000.0;
+const UNITY_GAIN: f32 = 1.0;
 /// The duck gain snaps to its target when this close, so it returns to exactly unity (the
 /// voice is then bit-identical again) instead of approaching it forever.
 const DUCK_SNAP: f64 = 1.0e-4;
@@ -224,8 +225,9 @@ impl PostMixer {
     /// The cable gets `voice + source`, the monitor `voice * monitor_voice_gain + source *
     /// monitor_source_gain`; `monitor` is `None` while nothing listens to it. While the source
     /// is silent and the voice is not ducked, the cable frame is the voice sample unchanged on
-    /// both channels (bit-identical, no stage touches it). Otherwise every sum passes through
-    /// the zero-latency safety stage, so it never exceeds full scale.
+    /// both channels (bit-identical, no stage touches it), and so is the monitor frame up to
+    /// unity monitor gain. Otherwise every sum, and a boosted monitor voice, passes through the
+    /// zero-latency safety stage, so it never exceeds full scale.
     pub fn process(
         &mut self,
         voice: &[f32],
@@ -303,6 +305,11 @@ impl PostMixer {
                         safety_stage(monitored_voice + source_left * source_gain),
                         safety_stage(monitored_voice + source_right * source_gain),
                     ]
+                } else if voice_gain > UNITY_GAIN {
+                    // A monitor boost lifts the limited voice past full scale; the device
+                    // conversion would hard-clip it.
+                    let bounded = safety_stage(monitored_voice);
+                    [bounded, bounded]
                 } else {
                     [monitored_voice, monitored_voice]
                 };

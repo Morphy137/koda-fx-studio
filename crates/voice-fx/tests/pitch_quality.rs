@@ -462,3 +462,57 @@ fn challenging_vowel_keeps_pitch_and_a_steady_envelope() {
         }
     }
 }
+
+/// The pitch/formant pairs of the built-in character voices (and earlier
+/// candidates) on the challenging vowel at a low and a high speaking F0.
+/// Prints the same metrics as the regression test; limits are not asserted
+/// because extreme shifts are expected to exceed them.
+#[test]
+#[ignore = "measurement; run explicitly in release mode"]
+fn print_character_voice_quality() {
+    println!(
+        "voice,f0,pitch_st,formant_st,level_db,ripple_db,dips,dropouts,residual_pct,f0_error_pct"
+    );
+    let cases: &[(&str, f32, f32)] = &[
+        ("high-old", 3.0, 2.0),
+        ("high", 5.0, 2.5),
+        ("deep-old", -3.0, -2.0),
+        ("deep", -5.0, -2.5),
+        ("chipmunk-old", 7.0, 6.0),
+        ("chipmunk", 12.0, 9.0),
+        ("chipmunk-alt", 10.0, 8.0),
+        ("giant-old", -6.0, -5.5),
+        ("giant", -5.0, -9.0),
+        ("giant-alt", -6.0, -8.0),
+        ("demon-old", -5.5, -4.5),
+        ("demon", -12.0, -6.0),
+        ("demon-alt1", -10.0, -6.0),
+        ("demon-alt2", -9.0, -5.0),
+        ("child-old", 4.5, 5.0),
+        ("child", 7.0, 6.0),
+        ("elder-old", -2.5, -1.5),
+        ("elder", 1.0, -3.0),
+        ("ghost", 0.0, 3.0),
+    ];
+    for f0 in [110.0_f64, 200.0] {
+        let input = challenging_vowel(f0);
+        let reference = &input[RATE / 2..RATE * 3 / 2];
+        let input_env = envelope(reference, f0);
+        for &(name, pitch, formant) in cases {
+            let (output, _) = process(&input, pitch, formant);
+            let measured = &output[RATE / 2..RATE * 3 / 2];
+            let nominal = f0 * 2.0_f64.powf(f64::from(pitch) / 12.0);
+            let env = envelope(measured, nominal);
+            let (residual, measured_f0) = tracked_residual(measured, nominal);
+            println!(
+                "{name},{f0:.0},{pitch:+},{formant:+},{:.2},{:.2},{},{},{:.2},{:.3}",
+                20.0 * (env.rms / input_env.rms).log10(),
+                env.ripple_db,
+                env.dips,
+                env.dropouts,
+                residual * 100.0,
+                100.0 * (measured_f0 / nominal - 1.0)
+            );
+        }
+    }
+}

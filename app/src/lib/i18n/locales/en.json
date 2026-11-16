@@ -246,20 +246,20 @@
     },
     "character_hint": {
       "none": "Natural voice with all voice effects bypassed.",
-      "high": "A natural, slightly higher voice.",
-      "deep": "A natural, slightly deeper voice.",
-      "chipmunk": "High pitch and bright formant shift.",
-      "giant": "Deep booming voice with subtle room scale.",
-      "demon": "Subharmonic voice with dark modulation and cavern reverb.",
+      "high": "A natural, clearly higher voice.",
+      "deep": "A natural, clearly deeper voice.",
+      "chipmunk": "Cartoon squeak: an octave up with a tiny throat.",
+      "giant": "A huge body: a far larger throat, a lower voice and a hall.",
+      "demon": "An octave down with a dark growl and a cavern.",
       "alien": "Metallic ring modulation and stereo space echo.",
-      "ghost": "Ethereal spectral presence with long cavern reverb.",
+      "ghost": "A wavering whisper that fades into a vast, airy space.",
       "robot": "Synthetic ring modulation and subtle bitcrushing.",
-      "child": "Higher natural vocal pitch and formant.",
-      "elder": "Lowered voice with gentle vintage warmth.",
+      "child": "A small throat and a high voice, like a child.",
+      "elder": "An older voice: a longer throat and a thinner, worn tone.",
       "radio": "Band-limited walkie-talkie with drive and a roger beep.",
       "megaphone": "Punchy bullhorn projection with outdoor echo.",
       "synth": "Robotic vocoder voice with a touch of room.",
-      "tuned": "Hard auto-tune snapped to C major."
+      "tuned": "Hard auto-tune for singing, snapped to the C major pentatonic scale. On speech it turns your intonation into robotic steps."
     },
     "param": {
       "input_gain": {

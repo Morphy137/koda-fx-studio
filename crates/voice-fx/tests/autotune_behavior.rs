@@ -1,7 +1,8 @@
 //! Behavioural tests of the auto-tune pitch corrector on synthetic voiced tones.
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
 use fs_voice_fx::pitch::autotune::{
-    AutoTune, AutoTuneParams, SCALE_CHROMATIC, SCALE_MAJOR, SCALE_PENTATONIC_MINOR,
+    AutoTune, AutoTuneParams, SCALE_CHROMATIC, SCALE_MAJOR, SCALE_PENTATONIC_MAJOR,
+    SCALE_PENTATONIC_MINOR,
 };
 use std::f64::consts::TAU;
 
@@ -272,4 +273,124 @@ fn silence_and_hostile_input_stay_finite() {
         let out = run(&mut tuner, &mut buffer, &input);
         assert!(out.iter().all(|s| s.is_finite() && s.abs() <= 16.0));
     }
+}
+
+/// Speech-like glide (no held notes): 180 to 260 Hz over 1.5 s.
+fn spoken_glide() -> Vec<f32> {
+    let frames = 48_000 * 3 / 2;
+    let mut phase = 0.0_f64;
+    (0..frames)
+        .map(|n| {
+            let hz = 180.0 * (260.0_f64 / 180.0).powf(n as f64 / frames as f64);
+            phase += TAU * hz / f64::from(RATE);
+            tone_sample(phase)
+        })
+        .collect()
+}
+
+/// Pitch (MIDI) every 10 ms from normalised autocorrelation, 150-330 Hz.
+fn pitch_track(signal: &[f32]) -> Vec<f64> {
+    const WINDOW: usize = 1_536;
+    let lo = (f64::from(RATE) / 330.0) as usize;
+    let hi = (f64::from(RATE) / 150.0) as usize;
+    signal
+        .windows(WINDOW + hi + 1)
+        .step_by(480)
+        .map(|frame| {
+            let correlation = |lag: usize| {
+                let (mut xy, mut xx, mut yy) = (0.0_f64, 0.0_f64, 0.0_f64);
+                for i in 0..WINDOW {
+                    let (a, b) = (f64::from(frame[i]), f64::from(frame[i + lag]));
+                    xy += a * b;
+                    xx += a * a;
+                    yy += b * b;
+                }
+                xy / (xx * yy).sqrt().max(1e-30)
+            };
+            let lag = (lo..=hi)
+                .max_by(|&a, &b| correlation(a).total_cmp(&correlation(b)))
+                .unwrap();
+            let (a, b, c) = (correlation(lag - 1), correlation(lag), correlation(lag + 1));
+            let offset = 0.5 * (a - c) / (a - 2.0 * b + c);
+            let hz = f64::from(RATE) / (lag as f64 + offset);
+            69.0 + 12.0 * (hz / 440.0).log2()
+        })
+        .collect()
+}
+
+/// Fraction of frames within `CENTS_ON_NOTE` of a note of `intervals` in `key`.
+fn on_scale(track: &[f64], key: i32, intervals: &[i32]) -> f64 {
+    const CENTS_ON_NOTE: f64 = 20.0;
+    let hits = track
+        .iter()
+        .filter(|&&pitch| {
+            let note = pitch.round() as i32;
+            (note - 1..=note + 1).any(|candidate| {
+                intervals.contains(&(candidate - key).rem_euclid(12))
+                    && (pitch - f64::from(candidate)).abs() * 100.0 < CENTS_ON_NOTE
+            })
+        })
+        .count();
+    hits as f64 / track.len() as f64
+}
+
+/// Number of times the nearest semitone of the track changes.
+fn note_changes(track: &[f64]) -> usize {
+    track
+        .windows(2)
+        .filter(|pair| pair[0].round() != pair[1].round())
+        .count()
+}
+
+const MAJOR: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+const PENTATONIC_MAJOR: [i32; 5] = [0, 2, 4, 7, 9];
+
+fn tuned_glide(scale: u8, key: f32, speed_ms: f32, amount: f32) -> Vec<f64> {
+    let (mut tuner, params, mut buffer) = prepared(1);
+    params.scale.set(f32::from(scale));
+    params.key.set(key);
+    params.speed_ms.set(speed_ms);
+    params.amount.set(amount);
+    let out = run(&mut tuner, &mut buffer, &spoken_glide());
+    let latency = tuner.latency_frames();
+    pitch_track(&out[latency + 4_800..])
+}
+
+#[test]
+fn spoken_glide_becomes_a_staircase_on_the_chosen_key_and_scale() {
+    let input = pitch_track(&spoken_glide()[4_800..]);
+    let c_major = tuned_glide(SCALE_MAJOR, 0.0, 0.0, 1.0);
+    let f_sharp_major = tuned_glide(SCALE_MAJOR, 6.0, 0.0, 1.0);
+    let pentatonic = tuned_glide(SCALE_PENTATONIC_MAJOR, 0.0, 0.0, 1.0);
+    let slow = tuned_glide(SCALE_MAJOR, 0.0, 150.0, 1.0);
+    let half = tuned_glide(SCALE_MAJOR, 0.0, 0.0, 0.5);
+    let report = |name: &str, track: &[f64], key: i32, scale: &[i32]| {
+        let value = on_scale(track, key, scale);
+        eprintln!(
+            "{name}: {:.0} % of frames on the scale, {} note changes",
+            value * 100.0,
+            note_changes(track)
+        );
+        value
+    };
+    let input_on = report("input on C major", &input, 0, &MAJOR);
+    let c_on = report("C major", &c_major, 0, &MAJOR);
+    let f_sharp_on = report("F# major", &f_sharp_major, 6, &MAJOR);
+    let f_sharp_on_c = report("F# major measured on C major", &f_sharp_major, 0, &MAJOR);
+    let pentatonic_on = report("C pentatonic", &pentatonic, 0, &PENTATONIC_MAJOR);
+    let slow_on = report("C major, 150 ms", &slow, 0, &MAJOR);
+    let half_on = report("C major, amount 0.5", &half, 0, &MAJOR);
+    // Speed 0 snaps to the chosen key and scale; another key is off it.
+    assert!(input_on < 0.4, "{input_on}");
+    assert!(c_on > 0.85 && f_sharp_on > 0.85, "{c_on} {f_sharp_on}");
+    assert!(f_sharp_on_c < 0.4, "{f_sharp_on_c}");
+    // Wider scale steps give fewer, larger steps.
+    assert!(pentatonic_on > 0.85, "{pentatonic_on}");
+    assert!(note_changes(&pentatonic) < note_changes(&c_major));
+    // A slow retune follows the glide; half the amount lands in between.
+    assert!(slow_on < 0.5, "{slow_on}");
+    assert!(
+        half_on > input_on + 0.1 && half_on < c_on - 0.2,
+        "{half_on}"
+    );
 }
