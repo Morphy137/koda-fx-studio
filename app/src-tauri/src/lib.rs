@@ -4,6 +4,7 @@ mod preferences;
 mod presets;
 mod shortcuts;
 mod soundboard;
+mod stream_safe;
 mod tray;
 mod window;
 
@@ -57,6 +58,7 @@ fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     app.manage(Mutex::new(service));
     app.manage(notices::Notices::default());
     app.manage(shortcuts::ShortcutsRuntime::default());
+    app.manage(stream_safe::StreamSafeRuntime::default());
     app.manage(tray::TrayCache::default());
     if !storage_available {
         eprintln!("the roaming configuration directory is unknown: settings will not be saved");
@@ -90,6 +92,7 @@ fn start_application(app: &AppHandle, startup: &Startup) {
         window::show_main(app);
     }
     audio::spawn_publisher(app.clone());
+    stream_safe::spawn_publisher(app.clone());
     shortcuts::init_from_service(app);
     soundboard::init(app);
     if behavior.start_engine_on_launch {
@@ -137,6 +140,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            stream_safe::stream_safe_set_visible,
+            stream_safe::stream_safe_snapshot,
+            stream_safe::stream_safe_communications_get,
+            stream_safe::stream_safe_communications_set,
+            stream_safe::stream_safe_toggle_mode,
             audio::audio_list_devices,
             audio::audio_start,
             audio::audio_stop,
@@ -218,6 +226,7 @@ pub fn run() {
 
     app.run(|handle, event| {
         if matches!(event, RunEvent::Exit) {
+            stream_safe::shutdown(handle);
             shortcuts::shutdown(handle);
             audio::shutdown(&handle.state::<Mutex<AudioService>>());
         }

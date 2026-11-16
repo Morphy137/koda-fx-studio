@@ -36,7 +36,7 @@ pub async fn ui_prefs_set(
     service: ServiceState<'_>,
     value: Value,
 ) -> Result<(), ServiceError> {
-    lock(&service).set_ui_prefs(value)?;
+    lock(&service).set_frontend_ui_prefs(value)?;
     // The tray follows the language stored under `locale`.
     tray::sync(&app);
     Ok(())
