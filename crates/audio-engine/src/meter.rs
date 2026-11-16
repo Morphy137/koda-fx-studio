@@ -48,11 +48,21 @@ impl AtomicMeter {
         self.peak_bits
             .fetch_max(stats.peak.to_bits(), Ordering::Relaxed);
         // The only other writer is `take`, which swaps; a CAS loop keeps both correct.
-        let _ = self
-            .sum_squares_bits
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
-                Some((f64::from_bits(bits) + stats.sum_squares).to_bits())
-            });
+        // Written out by hand because the std helper for this was renamed between
+        // toolchain releases and the build must pass on both.
+        let mut current = self.sum_squares_bits.load(Ordering::Relaxed);
+        loop {
+            let updated = (f64::from_bits(current) + stats.sum_squares).to_bits();
+            match self.sum_squares_bits.compare_exchange_weak(
+                current,
+                updated,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => break,
+                Err(actual) => current = actual,
+            }
+        }
         self.samples
             .fetch_add(block.len() as u64, Ordering::Relaxed);
     }
