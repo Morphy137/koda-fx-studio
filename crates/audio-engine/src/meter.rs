@@ -67,6 +67,21 @@ impl AtomicMeter {
             .fetch_add(block.len() as u64, Ordering::Relaxed);
     }
 
+    /// Observes the current window without resetting it. Concurrent writes can make the
+    /// individual values approximate, just as they can during a destructive read.
+    pub fn peek(&self) -> LevelReading {
+        let peak = f32::from_bits(self.peak_bits.load(Ordering::Relaxed));
+        let sum_squares = f64::from_bits(self.sum_squares_bits.load(Ordering::Relaxed));
+        let samples = self.samples.load(Ordering::Relaxed);
+        if samples == 0 {
+            return LevelReading::default();
+        }
+        LevelReading {
+            peak,
+            rms: (sum_squares / samples as f64).sqrt() as f32,
+        }
+    }
+
     /// Returns the levels since the previous call and starts a new window.
     pub fn take(&self) -> LevelReading {
         let peak = f32::from_bits(self.peak_bits.swap(0, Ordering::Relaxed));
