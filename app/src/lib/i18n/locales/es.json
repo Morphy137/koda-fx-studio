@@ -259,7 +259,7 @@
       "radio": "Walkie-talkie de banda limitada con saturación y pitido Roger.",
       "megaphone": "Proyección potente de megáfono con eco exterior.",
       "synth": "Voz robótica de vocoder con un toque de sala.",
-      "tuned": "Auto-tune duro ajustado a Do mayor."
+      "tuned": "Auto-tune duro pensado para cantar, ajustado a la escala pentatónica de Do mayor. Al hablar convierte la entonación en escalones robóticos."
     },
     "param": {
       "input_gain": {

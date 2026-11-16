@@ -506,7 +506,7 @@ export const FACTORY_CHARACTERS: Record<string, Record<string, ParamValue>> = {
   tuned: {
     "fx_autotune.enabled": true,
     "fx_autotune.key": "c",
-    "fx_autotune.scale": "major",
+    "fx_autotune.scale": "pentatonic_major",
     "fx_autotune.speed_ms": 0.0,
     "fx_autotune.amount": 1.0,
   },

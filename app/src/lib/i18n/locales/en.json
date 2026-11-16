@@ -259,7 +259,7 @@
       "radio": "Band-limited walkie-talkie with drive and a roger beep.",
       "megaphone": "Punchy bullhorn projection with outdoor echo.",
       "synth": "Robotic vocoder voice with a touch of room.",
-      "tuned": "Hard auto-tune snapped to C major."
+      "tuned": "Hard auto-tune for singing, snapped to the C major pentatonic scale. On speech it turns your intonation into robotic steps."
     },
     "param": {
       "input_gain": {

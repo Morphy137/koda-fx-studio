@@ -253,7 +253,9 @@ const CHARACTERS: [CharacterPreset; 15] = [
         overrides: &[
             ("fx_autotune.enabled", Val::Bool(true)),
             ("fx_autotune.key", Val::Choice("c")),
-            ("fx_autotune.scale", Val::Choice("major")),
+            // Pentatonic steps are wider than major ones, so the effect is
+            // easier to hear on speech, whose pitch glides between notes.
+            ("fx_autotune.scale", Val::Choice("pentatonic_major")),
             ("fx_autotune.speed_ms", Val::Float(0.0)),
             ("fx_autotune.amount", Val::Float(1.0)),
         ],

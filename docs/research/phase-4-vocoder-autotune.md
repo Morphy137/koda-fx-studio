@@ -113,7 +113,36 @@ Constantes `SCALE_*` en `pitch::autotune`.
 
 **Precisión (medida):** con tonos armónicos estacionarios sintéticos 30 cents por encima o por debajo de una nota, la salida cae a menos de 0,2 cents de la nota (resolución de medida ≈ 0,35 cents; método: barrido espectral con ventana Hann, no cruces por cero). Un tono ya afinado se mantiene (< 3 cents); `amount = 0` entrega la entrada retrasada bit a bit. Cromática y Do mayor eligen Do# y Re para un tono 20 cents sobre Do#.
 
-**Límites conocidos:** las pruebas usan tonos estacionarios y un glissando; no se midió vibrato, voz con ruido ni voces reales. La precisión depende del detector (60 a 500 Hz). Con `speed_ms` bajo y voz inestable la razón puede oscilar entre actualizaciones del detector (cada 10 ms). Los ataques y consonantes pasan por PSOLA con periodo retenido o de 160 Hz mientras haya corrección activa.
+**Límites conocidos:** las pruebas usan tonos estacionarios y un glissando; no se midió vibrato, voz con ruido ni voces reales. La precisión depende del detector (60 a 500 Hz). Con `speed_ms` bajo y voz inestable la razón puede oscilar entre actualizaciones del detector (cada 10 ms). Las consonantes sordas pasan por la ruta de ruido de PSOLA (sin cambio de tono, ver `phase-4-pitch.md`).
+
+### Tonalidad y escala ("no hacen nada")
+
+Se comprobó de extremo a extremo. `autotune_key_and_scale_choices_change_the_tuned_note`
+(en `crates/core-service/src/modules.rs`) escribe `fx_autotune.key` y
+`fx_autotune.scale` como textos a través de los mismos cierres de elección que
+usa el servicio, lee el valor de vuelta del DSP y pasa un tono 40 cents por
+encima de Do#4 por el propio procesador ensamblado: cromática → Do#, Do mayor →
+Re, Re mayor → Do#, Do pentatónica menor → Do y La pentatónica menor → Re
+(error < 10 cents). **El cableado funciona; no había fallo.**
+
+En el DSP (`spoken_glide_becomes_a_staircase_on_the_chosen_key_and_scale`), un
+deslizamiento hablado de 180 a 260 Hz sin notas sostenidas:
+
+| Ajuste | Tramas sobre la escala (±20 cents) | Cambios de nota |
+|---|---:|---:|
+| Entrada (medida sobre Do mayor) | 20 % | 6 |
+| Do mayor, velocidad 0 | 92 % | 7 |
+| Fa# mayor, velocidad 0 (sobre su escala / sobre Do mayor) | 95 % / 20 % | 5 |
+| Do pentatónica mayor, velocidad 0 | 97 % | 4 |
+| Do mayor, velocidad 150 ms | 23 % | 6 |
+| Do mayor, cantidad 0,5 | 41 % | 6 |
+
+Conclusión honesta: funciona, pero en el habla cambiar de tonalidad desplaza
+cada escalón como mucho un semitono, y con escala mayor los escalones son de
+uno o dos semitonos: casi inaudible. La voz `tuned` pasa de Do mayor a **Do
+pentatónica mayor** (escalones más anchos, menos y más evidentes; velocidad 0,
+cantidad 1) y su descripción dice ahora que está pensada para cantar. **Sin
+verificar de oído.**
 
 ## Coste de CPU (compilación release, bloques de 480 fotogramas = 10 ms)
 
