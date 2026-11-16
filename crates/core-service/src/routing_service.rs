@@ -1072,4 +1072,100 @@ mod tests {
             .expect("route");
         assert_ne!(routing.routing_signature(), before);
     }
+
+    /// Real machine, end to end through this service: moves an open browser's output to
+    /// another active output and back. Run with a browser open (playing or not):
+    /// `cargo test -p fs-core-service --lib live_browser_route -- --ignored --nocapture`.
+    /// Changes: only that browser's per-app output, for about a second; the original is
+    /// restored on drop, even when an assertion fails. Skips when no browser is open.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "real machine: briefly reroutes an open browser and restores it"]
+    fn live_browser_route_round_trip() {
+        const BROWSERS: [&str; 4] = ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe"];
+        struct Restore<'a> {
+            routing: &'a RoutingService,
+            pid: u32,
+            original: Option<String>,
+        }
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                let _ = self.routing.set_app_route(self.pid, self.original.clone());
+            }
+        }
+        let routing = RoutingService::platform();
+        let mut audio = AudioService::new();
+        routing.refresh_devices(&audio);
+        routing.refresh_sessions();
+        routing.refresh_routes();
+        let snapshot = routing.snapshot(&mut audio);
+        println!(
+            "routing status={} build={:?} variant={:?} reason={:?}",
+            snapshot.routing.status,
+            snapshot.routing.build,
+            snapshot.routing.variant,
+            snapshot.routing.reason
+        );
+        assert_eq!(snapshot.routing.status, "supported");
+        let Some(browser) = snapshot.sessions.iter().find(|s| {
+            s.route.routable
+                && s.executable
+                    .as_deref()
+                    .is_some_and(|e| BROWSERS.iter().any(|b| e.eq_ignore_ascii_case(b)))
+        }) else {
+            println!("skipped: no routable browser session");
+            return;
+        };
+        let original = browser.route.override_id.clone();
+        let target = snapshot
+            .routing
+            .targets
+            .iter()
+            .find(|t| {
+                !t.is_virtual && Some(&t.id) != original.as_ref() && t.id != browser.endpoint_id
+            })
+            .expect("another physical output")
+            .clone();
+        println!(
+            "{} (pid {}) plays on {}; override {:?}; routing to {}",
+            browser.display_name, browser.pid, browser.endpoint_name, original, target.name
+        );
+        let guard = Restore {
+            routing: &routing,
+            pid: browser.pid,
+            original,
+        };
+        routing
+            .set_app_route(guard.pid, Some(target.id.clone()))
+            .expect("route");
+        let routed = routing.snapshot(&mut audio);
+        let sessions: Vec<_> = routed
+            .sessions
+            .iter()
+            .filter(|s| s.pid == guard.pid)
+            .collect();
+        for s in &sessions {
+            println!(
+                "  after: session on {} override {:?}",
+                s.endpoint_name, s.route.override_id
+            );
+        }
+        assert!(
+            sessions
+                .iter()
+                .all(|s| s.route.override_id.as_deref() == Some(target.id.as_str()))
+        );
+        routing
+            .set_app_route(guard.pid, guard.original.clone())
+            .expect("restore");
+        let restored = routing.snapshot(&mut audio);
+        assert!(
+            restored
+                .sessions
+                .iter()
+                .filter(|s| s.pid == guard.pid)
+                .all(|s| s.route.override_id == guard.original)
+        );
+        drop(guard);
+    }
 }
