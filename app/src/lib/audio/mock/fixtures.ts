@@ -520,6 +520,7 @@ export const MOCK_DEVICES: AudioDevice[] = [
     is_default: true,
     kind: "microphone",
     profile: "fifine_k688",
+    output_risk: null,
   },
   {
     id: "{0.0.1.00000000}.{usb-condenser}",
@@ -528,6 +529,7 @@ export const MOCK_DEVICES: AudioDevice[] = [
     is_default: false,
     kind: "microphone",
     profile: null,
+    output_risk: null,
   },
   {
     id: "{0.0.1.00000000}.{realtek-array}",
@@ -536,6 +538,7 @@ export const MOCK_DEVICES: AudioDevice[] = [
     is_default: false,
     kind: "microphone",
     profile: null,
+    output_risk: null,
   },
   {
     id: "{0.0.1.00000000}.{line-in}",
@@ -544,6 +547,7 @@ export const MOCK_DEVICES: AudioDevice[] = [
     is_default: false,
     kind: "microphone",
     profile: null,
+    output_risk: null,
   },
   {
     id: "{0.0.0.00000000}.{cable-input}",
@@ -552,6 +556,7 @@ export const MOCK_DEVICES: AudioDevice[] = [
     is_default: false,
     kind: "virtual_cable",
     profile: null,
+    output_risk: null,
   },
   {
     id: "{0.0.0.00000000}.{headphones}",
@@ -560,6 +565,7 @@ export const MOCK_DEVICES: AudioDevice[] = [
     is_default: true,
     kind: "other",
     profile: null,
+    output_risk: null,
   },
   {
     id: "{0.0.0.00000000}.{speakers}",
@@ -568,5 +574,6 @@ export const MOCK_DEVICES: AudioDevice[] = [
     is_default: false,
     kind: "other",
     profile: null,
+    output_risk: "speakers",
   },
 ];

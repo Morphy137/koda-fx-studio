@@ -1,6 +1,6 @@
 <script lang="ts">
   // Behaviour: launch and window switches. Each saves at once through the backend.
-  import { preferences, type BehaviorSettings } from "$lib/audio";
+  import { engine, preferences, type BehaviorSettings } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { Icon, Panel, Toggle, hueStyle, staggerIn, type Hue, type IconName } from "$lib/ui";
 
@@ -47,6 +47,23 @@
       </Panel>
     </li>
   {/each}
+  <li use:staggerIn={{ index: ROWS.length }}>
+    <Panel padding="md">
+      <div class="row">
+        <span class="block" style={hueStyle("orange")} aria-hidden="true"><Icon name="headphones" size={ICON_SIZE} /></span>
+        <span class="label">
+          <span class="display">{t("feedback.auto_duck.label")}</span>
+          <span class="hint">{t("feedback.auto_duck.hint")}</span>
+        </span>
+        <Toggle
+          hue="orange"
+          checked={engine.settings.feedback_auto_duck}
+          aria-label={t("feedback.auto_duck.label")}
+          onchange={(checked) => void engine.setFeedbackAutoDuck(checked)}
+        />
+      </div>
+    </Panel>
+  </li>
 </ul>
 
 <style>

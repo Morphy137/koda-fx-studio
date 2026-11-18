@@ -12,6 +12,7 @@
 import { audioApi, onEngineEvent, onSnapshot } from "./api";
 import type { UnlistenFn } from "./backend";
 import { attempt, guarded, reportError } from "./errors";
+import { loweredMonitorDb, monitorOutputRisk } from "./feedback.js";
 import { eventLabel } from "./labels";
 import { createReleaseHold, micMuteState } from "./mic-mute.js";
 import { createThrottle, SLIDER_SEND_INTERVAL_MS } from "./throttle";
@@ -104,6 +105,18 @@ export class EngineStore {
   );
   isRunning = $derived(this.engineState === RUNNING_STATE);
   reconnections = $derived(this.#snapshot?.engine?.reconnections ?? 0);
+  /** The live feedback warning raised by the engine. */
+  feedback = $derived(this.#snapshot?.engine?.feedback ?? null);
+  /** Why the monitored output may be picked up by the microphone; null when monitoring is off or safe. */
+  monitorOutputRisk = $derived(
+    monitorOutputRisk({
+      devices: this.devices,
+      activeMonitorId: this.#snapshot?.engine?.monitor?.device_id,
+      monitorDeviceId: this.#settings.monitor_device_id,
+      // The stream is open for voice and for soundboard monitoring alike.
+      monitoring: this.#settings.monitor_enabled || (this.#snapshot?.engine?.monitor_stream_open ?? false),
+    }),
+  );
   monitorAvailability = $derived(this.#snapshot?.engine?.monitor_availability ?? null);
 
   inputPeakDb = $derived(linearToDb(this.#snapshot?.engine?.input.peak ?? 0, SILENCE_FLOOR_DB));
@@ -209,6 +222,33 @@ export class EngineStore {
     if (result.ok) return;
     this.#settings.monitor_enabled = previous;
     reportError(result.error);
+  }
+
+  async setFeedbackAutoDuck(enabled: boolean): Promise<void> {
+    const previous = this.#settings.feedback_auto_duck;
+    this.#settings.feedback_auto_duck = enabled;
+    const result = await attempt(() => audioApi.setFeedbackAutoDuck(enabled));
+    if (result.ok) return;
+    this.#settings.feedback_auto_duck = previous;
+    reportError(result.error);
+  }
+
+  /** Dismisses the live feedback warning; the engine brings the monitored voice back. */
+  async acknowledgeFeedback(): Promise<void> {
+    await guarded(() => audioApi.acknowledgeFeedback());
+    await this.#loadSnapshot();
+  }
+
+  /** One-click fix: monitoring off, warning cleared. */
+  async fixFeedbackByTurningMonitorOff(): Promise<void> {
+    await this.setMonitorEnabled(false);
+    await this.acknowledgeFeedback();
+  }
+
+  /** One-click fix: monitor volume down by a clear step, warning cleared. */
+  async fixFeedbackByLoweringMonitor(): Promise<void> {
+    this.setMonitorGainDb(loweredMonitorDb(this.#settings.monitor_gain_db));
+    await this.acknowledgeFeedback();
   }
 
   setMonitorGainDb(gainDb: number): void {

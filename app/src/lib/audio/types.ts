@@ -14,6 +14,8 @@ export type StreamRole = Open<"capture" | "cable" | "monitor">;
 export type EngineState = Open<"starting" | "running" | "failed" | "stopped" | "reconnecting">;
 export type MonitorAvailability = Open<"available" | "recovering" | "unavailable">;
 
+export type OutputRisk = Open<"speakers" | "unknown" | "mic_device">;
+
 export interface AudioDevice {
   id: string;
   name: string;
@@ -21,6 +23,8 @@ export interface AudioDevice {
   is_default: boolean;
   kind: DeviceKind;
   profile: MicProfile | null;
+  /** Render endpoints: why monitoring through it may cause acoustic feedback; null when safe. */
+  output_risk: OutputRisk | null;
 }
 
 /** `null` device ids mean automatic choice. The chain values are not part of it. */
@@ -30,6 +34,8 @@ export interface AudioSettings {
   monitor_device_id: string | null;
   monitor_enabled: boolean;
   monitor_gain_db: number;
+  /** A detected feedback build-up cuts the monitored voice by itself until acknowledged. */
+  feedback_auto_duck: boolean;
   input_gain_db: number;
   /** Id of the preset (`natural`, `user:<slug>`, ...) the chain still matches; null once edited. */
   preset: string | null;
@@ -105,6 +111,14 @@ export interface EngineStatus {
   reconnect_reason: ReconnectReason | null;
   reconnections: number;
   monitor_availability: MonitorAvailability;
+  feedback: FeedbackStatus;
+}
+
+/** Live acoustic-feedback warning raised by the engine. */
+export interface FeedbackStatus {
+  detected: boolean;
+  ducked: boolean;
+  auto_duck: boolean;
 }
 
 /** Gain reduction of a dynamics processor, positive dB (0 = idle). */
@@ -267,6 +281,7 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   monitor_device_id: null,
   monitor_enabled: false,
   monitor_gain_db: 0,
+  feedback_auto_duck: true,
   input_gain_db: 0,
   preset: null,
   character: "none",

@@ -3,7 +3,7 @@
   // status (an icon chip that becomes a warning when the cable is not exclusive) and monitoring.
   import { engine, engineStateLabel } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
-  import { Callout, Chip, IconButton, Panel } from "$lib/ui";
+  import { Button, Callout, Chip, IconButton, Panel } from "$lib/ui";
   import { Knob } from "$lib/ui/audio";
   import TransportButton from "./TransportButton.svelte";
 
@@ -19,6 +19,9 @@
   const cableReady = $derived(engine.running && engine.cableMode !== null);
   const muted = $derived(engine.muted);
   const monitoring = $derived(engine.settings.monitor_enabled);
+  const feedbackDetected = $derived(engine.feedback?.detected ?? false);
+  const feedbackDucked = $derived(engine.feedback?.ducked ?? false);
+  const outputRisk = $derived(engine.monitorOutputRisk);
 </script>
 
 <Panel padding="md" class="hero-block" aria-label={t("home.transport.label")}>
@@ -78,12 +81,39 @@
     </div>
   </div>
 
+  {#if feedbackDetected}
+    <Callout variant="danger" class="feedback-note">
+      <span>{t(feedbackDucked ? "feedback.live.body_ducked" : "feedback.live.body")}</span>
+      <span class="feedback-actions">
+        <Button size="sm" onclick={() => void engine.acknowledgeFeedback()}>{t("feedback.fix.dismiss")}</Button>
+        <Button size="sm" onclick={() => void engine.fixFeedbackByLoweringMonitor()}>{t("feedback.fix.monitor_lower")}</Button>
+        <Button size="sm" onclick={() => void engine.fixFeedbackByTurningMonitorOff()}>{t("feedback.fix.monitor_off")}</Button>
+      </span>
+    </Callout>
+  {:else if outputRisk}
+    <Callout variant="warn" class="feedback-note">{t(`feedback.risk.${outputRisk === "speakers" || outputRisk === "mic_device" ? outputRisk : "unknown"}`)}</Callout>
+  {/if}
+
   {#if engine.cableNotExclusive}
     <Callout variant="warn" class="cable-warning">{t("audio.warning.shared_cable")}</Callout>
   {/if}
 </Panel>
 
 <style>
+  :global(.feedback-note) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2);
+  }
+
+  .feedback-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+
   :global(.hero-block) {
     display: flex;
     flex-direction: column;

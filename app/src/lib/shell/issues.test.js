@@ -59,3 +59,34 @@ test('worst severity', () => {
   assert.equal(worstSeverity(collectIssues({ engineState: 'stopped' })), 'warn');
   assert.equal(worstSeverity(collectIssues({ engineState: 'stopped', soundboardError: 'x' })), 'danger');
 });
+
+test('a live feedback detection is a danger with one-click fixes, ahead of warnings', () => {
+  const issues = collectIssues({
+    engineState: 'stopped',
+    feedback: { risk: 'speakers', detected: true, ducked: true },
+  });
+  assert.deepEqual(issues.map((i) => i.id), ['feedback_live', 'engine', 'feedback_risk']);
+  const [live] = issues;
+  assert.equal(live.severity, 'danger');
+  assert.equal(live.reasonKey, 'feedback.live.body_ducked');
+  assert.equal(live.href, '/');
+  assert.deepEqual(live.fixes.map((f) => f.id), ['monitor_off', 'monitor_lower']);
+});
+
+test('feedback that was not ducked says so', () => {
+  const [live] = collectIssues({ engineState: 'running', feedback: { detected: true, ducked: false } });
+  assert.equal(live.reasonKey, 'feedback.live.body');
+});
+
+test('a risky output is a warning that names the reason', () => {
+  const [risk] = collectIssues({ engineState: 'running', feedback: { risk: 'mic_device' } });
+  assert.equal(risk.id, 'feedback_risk');
+  assert.equal(risk.severity, 'warn');
+  assert.equal(risk.reasonKey, 'feedback.risk.mic_device');
+  assert.equal(collectIssues({ engineState: 'running', feedback: { risk: 'new_kind' } })[0].reasonKey, 'feedback.risk.unknown');
+});
+
+test('no feedback state reports nothing', () => {
+  assert.deepEqual(collectIssues({ engineState: 'running', feedback: { risk: null, detected: false } }), []);
+  assert.deepEqual(collectIssues({ engineState: 'running', feedback: null }), []);
+});

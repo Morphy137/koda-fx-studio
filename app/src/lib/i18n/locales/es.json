@@ -1468,5 +1468,27 @@
   "mute_sync": {
     "silence_soundboard": "Silenciar el soundboard con el micro silenciado",
     "silence_soundboard_hint": "Vale para el silencio de la app y el del propio micrófono. Desactivado: el soundboard sigue sonando en el micro virtual."
+  },
+  "feedback": {
+    "live": {
+      "title": "Realimentación detectada",
+      "body": "El micrófono está captando tu salida de monitoreo y se acumula un tono. Baja el volumen del monitoreo o usa audífonos.",
+      "body_ducked": "Realimentación detectada: se cortó tu voz del monitoreo para detenerla. Corrige la causa y vuelve a activar el monitoreo."
+    },
+    "risk": {
+      "title": "El monitoreo puede causar realimentación",
+      "speakers": "El monitoreo suena por parlantes o una salida de línea, que el micrófono puede captar. Usa audífonos.",
+      "mic_device": "El monitoreo suena por el propio dispositivo del micrófono (su salida de audífonos), junto a la cápsula. Mantén el volumen bajo.",
+      "unknown": "Windows no indica si la salida de monitoreo son audífonos o parlantes. Si son parlantes, el micrófono puede captarlos."
+    },
+    "fix": {
+      "monitor_off": "Apagar el monitoreo",
+      "monitor_lower": "Bajar volumen del monitoreo",
+      "dismiss": "Descartar"
+    },
+    "auto_duck": {
+      "label": "Cortar el monitoreo al detectar realimentación",
+      "hint": "Silencia tu voz en el monitoreo hasta que descartes el aviso. Desactivado: solo se te avisa."
+    }
   }
 }

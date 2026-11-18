@@ -3,7 +3,9 @@
 import { destinationOf, findingKey, isNote } from '../screens/mixer/findings.js';
 
 /** @typedef {'warn' | 'danger'} IssueSeverity */
-/** @typedef {{id: string, severity: IssueSeverity, titleKey: string, reasonKey?: string, detail?: string, params?: Record<string, string>, href: string}} Issue */
+/** A one-click fix offered under an issue; `id` names the action the component runs. */
+/** @typedef {{id: 'monitor_off' | 'monitor_lower', labelKey: string}} IssueFix */
+/** @typedef {{id: string, severity: IssueSeverity, titleKey: string, reasonKey?: string, detail?: string, params?: Record<string, string>, href: string, fixes?: IssueFix[]}} Issue */
 
 const SEVERITY_RANK = { warn: 1, danger: 2 };
 
@@ -17,6 +19,46 @@ const FINDING_HREFS = {
   recording: '/mixer',
   none: '/mixer',
 };
+
+const MONITOR_FIXES = /** @type {IssueFix[]} */ ([
+  { id: 'monitor_off', labelKey: 'feedback.fix.monitor_off' },
+  { id: 'monitor_lower', labelKey: 'feedback.fix.monitor_lower' },
+]);
+const KNOWN_FEEDBACK_RISKS = new Set(['speakers', 'unknown', 'mic_device']);
+
+/**
+ * Feedback problems: a live build-up (danger, with the voice cut or not) and the static risk of
+ * monitoring through something the microphone can hear.
+ * @param {{risk?: string | null, detected?: boolean, ducked?: boolean} | null | undefined} feedback
+ * @returns {Issue[]}
+ */
+function feedbackIssues(feedback) {
+  if (!feedback) return [];
+  /** @type {Issue[]} */
+  const issues = [];
+  if (feedback.detected) {
+    issues.push({
+      id: 'feedback_live',
+      severity: 'danger',
+      titleKey: 'feedback.live.title',
+      reasonKey: feedback.ducked ? 'feedback.live.body_ducked' : 'feedback.live.body',
+      href: '/',
+      fixes: MONITOR_FIXES,
+    });
+  }
+  if (feedback.risk) {
+    const key = KNOWN_FEEDBACK_RISKS.has(feedback.risk) ? feedback.risk : 'unknown';
+    issues.push({
+      id: 'feedback_risk',
+      severity: 'warn',
+      titleKey: 'feedback.risk.title',
+      reasonKey: `feedback.risk.${key}`,
+      href: '/',
+      fixes: MONITOR_FIXES,
+    });
+  }
+  return issues;
+}
 
 const KNOWN_ENGINE_STATES = new Set(['starting', 'reconnecting', 'stopped', 'failed']);
 
@@ -50,10 +92,10 @@ function findingIssue(finding) {
 /**
  * Active problems, most severe first (order is otherwise kept). Nothing is reported until the
  * engine has reported once, so a cold start does not flash "stopped".
- * @param {{engineLoaded?: boolean, engineState?: string | null, findings?: import('$lib/audio/stream-safe.svelte').StreamSafeFinding[] | null, soundboardError?: string | null}} sources
+ * @param {{engineLoaded?: boolean, engineState?: string | null, findings?: import('$lib/audio/stream-safe.svelte').StreamSafeFinding[] | null, soundboardError?: string | null, feedback?: {risk?: string | null, detected?: boolean, ducked?: boolean} | null}} sources
  * @returns {Issue[]}
  */
-export function collectIssues({ engineLoaded = true, engineState = null, findings = null, soundboardError = null }) {
+export function collectIssues({ engineLoaded = true, engineState = null, findings = null, soundboardError = null, feedback = null }) {
   /** @type {(Issue | null)[]} */
   const all = [];
   if (engineLoaded) all.push(engineIssue(engineState ?? 'stopped'));
@@ -61,8 +103,8 @@ export function collectIssues({ engineLoaded = true, engineState = null, finding
   if (soundboardError) {
     all.push({ id: 'soundboard_load', severity: 'danger', titleKey: 'soundboard.load_failed', detail: soundboardError, href: '/soundboard' });
   }
-  return all
-    .filter(/** @returns {issue is Issue} */ (issue) => issue !== null)
+  const found = all.filter(/** @returns {issue is Issue} */ (issue) => issue !== null);
+  return [...found, ...feedbackIssues(feedback)]
     .map((issue, index) => ({ issue, index }))
     .sort((a, b) => SEVERITY_RANK[b.issue.severity] - SEVERITY_RANK[a.issue.severity] || a.index - b.index)
     .map(({ issue }) => issue);

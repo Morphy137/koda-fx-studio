@@ -50,6 +50,8 @@ export const audioApi = {
   applySettings: (settings: AudioSettings) => invoke<AudioSettings>("audio_apply_settings", { settings }),
   setMonitorEnabled: (enabled: boolean) => invoke<AudioSettings>("audio_set_monitor_enabled", { enabled }),
   setMonitorGainDb: (gainDb: number) => invoke<AudioSettings>("audio_set_monitor_gain_db", { gainDb }),
+  setFeedbackAutoDuck: (enabled: boolean) => invoke<AudioSettings>("audio_set_feedback_auto_duck", { enabled }),
+  acknowledgeFeedback: () => invoke<void>("audio_acknowledge_feedback"),
   setInputGainDb: (gainDb: number) => invoke<AudioSettings>("audio_set_input_gain_db", { gainDb }),
   setMuted: (muted: boolean) => invoke<boolean>("audio_set_muted", { muted }),
 

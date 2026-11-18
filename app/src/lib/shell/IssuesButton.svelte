@@ -9,7 +9,7 @@
   import { streamSafe } from "$lib/audio/stream-safe.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { Button, Menu, type MenuItem } from "$lib/ui";
-  import { collectIssues, worstSeverity, type Issue } from "./issues.js";
+  import { collectIssues, worstSeverity, type Issue, type IssueFix } from "./issues.js";
   import { tip } from "./tip";
 
   const issues = $derived(
@@ -18,6 +18,11 @@
       engineState: engine.engineState,
       findings: streamSafe.snapshot?.findings,
       soundboardError: soundboard.loadError ? errorLabel(soundboard.loadError) : null,
+      feedback: {
+        risk: engine.monitorOutputRisk,
+        detected: engine.feedback?.detected ?? false,
+        ducked: engine.feedback?.ducked ?? false,
+      },
     }),
   );
   const severity = $derived(worstSeverity(issues));
@@ -33,15 +38,32 @@
     return issue.reasonKey ? t(issue.reasonKey, issue.params) : undefined;
   }
 
+  // The fix that runs for an issue's one-click action, then clears any live warning.
+  function runFix(fix: IssueFix): void {
+    if (fix.id === "monitor_off") void engine.fixFeedbackByTurningMonitorOff();
+    else void engine.fixFeedbackByLoweringMonitor();
+  }
+
   const items = $derived<MenuItem[]>(
-    issues.map((issue) => ({
-      id: issue.id,
-      label: t(issue.titleKey),
-      description: reasonOf(issue),
-      icon: issue.severity === "danger" ? "error" : "warning",
-      danger: issue.severity === "danger",
-      onselect: () => void goto(issue.href),
-    })),
+    issues.flatMap((issue) => [
+      {
+        id: issue.id,
+        label: t(issue.titleKey),
+        description: reasonOf(issue),
+        icon: issue.severity === "danger" ? "error" : "warning",
+        danger: issue.severity === "danger",
+        onselect: () => void goto(issue.href),
+      } satisfies MenuItem,
+      ...(issue.fixes ?? []).map(
+        (fix) =>
+          ({
+            id: `${issue.id}:${fix.id}`,
+            label: t(fix.labelKey),
+            icon: fix.id === "monitor_off" ? "headphones" : "volume",
+            onselect: () => runFix(fix),
+          }) satisfies MenuItem,
+      ),
+    ]),
   );
 
   // The menu goes away with the last problem.
