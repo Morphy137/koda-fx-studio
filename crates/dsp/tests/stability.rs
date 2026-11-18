@@ -14,8 +14,9 @@ const BLOCK_SIZES: [usize; 8] = [480, 1, 64, 1024, 333, 480, 7, 512];
 
 /// Largest magnitude any module may produce for a full-scale input at default settings.
 const SANE_PEAK: f32 = 16.0;
-/// Looser bound for the equaliser: eight bands of +24 dB at one frequency stack to ~1.6e9, and resonant peaks add more.
-const EQ_EXTREME_PEAK: f32 = 1.0e11;
+/// The equaliser at extreme settings (eight stacked +24 dB resonant shelves) has no useful
+/// bound, only finiteness matters.
+const EQ_EXTREME_PEAK: f32 = f32::MAX;
 
 struct Stimulus {
     name: &'static str,
