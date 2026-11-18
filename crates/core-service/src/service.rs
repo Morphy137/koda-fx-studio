@@ -14,6 +14,7 @@ use crate::chain::{ChainHandles, build_default_chain};
 use crate::chain_order::ChainOrder;
 use crate::characters::{self, CharacterEntry, NONE_ID};
 use crate::error::ServiceError;
+use crate::impulse_response::{IR_DIR_NAME, IR_PARAM_ID, ImpulseResponses};
 use crate::locale;
 use crate::modules::{
     GATE, GATE_THRESHOLD_PARAM_ID, INPUT_GAIN_PARAM_ID, eq_band_settings, is_fx_param,
@@ -39,7 +40,6 @@ use crate::storage::user_presets::{
 use crate::storage::{PendingSave, SettingsStore, StorageNotice};
 use crate::stream_safe::{Monitoring, StreamMode};
 use crate::ui_prefs::{self, LOCALE_KEY};
-use crate::impulse_response::{IR_DIR_NAME, IR_PARAM_ID, ImpulseResponses};
 use crate::visual::VisualFrame;
 
 mod impulse_response_api;

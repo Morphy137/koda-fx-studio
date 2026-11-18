@@ -108,7 +108,9 @@ impl ImpulseResponses {
                 index
                     .slots
                     .into_iter()
-                    .filter(|(id, slot)| SLOT_IDS.contains(&id.as_str()) && is_plain_name(&slot.file))
+                    .filter(|(id, slot)| {
+                        SLOT_IDS.contains(&id.as_str()) && is_plain_name(&slot.file)
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -187,7 +189,12 @@ impl ImpulseResponses {
 
         let name = source
             .file_stem()
-            .map(|stem| stem.to_string_lossy().chars().take(MAX_NAME_CHARS).collect())
+            .map(|stem| {
+                stem.to_string_lossy()
+                    .chars()
+                    .take(MAX_NAME_CHARS)
+                    .collect()
+            })
             .unwrap_or_default();
         let previous = self.slots.insert(
             slot.to_owned(),
