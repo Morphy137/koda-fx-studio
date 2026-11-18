@@ -8,12 +8,17 @@
 
   const SHORTCUT = "Ctrl+M";
 
+  // One combined state: the button is the app's switch, but it also says when only the device
+  // is muted, so "Live" is never shown while nobody can hear the microphone.
+  const state = $derived(engine.micMuteState);
   const muted = $derived(engine.muted);
+  const deviceOnly = $derived(state === "device");
   const actionLabel = $derived(muted ? t("titlebar.unmute") : t("titlebar.mute"));
+  const hue = $derived(muted ? "danger" : deviceOnly ? "warn" : "ok");
 </script>
 
 <div class="group">
-  {#if engine.hardwareMuted}
+  {#if engine.hardwareMutedStable}
     <span class="chip" {@attach tip({ text: t("titlebar.hardware_muted_hint") })}>
       <Badge hue="warn" icon="microphone-off" size="sm">{t("titlebar.hardware_muted")}</Badge>
     </span>
@@ -21,14 +26,14 @@
   <Button
     class="mute-btn"
     size="sm"
-    hue={muted ? "danger" : "ok"}
-    icon={muted ? "microphone-off" : "microphone"}
+    {hue}
+    icon={muted || deviceOnly ? "microphone-off" : "microphone"}
     aria-pressed={muted}
     aria-label={actionLabel}
     onclick={() => engine.toggleMuted()}
     {@attach tip({ text: actionLabel, shortcut: SHORTCUT })}
   >
-    {muted ? t("titlebar.muted") : t("titlebar.live")}
+    {muted || deviceOnly ? t("titlebar.muted") : t("titlebar.live")}
   </Button>
 </div>
 

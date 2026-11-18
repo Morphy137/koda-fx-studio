@@ -1420,5 +1420,9 @@
     },
     "communications_mark_short": "Marcar como app de llamadas",
     "communications_unmark_short": "Desmarcar como app de llamadas"
+  },
+  "mute_sync": {
+    "silence_soundboard": "Silenciar el soundboard con el micro silenciado",
+    "silence_soundboard_hint": "Vale para el silencio de la app y el del propio micrófono. Desactivado: el soundboard sigue sonando en el micro virtual."
   }
 }

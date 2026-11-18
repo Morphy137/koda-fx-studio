@@ -11,6 +11,7 @@ use rtrb::Producer;
 
 use crate::devices::MicProfile;
 use crate::format::ENGINE_SAMPLE_RATE;
+use crate::mute_gate::{GateOutcome, VoiceMuteGate};
 use crate::post_chain::{PostChainSource, PostMixer};
 use crate::shared::SharedState;
 use crate::silence::DigitalSilenceDetector;
@@ -50,6 +51,8 @@ pub struct CapturePipeline {
     silence: DigitalSilenceDetector,
     /// Whether digital silence means "muted on the device"; only known models do that.
     detect_hardware_mute: bool,
+    /// Silences the processed voice while the device is muted, and flushes the chain after.
+    voice_gate: VoiceMuteGate,
     /// Use channel 0 alone instead of averaging every channel.
     first_channel_only: bool,
     shared: Arc<SharedState>,
@@ -80,6 +83,7 @@ impl CapturePipeline {
             max_block_frames,
             silence: DigitalSilenceDetector::new(ENGINE_SAMPLE_RATE),
             detect_hardware_mute: false,
+            voice_gate: VoiceMuteGate::new(),
             first_channel_only: false,
             source: shared.post_source.take(),
             mixer: PostMixer::new(max_block_frames),
@@ -152,6 +156,17 @@ impl CapturePipeline {
         self.shared.input_meter.record(self.buffer.channel(0));
 
         self.processor.process(&mut self.buffer);
+
+        // While the device is muted nothing of the chain may reach the cable: effect tails and
+        // denoiser state included. Once the fade-out is over the chain is flushed, so no stale
+        // tail comes back with the unmute.
+        let hardware_muted = self.detect_hardware_mute && self.shared.hardware_muted();
+        let gate = self
+            .voice_gate
+            .process(self.buffer.channel_mut(0), hardware_muted);
+        if gate == GateOutcome::JustClosed {
+            self.processor.reset();
+        }
 
         let output = self.buffer.channel(0);
         self.shared.output_meter.record(output);
@@ -525,6 +540,169 @@ mod tests {
         rig.pipeline.process_packet(&[0.5, -0.25], 1, 2, false);
         let frames = drain_frames(&mut rig.cable);
         assert_eq!(frames, vec![[0.25, 0.25], [-0.125, -0.125]]);
+    }
+
+    /// Rings on after its input stops, like a reverb tail: `y = x + 0.9 * y_prev`.
+    struct Tail {
+        memory: f32,
+        resets: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl Processor for Tail {
+        fn prepare(&mut self, _spec: &ProcessSpec) {}
+
+        fn process(&mut self, buffer: &mut AudioBuffer) {
+            for sample in buffer.channel_mut(0) {
+                self.memory = *sample + 0.9 * self.memory;
+                *sample = self.memory;
+            }
+        }
+
+        fn reset(&mut self) {
+            self.memory = 0.0;
+            self.resets
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+
+        fn latency_frames(&self) -> usize {
+            0
+        }
+    }
+
+    struct TailRig {
+        pipeline: CapturePipeline,
+        cable: rtrb::Consumer<[f32; 2]>,
+        shared: Arc<SharedState>,
+        resets: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    fn tail_rig(k688: bool, source_level: Option<f32>) -> TailRig {
+        let shared = Arc::new(SharedState::new(false, 0.0));
+        if let Some(level) = source_level {
+            shared.post_source.put(Box::new(Steady(level)));
+        }
+        let resets = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (cable_producer, cable) = RingBuffer::new(1 << 16);
+        let mut pipeline = CapturePipeline::new(
+            Box::new(Tail {
+                memory: 0.0,
+                resets: Arc::clone(&resets),
+            }),
+            480,
+            Arc::clone(&shared),
+            cable_producer,
+            None,
+        );
+        if k688 {
+            pipeline = pipeline.with_mic_profile(Some(MicProfile::FifineK688));
+        }
+        TailRig {
+            pipeline,
+            cable,
+            shared,
+            resets,
+        }
+    }
+
+    fn feed(rig: &mut TailRig, value: f32, blocks: usize) {
+        let block = vec![value; 480];
+        for _ in 0..blocks {
+            rig.pipeline.process_packet(&block, 1, 480, false);
+        }
+    }
+
+    #[test]
+    fn the_hardware_mute_silences_the_voice_tail_and_flushes_the_chain_once() {
+        let mut rig = tail_rig(true, None);
+        feed(&mut rig, 0.05, 4);
+        drain_frames(&mut rig.cable);
+        // The mic is muted on the device: exact zeros, while the chain would still ring.
+        feed(&mut rig, 0.0, 12);
+        assert!(rig.shared.hardware_muted());
+        let muted = drain_frames(&mut rig.cable);
+        let (_, settled) = muted.split_at(480 * 11);
+        assert!(
+            settled.iter().all(|frame| *frame == [0.0, 0.0]),
+            "no tail may reach the cable once muted"
+        );
+        assert_eq!(rig.resets.load(std::sync::atomic::Ordering::Relaxed), 1);
+        // Back live: nothing of the old tail comes back, the voice fades in click-free.
+        feed(&mut rig, 0.1, 2);
+        assert!(!rig.shared.hardware_muted());
+        let live = drain_frames(&mut rig.cable);
+        assert!(
+            live[0][0].abs() < 0.01,
+            "starts from silence: {:?}",
+            live[0]
+        );
+        for pair in live.windows(2) {
+            assert!((pair[1][0] - pair[0][0]).abs() < 0.05, "no click");
+        }
+        assert_eq!(rig.resets.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_generic_microphone_is_never_gated_or_flushed() {
+        let mut rig = tail_rig(false, None);
+        feed(&mut rig, 0.05, 2);
+        drain_frames(&mut rig.cable);
+        feed(&mut rig, 0.0, 12);
+        let frames = drain_frames(&mut rig.cable);
+        assert!(
+            frames
+                .last()
+                .is_some_and(|frame| frame[0] > 0.0 || frames[0][0] > 0.0)
+        );
+        assert_eq!(rig.resets.load(std::sync::atomic::Ordering::Relaxed), 0);
+    }
+
+    fn last_source_level(rig: &mut TailRig) -> f32 {
+        // The voice is on both channels and the source has opposite signs: half the difference
+        // is the source level.
+        drain_frames(&mut rig.cable)
+            .last()
+            .map_or(f32::NAN, |frame| (frame[0] - frame[1]) / 2.0)
+    }
+
+    #[test]
+    fn the_source_keeps_playing_while_muted_by_default() {
+        let mut rig = tail_rig(true, Some(0.2));
+        rig.shared.set_software_muted(true);
+        feed(&mut rig, 0.0, 12);
+        assert!((last_source_level(&mut rig) - 0.2).abs() < 1e-6);
+        assert!(rig.shared.hardware_muted());
+    }
+
+    #[test]
+    fn the_source_is_silenced_by_either_mute_when_the_option_is_on() {
+        let mut rig = tail_rig(true, Some(0.2));
+        rig.shared.set_silence_source_when_muted(true);
+        feed(&mut rig, 0.01, 12);
+        assert!(
+            (last_source_level(&mut rig) - 0.2).abs() < 1e-6,
+            "live: audible"
+        );
+
+        rig.shared.set_software_muted(true);
+        feed(&mut rig, 0.01, 12);
+        assert_eq!(last_source_level(&mut rig), 0.0, "software mute");
+
+        rig.shared.set_software_muted(false);
+        feed(&mut rig, 0.01, 12);
+        assert!(
+            (last_source_level(&mut rig) - 0.2).abs() < 1e-6,
+            "unmuted again"
+        );
+
+        feed(&mut rig, 0.0, 20);
+        assert!(rig.shared.hardware_muted());
+        assert_eq!(last_source_level(&mut rig), 0.0, "hardware mute");
+
+        feed(&mut rig, 0.01, 12);
+        assert!(
+            (last_source_level(&mut rig) - 0.2).abs() < 1e-6,
+            "hardware unmuted"
+        );
     }
 
     fn rig_with_source(factor: f32, source_level: f32) -> Rig {

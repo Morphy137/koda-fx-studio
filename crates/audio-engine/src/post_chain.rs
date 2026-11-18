@@ -175,6 +175,9 @@ pub struct PostMixSettings {
     pub monitor_source_gain: f32,
     /// Voice gain on the monitor (zero when voice monitoring is off).
     pub monitor_voice_gain: f32,
+    /// The source is silenced on the cable (the microphone is muted and the user chose to mute
+    /// the soundboard with it). The change is a short fade, never a step.
+    pub cable_source_muted: bool,
     pub duck: DuckSettings,
 }
 
@@ -184,6 +187,7 @@ impl Default for PostMixSettings {
             cable_source_gain: 1.0,
             monitor_source_gain: 1.0,
             monitor_voice_gain: 1.0,
+            cable_source_muted: false,
             duck: DuckSettings::default(),
         }
     }
@@ -198,6 +202,7 @@ pub struct PostMixer {
     cable_source_gain: SmoothedGain,
     monitor_source_gain: SmoothedGain,
     monitor_voice_gain: SmoothedGain,
+    cable_source_gate: SmoothedGain,
     settled: bool,
 }
 
@@ -210,6 +215,7 @@ impl PostMixer {
             cable_source_gain: SmoothedGain::new(),
             monitor_source_gain: SmoothedGain::new(),
             monitor_voice_gain: SmoothedGain::new(),
+            cable_source_gate: SmoothedGain::new(),
             settled: false,
         }
     }
@@ -249,10 +255,14 @@ impl PostMixer {
             self.monitor_source_gain
                 .jump_to(settings.monitor_source_gain);
             self.monitor_voice_gain.jump_to(settings.monitor_voice_gain);
+            self.cable_source_gate
+                .jump_to(source_gate_target(settings.cable_source_muted));
             self.settled = true;
         }
         let duck = &settings.duck;
-        let duck_target = if active && duck.enabled {
+        let gate_target = source_gate_target(settings.cable_source_muted);
+        // A source that is silenced on the cable does not lower the voice either.
+        let duck_target = if active && duck.enabled && !settings.cable_source_muted {
             f64::from(sanitised_unit(duck.gain))
         } else {
             1.0
@@ -279,7 +289,8 @@ impl PostMixer {
             let mixing = active || self.duck_gain != 1.0;
             let [source_left, source_right] = if active { *source_frame } else { [0.0; 2] };
 
-            let cable_gain = self.cable_source_gain.advance(settings.cable_source_gain);
+            let cable_gain = self.cable_source_gain.advance(settings.cable_source_gain)
+                * self.cable_source_gate.advance(gate_target);
             if let Some(slot) = cable.get_mut(index) {
                 *slot = if mixing {
                     [
@@ -336,6 +347,10 @@ pub fn safety_stage(sample: f32) -> f32 {
     let headroom = 1.0 - SAFETY_KNEE;
     let bent = SAFETY_KNEE + headroom * ((magnitude - SAFETY_KNEE) / headroom).tanh();
     bent.min(1.0).copysign(sample)
+}
+
+fn source_gate_target(muted: bool) -> f32 {
+    if muted { 0.0 } else { UNITY_GAIN }
 }
 
 fn sanitised_unit(value: f32) -> f32 {

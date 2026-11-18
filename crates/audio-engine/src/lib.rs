@@ -33,6 +33,7 @@ mod format;
 mod gain;
 mod latency;
 mod meter;
+mod mute_gate;
 mod pipeline;
 mod plan;
 mod post_chain;
@@ -61,11 +62,12 @@ pub use engine::Engine;
 pub use error::{EngineError, Result};
 pub use events::{DEVICE_INVALIDATED_HRESULT, EngineEvent};
 pub use format::ENGINE_SAMPLE_RATE;
+pub use mute_gate::{GateOutcome, VOICE_GATE_RAMP_SECONDS, VoiceMuteGate};
 pub use post_chain::{
     DuckSettings, MAX_DUCK_DEPTH_DB, MAX_DUCK_TIME_MS, MAX_SOURCE_GAIN, MIN_DUCK_TIME_MS,
     PostChainConfig, PostChainSource, PostMixSettings, PostMixer, SAFETY_KNEE, safety_stage,
 };
-pub use silence::HARDWARE_MUTE_MIN_MS;
+pub use silence::{HARDWARE_MUTE_MIN_MS, HARDWARE_UNMUTE_MIN_MS};
 pub use status::{
     EngineState, EngineStatus, LatencyEstimate, LevelReading, MonitorAvailability,
     MonitorUnavailableReason, PathStatus, ReconnectReason, SampleFormat, StreamFailure, StreamInfo,

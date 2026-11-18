@@ -9,6 +9,7 @@
     icon: IconName;
     hue: Hue;
     labelKey: string;
+    hintKey?: string;
   }
 
   const ICON_SIZE = 24;
@@ -16,6 +17,13 @@
     { key: "start_engine_on_launch", icon: "play", hue: "green", labelKey: "settings.behavior.start_engine" },
     { key: "close_to_tray", icon: "tray", hue: "blue", labelKey: "settings.behavior.close_to_tray" },
     { key: "start_minimized", icon: "window-minimize", hue: "purple", labelKey: "settings.behavior.start_minimized" },
+    {
+      key: "silence_soundboard_when_muted",
+      icon: "microphone-off",
+      hue: "red",
+      labelKey: "mute_sync.silence_soundboard",
+      hintKey: "mute_sync.silence_soundboard_hint",
+    },
   ];
 </script>
 
@@ -25,7 +33,10 @@
       <Panel padding="md">
         <div class="row">
           <span class="block" style={hueStyle(row.hue)} aria-hidden="true"><Icon name={row.icon} size={ICON_SIZE} /></span>
-          <span class="label display">{t(row.labelKey)}</span>
+          <span class="label">
+            <span class="display">{t(row.labelKey)}</span>
+            {#if row.hintKey}<span class="hint">{t(row.hintKey)}</span>{/if}
+          </span>
           <Toggle
             hue={row.hue}
             checked={preferences.behavior[row.key]}
@@ -67,8 +78,15 @@
   }
 
   .label {
+    display: grid;
     flex: 1;
+    gap: var(--s-1);
     min-width: 0;
     font-size: var(--fs-lg);
+  }
+
+  .hint {
+    color: var(--ink-soft);
+    font-size: var(--fs-sm);
   }
 </style>

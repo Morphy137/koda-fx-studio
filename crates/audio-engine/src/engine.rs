@@ -117,6 +117,18 @@ impl Engine {
         let _ = self.wake.send(Wake::MonitorToggled);
     }
 
+    /// Tells the engine about the application's software mute, so the source (soundboard) can
+    /// follow the same policy as the hardware mute. The voice itself is muted by the chain.
+    pub fn set_software_muted(&self, muted: bool) {
+        self.shared.set_software_muted(muted);
+    }
+
+    /// Whether the source is silenced on the cable while the microphone is muted (software or
+    /// hardware). Off by default: the source keeps playing.
+    pub fn set_silence_source_when_muted(&self, silence: bool) {
+        self.shared.set_silence_source_when_muted(silence);
+    }
+
     /// The post-chain settings in force (after clamping).
     pub fn post_chain_config(&self) -> PostChainConfig {
         self.shared.post_chain_config()

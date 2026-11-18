@@ -36,7 +36,7 @@
     format={formatDb}
     ariaLabel={t("device.gauge_label")}
   />
-  {#if engine.hardwareMuted}
+  {#if engine.hardwareMutedStable}
     <div class="overlay">
       <Badge hue="warn" icon="microphone-off">{t("titlebar.hardware_muted")}</Badge>
     </div>

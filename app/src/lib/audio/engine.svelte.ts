@@ -13,6 +13,7 @@ import { audioApi, onEngineEvent, onSnapshot } from "./api";
 import type { UnlistenFn } from "./backend";
 import { attempt, guarded, reportError } from "./errors";
 import { eventLabel } from "./labels";
+import { createReleaseHold, micMuteState } from "./mic-mute.js";
 import { createThrottle, SLIDER_SEND_INTERVAL_MS } from "./throttle";
 import {
   DEFAULT_AUDIO_SETTINGS,
@@ -82,6 +83,13 @@ export class EngineStore {
   engineState = $derived(this.#snapshot?.engine?.state ?? null);
   /** The microphone's own mute is on; only reported for models known to expose it. */
   hardwareMuted = $derived(this.#snapshot?.engine?.hardware_muted ?? false);
+  /** The device mute as the UI shows it: appears at once, disappears after a short hold. */
+  hardwareMutedStable = $state(false);
+  /** The app's mute and the device's folded into one: "live", "app", "device" or "both". */
+  micMuteState = $derived(micMuteState(this.muted, this.hardwareMutedStable));
+  #deviceMuteHold = createReleaseHold((shown) => {
+    this.hardwareMutedStable = shown;
+  });
   engine = $derived(this.#snapshot?.engine ?? null);
   /** Chain meters; a new object every frame, so read it only inside small expressions. */
   meters = $derived(this.#snapshot?.meters ?? null);
@@ -133,6 +141,7 @@ export class EngineStore {
 
   dispose(): void {
     this.#disposed = true;
+    this.#deviceMuteHold.dispose();
     this.#unlisteners.forEach((unlisten) => unlisten());
     this.#unlisteners = [];
   }
@@ -214,6 +223,7 @@ export class EngineStore {
 
   #accept(snapshot: AudioSnapshot): void {
     this.#snapshot = snapshot;
+    this.#deviceMuteHold.push(snapshot.engine?.hardware_muted ?? false);
     this.loaded = true;
     if (!this.#seeded) {
       this.#seeded = true;
