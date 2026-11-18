@@ -247,7 +247,10 @@
             {/if}
           </span>
         {/if}
-        <span class="label">{item.label}</span>
+        <span class="text">
+          <span class="label">{item.label}</span>
+          {#if item.description}<span class="description">{item.description}</span>{/if}
+        </span>
         {#if item.kind === "submenu"}
           <Icon name="chevron-right" size={ICON_SIZE} />
         {:else if item.shortcut}
@@ -357,12 +360,31 @@
     background: currentColor;
   }
 
-  .label {
+  .text {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
+  }
+
+  .label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .description {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font-size: var(--fs-sm);
+    opacity: 0.75;
+  }
+
+  .item:has(.description) {
+    padding-block: var(--s-2);
   }
 
   .shortcut {

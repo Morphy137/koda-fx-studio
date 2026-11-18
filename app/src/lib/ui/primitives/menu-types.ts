@@ -6,6 +6,8 @@ interface MenuEntryBase {
   id: string;
   label: string;
   icon?: IconName;
+  /** Secondary line under the label (a short reason); wraps to two lines at most. */
+  description?: string;
   /** Shortcut hint shown on the right, e.g. "Ctrl+S". Display only. */
   shortcut?: string;
   disabled?: boolean;
