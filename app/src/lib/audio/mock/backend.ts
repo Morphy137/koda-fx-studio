@@ -505,7 +505,7 @@ export class MockBackend {
   ): StreamInfo {
     return {
       role,
-      device_id: deviceId ?? `auto:${role}`,
+      device_id: deviceId ?? MOCK_DEVICES.find((device) => device.name === name)?.id ?? `auto:${role}`,
       device_name: name,
       mode,
       sample_rate: SAMPLE_RATE,
@@ -537,7 +537,7 @@ export class MockBackend {
       capture: this.#stream(
         "capture",
         settings.capture_device_id,
-        this.#deviceName(settings.capture_device_id, "capture", (name) => name.includes("K688")),
+        this.#deviceName(settings.capture_device_id, "capture"),
         "shared",
         "float32",
         1,
