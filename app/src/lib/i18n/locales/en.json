@@ -657,9 +657,6 @@
       "waiting": "Waiting…",
       "passed": "Passed",
       "passed_all": "All checks passed",
-      "summary_idle": "Not run yet",
-      "summary_running": "Running…",
-      "summary_partial": "{done} of {total} checks passed",
       "signal": "Signal detected",
       "signal_hint": "Say something or tap the microphone.",
       "level": "Level reaches the green zone",
@@ -669,7 +666,6 @@
       "touch_muted": "Muted: now tap again to unmute."
     },
     "diag": {
-      "summary": "Latency, stream health and recent events",
       "title": "Diagnostics",
       "chain_latency": "Chain latency",
       "underruns": "Underruns",

@@ -657,9 +657,6 @@
       "waiting": "Esperando…",
       "passed": "Superada",
       "passed_all": "Todas las comprobaciones superadas",
-      "summary_idle": "Aún sin ejecutar",
-      "summary_running": "Ejecutándose…",
-      "summary_partial": "{done} de {total} comprobaciones superadas",
       "signal": "Señal detectada",
       "signal_hint": "Di algo o toca el micrófono.",
       "level": "El nivel llega a la zona verde",
@@ -669,7 +666,6 @@
       "touch_muted": "Silenciado: toca de nuevo para reactivarlo."
     },
     "diag": {
-      "summary": "Latencia, estado de los flujos y eventos recientes",
       "title": "Diagnóstico",
       "chain_latency": "Latencia de la cadena",
       "underruns": "Subdesbordamientos",

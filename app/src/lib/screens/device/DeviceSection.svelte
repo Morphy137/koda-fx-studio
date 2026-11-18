@@ -10,8 +10,8 @@
     id: string;
     title: string;
     icon: IconName;
-    /** What the section holds, readable without opening it. */
-    summary: string;
+    /** Optional one-line detail shown beside the title while folded. */
+    summary?: string;
     children: Snippet;
   }
 
@@ -27,7 +27,7 @@
     <span class="head">
       <Icon name={icon} size={ICON_SIZE} />
       <span class="display">{title}</span>
-      <span class="summary">{summary}</span>
+      {#if summary}<span class="summary">{summary}</span>{/if}
     </span>
   {/snippet}
   {@render children()}

@@ -27,7 +27,7 @@
   const discontinuities = $derived(status?.capture_discontinuities ?? 0);
 </script>
 
-<DeviceSection id="diagnostics" icon="clock" title={t("device.diag.title")} summary={t("device.diag.summary")}>
+<DeviceSection id="diagnostics" icon="clock" title={t("device.diag.title")}>
   <div class="body">
     <div class="tiles">
       <StatTile label={t("device.diag.chain_latency")} value={milliseconds(engine.meters?.latency_ms)} hue="blue" />

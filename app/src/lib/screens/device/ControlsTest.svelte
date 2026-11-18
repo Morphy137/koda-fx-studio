@@ -54,13 +54,6 @@
     return list;
   });
 
-  const summary = $derived.by((): string => {
-    if (complete) return t("device.tests.passed_all");
-    if (active) return t("device.tests.summary_running");
-    if (!started) return t("device.tests.summary_idle");
-    return t("device.tests.summary_partial", { done: steps.filter((step) => step.done).length, total: steps.length });
-  });
-
   function start() {
     progress = initialProgress();
     active = true;
@@ -72,7 +65,7 @@
   }
 </script>
 
-<DeviceSection id="tests" icon="check" title={t("device.tests.title")} {summary}>
+<DeviceSection id="tests" icon="check" title={t("device.tests.title")}>
   <p class="intro">{t("device.tests.intro")}</p>
 
   <ul class="steps" role="list" aria-live="polite">
