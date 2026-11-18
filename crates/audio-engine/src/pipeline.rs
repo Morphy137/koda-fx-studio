@@ -9,14 +9,15 @@ use std::sync::Arc;
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
 use rtrb::Producer;
 
+use crate::devices::MicProfile;
 use crate::format::ENGINE_SAMPLE_RATE;
 use crate::post_chain::{PostChainSource, PostMixer};
 use crate::shared::SharedState;
 use crate::silence::DigitalSilenceDetector;
 
-/// Channel of the capture stream that carries the signal (the K688 is physically mono and
-/// Windows presents it as two identical channels).
-const SIGNAL_CHANNEL: usize = 0;
+/// Channel that carries the signal of a microphone known to be mono (the K688 is physically
+/// mono and Windows presents it as two identical channels).
+const MONO_SIGNAL_CHANNEL: usize = 0;
 /// Largest block handed to the processor, as a multiple of the capture period (headroom for
 /// packets larger than one period).
 const BLOCK_HEADROOM_FACTOR: usize = 2;
@@ -47,6 +48,10 @@ pub struct CapturePipeline {
     buffer: AudioBuffer,
     max_block_frames: usize,
     silence: DigitalSilenceDetector,
+    /// Whether digital silence means "muted on the device"; only known models do that.
+    detect_hardware_mute: bool,
+    /// Use channel 0 alone instead of averaging every channel.
+    first_channel_only: bool,
     shared: Arc<SharedState>,
     cable: Producer<[f32; 2]>,
     monitor: Option<Producer<[f32; 2]>>,
@@ -74,6 +79,8 @@ impl CapturePipeline {
             processor,
             max_block_frames,
             silence: DigitalSilenceDetector::new(ENGINE_SAMPLE_RATE),
+            detect_hardware_mute: false,
+            first_channel_only: false,
             source: shared.post_source.take(),
             mixer: PostMixer::new(max_block_frames),
             cable_block: vec![[0.0; 2]; max_block_frames],
@@ -82,6 +89,16 @@ impl CapturePipeline {
             cable,
             monitor,
         }
+    }
+
+    /// Applies the quirks of a known microphone model. Without a profile the pipeline downmixes
+    /// every channel and never reports a hardware mute (a generic microphone may legitimately
+    /// produce exact zeros, for example through an internal noise gate).
+    pub fn with_mic_profile(mut self, profile: Option<MicProfile>) -> Self {
+        self.first_channel_only =
+            profile.is_some_and(MicProfile::is_mono_presented_as_multichannel);
+        self.detect_hardware_mute = profile.is_some_and(MicProfile::mutes_to_digital_silence);
+        self
     }
 
     /// Gives the processor back (it keeps the user's effect chain across sessions) and returns
@@ -114,7 +131,12 @@ impl CapturePipeline {
             let block_frames = (frames - offset).min(self.max_block_frames);
             self.buffer.set_frames(block_frames);
             let source = interleaved.get(offset * channels..(offset + block_frames) * channels);
-            fill_signal_channel(self.buffer.channel_mut(0), source, channels, flagged_silent);
+            fill_signal(
+                self.buffer.channel_mut(0),
+                source.filter(|_| !flagged_silent),
+                channels,
+                self.first_channel_only,
+            );
             self.process_block();
             offset += block_frames;
         }
@@ -123,8 +145,10 @@ impl CapturePipeline {
     }
 
     fn process_block(&mut self) {
-        let muted = self.silence.update(self.buffer.channel(0));
-        self.shared.set_hardware_muted(muted);
+        if self.detect_hardware_mute {
+            let muted = self.silence.update(self.buffer.channel(0));
+            self.shared.set_hardware_muted(muted);
+        }
         self.shared.input_meter.record(self.buffer.channel(0));
 
         self.processor.process(&mut self.buffer);
@@ -163,21 +187,35 @@ fn clamp_to_u32(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
-/// Copies the signal channel of `source` into `destination`, or zeros when the packet is flagged
-/// silent or the samples are unavailable.
-fn fill_signal_channel(
+/// Writes the mono signal of `source` into `destination`: channel 0 for a known mono
+/// microphone, otherwise the average of every channel. Zeros when the samples are unavailable.
+/// Allocation-free: it reads `source` once, frame by frame.
+fn fill_signal(
     destination: &mut [f32],
     source: Option<&[f32]>,
     channels: usize,
-    flagged_silent: bool,
+    first_channel_only: bool,
 ) {
-    let Some(source) = source.filter(|_| !flagged_silent) else {
+    let Some(source) = source else {
         destination.fill(0.0);
         return;
     };
-    let signal = source.iter().skip(SIGNAL_CHANNEL).step_by(channels);
-    for (slot, &sample) in destination.iter_mut().zip(signal) {
-        *slot = sample;
+    if channels == 1 {
+        for (slot, &sample) in destination.iter_mut().zip(source) {
+            *slot = sample;
+        }
+        return;
+    }
+    if first_channel_only {
+        let signal = source.iter().skip(MONO_SIGNAL_CHANNEL).step_by(channels);
+        for (slot, &sample) in destination.iter_mut().zip(signal) {
+            *slot = sample;
+        }
+        return;
+    }
+    let scale = 1.0 / channels as f32;
+    for (slot, frame) in destination.iter_mut().zip(source.chunks_exact(channels)) {
+        *slot = frame.iter().sum::<f32>() * scale;
     }
 }
 
@@ -249,12 +287,44 @@ mod tests {
         samples
     }
 
+    fn k688_rig(capacity: usize) -> Rig {
+        let mut rig = rig(capacity, 1.0);
+        rig.pipeline = rig.pipeline.with_mic_profile(Some(MicProfile::FifineK688));
+        rig
+    }
+
     #[test]
-    fn only_the_first_channel_is_used() {
-        let mut rig = rig(64, 1.0);
+    fn a_known_mono_microphone_uses_only_the_first_channel() {
+        let mut rig = k688_rig(64);
         let interleaved = [0.1, 0.9, 0.2, 0.9, 0.3, 0.9];
         rig.pipeline.process_packet(&interleaved, 2, 3, false);
         assert_eq!(drain(&mut rig.cable), vec![0.1, 0.2, 0.3]);
+    }
+
+    #[test]
+    fn a_generic_stereo_microphone_is_downmixed_by_averaging() {
+        let mut rig = rig(64, 1.0);
+        let interleaved = [0.2, 0.6, -0.4, 0.0];
+        rig.pipeline.process_packet(&interleaved, 2, 2, false);
+        assert_eq!(drain(&mut rig.cable), vec![0.4, -0.2]);
+    }
+
+    #[test]
+    fn a_generic_multichannel_microphone_averages_every_channel() {
+        let mut rig = rig(64, 1.0);
+        let interleaved = [0.3, 0.3, 0.3, 0.3, 0.6, 0.0, 0.0, 0.0];
+        rig.pipeline.process_packet(&interleaved, 4, 2, false);
+        let samples = drain(&mut rig.cable);
+        assert!((samples[0] - 0.3).abs() < 1e-6);
+        assert!((samples[1] - 0.15).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_mono_signal_presented_as_stereo_is_unchanged_by_the_downmix() {
+        let mut rig = rig(64, 1.0);
+        rig.pipeline
+            .process_packet(&[0.123, 0.123, -0.456, -0.456], 2, 2, false);
+        assert_eq!(drain(&mut rig.cable), vec![0.123, -0.456]);
     }
 
     #[test]
@@ -268,7 +338,7 @@ mod tests {
     fn the_processor_runs_on_the_mono_block() {
         let mut rig = rig(64, 0.5);
         rig.pipeline
-            .process_packet(&[0.8, 0.0, 0.4, 0.0], 2, 2, false);
+            .process_packet(&[0.8, 0.8, 0.4, 0.4], 2, 2, false);
         assert_eq!(drain(&mut rig.cable), vec![0.4, 0.2]);
     }
 
@@ -299,8 +369,18 @@ mod tests {
     }
 
     #[test]
-    fn hardware_mute_is_detected_after_100_ms_of_zeros() {
+    fn hardware_mute_is_never_reported_for_a_generic_microphone() {
         let mut rig = rig(32_768, 1.0);
+        let zeros = vec![0.0f32; 960];
+        for _ in 0..20 {
+            rig.pipeline.process_packet(&zeros, 2, 480, false);
+        }
+        assert!(!rig.shared.hardware_muted());
+    }
+
+    #[test]
+    fn hardware_mute_is_detected_after_100_ms_of_zeros_on_the_k688() {
+        let mut rig = k688_rig(32_768);
         let zeros = vec![0.0f32; 960];
         for _ in 0..4 {
             rig.pipeline.process_packet(&zeros, 2, 480, false);

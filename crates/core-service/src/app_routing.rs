@@ -213,6 +213,7 @@ mod tests {
             flow: DeviceFlow::Render,
             is_default: false,
             kind: DeviceKind::Other,
+            profile: None,
         }
     }
     fn supported(routes: &[(u32, Result<Option<&str>, &str>)]) -> RouteState {

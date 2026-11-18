@@ -175,7 +175,7 @@ pub enum ReconnectReason {
         hresult: Option<u32>,
         description: String,
     },
-    /// A better device is now available (for example the K688 was plugged back in), so the
+    /// A better device is now available (for example the default microphone was plugged back in), so the
     /// session restarts on it.
     DevicesChanged,
 }

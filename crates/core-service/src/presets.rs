@@ -1,5 +1,5 @@
 //! Tuning note (2026-11-11): the first version of these presets sounded almost
-//! alike on the owner's K688. Measured speech on that microphone peaks around
+//! alike on the K688 used as the reference. Measured speech on that microphone peaks around
 //! -18 dBFS with an RMS near -34 dBFS, so compressor thresholds of -20 to
 //! -26 dBFS were hardly ever crossed. Thresholds now sit at -30 to -38 dBFS and
 //! the equaliser and saturation moves are deliberately bolder, so each preset
@@ -13,7 +13,7 @@
 //! exception: it calibrates the microphone, not the sound, so presets leave it untouched.
 //!
 //! **These are starting points** for a dynamic cardioid USB microphone used close to the mouth
-//! (the Fifine K688 family is the reference). They were chosen from typical voice-chain practice, not
+//! (the Fifine K688 is the reference). They were chosen from typical voice-chain practice, not
 //! tuned by ear: expect to adjust them while listening.
 //!
 //! The de-esser sits after the compressor (compression raises sibilance) and is switched on in the

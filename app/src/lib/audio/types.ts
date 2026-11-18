@@ -6,7 +6,9 @@
 export type Open<Known extends string> = Known | (string & {});
 
 export type DeviceFlow = Open<"capture" | "render">;
-export type DeviceKind = Open<"k688" | "virtual_cable" | "other">;
+export type DeviceKind = Open<"microphone" | "virtual_cable" | "other">;
+/** A known microphone model the app has extra handling for; null for any other microphone. */
+export type MicProfile = Open<"fifine_k688">;
 export type StreamMode = Open<"exclusive" | "shared" | "shared_fallback">;
 export type StreamRole = Open<"capture" | "cable" | "monitor">;
 export type EngineState = Open<"starting" | "running" | "failed" | "stopped" | "reconnecting">;
@@ -18,6 +20,7 @@ export interface AudioDevice {
   flow: DeviceFlow;
   is_default: boolean;
   kind: DeviceKind;
+  profile: MicProfile | null;
 }
 
 /** `null` device ids mean automatic choice. The chain values are not part of it. */

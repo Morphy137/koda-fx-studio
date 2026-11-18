@@ -315,6 +315,7 @@ mod tests {
             flow: DeviceFlow::Render,
             is_default: false,
             kind: classify(DeviceFlow::Render, name),
+            profile: None,
         }
     }
 

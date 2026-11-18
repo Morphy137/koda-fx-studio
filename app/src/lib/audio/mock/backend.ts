@@ -505,7 +505,7 @@ export class MockBackend {
   ): StreamInfo {
     return {
       role,
-      device_id: deviceId ?? `auto:${role}`,
+      device_id: deviceId ?? MOCK_DEVICES.find((device) => device.name === name)?.id ?? `auto:${role}`,
       device_name: name,
       mode,
       sample_rate: SAMPLE_RATE,
@@ -537,7 +537,7 @@ export class MockBackend {
       capture: this.#stream(
         "capture",
         settings.capture_device_id,
-        this.#deviceName(settings.capture_device_id, "capture", (name) => name.includes("K688")),
+        this.#deviceName(settings.capture_device_id, "capture"),
         "shared",
         "float32",
         1,
@@ -566,7 +566,7 @@ export class MockBackend {
       monitor_gain_db: settings.monitor_gain_db,
       input: { peak: last?.inputPeak ?? 0, rms: last?.inputRms ?? 0 },
       output: { peak: last?.outputPeak ?? 0, rms: last?.outputRms ?? 0 },
-      hardware_muted: this.#hardwareMuted,
+      hardware_muted: this.#hardwareMuted && this.#activeMicHasHardwareMute(settings.capture_device_id),
       cable_path: path(this.#reconnections > 0 ? 1 : 0),
       monitor_path: path(0),
       captured_frames: Math.round(performance.now() * (SAMPLE_RATE / 1000)),
@@ -615,7 +615,7 @@ export class MockBackend {
       flag: (id) => this.#state.values[id] === true,
       choice: (id) => String(this.#state.values[id]),
       muted: this.#muted,
-      hardwareMuted: this.#hardwareMuted,
+      hardwareMuted: this.#hardwareMuted && this.#activeMicHasHardwareMute(this.#state.settings.capture_device_id),
       gateLearning: this.#gateLearning,
     };
   }
@@ -648,6 +648,15 @@ export class MockBackend {
     if (frame) this.#emit("audio://visual", frame);
     this.#tickTimer = setTimeout(this.#tick, this.#running ? RUNNING_TICK_MS : STOPPED_TICK_MS);
   };
+
+  /** Only a known model (the K688 profile) reports its own mute; any other microphone never does. */
+  #activeMicHasHardwareMute(captureDeviceId: string | null): boolean {
+    const captures = MOCK_DEVICES.filter((device) => device.flow === "capture");
+    const active = captureDeviceId
+      ? captures.find((device) => device.id === captureDeviceId)
+      : captures.find((device) => device.is_default);
+    return active?.profile === "fifine_k688";
+  }
 
   #scheduleHardwareMute(): void {
     clearTimeout(this.#hardwareTimer);

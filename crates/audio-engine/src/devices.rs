@@ -2,8 +2,11 @@
 
 use serde::Serialize;
 
-/// Case-insensitive marker of the Fifine microphone family.
-const K688_NAME_MARKER: &str = "fifine";
+/// USB vendor/product pair of the Fifine K688, as it appears in a hardware or instance id.
+const K688_USB_ID: &str = "vid_3142&pid_0068";
+/// Case-insensitive marker of the Fifine microphone family, used only when Windows gives no
+/// hardware id for the endpoint.
+const K688_NAME_FALLBACK_MARKER: &str = "fifine";
 /// Case-insensitive marker of the stereo VB-Cable render endpoint.
 const CABLE_INPUT_NAME_MARKER: &str = "cable input";
 /// Case-insensitive marker of the 16-channel VB-Cable endpoint, never used.
@@ -21,9 +24,36 @@ pub enum DeviceFlow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeviceKind {
-    K688,
+    /// A capture endpoint that is a real microphone (anything but a virtual cable output).
+    Microphone,
     VirtualCable,
     Other,
+}
+
+/// A known microphone model whose quirks the engine handles explicitly. Every other microphone
+/// works through the generic path, so a profile is an optimisation and never a requirement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MicProfile {
+    FifineK688,
+}
+
+impl MicProfile {
+    /// Windows presents the microphone as several channels that carry one physical signal, so
+    /// the first channel is the signal and no downmix is needed.
+    pub fn is_mono_presented_as_multichannel(self) -> bool {
+        match self {
+            Self::FifineK688 => true,
+        }
+    }
+
+    /// The hardware mute makes the capture stream exact digital zeros, so digital silence means
+    /// "muted on the device".
+    pub fn mutes_to_digital_silence(self) -> bool {
+        match self {
+            Self::FifineK688 => true,
+        }
+    }
 }
 
 /// An active audio endpoint.
@@ -34,16 +64,25 @@ pub struct DeviceInfo {
     pub flow: DeviceFlow,
     pub is_default: bool,
     pub kind: DeviceKind,
+    /// The known microphone model, when the endpoint is one.
+    pub profile: Option<MicProfile>,
 }
 
 fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
     haystack.to_lowercase().contains(needle)
 }
 
+/// Whether a name is the recording side of a VB-Audio virtual cable.
+fn is_virtual_cable_capture_name(name: &str) -> bool {
+    VIRTUAL_CABLE_VENDOR_MARKERS
+        .iter()
+        .any(|marker| contains_ignore_case(name, marker))
+}
+
 /// Classifies an endpoint from its flow and friendly name.
 pub fn classify(flow: DeviceFlow, name: &str) -> DeviceKind {
-    if contains_ignore_case(name, K688_NAME_MARKER) {
-        return DeviceKind::K688;
+    if flow == DeviceFlow::Capture && !is_virtual_cable_capture_name(name) {
+        return DeviceKind::Microphone;
     }
     let is_stereo_cable_input = flow == DeviceFlow::Render
         && contains_ignore_case(name, CABLE_INPUT_NAME_MARKER)
@@ -52,6 +91,16 @@ pub fn classify(flow: DeviceFlow, name: &str) -> DeviceKind {
         return DeviceKind::VirtualCable;
     }
     DeviceKind::Other
+}
+
+/// Recognises a known microphone model. The USB vendor/product id in the endpoint's hardware id
+/// decides; the friendly name is consulted only when Windows reported no hardware id at all.
+pub fn detect_profile(hardware_id: Option<&str>, name: &str) -> Option<MicProfile> {
+    let known = match hardware_id.filter(|id| !id.is_empty()) {
+        Some(id) => contains_ignore_case(id, K688_USB_ID),
+        None => contains_ignore_case(name, K688_NAME_FALLBACK_MARKER),
+    };
+    known.then_some(MicProfile::FifineK688)
 }
 
 fn of_flow(devices: &[DeviceInfo], flow: DeviceFlow) -> impl Iterator<Item = &DeviceInfo> {
@@ -63,23 +112,15 @@ fn of_flow(devices: &[DeviceInfo], flow: DeviceFlow) -> impl Iterator<Item = &De
 /// Such an endpoint carries whatever is rendered to the cable, i.e. the
 /// engine's own output: capturing from it would feed the engine back into
 /// itself.
-fn is_virtual_cable_capture(device: &DeviceInfo) -> bool {
-    device.flow == DeviceFlow::Capture
-        && VIRTUAL_CABLE_VENDOR_MARKERS
-            .iter()
-            .any(|marker| contains_ignore_case(&device.name, marker))
+pub fn is_virtual_cable_capture(device: &DeviceInfo) -> bool {
+    device.flow == DeviceFlow::Capture && is_virtual_cable_capture_name(&device.name)
 }
 
-/// The K688 if present, otherwise the default capture endpoint, unless that
-/// default is a virtual cable (never picked automatically, see
-/// [`is_virtual_cable_capture`]).
+/// The default capture endpoint, unless it is a virtual cable (never picked automatically,
+/// see [`is_virtual_cable_capture`]). A saved choice is resolved before this, in `plan`.
 pub fn default_capture_device(devices: &[DeviceInfo]) -> Option<&DeviceInfo> {
     of_flow(devices, DeviceFlow::Capture)
-        .find(|device| device.kind == DeviceKind::K688)
-        .or_else(|| {
-            of_flow(devices, DeviceFlow::Capture)
-                .find(|device| device.is_default && !is_virtual_cable_capture(device))
-        })
+        .find(|device| device.is_default && !is_virtual_cable_capture(device))
 }
 
 /// The two-channel "CABLE Input" endpoint.
@@ -129,25 +170,47 @@ pub(crate) mod test_support {
             flow,
             is_default,
             kind: classify(flow, name),
+            profile: None,
         }
+    }
+
+    /// A capture endpoint whose hardware id marks it as the K688.
+    pub fn k688(id: &str, is_default: bool) -> DeviceInfo {
+        let name = "Microphone (fifine Microphone)";
+        DeviceInfo {
+            profile: detect_profile(Some(r"USB\VID_3142&PID_0068&MI_00\6&1"), name),
+            ..device(id, name, DeviceFlow::Capture, is_default)
+        }
+    }
+
+    /// Removes an endpoint the way Windows does when it is unplugged: if it was the default
+    /// capture endpoint, the first remaining real microphone becomes the default.
+    pub fn without(devices: Vec<DeviceInfo>, id: &str) -> Vec<DeviceInfo> {
+        let removed_default = devices
+            .iter()
+            .any(|entry| entry.id == id && entry.is_default && entry.flow == DeviceFlow::Capture);
+        let mut remaining: Vec<_> = devices.into_iter().filter(|entry| entry.id != id).collect();
+        if removed_default
+            && let Some(next) = remaining
+                .iter_mut()
+                .find(|entry| entry.kind == DeviceKind::Microphone)
+        {
+            next.is_default = true;
+        }
+        remaining
     }
 
     /// A device list shaped like the owner's machine.
     pub fn owner_machine() -> Vec<DeviceInfo> {
         vec![
-            device(
-                "cap-mic",
-                "Microphone (fifine Microphone)",
-                DeviceFlow::Capture,
-                false,
-            ),
+            k688("cap-mic", true),
             device(
                 "cap-cable",
                 "CABLE Output (VB-Audio Virtual Cable)",
                 DeviceFlow::Capture,
                 false,
             ),
-            device("cap-web", "Webcam Mic", DeviceFlow::Capture, true),
+            device("cap-web", "Webcam Mic", DeviceFlow::Capture, false),
             device("ren-head", "Audifonos PRO", DeviceFlow::Render, true),
             device(
                 "ren-cable",
@@ -171,10 +234,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classifies_by_name_ignoring_case() {
+    fn classifies_by_flow_and_name_ignoring_case() {
         assert_eq!(
             classify(DeviceFlow::Capture, "Microphone (FIFINE Microphone)"),
-            DeviceKind::K688
+            DeviceKind::Microphone
+        );
+        assert_eq!(
+            classify(DeviceFlow::Capture, "Headset Mic (Anything)"),
+            DeviceKind::Microphone
         );
         assert_eq!(
             classify(DeviceFlow::Render, "CABLE Input (VB-Audio Virtual Cable)"),
@@ -191,6 +258,38 @@ mod tests {
     }
 
     #[test]
+    fn the_k688_is_recognised_by_its_usb_id_first() {
+        let hardware_id = r"{1}.USB\VID_3142&PID_0068&MI_00&2A1B&0&0000";
+        assert_eq!(
+            detect_profile(
+                Some(hardware_id),
+                "Microphone (whatever the user renamed it)"
+            ),
+            Some(MicProfile::FifineK688)
+        );
+        assert_eq!(
+            detect_profile(
+                Some(r"USB\VID_046D&PID_0A38"),
+                "Microphone (fifine Microphone)"
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn the_name_is_only_a_fallback_without_a_hardware_id() {
+        assert_eq!(
+            detect_profile(None, "Microphone (FIFINE Microphone)"),
+            Some(MicProfile::FifineK688)
+        );
+        assert_eq!(
+            detect_profile(Some(""), "Microphone (fifine Microphone)"),
+            Some(MicProfile::FifineK688)
+        );
+        assert_eq!(detect_profile(None, "Webcam Mic"), None);
+    }
+
+    #[test]
     fn cable_output_and_16_channel_cable_are_not_the_cable_input() {
         assert_eq!(
             classify(DeviceFlow::Capture, "CABLE Output (VB-Audio Virtual Cable)"),
@@ -203,17 +302,17 @@ mod tests {
     }
 
     #[test]
-    fn capture_prefers_the_k688_over_the_default() {
-        let devices = owner_machine();
-        assert_eq!(default_capture_device(&devices).unwrap().id, "cap-mic");
+    fn capture_is_the_windows_default_not_a_preferred_brand() {
+        let mut devices = owner_machine();
+        for entry in &mut devices {
+            entry.is_default = entry.id == "cap-web";
+        }
+        assert_eq!(default_capture_device(&devices).unwrap().id, "cap-web");
     }
 
     #[test]
-    fn capture_falls_back_to_the_default_endpoint() {
-        let devices: Vec<_> = owner_machine()
-            .into_iter()
-            .filter(|device| device.kind != DeviceKind::K688)
-            .collect();
+    fn capture_follows_the_default_when_the_k688_is_unplugged() {
+        let devices = without(owner_machine(), "cap-mic");
         assert_eq!(default_capture_device(&devices).unwrap().id, "cap-web");
     }
 

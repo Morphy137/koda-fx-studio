@@ -2,9 +2,9 @@
 //! running session still uses them.
 //!
 //! The plan is recomputed from a fresh device list on every start attempt and every device
-//! notification. An automatic choice therefore follows the hardware: the K688 when it is
-//! present, otherwise the default capture endpoint, and back to the K688 when it reappears. An
-//! explicit device id waits for exactly that device.
+//! notification. An automatic choice therefore follows the Windows default capture endpoint,
+//! wherever it moves (for example when a microphone is unplugged or plugged back in). A saved
+//! device id waits for exactly that device.
 
 use crate::config::EngineConfig;
 use crate::devices::{
@@ -131,11 +131,7 @@ impl DevicePlan {
 mod tests {
     use super::*;
     use crate::devices::DeviceKind;
-    use crate::devices::test_support::{device, owner_machine};
-
-    fn without(devices: Vec<DeviceInfo>, id: &str) -> Vec<DeviceInfo> {
-        devices.into_iter().filter(|entry| entry.id != id).collect()
-    }
+    use crate::devices::test_support::{device, owner_machine, without};
 
     fn running(capture: &str, cable: &str, monitor: Option<&str>) -> RunningDevices {
         RunningDevices {
@@ -154,26 +150,35 @@ mod tests {
     }
 
     #[test]
-    fn automatic_capture_falls_back_to_the_default_endpoint_and_returns_to_the_k688() {
+    fn automatic_capture_follows_the_windows_default_when_a_microphone_is_unplugged_and_back() {
         let config = EngineConfig::default();
         let unplugged = without(owner_machine(), "cap-mic");
         assert_eq!(
             plan_devices(&config, &unplugged).capture.unwrap().id,
             "cap-web"
         );
-        let replugged = owner_machine();
-        let plan = plan_devices(&config, &replugged);
+        let plan = plan_devices(&config, &owner_machine());
         assert_eq!(plan.capture.as_ref().unwrap().id, "cap-mic");
-        assert_eq!(plan.capture.unwrap().kind, DeviceKind::K688);
+        assert_eq!(plan.capture.unwrap().kind, DeviceKind::Microphone);
     }
 
     #[test]
-    fn the_k688_reappearing_makes_a_session_on_the_fallback_microphone_stale() {
+    fn the_default_microphone_reappearing_makes_a_session_on_the_fallback_stale() {
         let config = EngineConfig::default();
         let plan = plan_devices(&config, &owner_machine());
         let delta = plan.delta(&running("cap-web", "ren-cable", Some("ren-head")));
         assert!(delta.voice_stale);
         assert!(!delta.monitor_stale);
+    }
+
+    #[test]
+    fn the_automatic_choice_is_not_a_preferred_brand() {
+        let mut devices = owner_machine();
+        for entry in &mut devices {
+            entry.is_default = entry.id == "cap-web";
+        }
+        let plan = plan_devices(&EngineConfig::default(), &devices);
+        assert_eq!(plan.capture.unwrap().id, "cap-web");
     }
 
     #[test]
@@ -196,7 +201,7 @@ mod tests {
     }
 
     #[test]
-    fn an_explicit_device_is_kept_even_when_a_preferred_one_is_present() {
+    fn a_saved_device_is_kept_even_when_another_microphone_is_the_default() {
         let config = EngineConfig {
             capture_device_id: Some("cap-web".to_owned()),
             ..EngineConfig::default()

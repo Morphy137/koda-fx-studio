@@ -1,6 +1,6 @@
 [package]
-name = "fs-device-k688"
-description = "Fifine K688 hardware access: USB Audio Class controls and HID channels."
+name = "fs-mic-device"
+description = "Hardware access for the active microphone: endpoint volume/mute and known-model profiles."
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -11,4 +11,3 @@ publish.workspace = true
 
 [lints]
 workspace = true
-

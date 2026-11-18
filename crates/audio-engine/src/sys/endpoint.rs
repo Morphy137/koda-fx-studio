@@ -3,12 +3,13 @@
 use std::ffi::c_void;
 
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::{
     DEVICE_STATE_ACTIVE, EDataFlow, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eCapture,
     eConsole, eRender,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, STGM_READ};
-use windows::core::{HSTRING, PWSTR};
+use windows::core::{GUID, HSTRING, PWSTR};
 
 use crate::devices::DeviceFlow;
 use crate::error::{EngineError, Result, Step};
@@ -18,7 +19,17 @@ use crate::error::{EngineError, Result, Step};
 pub struct RawEndpoint {
     pub id: String,
     pub name: String,
+    /// Hardware id of the device behind the endpoint (for USB audio it holds the VID/PID),
+    /// when Windows exposes one.
+    pub hardware_id: Option<String>,
 }
+
+/// The endpoint property that holds the instance id of the audio adapter behind the endpoint,
+/// e.g. `{1}.USB\VID_3142&PID_0068&MI_00\...` (undocumented but long-stable).
+const PKEY_ENDPOINT_ADAPTER_INSTANCE_ID: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0xb3f8fa53_0004_438e_9003_51a46e139bfc),
+    pid: 2,
+};
 
 fn data_flow(flow: DeviceFlow) -> EDataFlow {
     match flow {
@@ -51,6 +62,7 @@ pub fn list_endpoints(
         endpoints.push(RawEndpoint {
             id: endpoint_id(&device)?,
             name: friendly_name(&device).unwrap_or_else(|error| format!("<unknown name: {error}>")),
+            hardware_id: hardware_id(&device),
         });
     }
     Ok(endpoints)
@@ -90,4 +102,13 @@ fn friendly_name(device: &IMMDevice) -> Result<String> {
     let value = unsafe { store.GetValue(&PKEY_Device_FriendlyName) }
         .step("IPropertyStore::GetValue(FriendlyName)")?;
     Ok(value.to_string())
+}
+
+/// Best effort: a missing or unreadable property just means the model is not known by id.
+fn hardware_id(device: &IMMDevice) -> Option<String> {
+    // SAFETY: plain COM call on a live device.
+    let store = unsafe { device.OpenPropertyStore(STGM_READ) }.ok()?;
+    // SAFETY: the key is a valid constant and the store is alive.
+    let value = unsafe { store.GetValue(&PKEY_ENDPOINT_ADAPTER_INSTANCE_ID) }.ok()?;
+    Some(value.to_string()).filter(|id| !id.is_empty())
 }

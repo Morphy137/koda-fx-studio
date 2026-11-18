@@ -518,21 +518,32 @@ export const MOCK_DEVICES: AudioDevice[] = [
     name: "Microphone (FIFINE K688)",
     flow: "capture",
     is_default: true,
-    kind: "k688",
+    kind: "microphone",
+    profile: "fifine_k688",
+  },
+  {
+    id: "{0.0.1.00000000}.{usb-condenser}",
+    name: "Microphone (Samson Q2U USB Microphone)",
+    flow: "capture",
+    is_default: false,
+    kind: "microphone",
+    profile: null,
   },
   {
     id: "{0.0.1.00000000}.{realtek-array}",
     name: "Microphone Array (Realtek Audio)",
     flow: "capture",
     is_default: false,
-    kind: "other",
+    kind: "microphone",
+    profile: null,
   },
   {
     id: "{0.0.1.00000000}.{line-in}",
     name: "Line In (USB Audio Interface)",
     flow: "capture",
     is_default: false,
-    kind: "other",
+    kind: "microphone",
+    profile: null,
   },
   {
     id: "{0.0.0.00000000}.{cable-input}",
@@ -540,6 +551,7 @@ export const MOCK_DEVICES: AudioDevice[] = [
     flow: "render",
     is_default: false,
     kind: "virtual_cable",
+    profile: null,
   },
   {
     id: "{0.0.0.00000000}.{headphones}",
@@ -547,6 +559,7 @@ export const MOCK_DEVICES: AudioDevice[] = [
     flow: "render",
     is_default: true,
     kind: "other",
+    profile: null,
   },
   {
     id: "{0.0.0.00000000}.{speakers}",
@@ -554,5 +567,6 @@ export const MOCK_DEVICES: AudioDevice[] = [
     flow: "render",
     is_default: false,
     kind: "other",
+    profile: null,
   },
 ];

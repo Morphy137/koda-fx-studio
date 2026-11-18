@@ -13,7 +13,7 @@ use super::fake::{
 };
 use super::machine::Timestamp;
 use crate::config::EngineConfig;
-use crate::devices::test_support::{device, owner_machine};
+use crate::devices::test_support::{device, owner_machine, without};
 use crate::devices::{DeviceFlow, DeviceInfo};
 use crate::events::{DEVICE_INVALIDATED_HRESULT, EngineEvent};
 use crate::published::Published;
@@ -117,10 +117,6 @@ impl Rig {
     }
 }
 
-fn without(devices: Vec<DeviceInfo>, id: &str) -> Vec<DeviceInfo> {
-    devices.into_iter().filter(|entry| entry.id != id).collect()
-}
-
 fn captures_removed(devices: Vec<DeviceInfo>) -> Vec<DeviceInfo> {
     devices
         .into_iter()
@@ -181,7 +177,7 @@ fn without_a_notification_the_backoff_still_finds_the_device() {
 }
 
 #[test]
-fn the_automatic_choice_moves_back_to_the_k688_when_it_reappears() {
+fn the_automatic_choice_moves_back_to_the_default_microphone_when_it_reappears() {
     let mut rig = Rig::automatic(without(owner_machine(), "cap-mic"));
     assert_eq!(rig.running_capture().as_deref(), Some("cap-web"));
     rig.events();
@@ -200,7 +196,7 @@ fn the_automatic_choice_moves_back_to_the_k688_when_it_reappears() {
 }
 
 #[test]
-fn unplugging_the_k688_falls_back_to_the_default_microphone_and_back() {
+fn unplugging_the_default_microphone_falls_back_to_the_next_one_and_back() {
     let mut rig = Rig::automatic(owner_machine());
     rig.world.state().devices = without(owner_machine(), "cap-mic");
     rig.inject_voice_fault(StreamRole::Capture, DEVICE_INVALIDATED_HRESULT);

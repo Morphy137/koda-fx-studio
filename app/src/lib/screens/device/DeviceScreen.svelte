@@ -1,6 +1,6 @@
 <script lang="ts">
   // Device: pick the microphone, the virtual cable and the monitoring output (all "Automatic" by
-  // default), see the K688's status, set the input gain by watching the gauge, and unfold the
+  // default), see which microphone is in use, set the input gain by watching the gauge, and unfold the
   // diagnostics when something needs explaining.
   import { engine } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
@@ -9,7 +9,7 @@
   import DeviceCard from "./DeviceCard.svelte";
   import Diagnostics from "./Diagnostics.svelte";
   import GainCard from "./GainCard.svelte";
-  import K688Card from "./K688Card.svelte";
+  import MicCard from "./MicCard.svelte";
 
   let refreshing = $state(false);
 
@@ -68,7 +68,7 @@
   </div>
 
   <div class="status">
-    <div use:staggerIn={{ index: 3 }}><K688Card /></div>
+    <div use:staggerIn={{ index: 3 }}><MicCard /></div>
     <div use:staggerIn={{ index: 4 }}><GainCard /></div>
   </div>
 

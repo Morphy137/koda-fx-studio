@@ -215,7 +215,17 @@ fn build_snapshot(
         .collect();
     let communications_app_virtual =
         crate::communications::communications_virtual(&descriptors, &marked, sessions_complete);
-    let listen_verdict = crate::listen::evaluate(listen_readings, &devices, device_error_ref);
+    let active_capture_id = state
+        .settings
+        .capture_device_id
+        .as_deref()
+        .or_else(|| fs_audio_engine::default_capture_device(&devices).map(|d| d.id.as_str()));
+    let listen_verdict = crate::listen::evaluate(
+        listen_readings,
+        &devices,
+        active_capture_id,
+        device_error_ref,
+    );
     let listen = listen_verdict.listen;
     let findings = stream_safe::evaluate(Inputs {
         cable_mode,
@@ -541,6 +551,7 @@ mod tests {
             flow: DeviceFlow::Render,
             is_default: false,
             kind,
+            profile: None,
         }
     }
     fn unread_listen() -> Result<Vec<ListenReading>, String> {
@@ -549,6 +560,7 @@ mod tests {
     fn capture(id: &str, name: &str, kind: DeviceKind) -> AudioDevice {
         AudioDevice {
             flow: DeviceFlow::Capture,
+            is_default: true,
             ..render(id, name, kind)
         }
     }
@@ -800,7 +812,7 @@ mod tests {
             None,
             vec![
                 render("headphones", "Headphones", DeviceKind::Other),
-                capture("mic", "Fifine K688", DeviceKind::K688),
+                capture("mic", "USB Microphone", DeviceKind::Microphone),
             ],
             None,
             &RouteState::default(),
@@ -812,7 +824,7 @@ mod tests {
         assert_eq!(problem.action, "disable_listen");
         assert_eq!(
             problem.detail.as_deref(),
-            Some("Fifine K688 \u{2192} Headphones")
+            Some("USB Microphone \u{2192} Headphones")
         );
         assert!(finding(&snapshot, "stream_safe.listen_unknown").is_none());
     }
@@ -826,7 +838,7 @@ mod tests {
             None,
             vec![
                 render("headphones", "Headphones", DeviceKind::Other),
-                capture("mic", "Fifine K688", DeviceKind::K688),
+                capture("mic", "USB Microphone", DeviceKind::Microphone),
             ],
             None,
             &RouteState::default(),

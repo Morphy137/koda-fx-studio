@@ -3,7 +3,7 @@
 //! Pure policy over readings the routing worker already took; no OS calls.
 
 use crate::AudioDevice;
-use fs_audio_engine::{DeviceFlow, DeviceKind};
+use fs_audio_engine::{DeviceFlow, is_virtual_cable_capture};
 use fs_routing::ListenReading;
 
 /// What the Listen readings say about the endpoints that carry the voice.
@@ -17,18 +17,21 @@ pub struct ListenVerdict {
     pub detail: Option<String>,
 }
 
-/// Capture endpoints that carry the voice: the microphone itself and any virtual cable
-/// output. Listen on either plays the voice to a render device a screen share can capture.
-fn is_voice_endpoint(device: &AudioDevice) -> bool {
+/// Capture endpoints that carry the voice: the microphone in use and any virtual cable output.
+/// Listen on either plays the voice to a render device a screen share can capture. Other
+/// microphones in the system do not carry it.
+fn is_voice_endpoint(device: &AudioDevice, active_capture_id: Option<&str>) -> bool {
     device.flow == DeviceFlow::Capture
-        && matches!(device.kind, DeviceKind::K688 | DeviceKind::VirtualCable)
+        && (active_capture_id == Some(device.id.as_str()) || is_virtual_cable_capture(device))
 }
 
-/// `devices` is the active endpoint list the readings are matched against; a failed list
+/// `devices` is the active endpoint list the readings are matched against and
+/// `active_capture_id` the capture endpoint the engine is using (or would use); a failed list
 /// (`device_error`) or failed `readings` leaves the answer unknown.
 pub fn evaluate(
     readings: &Result<Vec<ListenReading>, String>,
     devices: &[AudioDevice],
+    active_capture_id: Option<&str>,
     device_error: Option<&str>,
 ) -> ListenVerdict {
     let unknown = ListenVerdict {
@@ -43,7 +46,10 @@ pub fn evaluate(
     }
     let mut enabled = Vec::new();
     let mut unreadable = false;
-    for device in devices.iter().filter(|d| is_voice_endpoint(d)) {
+    for device in devices
+        .iter()
+        .filter(|d| is_voice_endpoint(d, active_capture_id))
+    {
         let setting = readings
             .iter()
             .find(|r| r.endpoint_id == device.id)
@@ -86,6 +92,7 @@ pub fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fs_audio_engine::DeviceKind;
     use fs_routing::ListenSetting;
 
     fn device(id: &str, name: &str, flow: DeviceFlow, kind: DeviceKind) -> AudioDevice {
@@ -95,10 +102,16 @@ mod tests {
             flow,
             is_default: false,
             kind,
+            profile: None,
         }
     }
     fn mic() -> AudioDevice {
-        device("mic", "Fifine K688", DeviceFlow::Capture, DeviceKind::K688)
+        device(
+            "mic",
+            "USB Microphone",
+            DeviceFlow::Capture,
+            DeviceKind::Microphone,
+        )
     }
     fn cable() -> AudioDevice {
         device(
@@ -112,7 +125,12 @@ mod tests {
         device("spk", "Speakers", DeviceFlow::Render, DeviceKind::Other)
     }
     fn webcam() -> AudioDevice {
-        device("cam", "Webcam mic", DeviceFlow::Capture, DeviceKind::Other)
+        device(
+            "cam",
+            "Webcam mic",
+            DeviceFlow::Capture,
+            DeviceKind::Microphone,
+        )
     }
     fn reading(id: &str, enabled: bool, target: Option<&str>) -> ListenReading {
         ListenReading {
@@ -132,7 +150,7 @@ mod tests {
         }
     }
     fn run(readings: Vec<ListenReading>, devices: &[AudioDevice]) -> ListenVerdict {
-        evaluate(&Ok(readings), devices, None)
+        evaluate(&Ok(readings), devices, Some("mic"), None)
     }
 
     #[test]
@@ -157,7 +175,7 @@ mod tests {
         assert_eq!(verdict.listen, Some(true));
         assert_eq!(
             verdict.detail.as_deref(),
-            Some("Fifine K688 \u{2192} Speakers")
+            Some("USB Microphone \u{2192} Speakers")
         );
     }
 
@@ -177,16 +195,34 @@ mod tests {
             vec![reading("mic", true, None), reading("cable", true, None)],
             &[mic(), cable()],
         );
-        assert_eq!(verdict.detail.as_deref(), Some("Fifine K688; CABLE Output"));
+        assert_eq!(
+            verdict.detail.as_deref(),
+            Some("USB Microphone; CABLE Output")
+        );
     }
 
     #[test]
-    fn other_microphones_are_not_relevant() {
+    fn microphones_other_than_the_active_one_are_not_relevant() {
         let verdict = run(
             vec![reading("mic", false, None), reading("cam", true, None)],
             &[mic(), webcam()],
         );
         assert_eq!(verdict.listen, Some(false));
+    }
+
+    #[test]
+    fn any_active_microphone_counts_not_only_a_known_model() {
+        let verdict = evaluate(
+            &Ok(vec![reading("cam", true, Some("spk"))]),
+            &[webcam(), speakers()],
+            Some("cam"),
+            None,
+        );
+        assert_eq!(verdict.listen, Some(true));
+        assert_eq!(
+            verdict.detail.as_deref(),
+            Some("Webcam mic \u{2192} Speakers")
+        );
     }
 
     #[test]
@@ -207,11 +243,15 @@ mod tests {
     #[test]
     fn failed_readings_or_device_list_are_unknown() {
         let devices = [mic()];
-        assert_eq!(evaluate(&Err("com".into()), &devices, None).listen, None);
+        assert_eq!(
+            evaluate(&Err("com".into()), &devices, Some("mic"), None).listen,
+            None
+        );
         assert_eq!(
             evaluate(
                 &Ok(vec![reading("mic", true, None)]),
                 &devices,
+                Some("mic"),
                 Some("down")
             )
             .listen,

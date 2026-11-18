@@ -14,7 +14,7 @@
 
   const MIN_DB = -60;
   const MAX_DB = 0;
-  /** Where speech peaks should land on a K688, in dBFS. */
+  /** Where speech peaks should land on a close-miked voice, in dBFS. */
   const SWEET_SPOT_DB: [number, number] = [-24, -12];
   const WARN_DB = -12;
   const DANGER_DB = -3;

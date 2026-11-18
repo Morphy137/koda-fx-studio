@@ -589,16 +589,20 @@
   },
   "device": {
     "kind": {
-      "k688": "FIFINE K688",
+      "microphone": "Microphone",
       "virtual_cable": "Virtual cable",
       "other": "Audio device"
     },
-    "k688": {
-      "title": "FIFINE K688",
-      "detected": "Detected",
-      "missing": "Not found",
+    "profile": {
+      "fifine_k688": "Fifine K688"
+    },
+    "mic": {
+      "title": "Active microphone",
+      "in_use": "In use",
+      "missing": "No microphone found",
       "unmuted": "Mic on",
-      "modes": "Stream modes"
+      "modes": "Stream modes",
+      "k688_touch_mute_note": "This model mutes by touch: the mute shows as a chip when the signal goes fully silent."
     },
     "gain": {
       "title": "Input gain",
