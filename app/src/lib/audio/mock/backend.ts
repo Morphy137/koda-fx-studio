@@ -45,6 +45,7 @@ import {
 import { bandsFrom, responseDb } from "./eq";
 import { SignalSimulator, type SimControls, type SimOutput } from "./signal";
 import { mockMicInfo } from "./device-info";
+import { ImpulseResponseMock } from "./impulse-response";
 import { SoundboardMock } from "./soundboard";
 import { createMicHardwareMock } from "./mic-hardware";
 
@@ -252,6 +253,7 @@ export class MockBackend {
   #listeners = new Map<string, Set<Handler>>();
   #sim = new SignalSimulator();
   #notices: AppNotice[] = [];
+  #impulseResponses = new ImpulseResponseMock();
   #soundboard = new SoundboardMock({
     emit: (event, payload) => this.#emit(event, payload),
     isEngineRunning: () => this.#engineState === "running",
@@ -410,6 +412,7 @@ export class MockBackend {
       shortcuts_set: (args) => this.#setShortcuts(args.shortcuts),
       shortcuts_reset: () => this.#resetShortcuts(),
 
+      ...this.#impulseResponses.commands(),
       ...this.#soundboard.commands(),
 
       behavior_get: () => this.#state.behavior,

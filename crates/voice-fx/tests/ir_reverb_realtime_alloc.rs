@@ -142,7 +142,7 @@ fn ir_reverb_does_not_allocate_even_while_swapping_responses() {
             // Control-thread work (building, queueing, freeing) happens outside the counted section.
             if round % 6 == 1 {
                 if let Some(kernel) = kernels.next() {
-                    control.load(kernel).unwrap();
+                    control.load(Box::new(kernel)).unwrap();
                 }
             } else if round == 20 {
                 control.clear().unwrap();

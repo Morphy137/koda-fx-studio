@@ -13,6 +13,7 @@ import type {
   BehaviorPatch,
   BehaviorSettings,
   CharacterEntry,
+  ImpulseResponseInfo,
   PlaybackState,
   PresetEntry,
   SoundColour,
@@ -99,6 +100,13 @@ export const audioApi = {
   uiPrefsGet: () => invoke<UiPrefsObject>("ui_prefs_get"),
   uiPrefsSet: (value: UiPrefsObject) => invoke<void>("ui_prefs_set", { value }),
   notices: () => invoke<AppNotice[]>("app_notices"),
+};
+
+export const impulseResponseApi = {
+  list: () => invoke<ImpulseResponseInfo[]>("ir_list"),
+  /** Opens a native file dialog and imports the file into `slot`; null when cancelled. */
+  importFile: (slot: string) => invoke<ImpulseResponseInfo | null>("ir_import", { slot }),
+  remove: (slot: string) => invoke<void>("ir_remove", { slot }),
 };
 
 export const soundboardApi = {

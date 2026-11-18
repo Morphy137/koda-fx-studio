@@ -1496,16 +1496,18 @@
       "slots_title": "Respuestas al impulso",
       "hint": "Carga tu propia respuesta al impulso (WAV, FLAC, OGG o MP3). Koda FX no incluye ninguna. Se usan los primeros 6 segundos.",
       "empty_slot": "Vacía",
-      "load": "Cargar archivo…",
-      "replace": "Reemplazar archivo…",
-      "remove": "Quitar {name}",
-      "use": "Usar {name}",
+      "load": "Cargar un archivo en {slot}",
+      "replace": "Reemplazar el archivo de {slot}",
+      "remove": "Vaciar {slot}",
+      "use": "Usar {slot}",
       "none_selected": "No hay respuesta al impulso seleccionada: este efecto no hace nada.",
       "seconds": "{seconds} s",
-      "status_missing": "Falta el archivo: el efecto está omitido.",
-      "status_unreadable": "Archivo ilegible: el efecto está omitido.",
+      "status_missing": "Falta el archivo",
+      "status_unreadable": "Ilegible",
       "loaded": "Se cargó {name}.",
-      "load_cancelled": "No se eligió ningún archivo."
+      "load_cancelled": "No se eligió ningún archivo.",
+      "status_missing_note": "Falta el archivo seleccionado, así que este efecto está omitido.",
+      "status_unreadable_note": "No se puede leer el archivo seleccionado, así que este efecto está omitido."
     }
   }
 }

@@ -41,7 +41,7 @@ pub struct ChainHandles {
     radio: RadioParams,
     ir_reverb: IrReverbControl,
     /// The impulse response the audio thread has not accepted yet (`Some(None)` = clear it).
-    pending_ir: Option<Option<IrKernel>>,
+    pending_ir: Option<Option<Box<IrKernel>>>,
     fx_enabled: bool,
     visual: VisualPipeline,
 }
@@ -110,7 +110,7 @@ impl ChainHandles {
     /// wins: it waits here while the audio thread's queue is full (a bypassed module does not
     /// consume it) and is retried by [`pump_impulse_response`](Self::pump_impulse_response).
     pub(crate) fn set_impulse_response(&mut self, kernel: Option<IrKernel>) {
-        self.pending_ir = Some(kernel);
+        self.pending_ir = Some(kernel.map(Box::new));
         self.pump_impulse_response();
     }
 
@@ -529,6 +529,57 @@ mod tests {
         let (last, peak) = run_sine(&mut chain, 0.3);
         assert!(last.iter().all(|sample| sample.is_finite()));
         assert!(peak > TOLERANCE, "the chain passes signal");
+    }
+
+    #[test]
+    fn the_convolution_reverb_applies_a_loaded_impulse_response_in_the_chain() {
+        use fs_voice_fx::effects::IrKernel;
+
+        const DELAY_FRAMES: usize = 240;
+        let settings = settings_with(&[
+            ("fx_ir_reverb.enabled", ParamValue::Bool(true)),
+            ("fx_ir_reverb.mix", ParamValue::Float(1.0)),
+            // A single click would be eaten by a closed gate.
+            ("gate.enabled", ParamValue::Bool(false)),
+            ("denoise.enabled", ParamValue::Bool(false)),
+        ]);
+        let (mut chain, mut handles) = build(&settings);
+        let mut response = vec![0.0; DELAY_FRAMES + 1];
+        response[DELAY_FRAMES] = 1.0;
+        handles.set_impulse_response(Some(
+            IrKernel::build(&response, ENGINE_SAMPLE_RATE as f32).unwrap(),
+        ));
+        chain.prepare(&spec());
+        let mut buffer = AudioBuffer::new(VOICE_CHAIN_CHANNELS, INITIAL_BLOCK_FRAMES);
+        let mut peak_after_crossfade = 0.0_f32;
+        for block in 0..40 {
+            buffer.set_frames(INITIAL_BLOCK_FRAMES);
+            buffer.clear();
+            if block == 20 {
+                // A single click, then silence: the reverb must repeat it DELAY_FRAMES later.
+                buffer.channel_mut(0)[0] = 0.5;
+            }
+            chain.process(&mut buffer);
+            if block == 20 {
+                let out = buffer.channel(0);
+                assert!(out[0].abs() < 1e-3, "the dry click is gone at mix 1");
+                // The limiter's look-ahead sits after the reverb, so the click lands a little late.
+                let (at, top) = out.iter().enumerate().fold((0, 0.0_f32), |best, (i, v)| {
+                    if v.abs() > best.1 { (i, v.abs()) } else { best }
+                });
+                assert!(top > 0.3, "the click comes back");
+                assert!((DELAY_FRAMES..DELAY_FRAMES + 200).contains(&at), "at {at}");
+            }
+            if block > 22 {
+                peak_after_crossfade = peak_after_crossfade.max(
+                    buffer
+                        .channel(0)
+                        .iter()
+                        .fold(0.0_f32, |m, s| m.max(s.abs())),
+                );
+            }
+        }
+        assert!(peak_after_crossfade < 1e-3, "no tail after a unit response");
     }
 
     #[test]

@@ -20,7 +20,7 @@ export const MODULE_VISUALS: Record<string, ModuleVisual> = {
   output_gain: { icon: "gain", hue: "green" },
 };
 
-/** Visuals for the eight voice-FX modules (kept separate from `MODULE_VISUALS` so Voice never picks them up). */
+/** Visuals for the voice-FX modules (kept separate from `MODULE_VISUALS` so Voice never picks them up). */
 export const FX_MODULE_VISUALS: Record<string, ModuleVisual> = {
   fx_autotune: { icon: "fx-autotune", hue: "green" },
   fx_pitch: { icon: "fx-pitch", hue: "purple" },
@@ -30,6 +30,7 @@ export const FX_MODULE_VISUALS: Record<string, ModuleVisual> = {
   fx_radio: { icon: "fx-radio", hue: "red" },
   fx_delay: { icon: "fx-delay", hue: "green" },
   fx_reverb: { icon: "fx-reverb", hue: "yellow" },
+  fx_ir_reverb: { icon: "fx-reverb", hue: "blue" },
 };
 
 const FALLBACK_VISUAL: ModuleVisual = { icon: "sliders", hue: "accent" };

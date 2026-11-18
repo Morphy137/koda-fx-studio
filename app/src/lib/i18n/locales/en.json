@@ -1496,16 +1496,18 @@
       "slots_title": "Impulse responses",
       "hint": "Load your own impulse response (WAV, FLAC, OGG or MP3). Koda FX ships none. The first 6 seconds are used.",
       "empty_slot": "Empty",
-      "load": "Load file…",
-      "replace": "Replace file…",
-      "remove": "Remove {name}",
-      "use": "Use {name}",
+      "load": "Load a file into {slot}",
+      "replace": "Replace the file in {slot}",
+      "remove": "Empty {slot}",
+      "use": "Use {slot}",
       "none_selected": "No impulse response selected: this effect does nothing.",
       "seconds": "{seconds} s",
-      "status_missing": "File missing: the effect is bypassed.",
-      "status_unreadable": "File unreadable: the effect is bypassed.",
+      "status_missing": "File missing",
+      "status_unreadable": "Unreadable",
       "loaded": "Loaded {name}.",
-      "load_cancelled": "No file chosen."
+      "load_cancelled": "No file chosen.",
+      "status_missing_note": "The selected file is missing, so this effect is bypassed.",
+      "status_unreadable_note": "The selected file cannot be read, so this effect is bypassed."
     }
   }
 }

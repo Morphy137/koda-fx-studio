@@ -6,6 +6,7 @@ export { chain, INPUT_GAIN_PARAM_ID, OUTPUT_GAIN_PARAM_ID } from "./chain.svelte
 export { presets } from "./presets.svelte";
 export { characters } from "./characters.svelte";
 export { soundboard } from "./soundboard.svelte";
+export { impulseResponses } from "./impulse-responses.svelte";
 export { visual, type VisualListener } from "./visual.svelte";
 export { micHardware, type MicHardwareLevel, type MicHardwareStatus, type MicHardwareView } from "./mic-hardware.svelte";
 export { notices } from "./notices.svelte";

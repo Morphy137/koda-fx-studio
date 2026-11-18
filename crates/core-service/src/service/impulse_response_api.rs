@@ -69,3 +69,63 @@ impl AudioService {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::impulse_response::SlotStatus;
+    use crate::storage::atomic_file::test_support::TempDir;
+
+    fn wav_bytes(samples: &[f32]) -> Vec<u8> {
+        let data_len = (samples.len() * 2) as u32;
+        let mut bytes = b"RIFF".to_vec();
+        bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        for field in [16_u32, 0x0001_0001, 48_000, 96_000, 0x0010_0002] {
+            bytes.extend_from_slice(&field.to_le_bytes());
+        }
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_len.to_le_bytes());
+        for sample in samples {
+            bytes.extend_from_slice(&((sample * 30_000.0) as i16).to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn a_slot_survives_a_restart_and_a_missing_file_only_bypasses_the_effect() {
+        let dir = TempDir::new();
+        let source = dir.path().join("room.wav");
+        let tail: Vec<f32> = (0..12_000)
+            .map(|i| (-(i as f32) / 3_000.0).exp() * 0.5)
+            .collect();
+        std::fs::write(&source, wav_bytes(&tail)).unwrap();
+
+        let (mut service, _) = AudioService::open(dir.path());
+        let info = service.import_impulse_response("slot_1", &source).unwrap();
+        assert_eq!(info.status, SlotStatus::Ready);
+        service
+            .set_param(IR_PARAM_ID, ParamValue::Choice("slot_1".to_owned()))
+            .unwrap();
+        assert_eq!(service.selected_impulse_response(), "slot_1");
+
+        let (mut reopened, _) = AudioService::open(dir.path());
+        // The slot choice itself belongs to the active character; the slots belong to the app.
+        assert_eq!(reopened.impulse_responses()[0].status, SlotStatus::Ready);
+        reopened
+            .set_param(IR_PARAM_ID, ParamValue::Choice("slot_1".to_owned()))
+            .unwrap();
+        assert!(reopened.selected_impulse_response_kernel().is_some());
+
+        reopened.remove_impulse_response("slot_1").unwrap();
+        // The reference stays (presets keep working), the effect is a bypass.
+        assert_eq!(reopened.selected_impulse_response(), "slot_1");
+        assert!(reopened.selected_impulse_response_kernel().is_none());
+        assert_eq!(reopened.impulse_responses()[0].status, SlotStatus::Empty);
+        assert!(
+            reopened
+                .set_param(IR_PARAM_ID, ParamValue::Choice("slot_9".to_owned()))
+                .is_err()
+        );
+    }
+}

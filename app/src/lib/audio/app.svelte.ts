@@ -11,6 +11,7 @@ import { attempt } from "./errors";
 import { chain } from "./chain.svelte";
 import { characters } from "./characters.svelte";
 import { engine } from "./engine.svelte";
+import { impulseResponses } from "./impulse-responses.svelte";
 import { micHardware } from "./mic-hardware.svelte";
 import { notices } from "./notices.svelte";
 import { preferences } from "./prefs.svelte";
@@ -44,6 +45,7 @@ export class AppStore {
       presets.init(),
       characters.init(),
       soundboard.init(),
+      impulseResponses.init(),
       visual.init(),
       notices.init(),
       micHardware.init(),
@@ -60,6 +62,7 @@ export class AppStore {
     presets.dispose();
     characters.dispose();
     soundboard.dispose();
+    impulseResponses.dispose();
     visual.dispose();
     notices.dispose();
     micHardware.dispose();

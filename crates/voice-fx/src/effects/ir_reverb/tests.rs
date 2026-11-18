@@ -76,7 +76,7 @@ fn run(reverb: &mut IrReverb, input: &[f32], block: usize) -> Vec<f32> {
 /// Loads `ir` and runs silence until the crossfade has finished.
 fn load_and_settle(reverb: &mut IrReverb, control: &mut IrReverbControl, ir: &[f32]) {
     control
-        .load(IrKernel::build(ir, SAMPLE_RATE_HZ).unwrap())
+        .load(Box::new(IrKernel::build(ir, SAMPLE_RATE_HZ).unwrap()))
         .unwrap();
     run(reverb, &vec![0.0; 6_000], 480);
     assert!(reverb.fade_pos.is_none(), "crossfade should have finished");
@@ -228,7 +228,7 @@ fn stereo_channels_are_convolved_independently() {
     let mut ir = vec![0.0; 201];
     ir[200] = 1.0;
     control
-        .load(IrKernel::build(&ir, SAMPLE_RATE_HZ).unwrap())
+        .load(Box::new(IrKernel::build(&ir, SAMPLE_RATE_HZ).unwrap()))
         .unwrap();
     let left = noise(10, 2_000);
     let right = noise(11, 2_000);
@@ -260,7 +260,9 @@ fn swapping_responses_is_click_free() {
     for (index, chunk) in sine.chunks(480).enumerate() {
         if index == 40 {
             control
-                .load(IrKernel::build(&decaying_noise_ir(2.0, 1.0), SAMPLE_RATE_HZ).unwrap())
+                .load(Box::new(
+                    IrKernel::build(&decaying_noise_ir(2.0, 1.0), SAMPLE_RATE_HZ).unwrap(),
+                ))
                 .unwrap();
         }
         buffer.set_frames(chunk.len());

@@ -398,3 +398,17 @@ export interface PlaybackState {
 export const MAX_SOUND_VOLUME = 4;
 export const MAX_DUCK_DEPTH_DB = 40;
 export const MAX_SOUND_NAME_CHARS = 64;
+
+/** Where an impulse-response slot of the convolution reverb stands. */
+export type IrSlotStatus = "empty" | "ready" | "missing" | "unreadable";
+
+/** One of the convolution reverb's impulse-response slots. */
+export interface ImpulseResponseInfo {
+  /** `slot_1` to `slot_4`, also the option ids of `fx_ir_reverb.ir`. */
+  id: string;
+  /** The imported file's name without its extension. */
+  name: string | null;
+  /** Length used by the effect, in seconds. */
+  duration_s: number | null;
+  status: IrSlotStatus;
+}
