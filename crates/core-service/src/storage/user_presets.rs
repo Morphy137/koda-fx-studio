@@ -335,7 +335,7 @@ mod tests {
     use crate::storage::atomic_file::test_support::TempDir;
 
     fn store(dir: &TempDir) -> UserPresetStore {
-        UserPresetStore::new(&dir.path().join("FifineStudio"))
+        UserPresetStore::new(&dir.path().join("KodaFX"))
     }
 
     fn chain_with(ratio: f32) -> ParamMap {
@@ -546,7 +546,7 @@ mod tests {
         assert_eq!(copy.created_at, original.created_at);
         // Into an empty store the name stays.
         let other_dir = TempDir::new();
-        let other = UserPresetStore::new(&other_dir.path().join("FifineStudio"));
+        let other = UserPresetStore::new(&other_dir.path().join("KodaFX"));
         assert_eq!(
             other
                 .import_from(&exported, SystemTime::now())
@@ -642,7 +642,7 @@ mod tests {
         let dir = TempDir::new();
         let store = store(&dir);
         create(&store, "Good", 2.0);
-        let presets_dir = dir.path().join("FifineStudio").join("presets");
+        let presets_dir = dir.path().join("KodaFX").join("presets");
         fs::write(presets_dir.join("broken.fspreset"), b"{").unwrap();
         fs::write(presets_dir.join("notes.txt"), b"hello").unwrap();
         fs::write(presets_dir.join("Bad Name.fspreset"), b"{}").unwrap();

@@ -1805,7 +1805,7 @@ mod tests {
     const SAVE_DELAY: Duration = Duration::from_secs(2);
 
     fn data_dir(dir: &TempDir) -> std::path::PathBuf {
-        dir.path().join("FifineStudio")
+        dir.path().join("KodaFX")
     }
 
     fn open(dir: &TempDir) -> AudioService {

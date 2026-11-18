@@ -72,7 +72,7 @@ impl CharacterFile {
         };
         if map.get("format").and_then(Value::as_str) != Some(CHARACTER_FORMAT) {
             return Err(ServiceError::InvalidPresetFile(
-                "the file is not a Fifine Studio character",
+                "the file is not a Koda FX character",
             ));
         }
         match map.get("version").and_then(Value::as_u64) {

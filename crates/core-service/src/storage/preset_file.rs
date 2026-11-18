@@ -84,7 +84,7 @@ impl PresetFile {
         };
         if map.get("format").and_then(Value::as_str) != Some(PRESET_FORMAT) {
             return Err(ServiceError::InvalidPresetFile(
-                "the file is not a Fifine Studio preset",
+                "the file is not a Koda FX preset",
             ));
         }
         check_version(&map)?;

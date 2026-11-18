@@ -75,7 +75,7 @@ Una vez no soportado:
   - «Predeterminado de Windows» para una app;
   - «Restablecer todo», con confirmación, para todas.
 - Nunca se enruta:
-  - la propia Fifine Studio: su micrófono y monitoreo no cambian;
+  - la propia Koda FX: su micrófono y monitoreo no cambian;
   - los sonidos del sistema;
   - un proceso que no esté en la lista de sesiones;
   - un dispositivo que no esté activo.

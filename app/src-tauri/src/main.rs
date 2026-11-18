@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    fifine_studio_lib::run()
+    koda_fx_lib::run()
 }

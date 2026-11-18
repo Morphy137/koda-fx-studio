@@ -1,4 +1,4 @@
-# Fifine Studio
+# Koda FX
 
 Software personal de voz para el micrófono **Fifine K688**: limpieza de voz, cambiador de voz (clásico e IA), soundboard, compartir pantalla con audio sin eco ("Stream Safe") y control del hardware.
 

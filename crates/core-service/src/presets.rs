@@ -13,8 +13,8 @@
 //! exception: it calibrates the microphone, not the sound, so presets leave it untouched.
 //!
 //! **These are starting points** for a dynamic cardioid USB microphone used close to the mouth
-//! (the Fifine K688). They were chosen from typical voice-chain practice, not tuned by ear: expect
-//! to adjust them while listening.
+//! (the Fifine K688 family is the reference). They were chosen from typical voice-chain practice, not
+//! tuned by ear: expect to adjust them while listening.
 //!
 //! The de-esser sits after the compressor (compression raises sibilance) and is switched on in the
 //! presets that add compression makeup or presence on top: `podcast`, `radio` (strongest) and

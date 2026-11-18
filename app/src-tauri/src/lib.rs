@@ -16,7 +16,9 @@ use fs_core_service::{AppInfo, AudioService};
 use tauri::{App, AppHandle, Manager, RunEvent};
 
 /// Name of the folder inside the roaming configuration directory (`%APPDATA%` on Windows).
-const DATA_DIR_NAME: &str = "FifineStudio";
+const DATA_DIR_NAME: &str = "KodaFX";
+/// Folder name used before the app was renamed; its contents are moved to [`DATA_DIR_NAME`].
+const LEGACY_DATA_DIR_NAME: &str = "FifineStudio";
 /// Notice code: the data directory could not be determined, so nothing will be saved.
 const NOTICE_SETTINGS_UNAVAILABLE: &str = "settings_unavailable";
 /// Notice code: the engine could not be started automatically at launch.
@@ -39,10 +41,14 @@ fn app_info() -> AppInfo {
 
 /// The folder of the settings and the user presets, if the system tells where it is.
 fn data_dir(app: &App) -> Option<PathBuf> {
-    app.path()
-        .config_dir()
-        .ok()
-        .map(|dir| dir.join(DATA_DIR_NAME))
+    let base = app.path().config_dir().ok()?;
+    let current = base.join(DATA_DIR_NAME);
+    let legacy = base.join(LEGACY_DATA_DIR_NAME);
+    if !current.exists() && legacy.exists() && std::fs::rename(&legacy, &current).is_err() {
+        // Could not move it: keep using the old folder so the settings and presets are not lost.
+        return Some(legacy);
+    }
+    Some(current)
 }
 
 /// Loads the settings and manages the service, the notices and the tray cache. Done before the

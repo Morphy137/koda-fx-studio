@@ -211,7 +211,7 @@ mod tests {
     use crate::params::ParamValue;
 
     fn store_in(dir: &TempDir) -> SettingsStore {
-        SettingsStore::new(&dir.path().join("FifineStudio"))
+        SettingsStore::new(&dir.path().join("KodaFX"))
     }
 
     fn names(dir: &Path) -> Vec<String> {

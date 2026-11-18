@@ -7,7 +7,7 @@
 //! 3. runs a short "learn silence" cycle on the noise gate;
 //! 4. reorders the chain live, toggles the software mute and reads visualiser frames;
 //! 5. round-trips settings, a user preset and an export/import through a temporary directory
-//!    (never the real `%APPDATA%\FifineStudio`);
+//!    (never the real `%APPDATA%\KodaFX`);
 //! 6. stops the engine.
 //!
 //! ```text

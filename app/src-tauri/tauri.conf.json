@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Fifine Studio",
+  "productName": "Koda FX",
   "version": "0.1.0",
-  "identifier": "com.morphy.fifinestudio",
+  "identifier": "com.morphy.kodafx",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Fifine Studio",
+        "title": "Koda FX",
         "width": 1180,
         "height": 760,
         "minWidth": 980,

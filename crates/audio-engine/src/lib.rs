@@ -1,4 +1,4 @@
-//! WASAPI capture/render engine of Fifine Studio.
+//! WASAPI capture/render engine of Koda FX.
 //!
 //! Three real-time threads (capture and processing, cable output, monitor output) exchange stereo
 //! audio through lock-free rings; a drift compensator reconciles their independent clocks. The
