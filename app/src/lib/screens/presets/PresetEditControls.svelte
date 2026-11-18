@@ -4,7 +4,7 @@
   // (icon buttons) fits the Voice header; the full one sits in the Home shelf's header.
   import { chain, presetEntryLabel, presets } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
-  import { Button, Chip, IconButton, tooltip } from "$lib/ui";
+  import { Button, Chip, Icon, IconButton, tooltip } from "$lib/ui";
   import { revertActivePreset, saveActivePreset } from "./preset-actions";
   import { presetDialog } from "./preset-dialog.svelte";
 
@@ -16,8 +16,13 @@
 
 {#if chain.preset !== null && chain.presetModified}
   {#if compact}
-    <span use:tooltip={t("presets.modified_hint", { name: activeName })}>
-      <Chip hue="accent" icon="pencil">{t("presets.modified")}</Chip>
+    <span
+      class="dot"
+      role="img"
+      aria-label={t("presets.modified")}
+      use:tooltip={t("presets.modified_hint", { name: activeName })}
+    >
+      <Icon name="pencil" size={16} />
     </span>
     <IconButton icon="save" variant="soft" hue="accent" label={t("presets.save_changes")} onclick={() => void saveActivePreset()} />
     <IconButton icon="refresh" variant="soft" hue="neutral" label={t("presets.revert")} onclick={() => void revertActivePreset()} />
@@ -39,5 +44,16 @@
 <style>
   .spacer {
     flex: 1;
+  }
+
+  .dot {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r-pill);
+    background: var(--accent);
+    color: var(--on-accent);
   }
 </style>
