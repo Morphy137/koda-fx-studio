@@ -1,4 +1,5 @@
 mod audio;
+mod mic_hardware;
 mod notices;
 mod preferences;
 mod presets;
@@ -65,6 +66,7 @@ fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     app.manage(notices::Notices::default());
     app.manage(shortcuts::ShortcutsRuntime::default());
     app.manage(stream_safe::StreamSafeRuntime::default());
+    app.manage(mic_hardware::MicHardwareRuntime::default());
     app.manage(tray::TrayCache::default());
     if !storage_available {
         eprintln!("the roaming configuration directory is unknown: settings will not be saved");
@@ -99,6 +101,7 @@ fn start_application(app: &AppHandle, startup: &Startup) {
     }
     audio::spawn_publisher(app.clone());
     stream_safe::spawn_publisher(app.clone());
+    mic_hardware::spawn_publisher(app.clone());
     shortcuts::init_from_service(app);
     soundboard::init(app);
     if behavior.start_engine_on_launch {
@@ -158,6 +161,9 @@ pub fn run() {
             stream_safe::stream_safe_routing_set,
             stream_safe::stream_safe_routing_clear,
             stream_safe::stream_safe_routing_clear_all,
+            mic_hardware::mic_hardware_get,
+            mic_hardware::mic_hardware_set_level_db,
+            mic_hardware::mic_hardware_set_muted,
             audio::audio_list_devices,
             audio::audio_start,
             audio::audio_stop,
@@ -240,6 +246,7 @@ pub fn run() {
     app.run(|handle, event| {
         if matches!(event, RunEvent::Exit) {
             stream_safe::shutdown(handle);
+            mic_hardware::shutdown(handle);
             shortcuts::shutdown(handle);
             audio::shutdown(&handle.state::<Mutex<AudioService>>());
         }
