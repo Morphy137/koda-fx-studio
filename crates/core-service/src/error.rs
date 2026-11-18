@@ -114,6 +114,18 @@ pub enum ServiceError {
     InvalidSoundSettings(&'static str),
     #[error("the order must list every sound of the library exactly once")]
     InvalidSoundOrder,
+    #[error("`{0}` is not an impulse response slot")]
+    IrUnknownSlot(String),
+    #[error("the impulse response file was not found")]
+    IrFileMissing,
+    #[error("the impulse response file could not be read")]
+    IrFileUnreadable,
+    #[error("the impulse response file is not a supported audio format")]
+    IrUnsupportedFormat,
+    #[error("the impulse response file is larger than the allowed size")]
+    IrFileTooLarge,
+    #[error("the impulse response file contains no usable audio")]
+    IrEmpty,
     #[error("per-app output routing is unavailable: {0}")]
     RouteUnsupported(String),
     #[error("this application's output cannot be changed")]
@@ -162,6 +174,12 @@ impl ServiceError {
             Self::SoundBusy => CODE_SOUND_BUSY,
             Self::InvalidSoundSettings(_) => "audio.invalid_sound_settings",
             Self::InvalidSoundOrder => "audio.invalid_sound_order",
+            Self::IrUnknownSlot(_) => "audio.ir_unknown_slot",
+            Self::IrFileMissing => "audio.ir_file_missing",
+            Self::IrFileUnreadable => "audio.ir_file_unreadable",
+            Self::IrUnsupportedFormat => "audio.ir_unsupported_format",
+            Self::IrFileTooLarge => "audio.ir_file_too_large",
+            Self::IrEmpty => "audio.ir_empty",
             Self::RouteUnsupported(_) => "audio.route_unsupported",
             Self::RouteNotRoutable => "audio.route_not_routable",
             Self::RouteUnknownDevice(_) => "audio.route_unknown_device",

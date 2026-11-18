@@ -174,7 +174,13 @@
       "route_unsupported": "Esta versión de Windows no permite que la aplicación cambie la salida de otra aplicación.",
       "route_not_routable": "No se puede cambiar la salida de esa aplicación.",
       "route_unknown_device": "Esa salida ya no está disponible. Elige otra.",
-      "route_process_unavailable": "Esa aplicación se cerró o ahora no tiene audio en Windows. Reproduce algo en ella y vuelve a intentarlo."
+      "route_process_unavailable": "Esa aplicación se cerró o ahora no tiene audio en Windows. Reproduce algo en ella y vuelve a intentarlo.",
+      "ir_unknown_slot": "Esa ranura de respuesta al impulso no existe.",
+      "ir_file_missing": "No se encontró el archivo de respuesta al impulso.",
+      "ir_file_unreadable": "No se pudo leer el archivo de respuesta al impulso.",
+      "ir_unsupported_format": "Ese archivo no tiene un formato de audio compatible. Usa WAV, FLAC, OGG o MP3.",
+      "ir_file_too_large": "El archivo de respuesta al impulso es demasiado grande.",
+      "ir_empty": "El archivo de respuesta al impulso no tiene sonido utilizable."
     },
     "notice": {
       "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
@@ -216,7 +222,8 @@
       "fx_bitcrusher": "Reductor de bits",
       "fx_radio": "Radio / Walkie",
       "fx_delay": "Retardo / Eco",
-      "fx_reverb": "Reverberación"
+      "fx_reverb": "Reverberación",
+      "fx_ir_reverb": "Reverb de convolución (tu IR)"
     },
     "preset": {
       "natural": "Natural",
@@ -369,6 +376,11 @@
         "damping": "Amortiguación",
         "pre_delay_ms": "Pre-retardo",
         "mix": "Mezcla"
+      },
+      "fx_ir_reverb": {
+        "ir": "Respuesta al impulso",
+        "pre_delay_ms": "Pre-retardo",
+        "mix": "Mezcla"
       }
     },
     "option": {
@@ -410,6 +422,15 @@
           "natural_minor": "Menor natural",
           "pentatonic_major": "Pentatónica mayor",
           "pentatonic_minor": "Pentatónica menor"
+        }
+      },
+      "fx_ir_reverb": {
+        "ir": {
+          "none": "Ninguna",
+          "slot_1": "Ranura 1",
+          "slot_2": "Ranura 2",
+          "slot_3": "Ranura 3",
+          "slot_4": "Ranura 4"
         }
       }
     },
@@ -1466,7 +1487,8 @@
     "communications_unmark_short": "Desmarcar como app de llamadas"
   },
   "mute_sync": {
-    "silence_soundboard": "Silenciar el soundboard con el micro silenciado"
+    "silence_soundboard": "Silenciar el soundboard con el micro silenciado",
+    "silence_soundboard_hint": "Vale para el silencio de la app y el del propio micrófono. Desactivado: el soundboard sigue sonando en el micro virtual."
   },
   "feedback": {
     "live": {
@@ -1486,6 +1508,26 @@
     },
     "auto_duck": {
       "label": "Cortar el monitoreo al detectar realimentación"
+    }
+  },
+  "fx": {
+    "ir_reverb": {
+      "description": "Coloca tu voz en un espacio real usando tu propio archivo de respuesta al impulso.",
+      "slots_title": "Respuestas al impulso",
+      "hint": "Carga tu propia respuesta al impulso (WAV, FLAC, OGG o MP3). Koda FX no incluye ninguna. Se usan los primeros 6 segundos.",
+      "empty_slot": "Vacía",
+      "load": "Cargar un archivo en {slot}",
+      "replace": "Reemplazar el archivo de {slot}",
+      "remove": "Vaciar {slot}",
+      "use": "Usar {slot}",
+      "none_selected": "No hay respuesta al impulso seleccionada: este efecto no hace nada.",
+      "seconds": "{seconds} s",
+      "status_missing": "Falta el archivo",
+      "status_unreadable": "Ilegible",
+      "loaded": "Se cargó {name}.",
+      "load_cancelled": "No se eligió ningún archivo.",
+      "status_missing_note": "Falta el archivo seleccionado, así que este efecto está omitido.",
+      "status_unreadable_note": "No se puede leer el archivo seleccionado, así que este efecto está omitido."
     }
   }
 }

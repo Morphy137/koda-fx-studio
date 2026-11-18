@@ -174,7 +174,13 @@
       "route_unsupported": "This version of Windows does not let the app change the output of another app.",
       "route_not_routable": "The output of that app cannot be changed.",
       "route_unknown_device": "That output is no longer available. Pick another one.",
-      "route_process_unavailable": "That app has closed or has no audio stream in Windows right now. Play something in it and try again."
+      "route_process_unavailable": "That app has closed or has no audio stream in Windows right now. Play something in it and try again.",
+      "ir_unknown_slot": "That impulse response slot does not exist.",
+      "ir_file_missing": "The impulse response file was not found.",
+      "ir_file_unreadable": "The impulse response file could not be read.",
+      "ir_unsupported_format": "That file is not a supported audio format. Use WAV, FLAC, OGG or MP3.",
+      "ir_file_too_large": "The impulse response file is too large.",
+      "ir_empty": "The impulse response file has no usable sound in it."
     },
     "notice": {
       "settings_recovered": "Your settings file was damaged. It was set aside as a backup and the defaults were loaded.",
@@ -216,7 +222,8 @@
       "fx_bitcrusher": "Bitcrusher",
       "fx_radio": "Radio / Walkie",
       "fx_delay": "Delay / Echo",
-      "fx_reverb": "Reverb"
+      "fx_reverb": "Reverb",
+      "fx_ir_reverb": "Convolution reverb (your IR)"
     },
     "preset": {
       "natural": "Natural",
@@ -369,6 +376,11 @@
         "damping": "Damping",
         "pre_delay_ms": "Pre-delay",
         "mix": "Mix"
+      },
+      "fx_ir_reverb": {
+        "ir": "Impulse response",
+        "pre_delay_ms": "Pre-delay",
+        "mix": "Mix"
       }
     },
     "option": {
@@ -410,6 +422,15 @@
           "natural_minor": "Natural minor",
           "pentatonic_major": "Major pentatonic",
           "pentatonic_minor": "Minor pentatonic"
+        }
+      },
+      "fx_ir_reverb": {
+        "ir": {
+          "none": "None",
+          "slot_1": "Slot 1",
+          "slot_2": "Slot 2",
+          "slot_3": "Slot 3",
+          "slot_4": "Slot 4"
         }
       }
     },
@@ -1466,7 +1487,8 @@
     "communications_unmark_short": "Unmark as call app"
   },
   "mute_sync": {
-    "silence_soundboard": "Mute soundboard while the mic is muted"
+    "silence_soundboard": "Mute soundboard while the mic is muted",
+    "silence_soundboard_hint": "Applies to the app's mute and the microphone's own mute. Off: the soundboard keeps playing to the virtual mic."
   },
   "feedback": {
     "live": {
@@ -1486,6 +1508,26 @@
     },
     "auto_duck": {
       "label": "Cut monitoring when feedback is detected"
+    }
+  },
+  "fx": {
+    "ir_reverb": {
+      "description": "Places your voice in a real space using your own impulse response file.",
+      "slots_title": "Impulse responses",
+      "hint": "Load your own impulse response (WAV, FLAC, OGG or MP3). Koda FX ships none. The first 6 seconds are used.",
+      "empty_slot": "Empty",
+      "load": "Load a file into {slot}",
+      "replace": "Replace the file in {slot}",
+      "remove": "Empty {slot}",
+      "use": "Use {slot}",
+      "none_selected": "No impulse response selected: this effect does nothing.",
+      "seconds": "{seconds} s",
+      "status_missing": "File missing",
+      "status_unreadable": "Unreadable",
+      "loaded": "Loaded {name}.",
+      "load_cancelled": "No file chosen.",
+      "status_missing_note": "The selected file is missing, so this effect is bypassed.",
+      "status_unreadable_note": "The selected file cannot be read, so this effect is bypassed."
     }
   }
 }

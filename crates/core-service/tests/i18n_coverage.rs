@@ -11,7 +11,7 @@ const EN: &str = include_str!("../../../app/src/lib/i18n/locales/en.json");
 const ES: &str = include_str!("../../../app/src/lib/i18n/locales/es.json");
 
 /// Error codes of this service the UI must be able to explain (without the `audio.` prefix).
-const ERROR_KEYS: [&str; 36] = [
+const ERROR_KEYS: [&str; 42] = [
     "unknown_param",
     "invalid_param_value",
     "unknown_preset",
@@ -48,6 +48,12 @@ const ERROR_KEYS: [&str; 36] = [
     "route_not_routable",
     "route_unknown_device",
     "route_process_unavailable",
+    "ir_unknown_slot",
+    "ir_file_missing",
+    "ir_file_unreadable",
+    "ir_unsupported_format",
+    "ir_file_too_large",
+    "ir_empty",
 ];
 /// Notices the application raises at startup (`audio.notice.*`).
 const NOTICE_KEYS: [&str; 6] = [

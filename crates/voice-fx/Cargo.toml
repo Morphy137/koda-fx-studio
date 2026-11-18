@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 fs-dsp.workspace = true
+realfft = "3.5.1"
+rtrb.workspace = true
 
 [lints]
 workspace = true

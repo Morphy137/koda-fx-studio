@@ -8,6 +8,8 @@
 //! [`crate::chain_order::REORDERABLE_MODULES`].
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use fs_dsp::biquad::BiquadFilterKind;
 use fs_dsp::chain::ProcessorId;
@@ -22,9 +24,13 @@ use fs_dsp::loudness::LoudnessReader;
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::Processor;
 use fs_dsp::saturation::{Character, Saturator};
-use fs_voice_fx::effects::{Bitcrusher, Delay, Radio, RadioParams, Reverb, RingModulator, Vocoder};
+use fs_voice_fx::effects::{
+    Bitcrusher, Delay, IrReverb, IrReverbControl, Radio, RadioParams, Reverb, RingModulator,
+    Vocoder,
+};
 use fs_voice_fx::pitch::{AutoTune, PitchFormantShifter};
 
+use crate::impulse_response::IR_CHOICE_IDS;
 use crate::loudness_tap::{LOUDNESS_TAP_ID, LoudnessTap};
 use crate::meters::MeterSources;
 use crate::mute_stage::{MUTE_STAGE_ID, MuteHandle, MuteStage};
@@ -78,11 +84,14 @@ pub const FX_BITCRUSHER: ModuleInfo = module("fx_bitcrusher", 16, true, false);
 pub const FX_RADIO: ModuleInfo = module("fx_radio", 17, true, false);
 pub const FX_DELAY: ModuleInfo = module("fx_delay", 18, true, false);
 pub const FX_REVERB: ModuleInfo = module("fx_reverb", 19, true, false);
+/// The convolution reverb arrived after the vocoder and got the next free id; its chain position
+/// (right after the algorithmic reverb) comes from [`FX_MODULES`].
+pub const FX_IR_REVERB: ModuleInfo = module("fx_ir_reverb", 22, true, false);
 pub const LIMITER: ModuleInfo = module("limiter", 7, true, true);
 pub const OUTPUT_GAIN: ModuleInfo = module("output_gain", 8, false, false);
 
 /// Number of fixed voice-FX modules kept directly before [`LIMITER`].
-pub const FX_COUNT: usize = 8;
+pub const FX_COUNT: usize = 9;
 
 /// Fixed voice-FX modules in exact processing order, always placed immediately before [`LIMITER`].
 pub const FX_MODULES: [ModuleInfo; FX_COUNT] = [
@@ -94,6 +103,7 @@ pub const FX_MODULES: [ModuleInfo; FX_COUNT] = [
     FX_RADIO,
     FX_DELAY,
     FX_REVERB,
+    FX_IR_REVERB,
 ];
 
 /// Returns `true` when `module_id` names one of the voice-FX modules.
@@ -109,7 +119,7 @@ pub fn is_fx_param(param_id: &str) -> bool {
 /// The modules in default chain order. The mute stage, the loudness tap and the visualiser taps
 /// also sit in the chain (see [`crate::chain_order::slot_ids`]); they are not modules: no
 /// parameters, no switch.
-pub const MODULES: [ModuleInfo; 17] = [
+pub const MODULES: [ModuleInfo; 18] = [
     INPUT_GAIN,
     DENOISE,
     GATE,
@@ -125,6 +135,7 @@ pub const MODULES: [ModuleInfo; 17] = [
     FX_RADIO,
     FX_DELAY,
     FX_REVERB,
+    FX_IR_REVERB,
     LIMITER,
     OUTPUT_GAIN,
 ];
@@ -187,6 +198,7 @@ pub(crate) struct Assembly {
 pub(crate) struct ChainControls {
     pub(crate) mute: MuteHandle,
     pub(crate) radio: RadioParams,
+    pub(crate) ir_reverb: IrReverbControl,
     pub(crate) input_tap: TapReader,
     pub(crate) output_tap: TapReader,
 }
@@ -211,6 +223,7 @@ pub(crate) fn assemble() -> Assembly {
     let radio = assembler.fx_radio();
     assembler.fx_delay();
     assembler.fx_reverb();
+    let ir_reverb = assembler.fx_ir_reverb();
     let limiter = assembler.limiter();
     assembler.output_gain();
     let mute = assembler.mute_stage();
@@ -232,6 +245,7 @@ pub(crate) fn assemble() -> Assembly {
         controls: ChainControls {
             mute,
             radio,
+            ir_reverb,
             input_tap,
             output_tap,
         },
@@ -583,6 +597,26 @@ impl Assembler {
         self.table.float("mix", ParamUnit::Percent, &params.mix);
         self.push(processor);
     }
+
+    fn fx_ir_reverb(&mut self) -> IrReverbControl {
+        self.begin(&FX_IR_REVERB);
+        let (processor, control) = IrReverb::with_control();
+        let params = control.params();
+        // The slot is applied by the service (it has to load the file); the table only stores it.
+        let selected = Arc::new(AtomicUsize::new(0));
+        let (selected_get, selected_set) = (Arc::clone(&selected), selected);
+        self.table.choice(
+            "ir",
+            &IR_CHOICE_IDS,
+            move || selected_get.load(Ordering::Relaxed),
+            move |option| selected_set.store(option, Ordering::Relaxed),
+        );
+        self.table
+            .float("pre_delay_ms", ParamUnit::Ms, &params.pre_delay_ms);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+        control
+    }
 }
 
 fn kind_index(kind: BiquadFilterKind) -> usize {
@@ -689,7 +723,7 @@ mod tests {
         assert_eq!(OUTPUT_TAP_ID, ProcessorId(12));
         assert_eq!(MUTE_STAGE_ID, ProcessorId(13));
         let fx_ids: Vec<u32> = FX_MODULES.iter().map(|info| info.processor_id.0).collect();
-        assert_eq!(fx_ids, [20, 14, 21, 15, 16, 17, 18, 19]);
+        assert_eq!(fx_ids, [20, 14, 21, 15, 16, 17, 18, 19, 22]);
         assert!(
             FX_MODULES
                 .iter()
@@ -762,7 +796,8 @@ mod tests {
                 "fx_bitcrusher",
                 "fx_radio",
                 "fx_delay",
-                "fx_reverb"
+                "fx_reverb",
+                "fx_ir_reverb"
             ]
         );
         let assembly = assemble();

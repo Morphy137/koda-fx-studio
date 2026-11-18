@@ -1,5 +1,6 @@
 mod audio;
 mod device_info;
+mod impulse_response;
 mod mic_hardware;
 mod notices;
 mod preferences;
@@ -211,6 +212,9 @@ pub fn run() {
             presets::audio_preset_delete,
             presets::audio_preset_export,
             presets::audio_preset_import,
+            impulse_response::ir_list,
+            impulse_response::ir_import,
+            impulse_response::ir_remove,
             preferences::behavior_get,
             preferences::behavior_update,
             preferences::ui_prefs_get,

@@ -111,9 +111,11 @@ export function characterHint(characterId: string): string | null {
 
 /** One-line description of an effect module for the "Add effect" list, or null when it has none. */
 export function moduleDescription(moduleId: string): string | null {
-  const key = `effects.modules.catalog.${moduleId}`;
-  const text = t(key);
-  return text === key ? null : text;
+  for (const key of [`effects.modules.catalog.${moduleId}`, `fx.${moduleId.replace(/^fx_/, "")}.description`]) {
+    const text = t(key);
+    if (text !== key) return text;
+  }
+  return null;
 }
 
 export function shortcutActionLabel(action: ShortcutAction | (string & {})): string {

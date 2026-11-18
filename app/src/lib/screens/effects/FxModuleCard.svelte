@@ -9,6 +9,7 @@
   import ModuleSwitch from "$lib/screens/voice/controls/ModuleSwitch.svelte";
   import ParamField from "$lib/screens/voice/controls/ParamField.svelte";
   import ParamKnob from "$lib/screens/voice/controls/ParamKnob.svelte";
+  import IrSlotPicker from "./IrSlotPicker.svelte";
   import { controlHue } from "$lib/screens/voice/modules";
   import { Badge, Button, Icon, IconButton, hueStyle } from "$lib/ui";
 
@@ -21,6 +22,8 @@
 
   const ICON_SIZE = 24;
   const RADIO_MODULE = "fx_radio";
+  const IR_REVERB_MODULE = "fx_ir_reverb";
+  const IR_PARAM_ID = "fx_ir_reverb.ir";
 
   // Primary controls shown in every card's collapsed body (most audible first; mix always primary).
   const PRIMARY_PARAMS: Record<string, readonly string[]> = {
@@ -32,6 +35,7 @@
     fx_radio: ["fx_radio.drive_db", "fx_radio.noise_level", "fx_radio.mix"],
     fx_delay: ["fx_delay.time_ms", "fx_delay.feedback", "fx_delay.mix"],
     fx_reverb: ["fx_reverb.size", "fx_reverb.decay_time_s", "fx_reverb.mix"],
+    fx_ir_reverb: ["fx_ir_reverb.pre_delay_ms", "fx_ir_reverb.mix"],
   };
 
   let { module, masterEnabled, onremove }: Props = $props();
@@ -121,6 +125,9 @@
   <div class={["body", visuallyMuted && "bypassed"]}>
     {#if primaryParams.length > 0}
       <div class="knobs">
+        {#if module.id === IR_REVERB_MODULE}
+          <IrSlotPicker paramId={IR_PARAM_ID} uiHue={visual.hue} />
+        {/if}
         {#if primaryChoices.length > 0}
           <div class="choices">
             {#each primaryChoices as descriptor (descriptor.id)}

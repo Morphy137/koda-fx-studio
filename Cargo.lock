@@ -1299,6 +1299,8 @@ name = "fs-voice-fx"
 version = "0.1.0"
 dependencies = [
  "fs-dsp",
+ "realfft",
+ "rtrb",
 ]
 
 [[package]]
