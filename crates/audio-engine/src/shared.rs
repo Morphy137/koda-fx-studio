@@ -91,6 +91,11 @@ pub struct SharedState {
     pub post_source: PostSourceSlot,
 
     hardware_muted: AtomicBool,
+    /// The application's software mute, mirrored here by the control side so the post-chain mix
+    /// can apply the same soundboard policy to both mutes.
+    software_muted: AtomicBool,
+    /// Whether the source (soundboard) is silenced on the cable while the mic is muted.
+    silence_source_when_muted: AtomicBool,
     capture_period_frames: AtomicU32,
     processor_latency_frames: AtomicU32,
     captured_frames: AtomicU64,
@@ -127,6 +132,8 @@ impl SharedState {
             duck_release_ms_bits: AtomicU32::new(0),
             post_source: PostSourceSlot::default(),
             hardware_muted: AtomicBool::new(false),
+            software_muted: AtomicBool::new(false),
+            silence_source_when_muted: AtomicBool::new(false),
             capture_period_frames: AtomicU32::new(0),
             processor_latency_frames: AtomicU32::new(0),
             captured_frames: AtomicU64::new(0),
@@ -278,6 +285,8 @@ impl SharedState {
             } else {
                 0.0
             },
+            cable_source_muted: self.silence_source_when_muted.load(Ordering::Relaxed)
+                && (self.software_muted.load(Ordering::Relaxed) || self.hardware_muted()),
             duck: DuckSettings {
                 enabled: config.duck_enabled,
                 gain: db_to_linear(-config.duck_depth_db),
@@ -295,6 +304,15 @@ impl SharedState {
 
     pub fn set_hardware_muted(&self, muted: bool) {
         self.hardware_muted.store(muted, Ordering::Relaxed);
+    }
+
+    pub fn set_software_muted(&self, muted: bool) {
+        self.software_muted.store(muted, Ordering::Relaxed);
+    }
+
+    pub fn set_silence_source_when_muted(&self, silence: bool) {
+        self.silence_source_when_muted
+            .store(silence, Ordering::Relaxed);
     }
 
     pub fn capture_period_frames(&self) -> u32 {
