@@ -154,6 +154,9 @@ impl CapturePipeline {
             self.shared.set_hardware_muted(muted);
         }
         self.shared.input_meter.record(self.buffer.channel(0));
+        if self.shared.monitor_feed() && self.shared.monitor_enabled() {
+            self.shared.feedback_tap.write(self.buffer.channel(0));
+        }
 
         self.processor.process(&mut self.buffer);
 

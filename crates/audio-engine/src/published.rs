@@ -9,8 +9,8 @@ use crate::error::describe_hresult;
 use crate::latency::path_latency_ms;
 use crate::shared::SharedState;
 use crate::status::{
-    EngineStatus, LatencyEstimate, MonitorAvailability, ReconnectReason, StreamFailure, StreamInfo,
-    StreamRole,
+    EngineStatus, FeedbackStatus, LatencyEstimate, MonitorAvailability, ReconnectReason,
+    StreamFailure, StreamInfo, StreamRole,
 };
 
 /// Parameters of the opened streams, as last reported by their threads.
@@ -124,6 +124,11 @@ fn build_status(shared: &SharedState, published: &PublishedState, consume: bool)
         reconnect_reason: published.reconnect_reason.clone(),
         reconnections: shared.reconnections(),
         monitor_availability: published.monitor_availability,
+        feedback: FeedbackStatus {
+            detected: shared.feedback_detected(),
+            ducked: shared.feedback_ducked(),
+            auto_duck: shared.feedback_auto_duck(),
+        },
     }
 }
 

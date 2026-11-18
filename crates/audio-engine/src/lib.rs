@@ -30,6 +30,7 @@ mod engine;
 mod error;
 mod events;
 mod feedback;
+mod feedback_watch;
 mod format;
 mod gain;
 mod latency;
@@ -72,7 +73,7 @@ pub use post_chain::{
 };
 pub use silence::{HARDWARE_MUTE_MIN_MS, HARDWARE_UNMUTE_MIN_MS};
 pub use status::{
-    EngineState, EngineStatus, LatencyEstimate, LevelReading, MonitorAvailability,
+    EngineState, EngineStatus, FeedbackStatus, LatencyEstimate, LevelReading, MonitorAvailability,
     MonitorUnavailableReason, PathStatus, ReconnectReason, SampleFormat, StreamFailure, StreamInfo,
     StreamMode, StreamRole,
 };
