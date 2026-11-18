@@ -76,6 +76,7 @@ export const audioApi = {
   presetExport: (id: string) => invoke<string | null>("audio_preset_export", { id }),
   /** Opens a native open dialog; imports without applying. Null when cancelled. */
   presetImport: () => invoke<PresetEntry | null>("audio_preset_import"),
+  presetsRestoreFactory: () => invoke<ParamValues>("audio_presets_restore_factory"),
 
   listCharacters: () => invoke<CharacterEntry[]>("audio_list_characters"),
   characterSave: (name: string) => invoke<CharacterEntry>("audio_character_save", { name }),

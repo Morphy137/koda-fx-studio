@@ -1,13 +1,30 @@
 <script lang="ts">
-  // The presets as a shelf of compact cards: factory presets, then the user's, then the "save current
-  // as…" tile. Every card has a context menu; clicking one applies it, and the tooltip carries the
-  // description of a factory preset.
-  import { chain, presetHint, presets } from "$lib/audio";
+  // The presets as a shelf of compact cards: favourites first, then the rest (built-in, then the
+  // user's), then the "save current as…" tile. Every card has a context menu; clicking one applies
+  // it, and the tooltip carries the description of a factory preset. While the active preset has
+  // unsaved edits the header offers Save, Revert and Save as new.
+  import { chain, preferences, presetHint, presets, type PresetEntry } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { presetLook } from "$lib/screens/cards/card-appearance";
-  import { CardGrid, CardTile, Chip, ContextMenu, IconButton } from "$lib/ui";
-  import { applyPreset, importPreset, presetMenuItems } from "./preset-actions";
+  import { favouritesFirst } from "$lib/screens/cards/favourites-first.js";
+  import { CardGrid, CardTile, Chip, ContextMenu, IconButton, Menu, type MenuItem } from "$lib/ui";
+  import { applyPreset, importPreset, presetMenuItems, restoreFactoryPresets } from "./preset-actions";
+  import PresetEditControls from "./PresetEditControls.svelte";
   import { presetDialog } from "./preset-dialog.svelte";
+
+  let menuOpen = $state(false);
+  let menuButton: HTMLButtonElement | undefined = $state();
+
+  const ordered = $derived(favouritesFirst(presets.entries, (entry) => preferences.isFavoritePreset(entry.id)));
+  const overflowItems = $derived<MenuItem[]>([
+    { id: "import", label: t("presets.import"), icon: "import", onselect: () => void importPreset() },
+    { id: "restore", label: t("presets.restore_factory"), icon: "refresh", onselect: () => void restoreFactoryPresets() },
+  ]);
+
+  function hintFor(entry: PresetEntry): string | null {
+    if (entry.kind === "user") return t("presets.user_hint");
+    return presetHint(entry.id);
+  }
 </script>
 
 <section class="shelf" aria-labelledby="preset-shelf-title">
@@ -16,27 +33,43 @@
     {#if chain.preset === null && chain.loaded}
       <Chip hue="neutral" icon="sliders">{t("home.presets.custom")}</Chip>
     {/if}
+    <PresetEditControls />
     <span class="spacer"></span>
     <IconButton
-      icon="import"
-      label={t("presets.import")}
+      bind:ref={menuButton}
+      icon="more-horizontal"
       variant="ghost"
-      hue="neutral"
+      hue="ink"
       size="sm"
-      onclick={() => void importPreset()}
+      label={t("presets.more")}
+      aria-haspopup="menu"
+      aria-expanded={menuOpen}
+      onclick={() => (menuOpen = !menuOpen)}
     />
   </header>
+  <Menu
+    bind:open={menuOpen}
+    anchor={menuButton ?? null}
+    items={overflowItems}
+    label={t("presets.more")}
+    placement="bottom-end"
+  />
 
-  <CardGrid items={presets.entries} label={t("home.presets.title")}>
+  <CardGrid items={ordered} label={t("home.presets.title")}>
     {#snippet item(entry)}
       {@const look = presetLook(entry)}
+      {@const favorite = preferences.isFavoritePreset(entry.id)}
       <ContextMenu items={presetMenuItems(entry)} label={look.name}>
         <CardTile
           name={look.name}
           icon={look.icon}
           hue={look.hue}
-          hint={entry.kind === "factory" ? presetHint(entry.id) : null}
+          hint={hintFor(entry)}
           active={chain.preset === entry.id}
+          modifiedLabel={chain.preset === entry.id && chain.presetModified ? t("presets.modified") : undefined}
+          {favorite}
+          favoriteLabel={t(favorite ? "cards.favorite_remove" : "cards.favorite_add", { name: look.name })}
+          onToggleFavorite={() => preferences.toggleFavoritePreset(entry.id)}
           menuLabel={t("cards.more", { name: look.name })}
           onclick={() => void applyPreset(entry)}
         />
@@ -51,6 +84,7 @@
 <style>
   .head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--s-3);
     margin-bottom: var(--s-3);

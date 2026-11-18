@@ -32,6 +32,8 @@ export interface ParamDescriptor {
 export interface ParamValues {
   values: Record<string, ParamValue>;
   preset: string | null;
+  /** True while the voice chain or its module order differ from what the active preset has saved. */
+  preset_modified: boolean;
   character: string | null;
   /** True while the fx values differ from what the active character has saved. */
   character_modified: boolean;

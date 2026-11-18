@@ -1,8 +1,9 @@
 <script lang="ts">
   // The shared "Edit appearance" dialog of voices, chain presets and sounds: name, colour and icon,
-  // with a live preview card. A user-made voice or preset (and every sound) keeps its real rename
-  // command for the name, and a sound's colour stays in the backend; everything else is an overlay
-  // in the UI preferences (see `card-appearance`). "Reset appearance" restores the defaults.
+  // with a live preview card. Presets, user-made voices and sounds keep their real rename command
+  // for the name, and a sound's colour stays in the backend; the rest (colours, icons and the name
+  // of a built-in voice) is an overlay in the UI preferences (see `card-appearance`). "Reset
+  // appearance" restores the defaults.
   import { untrack } from "svelte";
   import {
     characters,
@@ -78,8 +79,8 @@
     if (live.kind === "preset") return presetLook(live.entry);
     return soundLook(live.sound);
   });
-  /** Built-in voices and presets are renamed through the overlay; the others by their own command. */
-  const builtIn = $derived(live !== null && live.kind !== "sound" && live.entry.kind === "factory");
+  /** Built-in voices are renamed through the overlay; every other item by its own command. */
+  const builtIn = $derived(live !== null && live.kind === "voice" && live.entry.kind === "factory");
   const customised = $derived(
     live === null
       ? false
@@ -126,7 +127,7 @@
       const result = await soundboard.rename(id, trimmed);
       return result.ok ? { ok: true, value: result.value.id } : result;
     }
-    if (builtIn || trimmed === (target.entry.name ?? "")) return null;
+    if (builtIn || trimmed === current.name) return null;
     const result = target.kind === "voice" ? await characters.rename(id, trimmed) : await presets.rename(id, trimmed);
     return result.ok ? { ok: true, value: result.value.id } : result;
   }

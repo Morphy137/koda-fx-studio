@@ -31,7 +31,7 @@ export interface AudioSettings {
   monitor_enabled: boolean;
   monitor_gain_db: number;
   input_gain_db: number;
-  /** Id of the preset (`natural`, `user:<slug>`, ...) the chain still matches; null once edited. */
+  /** Id of the active preset (`natural`, `user:<slug>`, ...); edits keep it and mark it modified. */
   preset: string | null;
   /** Id of the active voice character (`none`, `chipmunk`, `user:<slug>`, ...); edits keep it and mark it modified. */
   character: string | null;
@@ -217,8 +217,10 @@ export interface PresetEntry {
   /** A factory id (`natural`) or `user:<slug>`. */
   id: string;
   kind: PresetKind;
-  /** Display name of a user preset; null for factory presets (localised from the id). */
+  /** Display name of a user preset or of a renamed built-in; null for built-ins still named by their id. */
   name: string | null;
+  /** True for a built-in the user saved over. */
+  overridden: boolean;
 }
 
 /** A voice character in the list: a factory one (localised from its id) or one the user saved. */

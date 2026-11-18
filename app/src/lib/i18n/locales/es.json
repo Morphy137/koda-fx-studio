@@ -695,7 +695,22 @@
     "deleted": "Se eliminó «{name}»",
     "exported": "Exportado a {path}",
     "imported": "Se importó «{name}»",
-    "info_label": "Sobre {name}"
+    "info_label": "Sobre {name}",
+    "user_hint": "Tu preset guardado",
+    "save_changes": "Guardar",
+    "revert": "Revertir",
+    "save_as_new": "Guardar como nuevo preset…",
+    "modified": "Cambios sin guardar",
+    "modified_hint": "“{name}” tiene cambios sin guardar. Guárdalos o vuelve a su sonido guardado.",
+    "updated": "Cambios de “{name}” guardados",
+    "reverted": "“{name}” revertido",
+    "more": "Opciones de presets",
+    "restore_factory": "Restaurar presets de fábrica",
+    "restore_title": "¿Restaurar los presets de fábrica?",
+    "restore_message": "Los presets integrados vuelven a su sonido original y los eliminados regresan. Los presets que creaste no se tocan.",
+    "restore_confirm": "Restaurar",
+    "restored": "Presets de fábrica restaurados",
+    "delete_builtin_message": "Sale de la lista. Puedes recuperarlo con “Restaurar presets de fábrica”."
   },
   "settings": {
     "theme": "Tema",

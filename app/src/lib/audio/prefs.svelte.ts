@@ -18,6 +18,7 @@ const PERSIST_DEBOUNCE_MS = 400;
 const SIDEBAR_COLLAPSED_KEY = "sidebar_collapsed";
 const LOCALE_KEY = "locale";
 const FAVORITE_CHARACTERS_KEY = "favorite_characters";
+const FAVORITE_PRESETS_KEY = "favorite_presets";
 const FAVORITE_SOUNDS_KEY = "favorite_sounds";
 const CARD_OVERRIDES_KEY = "card_overrides";
 const DEVICE_SECTIONS_OPEN_KEY = "device_sections_open";
@@ -80,6 +81,7 @@ export class PreferencesStore {
   sidebarCollapsed = $state(false);
   behavior = $state<BehaviorSettings>({ ...DEFAULT_BEHAVIOR });
   favoriteCharacters = $state.raw<string[]>([]);
+  favoritePresets = $state.raw<string[]>([]);
   favoriteSounds = $state.raw<string[]>([]);
   /** Customised names, colours and icons of cards, by `<kind>:<id>`; see `cardOverride`. */
   cardOverrides = $state.raw<Record<string, CardOverride>>({});
@@ -164,6 +166,18 @@ export class PreferencesStore {
     this.#patch({ [FAVORITE_CHARACTERS_KEY]: next });
   }
 
+  isFavoritePreset(id: string): boolean {
+    return this.favoritePresets.includes(id);
+  }
+
+  toggleFavoritePreset(id: string): void {
+    const next = this.isFavoritePreset(id)
+      ? this.favoritePresets.filter((entry) => entry !== id)
+      : [...this.favoritePresets, id];
+    this.favoritePresets = next;
+    this.#patch({ [FAVORITE_PRESETS_KEY]: next });
+  }
+
   isFavoriteSound(id: string): boolean {
     return this.favoriteSounds.includes(id);
   }
@@ -210,6 +224,10 @@ export class PreferencesStore {
       this.favoriteCharacters = this.favoriteCharacters.map((id) => (id === from ? to : id));
       this.#patch({ [FAVORITE_CHARACTERS_KEY]: this.favoriteCharacters });
     }
+    if (kind === "preset" && this.isFavoritePreset(from)) {
+      this.favoritePresets = this.favoritePresets.map((id) => (id === from ? to : id));
+      this.#patch({ [FAVORITE_PRESETS_KEY]: this.favoritePresets });
+    }
     if (kind === "sound" && this.isFavoriteSound(from)) {
       this.favoriteSounds = this.favoriteSounds.map((id) => (id === from ? to : id));
       this.#patch({ [FAVORITE_SOUNDS_KEY]: this.favoriteSounds });
@@ -220,7 +238,16 @@ export class PreferencesStore {
   forgetCard(kind: CardKind, id: string): void {
     this.#writeCardOverride(cardKey(kind, id), {});
     if (kind === "voice" && this.isFavoriteCharacter(id)) this.toggleFavoriteCharacter(id);
+    if (kind === "preset" && this.isFavoritePreset(id)) this.toggleFavoritePreset(id);
     if (kind === "sound" && this.isFavoriteSound(id)) this.toggleFavoriteSound(id);
+  }
+
+  /** Drops the customised look of every built-in card of `kind` (user items have `user:` ids). */
+  resetBuiltInCards(kind: CardKind): void {
+    for (const key of Object.keys(this.cardOverrides)) {
+      const id = key.slice(kind.length + 1);
+      if (key.startsWith(`${kind}:`) && !id.startsWith("user:")) this.#writeCardOverride(key, {});
+    }
   }
 
   /** Optimistic update of a behaviour switch; reverts if the backend refuses. */
@@ -266,6 +293,7 @@ export class PreferencesStore {
       if (isLocale(prefs[LOCALE_KEY])) setLocale(prefs[LOCALE_KEY]);
       this.sidebarCollapsed = prefs[SIDEBAR_COLLAPSED_KEY] === true;
       this.favoriteCharacters = parseStringList(prefs[FAVORITE_CHARACTERS_KEY]);
+      this.favoritePresets = parseStringList(prefs[FAVORITE_PRESETS_KEY]);
       this.favoriteSounds = parseStringList(prefs[FAVORITE_SOUNDS_KEY]);
       this.cardOverrides = parseCardOverrides(prefs[CARD_OVERRIDES_KEY]);
       this.deviceSectionsOpen = parseStringList(prefs[DEVICE_SECTIONS_OPEN_KEY]);

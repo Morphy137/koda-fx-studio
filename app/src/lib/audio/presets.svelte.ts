@@ -66,7 +66,7 @@ export class PresetStore {
     return result;
   }
 
-  /** Replaces a user preset with the current chain. */
+  /** Replaces a preset (a built-in becomes an override) with the current chain. */
   async overwrite(id: string): Promise<boolean> {
     const entry = await guarded(() => audioApi.presetOverwrite(id));
     if (!entry) return false;
@@ -81,6 +81,15 @@ export class PresetStore {
       return false;
     }
     preferences.forgetCard("preset", id);
+    await this.#settle();
+    return true;
+  }
+
+  /** Brings back deleted built-ins and drops every override; user presets stay. */
+  async restoreFactory(): Promise<boolean> {
+    const restored = await chain.restoreFactoryPresets();
+    if (!restored) return false;
+    preferences.resetBuiltInCards("preset");
     await this.#settle();
     return true;
   }
