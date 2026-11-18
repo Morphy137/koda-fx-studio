@@ -12,5 +12,12 @@ nnnoiseless = { version = "0.5.2", default-features = false }
 rtrb = "0.4.1"
 thiserror.workspace = true
 
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "dsp"
+harness = false
+
 [lints]
 workspace = true
