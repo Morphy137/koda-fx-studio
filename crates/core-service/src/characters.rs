@@ -335,7 +335,7 @@ mod tests {
     use super::*;
     use crate::modules::FX_MODULES;
 
-    fn fx_module_ids() -> [&'static str; 8] {
+    fn fx_module_ids() -> [&'static str; 9] {
         FX_MODULES.map(|module| module.id)
     }
 

@@ -39,8 +39,10 @@ use crate::storage::user_presets::{
 use crate::storage::{PendingSave, SettingsStore, StorageNotice};
 use crate::stream_safe::{Monitoring, StreamMode};
 use crate::ui_prefs::{self, LOCALE_KEY};
+use crate::impulse_response::{IR_DIR_NAME, IR_PARAM_ID, ImpulseResponses};
 use crate::visual::VisualFrame;
 
+mod impulse_response_api;
 mod soundboard_api;
 
 /// Time the audio thread is given to publish the threshold after a "learn silence" run ends
@@ -114,6 +116,8 @@ pub struct AudioService {
     soundboard_audio: SoundboardAudio,
     /// The library of sound files, their loading and their persistence.
     soundboard: Soundboard,
+    /// The user's impulse responses for the convolution reverb.
+    impulse_responses: ImpulseResponses,
 }
 
 impl AudioService {
@@ -147,6 +151,7 @@ impl AudioService {
             characters: UserCharacterStore::new(data_dir),
             factory_characters: FactoryCharacterStore::new(data_dir),
         });
+        service.impulse_responses = ImpulseResponses::open(data_dir.join(IR_DIR_NAME));
         service.forget_a_missing_active_preset();
         service.load_active_character();
         let mut notices = loaded.notices;
@@ -184,6 +189,8 @@ impl AudioService {
         let (chain, mut handles) = build_default_chain(&self.settings, &self.chain_order)?;
         handles.set_muted(self.muted);
         handles.set_visualizer_enabled(self.visualizer_enabled);
+        let ir_kernel = self.selected_impulse_response_kernel();
+        handles.set_impulse_response(ir_kernel);
         let source = SoundboardSource::new(self.soundboard_audio.controller.attach_player());
         let mut config = self.settings.to_engine_config();
         config.monitor_enabled = self.effective_monitoring().voice;
@@ -920,6 +927,7 @@ impl AudioService {
         self.settle_gate_learning();
         if let Some(session) = &mut self.session {
             session.handles.controller.collect_garbage();
+            session.handles.pump_impulse_response();
         }
         AudioSnapshot {
             running: self.session.is_some(),
@@ -1209,6 +1217,9 @@ impl AudioService {
         }
         self.settings.chain.insert(id.clone(), value);
         if changed {
+            if id == IR_PARAM_ID {
+                self.sync_impulse_response();
+            }
             self.touch();
         }
         Ok(changed)

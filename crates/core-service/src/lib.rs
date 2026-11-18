@@ -7,6 +7,7 @@ mod chain;
 mod chain_order;
 mod characters;
 pub mod communications;
+mod impulse_response;
 mod error;
 mod listen;
 pub mod locale;
@@ -40,6 +41,9 @@ pub use chain_order::{ChainOrder, REORDERABLE_MODULES};
 pub use characters::{CharacterEntry, list_characters};
 pub use error::ServiceError;
 pub use fs_audio_engine::PostChainConfig;
+pub use impulse_response::{
+    IR_CHOICE_IDS, IR_PARAM_ID, ImpulseResponseInfo, NO_SLOT_ID, SLOT_IDS, SlotStatus,
+};
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
 pub use modules::{
     FX_COUNT, FX_MODULES, INPUT_GAIN_ID, INPUT_GAIN_PARAM_ID, MODULES, ModuleInfo, eq_param_id,

@@ -11,7 +11,7 @@
 use fs_audio_engine::ENGINE_SAMPLE_RATE;
 use fs_dsp::chain::{ChainController, ChainError, ProcessorChain, ProcessorId};
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
-use fs_voice_fx::effects::RadioParams;
+use fs_voice_fx::effects::{IrKernel, IrReverbControl, RadioParams};
 
 use crate::chain_order::{ChainOrder, slot_ids};
 use crate::error::ServiceError;
@@ -39,6 +39,9 @@ pub struct ChainHandles {
     meters: MeterSources,
     mute: MuteHandle,
     radio: RadioParams,
+    ir_reverb: IrReverbControl,
+    /// The impulse response the audio thread has not accepted yet (`Some(None)` = clear it).
+    pending_ir: Option<Option<IrKernel>>,
     fx_enabled: bool,
     visual: VisualPipeline,
 }
@@ -101,6 +104,25 @@ impl ChainHandles {
     /// Triggers the radio PTT release chime on the live audio thread (wait-free).
     pub(crate) fn trigger_radio_ptt_end(&self) {
         self.radio.trigger_ptt_end();
+    }
+
+    /// Sets the convolution reverb's impulse response (`None` clears it). The newest request
+    /// wins: it waits here while the audio thread's queue is full (a bypassed module does not
+    /// consume it) and is retried by [`pump_impulse_response`](Self::pump_impulse_response).
+    pub(crate) fn set_impulse_response(&mut self, kernel: Option<IrKernel>) {
+        self.pending_ir = Some(kernel);
+        self.pump_impulse_response();
+    }
+
+    /// Hands a waiting impulse response to the audio thread, if its queue has room.
+    pub(crate) fn pump_impulse_response(&mut self) {
+        let Some(request) = self.pending_ir.take() else {
+            return;
+        };
+        self.pending_ir = match request {
+            Some(kernel) => self.ir_reverb.load(kernel).err().map(Some),
+            None => self.ir_reverb.clear().err().map(|_| None),
+        };
     }
 
     /// Writes every value of `values`; missing or invalid entries take their default.
@@ -185,6 +207,8 @@ pub fn build_default_chain(
         meters: assembly.meters,
         mute: controls.mute,
         radio: controls.radio,
+        ir_reverb: controls.ir_reverb,
+        pending_ir: None,
         fx_enabled: settings.fx_enabled,
         visual: VisualPipeline::new(controls.input_tap, controls.output_tap),
     };

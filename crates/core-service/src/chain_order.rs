@@ -271,7 +271,7 @@ mod tests {
                 fx_ids.as_slice()
             );
             let ids: Vec<u32> = fx_ids.iter().map(|id| id.0).collect();
-            assert_eq!(ids, [20, 14, 21, 15, 16, 17, 18, 19]);
+            assert_eq!(ids, [20, 14, 21, 15, 16, 17, 18, 19, 22]);
         }
     }
 }

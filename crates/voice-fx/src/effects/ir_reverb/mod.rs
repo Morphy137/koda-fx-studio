@@ -107,12 +107,16 @@ impl IrReverbControl {
         self.params.clone()
     }
 
-    /// Hands a prepared kernel to the audio thread, which crossfades to it.
-    pub fn load(&mut self, kernel: IrKernel) -> Result<(), QueueFull> {
+    /// Hands a prepared kernel to the audio thread, which crossfades to it. When the queue is
+    /// full (the audio thread is not consuming, e.g. the module is bypassed) the kernel comes
+    /// back so the caller can retry later.
+    pub fn load(&mut self, kernel: IrKernel) -> Result<(), IrKernel> {
         self.drop_retired();
-        self.commands
-            .push(Command::Load(Box::new(kernel)))
-            .map_err(|_| QueueFull)
+        match self.commands.push(Command::Load(Box::new(kernel))) {
+            Ok(()) => Ok(()),
+            Err(rtrb::PushError::Full(Command::Load(kernel))) => Err(*kernel),
+            Err(rtrb::PushError::Full(Command::Clear)) => unreachable!("a load was pushed"),
+        }
     }
 
     /// Removes the current response (the effect becomes a bypass).
