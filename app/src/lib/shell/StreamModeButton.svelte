@@ -13,11 +13,11 @@
   const hint = $derived(t(active ? "stream_safe.mode_toggle_off_hint" : "stream_safe.mode_toggle_on_hint"));
 </script>
 
+<span class="slot">
 <Button
   class="stream-mode-btn"
   size="sm"
   hue={active ? "accent" : "neutral"}
-  variant={active ? "solid" : "soft"}
   icon="headphones"
   aria-pressed={active}
   aria-label={`${t("stream_safe.mode_label")}. ${hint}`}
@@ -27,10 +27,17 @@
 >
   {t("stream_safe.mode_label")}
 </Button>
+</span>
 
 <style>
-  /* Same shape and type as the mute button and the pills: one control language in the bar. */
-  :global(.stream-mode-btn) {
+  /* Same shape and type as the mute button and the pills: one control language in the bar. The
+     wrapper adds the specificity needed to override Button's own scoped size rules. */
+  .slot {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .slot :global(.stream-mode-btn) {
     --height: var(--titlebar-pill-height);
     --lift: var(--lift-1);
     height: var(--titlebar-pill-height);
@@ -39,7 +46,7 @@
     font-size: var(--fs-sm);
   }
 
-  :global(.stream-mode-btn svg) {
+  .slot :global(.stream-mode-btn svg) {
     width: 14px;
     height: 14px;
   }
