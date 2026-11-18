@@ -608,6 +608,18 @@
       "title": "Ganancia de entrada",
       "hint": "Apunta a la zona verde."
     },
+    "hw_level": {
+      "title": "Nivel del micrófono en Windows",
+      "software": "Ganancia de la app (software)",
+      "hint": "El nivel propio del micrófono en Windows, antes de todo lo que hace esta app. Usa la ganancia de software de arriba si solo quieres ajustar la app.",
+      "level": "Nivel del micrófono en Windows",
+      "mute": "Silenciar el micrófono en Windows",
+      "mute_hint": "Es el mismo silencio del panel de Sonido y silencia todas las apps.",
+      "range": "Rango de {min} a {max} dB",
+      "unsupported": "Este micrófono no tiene control de nivel en Windows.",
+      "no_device": "No hay ningún micrófono en uso.",
+      "error": "No se pudo leer el nivel del micrófono en Windows."
+    },
     "gauge_label": "Nivel de entrada",
     "diag": {
       "title": "Diagnóstico",

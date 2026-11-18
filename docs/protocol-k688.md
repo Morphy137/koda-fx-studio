@@ -83,7 +83,9 @@ Conclusiones:
 La interfaz 4 no tiene endpoint de interrupción: el dispositivo **no puede enviar nada por su cuenta** en el canal vendor. Solo responde a peticiones de control (`GET_REPORT` / `SET_REPORT`). Eso explica que la escucha pasiva no reciba nada, y confirma que es un canal de petición y respuesta para una herramienta de PC.
 
 ## Controles UAC (Feature Units)
-Rango observado en la captura (FU 5): volumen al 95 % = 14,72 dB. _Pendiente: rangos mínimo y máximo en dB de cada Feature Unit._
+Rango observado en la captura (FU 5): volumen al 95 % = 14,72 dB.
+
+Medido con `IAudioEndpointVolume::GetVolumeRange` sobre el endpoint de captura del K688 (`cargo run -p fs-mic-device --example probe_volume`, solo lectura): **mínimo 0,00 dB, máximo +16,00 dB, paso 0,0039 dB (1/256 dB)**; con el volumen de Windows al 100 % el nivel leído fue 16,00 dB. _Pendiente: rangos en dB de las demás Feature Units (FU 8 monitoreo, FU 2 jack)._
 
 ## Mute táctil
 

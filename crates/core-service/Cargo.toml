@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 fs-audio-engine.workspace = true
 fs-dsp.workspace = true
+fs-mic-device.workspace = true
 fs-routing.workspace = true
 fs-soundboard.workspace = true
 fs-voice-fx.workspace = true
