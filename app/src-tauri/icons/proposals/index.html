@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icon Proposals</title>
+<style>
+  :root { --bg:#f4f1ea; --card:#fff; --ink:#151515; --soft:#555; --line:#ddd; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1b1b24; --card:#26263a; --ink:#f2efe9; --soft:#b3b1cc; --line:#3a3a55; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .lead { color:var(--soft); margin:0 0 20px; max-width:70ch; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .card h2 { font-size:16px; margin:0; }
+  .card p { margin:4px 0 12px; color:var(--soft); font-size:13px; }
+  .row { display:flex; align-items:flex-end; gap:14px; padding:12px; border-radius:8px; margin-bottom:8px; flex-wrap:wrap; }
+  .dark { background:#202020; } .light { background:#f3f3f3; }
+  .row img { display:block; image-rendering:auto; }
+  .tag { font-size:11px; color:var(--soft); margin-top:6px; }
+  .pick { color:#f0325f; font-weight:600; }
+</style>
+</head>
+<body>
+<h1>Fifine Studio — icon proposals</h1>
+<p class="lead">Each proposal at 16 / 24 / 32 / 48 / 256 px on a dark and a light Windows-style background. Pick one (and any tweaks).</p>
+<div class="grid" id="grid"></div>
+<script>
+const items = [
+  ["01-mark-faithful", "01 · Faithful mark", "Exactly the title-bar mark: accent tile rotated −6°, white mic, darker lift below."],
+  ["02-mark-upright", "02 · Upright", "Same mark without rotation: crisper edges at 16–32 px, more formal."],
+  ["03-slab", "03 · Heavy slab", "Upright tile with a much thicker flat slab: strongest Retro-Mod Flat feel, reads well even tiny."],
+  ["04-wave", "04 · Sound wave", "Rotated mark with sound arcs either side of the mic. Arcs fade at 16 px but add character at 48+."],
+  ["05-k688-silhouette", "05 · K688 silhouette", "A mesh-head studio-mic silhouette instead of the generic glyph; hints at the actual hardware."],
+  ["06-tray-mono", "06 · Tray mono", "Bare white mic with a thin navy keyline, no tile. Legible on dark and light taskbars. <span class='pick'>My tray pick.</span>"],
+];
+const SVG = {"01-mark-faithful":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiI+PGcgdHJhbnNmb3JtPSJyb3RhdGUoLTYgMTI4IDEyOCkiPjxyZWN0IHg9IjI4IiB5PSI0MiIgd2lkdGg9IjIwMCIgaGVpZ2h0PSIyMDAiIHJ4PSI1MiIgZmlsbD0iI2I2MWY0MyIvPjxyZWN0IHg9IjI4IiB5PSIyOCIgd2lkdGg9IjIwMCIgaGVpZ2h0PSIyMDAiIHJ4PSI1MiIgZmlsbD0iI2YwMzI1ZiIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDM4IDI0KSBzY2FsZSg3LjUpIj48cGF0aCBkPSJNMTIgM2EzIDMgMCAwIDAtMyAzdjVhMyAzIDAgMCAwIDYgMFY2YTMgMyAwIDAgMC0zLTN6IiBmaWxsPSIjZmZmIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTYgMTFhNiA2IDAgMCAwIDEyIDBNMTIgMTd2NE05IDIxaDYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L2c+PC9nPjwvc3ZnPgo=","02-mark-upright":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiI+PHJlY3QgeD0iMjAiIHk9IjM2IiB3aWR0aD0iMjE2IiBoZWlnaHQ9IjIwNiIgcng9IjU2IiBmaWxsPSIjYjYxZjQzIi8+PHJlY3QgeD0iMjAiIHk9IjIwIiB3aWR0aD0iMjE2IiBoZWlnaHQ9IjIwNiIgcng9IjU2IiBmaWxsPSIjZjAzMjVmIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzggMjgpIHNjYWxlKDcuNSkiPjxwYXRoIGQ9Ik0xMiAzYTMgMyAwIDAgMC0zIDN2NWEzIDMgMCAwIDAgNiAwVjZhMyAzIDAgMCAwLTMtM3oiIGZpbGw9IiNmZmYiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNNiAxMWE2IDYgMCAwIDAgMTIgME0xMiAxN3Y0TTkgMjFoNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvZz48L3N2Zz4K","03-slab":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiI+PHJlY3QgeD0iMjQiIHk9IjUyIiB3aWR0aD0iMjA4IiBoZWlnaHQ9IjE5MCIgcng9IjQ4IiBmaWxsPSIjYjYxZjQzIi8+PHJlY3QgeD0iMjQiIHk9IjE0IiB3aWR0aD0iMjA4IiBoZWlnaHQ9IjE5MCIgcng9IjQ4IiBmaWxsPSIjZjAzMjVmIi8+PHJlY3QgeD0iMjQiIHk9IjE0IiB3aWR0aD0iMjA4IiBoZWlnaHQ9IjE5MCIgcng9IjQ4IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZjdkOWIiIHN0cm9rZS13aWR0aD0iMCIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQyIDE3KSBzY2FsZSg3LjIpIj48cGF0aCBkPSJNMTIgM2EzIDMgMCAwIDAtMyAzdjVhMyAzIDAgMCAwIDYgMFY2YTMgMyAwIDAgMC0zLTN6IiBmaWxsPSIjZmZmIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTYgMTFhNiA2IDAgMCAwIDEyIDBNMTIgMTd2NE05IDIxaDYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L2c+PC9zdmc+Cg==","04-wave":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiI+PGcgdHJhbnNmb3JtPSJyb3RhdGUoLTYgMTI4IDEyOCkiPjxyZWN0IHg9IjI4IiB5PSI0MiIgd2lkdGg9IjIwMCIgaGVpZ2h0PSIyMDAiIHJ4PSI1MiIgZmlsbD0iI2I2MWY0MyIvPjxyZWN0IHg9IjI4IiB5PSIyOCIgd2lkdGg9IjIwMCIgaGVpZ2h0PSIyMDAiIHJ4PSI1MiIgZmlsbD0iI2YwMzI1ZiIvPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEyOCAxMjQpIHNjYWxlKDYuNikgdHJhbnNsYXRlKC0xMiAtMTIpIj48cGF0aCBkPSJNMTIgM2EzIDMgMCAwIDAtMyAzdjVhMyAzIDAgMCAwIDYgMFY2YTMgMyAwIDAgMC0zLTN6IiBmaWxsPSIjZmZmIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTYgMTFhNiA2IDAgMCAwIDEyIDBNMTIgMTd2NE05IDIxaDYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L2c+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjEzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9Ii43NSI+PHBhdGggZD0iTTYyIDk4cS0xNCAzMCAwIDYwTTE5NCA5OHExNCAzMCAwIDYwIi8+PC9nPjwvZz48L3N2Zz4K","05-k688-silhouette":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiI+PGcgdHJhbnNmb3JtPSJyb3RhdGUoLTYgMTI4IDEyOCkiPjxyZWN0IHg9IjI4IiB5PSI0MiIgd2lkdGg9IjIwMCIgaGVpZ2h0PSIyMDAiIHJ4PSI1MiIgZmlsbD0iI2I2MWY0MyIvPjxyZWN0IHg9IjI4IiB5PSIyOCIgd2lkdGg9IjIwMCIgaGVpZ2h0PSIyMDAiIHJ4PSI1MiIgZmlsbD0iI2YwMzI1ZiIvPjxnIGZpbGw9IiNmZmYiPjxyZWN0IHg9IjkyIiB5PSI1MiIgd2lkdGg9IjcyIiBoZWlnaHQ9Ijg0IiByeD0iMzYiLz48cmVjdCB4PSIxMDQiIHk9IjE0MCIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjE0IiByeD0iNSIvPjxwYXRoIGQ9Ik0xMDYgMTU4aDQ0bC02IDM0aC0zMnoiLz48cmVjdCB4PSI5MiIgeT0iMTk2IiB3aWR0aD0iNzIiIGhlaWdodD0iMTIiIHJ4PSI2Ii8+PC9nPjxnIHN0cm9rZT0iI2YwMzI1ZiIgc3Ryb2tlLXdpZHRoPSI3IiBzdHJva2UtbGluZWNhcD0icm91bmQiPjxwYXRoIGQ9Ik0xMDQgODJoNDhNMTAyIDk4aDUyTTEwNCAxMTRoNDgiLz48L2c+PC9nPjwvc3ZnPgo=","06-tray-mono":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTQgMTQpIHNjYWxlKDEwKSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZyBmaWxsPSIjMWQyYTNkIiBzdHJva2U9IiMxZDJhM2QiIHN0cm9rZS13aWR0aD0iNC4yIj48cGF0aCBkPSJNMTIgM2EzIDMgMCAwIDAtMyAzdjVhMyAzIDAgMCAwIDYgMFY2YTMgMyAwIDAgMC0zLTN6Ii8+PHBhdGggZD0iTTYgMTFhNiA2IDAgMCAwIDEyIDBNMTIgMTd2NE05IDIxaDYiIGZpbGw9Im5vbmUiLz48L2c+PGcgZmlsbD0iI2ZmZiIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIuMiI+PHBhdGggZD0iTTEyIDNhMyAzIDAgMCAwLTMgM3Y1YTMgMyAwIDAgMCA2IDBWNmEzIDMgMCAwIDAtMy0zeiIvPjxwYXRoIGQ9Ik02IDExYTYgNiAwIDAgMCAxMiAwTTEyIDE3djRNOSAyMWg2IiBmaWxsPSJub25lIi8+PC9nPjwvZz48L3N2Zz4K"};
+const sizes = [16, 24, 32, 48, 256];
+const grid = document.getElementById("grid");
+for (const [file, name, why] of items) {
+  const card = document.createElement("div"); card.className = "card";
+  card.innerHTML = `<h2>${name}</h2><p>${why}</p>`;
+  for (const theme of ["dark", "light"]) {
+    const row = document.createElement("div"); row.className = "row " + theme;
+    for (const s of sizes) {
+      const box = document.createElement("div");
+      const shown = s === 256 ? 128 : s;
+      box.innerHTML = `<img src="${SVG[file]}" width="${shown}" height="${shown}" alt="">`;
+      row.appendChild(box);
+    }
+    card.appendChild(row);
+  }
+  const t = document.createElement("div"); t.className = "tag";
+  t.textContent = "16 · 24 · 32 · 48 · 256 (shown at 128) — dark / light";
+  card.appendChild(t);
+  grid.appendChild(card);
+}
+</script>
+</body>
+</html>
