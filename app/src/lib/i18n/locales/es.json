@@ -1466,8 +1466,7 @@
     "communications_unmark_short": "Desmarcar como app de llamadas"
   },
   "mute_sync": {
-    "silence_soundboard": "Silenciar el soundboard con el micro silenciado",
-    "silence_soundboard_hint": "Vale para el silencio de la app y el del propio micrófono. Desactivado: el soundboard sigue sonando en el micro virtual."
+    "silence_soundboard": "Silenciar el soundboard con el micro silenciado"
   },
   "feedback": {
     "live": {
@@ -1486,8 +1485,7 @@
       "dismiss": "Descartar"
     },
     "auto_duck": {
-      "label": "Cortar el monitoreo al detectar realimentación",
-      "hint": "Silencia tu voz en el monitoreo hasta que descartes el aviso. Desactivado: solo se te avisa."
+      "label": "Cortar el monitoreo al detectar realimentación"
     }
   }
 }

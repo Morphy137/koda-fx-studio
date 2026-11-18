@@ -1466,8 +1466,7 @@
     "communications_unmark_short": "Unmark as call app"
   },
   "mute_sync": {
-    "silence_soundboard": "Mute soundboard while the mic is muted",
-    "silence_soundboard_hint": "Applies to the app's mute and the microphone's own mute. Off: the soundboard keeps playing to the virtual mic."
+    "silence_soundboard": "Mute soundboard while the mic is muted"
   },
   "feedback": {
     "live": {
@@ -1486,8 +1485,7 @@
       "dismiss": "Dismiss"
     },
     "auto_duck": {
-      "label": "Cut monitoring when feedback is detected",
-      "hint": "Mutes your voice in monitoring until you dismiss the warning. Off: you are only warned."
+      "label": "Cut monitoring when feedback is detected"
     }
   }
 }

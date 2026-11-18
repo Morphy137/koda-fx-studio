@@ -9,7 +9,6 @@
     icon: IconName;
     hue: Hue;
     labelKey: string;
-    hintKey?: string;
   }
 
   const ICON_SIZE = 24;
@@ -22,7 +21,6 @@
       icon: "microphone-off",
       hue: "red",
       labelKey: "mute_sync.silence_soundboard",
-      hintKey: "mute_sync.silence_soundboard_hint",
     },
   ];
 </script>
@@ -35,7 +33,6 @@
           <span class="block" style={hueStyle(row.hue)} aria-hidden="true"><Icon name={row.icon} size={ICON_SIZE} /></span>
           <span class="label">
             <span class="display">{t(row.labelKey)}</span>
-            {#if row.hintKey}<span class="hint">{t(row.hintKey)}</span>{/if}
           </span>
           <Toggle
             hue={row.hue}
@@ -53,7 +50,6 @@
         <span class="block" style={hueStyle("orange")} aria-hidden="true"><Icon name="headphones" size={ICON_SIZE} /></span>
         <span class="label">
           <span class="display">{t("feedback.auto_duck.label")}</span>
-          <span class="hint">{t("feedback.auto_duck.hint")}</span>
         </span>
         <Toggle
           hue="orange"
@@ -102,8 +98,4 @@
     font-size: var(--fs-lg);
   }
 
-  .hint {
-    color: var(--ink-soft);
-    font-size: var(--fs-sm);
-  }
 </style>
