@@ -2,7 +2,7 @@
 
 use windows::Win32::Media::Audio::IMMDeviceEnumerator;
 
-use crate::devices::{DeviceFlow, DeviceInfo, classify};
+use crate::devices::{DeviceFlow, DeviceInfo, DeviceKind, classify, detect_profile};
 use crate::error::Result;
 use crate::sys::{ComGuard, create_enumerator, default_endpoint_id, list_endpoints};
 
@@ -19,9 +19,14 @@ pub(crate) fn list_devices_on(enumerator: &IMMDeviceEnumerator) -> Result<Vec<De
     for flow in [DeviceFlow::Capture, DeviceFlow::Render] {
         let default_id = default_endpoint_id(enumerator, flow);
         for endpoint in list_endpoints(enumerator, flow)? {
+            let kind = classify(flow, &endpoint.name);
+            let profile = (kind == DeviceKind::Microphone)
+                .then(|| detect_profile(endpoint.hardware_id.as_deref(), &endpoint.name))
+                .flatten();
             devices.push(DeviceInfo {
                 is_default: default_id.as_deref() == Some(endpoint.id.as_str()),
-                kind: classify(flow, &endpoint.name),
+                kind,
+                profile,
                 id: endpoint.id,
                 name: endpoint.name,
                 flow,

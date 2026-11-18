@@ -147,7 +147,8 @@ impl CaptureWorker {
             Arc::clone(&shared),
             cable,
             monitor,
-        );
+        )
+        .with_mic_profile(endpoint.profile);
         Ok(Self {
             channels: usize::from(opened.info.channels),
             opened,
