@@ -5,7 +5,8 @@
   import { formatSampleRate, usbId } from "$lib/audio/device-info";
   import { deviceInfo } from "$lib/audio/device-info.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { IconButton, Panel, toast } from "$lib/ui";
+  import { IconButton, toast } from "$lib/ui";
+  import DeviceSection from "./DeviceSection.svelte";
 
   interface Row {
     key: string;
@@ -56,6 +57,16 @@
     ];
   });
 
+  /** One line for the folded header: the model, how it connects and its USB id. */
+  const summary = $derived.by((): string => {
+    if (!mic) return t("device.info.no_mic");
+    if (state.status === "loading") return t("device.info.loading");
+    if (state.status !== "ready") return t("device.info.unavailable");
+    const byKey = new Map(rows.map((row) => [row.key, row.value]));
+    const model = engine.micProfile ? t(`device.profile.${engine.micProfile}`) : (byKey.get("model") ?? mic.name);
+    return [model, byKey.get("connection"), byKey.get("usb_id")].filter(Boolean).join(" · ");
+  });
+
   async function copy() {
     const text = rows.map((row) => `${row.label}: ${row.value ?? t("device.info.not_reported")}`).join("\n");
     try {
@@ -67,19 +78,7 @@
   }
 </script>
 
-<Panel padding="lg" aria-label={t("device.info.title")}>
-  <div class="head">
-    <h3 class="display">{t("device.info.title")}</h3>
-    <IconButton
-      icon="copy"
-      variant="ghost"
-      size="sm"
-      label={t("device.info.copy")}
-      disabled={!mic || state.status !== "ready"}
-      onclick={copy}
-    />
-  </div>
-
+<DeviceSection id="info" icon="info" title={t("device.info.title")} {summary}>
   {#if !mic}
     <p class="note">{t("device.info.no_mic")}</p>
   {:else if state.status === "loading"}
@@ -87,6 +86,9 @@
   {:else if state.status === "unavailable"}
     <p class="note">{t("device.info.unavailable")}</p>
   {:else}
+    <div class="tools">
+      <IconButton icon="copy" variant="ghost" size="sm" label={t("device.info.copy")} onclick={copy} />
+    </div>
     <dl class="rows">
       {#each rows as row (row.key)}
         <div class="row">
@@ -98,15 +100,13 @@
       {/each}
     </dl>
   {/if}
-</Panel>
+</DeviceSection>
 
 <style>
-  .head {
+  .tools {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s-3);
-    margin-bottom: var(--s-3);
+    justify-content: flex-end;
+    margin-bottom: var(--s-1);
   }
 
   .rows {

@@ -602,6 +602,7 @@
       "missing": "No se encontró micrófono",
       "unmuted": "Micro activo",
       "modes": "Modos de stream",
+      "touch_mute_title": "Silencio táctil",
       "k688_touch_mute_note": "Este modelo se silencia al tocarlo: el silencio aparece como una etiqueta cuando la señal queda totalmente muda."
     },
     "gain": {
@@ -611,7 +612,7 @@
     "hw_level": {
       "title": "Nivel del micrófono en Windows",
       "software": "Ganancia de la app (software)",
-      "hint": "El nivel propio del micrófono en Windows, antes de todo lo que hace esta app. Usa la ganancia de software de arriba si solo quieres ajustar la app.",
+      "hint": "El nivel propio del micrófono en Windows, antes de todo lo que hace esta app. Usa la ganancia de la app si solo quieres ajustar la app.",
       "level": "Nivel del micrófono en Windows",
       "mute": "Silenciar el micrófono en Windows",
       "mute_hint": "Es el mismo silencio del panel de Sonido y silencia todas las apps.",
@@ -656,6 +657,9 @@
       "waiting": "Esperando…",
       "passed": "Superada",
       "passed_all": "Todas las comprobaciones superadas",
+      "summary_idle": "Aún sin ejecutar",
+      "summary_running": "Ejecutándose…",
+      "summary_partial": "{done} de {total} comprobaciones superadas",
       "signal": "Señal detectada",
       "signal_hint": "Di algo o toca el micrófono.",
       "level": "El nivel llega a la zona verde",
@@ -665,6 +669,7 @@
       "touch_muted": "Silenciado: toca de nuevo para reactivarlo."
     },
     "diag": {
+      "summary": "Latencia, estado de los flujos y eventos recientes",
       "title": "Diagnóstico",
       "chain_latency": "Latencia de la cadena",
       "underruns": "Subdesbordamientos",

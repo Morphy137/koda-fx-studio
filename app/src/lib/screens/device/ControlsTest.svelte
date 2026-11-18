@@ -5,7 +5,8 @@
   import { engine } from "$lib/audio";
   import { advanceProgress, initialProgress, isComplete, type ControlsProgress } from "$lib/audio/device-info";
   import { t } from "$lib/i18n/index.svelte";
-  import { Badge, Button, Icon, Panel } from "$lib/ui";
+  import { Button, Icon } from "$lib/ui";
+  import DeviceSection from "./DeviceSection.svelte";
 
   interface Step {
     key: string;
@@ -53,6 +54,13 @@
     return list;
   });
 
+  const summary = $derived.by((): string => {
+    if (complete) return t("device.tests.passed_all");
+    if (active) return t("device.tests.summary_running");
+    if (!started) return t("device.tests.summary_idle");
+    return t("device.tests.summary_partial", { done: steps.filter((step) => step.done).length, total: steps.length });
+  });
+
   function start() {
     progress = initialProgress();
     active = true;
@@ -64,13 +72,7 @@
   }
 </script>
 
-<Panel padding="lg" aria-label={t("device.tests.title")}>
-  <div class="head">
-    <h3 class="display">{t("device.tests.title")}</h3>
-    {#if complete}
-      <Badge hue="ok" icon="check">{t("device.tests.passed_all")}</Badge>
-    {/if}
-  </div>
+<DeviceSection id="tests" icon="check" title={t("device.tests.title")} {summary}>
   <p class="intro">{t("device.tests.intro")}</p>
 
   <ul class="steps" role="list" aria-live="polite">
@@ -97,17 +99,9 @@
       <span class="needs">{t("device.tests.needs_engine")}</span>
     {/if}
   </div>
-</Panel>
+</DeviceSection>
 
 <style>
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s-3);
-    margin-bottom: var(--s-2);
-  }
-
   .intro {
     margin: 0 0 var(--s-3);
     color: var(--ink-soft);

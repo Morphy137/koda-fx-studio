@@ -20,6 +20,7 @@ const LOCALE_KEY = "locale";
 const FAVORITE_CHARACTERS_KEY = "favorite_characters";
 const FAVORITE_SOUNDS_KEY = "favorite_sounds";
 const CARD_OVERRIDES_KEY = "card_overrides";
+const DEVICE_SECTIONS_OPEN_KEY = "device_sections_open";
 
 /** The kinds of card whose look can be customised; the overlay is keyed `<kind>:<id>`. */
 export type CardKind = "voice" | "preset" | "sound";
@@ -83,6 +84,9 @@ export class PreferencesStore {
   /** Customised names, colours and icons of cards, by `<kind>:<id>`; see `cardOverride`. */
   cardOverrides = $state.raw<Record<string, CardOverride>>({});
 
+  /** Ids of the Device screen sections left unfolded; every section starts folded. */
+  deviceSectionsOpen = $state.raw<string[]>([]);
+
   #known: UiPrefsObject = readStoredPrefs();
   #pending: UiPrefsObject = {};
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -135,6 +139,17 @@ export class PreferencesStore {
   setSidebarCollapsed(collapsed: boolean): void {
     this.sidebarCollapsed = collapsed;
     this.#patch({ [SIDEBAR_COLLAPSED_KEY]: collapsed });
+  }
+
+  isDeviceSectionOpen(id: string): boolean {
+    return this.deviceSectionsOpen.includes(id);
+  }
+
+  setDeviceSectionOpen(id: string, open: boolean): void {
+    if (this.isDeviceSectionOpen(id) === open) return;
+    const next = open ? [...this.deviceSectionsOpen, id] : this.deviceSectionsOpen.filter((entry) => entry !== id);
+    this.deviceSectionsOpen = next;
+    this.#patch({ [DEVICE_SECTIONS_OPEN_KEY]: next });
   }
 
   isFavoriteCharacter(id: string): boolean {
@@ -253,6 +268,7 @@ export class PreferencesStore {
       this.favoriteCharacters = parseStringList(prefs[FAVORITE_CHARACTERS_KEY]);
       this.favoriteSounds = parseStringList(prefs[FAVORITE_SOUNDS_KEY]);
       this.cardOverrides = parseCardOverrides(prefs[CARD_OVERRIDES_KEY]);
+      this.deviceSectionsOpen = parseStringList(prefs[DEVICE_SECTIONS_OPEN_KEY]);
     } finally {
       this.#adopting = false;
     }

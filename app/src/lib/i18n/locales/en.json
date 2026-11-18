@@ -602,6 +602,7 @@
       "missing": "No microphone found",
       "unmuted": "Mic on",
       "modes": "Stream modes",
+      "touch_mute_title": "Touch mute",
       "k688_touch_mute_note": "This model mutes by touch: the mute shows as a chip when the signal goes fully silent."
     },
     "gain": {
@@ -611,7 +612,7 @@
     "hw_level": {
       "title": "Windows mic level",
       "software": "App gain (software)",
-      "hint": "The microphone's own level in Windows, ahead of everything this app does. Use the software gain above if you only want to adjust the app.",
+      "hint": "The microphone's own level in Windows, ahead of everything this app does. Use the app gain if you only want to adjust the app.",
       "level": "Windows mic level",
       "mute": "Mute the mic in Windows",
       "mute_hint": "The same mute as the Sound panel; it silences every app.",
@@ -656,6 +657,9 @@
       "waiting": "Waiting…",
       "passed": "Passed",
       "passed_all": "All checks passed",
+      "summary_idle": "Not run yet",
+      "summary_running": "Running…",
+      "summary_partial": "{done} of {total} checks passed",
       "signal": "Signal detected",
       "signal_hint": "Say something or tap the microphone.",
       "level": "Level reaches the green zone",
@@ -665,6 +669,7 @@
       "touch_muted": "Muted: now tap again to unmute."
     },
     "diag": {
+      "summary": "Latency, stream health and recent events",
       "title": "Diagnostics",
       "chain_latency": "Chain latency",
       "underruns": "Underruns",

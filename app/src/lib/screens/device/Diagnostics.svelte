@@ -4,13 +4,11 @@
   import { flip } from "svelte/animate";
   import { engine, eventLabel, formatMilliseconds, reconnectReasonLabel } from "$lib/audio";
   import { getLocale, t } from "$lib/i18n/index.svelte";
-  import { Collapsible, Icon, flyIn, tokenEasing, tokenMs } from "$lib/ui";
+  import { Icon, flyIn, tokenEasing, tokenMs } from "$lib/ui";
+  import DeviceSection from "./DeviceSection.svelte";
   import StatTile from "./StatTile.svelte";
 
-  const ICON_SIZE = 22;
   const ENTER_OFFSET_PX = 12;
-
-  let open = $state(false);
 
   const status = $derived(engine.engine);
   const unavailable = $derived(t("audio.diagnostics.unavailable"));
@@ -29,14 +27,7 @@
   const discontinuities = $derived(status?.capture_discontinuities ?? 0);
 </script>
 
-<Collapsible bind:open variant="card" class="diagnostics">
-  {#snippet trigger()}
-    <span class="trigger">
-      <Icon name="clock" size={ICON_SIZE} />
-      <span class="display">{t("device.diag.title")}</span>
-    </span>
-  {/snippet}
-
+<DeviceSection id="diagnostics" icon="clock" title={t("device.diag.title")} summary={t("device.diag.summary")}>
   <div class="body">
     <div class="tiles">
       <StatTile label={t("device.diag.chain_latency")} value={milliseconds(engine.meters?.latency_ms)} hue="blue" />
@@ -70,15 +61,9 @@
       </ul>
     {/if}
   </div>
-</Collapsible>
+</DeviceSection>
 
 <style>
-  .trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s-3);
-  }
-
   .body {
     display: grid;
     gap: var(--s-4);
