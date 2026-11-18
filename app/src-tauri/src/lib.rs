@@ -1,4 +1,5 @@
 mod audio;
+mod device_info;
 mod mic_hardware;
 mod notices;
 mod preferences;
@@ -149,6 +150,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            device_info::device_mic_info,
             stream_safe::stream_safe_set_visible,
             stream_safe::stream_safe_snapshot,
             stream_safe::stream_safe_communications_get,

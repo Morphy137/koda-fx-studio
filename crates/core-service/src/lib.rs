@@ -13,6 +13,7 @@ pub mod locale;
 mod loudness_tap;
 mod meters;
 pub mod mic_hardware;
+pub mod mic_info;
 mod modules;
 mod mute_stage;
 mod params;

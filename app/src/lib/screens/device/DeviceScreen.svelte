@@ -9,6 +9,8 @@
   import DeviceCard from "./DeviceCard.svelte";
   import Diagnostics from "./Diagnostics.svelte";
   import GainCard from "./GainCard.svelte";
+  import ControlsTest from "./ControlsTest.svelte";
+  import DeviceInfo from "./DeviceInfo.svelte";
   import MicCard from "./MicCard.svelte";
 
   let refreshing = $state(false);
@@ -72,7 +74,12 @@
     <div use:staggerIn={{ index: 4 }}><GainCard /></div>
   </div>
 
-  <div use:staggerIn={{ index: 5 }}><Diagnostics /></div>
+  <div class="status even">
+    <div use:staggerIn={{ index: 5 }}><DeviceInfo /></div>
+    <div use:staggerIn={{ index: 6 }}><ControlsTest /></div>
+  </div>
+
+  <div use:staggerIn={{ index: 7 }}><Diagnostics /></div>
 </div>
 
 <style>
@@ -99,8 +106,13 @@
     align-items: start;
   }
 
+  .status.even {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   @media (max-width: 860px) {
-    .status {
+    .status,
+    .status.even {
       grid-template-columns: minmax(0, 1fr);
     }
   }

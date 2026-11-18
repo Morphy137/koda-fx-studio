@@ -44,6 +44,7 @@ import {
 } from "./fixtures";
 import { bandsFrom, responseDb } from "./eq";
 import { SignalSimulator, type SimControls, type SimOutput } from "./signal";
+import { mockMicInfo } from "./device-info";
 import { SoundboardMock } from "./soundboard";
 import { createMicHardwareMock } from "./mic-hardware";
 
@@ -318,6 +319,11 @@ export class MockBackend {
       ...this.#micHardware,
 
       audio_list_devices: () => MOCK_DEVICES,
+      device_mic_info: (args) => {
+        const device = MOCK_DEVICES.find((entry) => entry.id === args.endpointId);
+        if (!device) throw fail("audio.device_not_found");
+        return mockMicInfo(device.id, device.name);
+      },
       audio_start: () => this.#start(),
       audio_stop: () => this.#stop(),
       audio_snapshot: () => this.#snapshot(),
