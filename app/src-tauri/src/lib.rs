@@ -145,6 +145,7 @@ pub fn run() {
             stream_safe::stream_safe_communications_get,
             stream_safe::stream_safe_communications_set,
             stream_safe::stream_safe_toggle_mode,
+            stream_safe::stream_safe_open_recording_devices,
             stream_safe::stream_safe_routing_status,
             stream_safe::stream_safe_routing_targets,
             stream_safe::stream_safe_routing_get,

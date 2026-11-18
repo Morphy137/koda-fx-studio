@@ -15,10 +15,11 @@ pub const DEFAULT_LOCALE: &str = "en";
 pub const SUPPORTED_LOCALES: [&str; 2] = ["en", "es"];
 
 /// The tray and dialog keys the backend reads; both dictionaries must define all of them.
-pub const BACKEND_KEYS: [&str; 11] = [
+pub const BACKEND_KEYS: [&str; 12] = [
     "tray.show_window",
     "tray.hide_window",
     "tray.mute",
+    "tray.stream_mode",
     "tray.presets",
     "tray.start_engine",
     "tray.stop_engine",

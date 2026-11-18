@@ -1,5 +1,5 @@
-//! The system tray icon: a menu with the window toggle, the software mute, the presets and the
-//! engine switch, kept in sync with the application state.
+//! The system tray icon: a menu with the window toggle, the software mute, the stream mode, the
+//! presets and the engine switch, kept in sync with the application state.
 //!
 //! Labels come from the UI dictionaries (see `fs_core_service::locale`), in the language the UI
 //! stored in its preferences. The menu is rebuilt only when something it shows changed; the
@@ -17,11 +17,13 @@ use tauri::{AppHandle, Manager};
 
 use crate::audio::lock;
 use crate::notices;
+use crate::stream_safe;
 use crate::window;
 
 const TRAY_ID: &str = "main";
 const MENU_TOGGLE_WINDOW: &str = "tray:toggle-window";
 const MENU_MUTE: &str = "tray:mute";
+const MENU_STREAM_MODE: &str = "tray:stream-mode";
 const MENU_ENGINE: &str = "tray:engine";
 const MENU_QUIT: &str = "tray:quit";
 const MENU_PRESETS: &str = "tray:presets";
@@ -188,6 +190,14 @@ fn build_menu(
         view.summary.muted,
         None::<&str>,
     )?;
+    let stream_mode = CheckMenuItem::with_id(
+        app,
+        MENU_STREAM_MODE,
+        text(view, "tray.stream_mode"),
+        true,
+        view.summary.stream_mode,
+        None::<&str>,
+    )?;
     let preset_items = presets
         .iter()
         .map(|preset| {
@@ -225,6 +235,7 @@ fn build_menu(
             &toggle,
             &PredefinedMenuItem::separator(app)?,
             &mute,
+            &stream_mode,
             &presets_menu,
             &PredefinedMenuItem::separator(app)?,
             &engine,
@@ -238,6 +249,9 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
         MENU_TOGGLE_WINDOW => window::toggle_main(app),
         MENU_MUTE => toggle_mute(app),
+        MENU_STREAM_MODE => {
+            stream_safe::toggle_stream_mode(app);
+        }
         MENU_ENGINE => toggle_engine(app),
         MENU_QUIT => window::quit(app),
         _ => {

@@ -305,8 +305,7 @@ pub fn handle_event(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) 
     };
     if action == ShortcutAction::ToggleStreamMode {
         if dispatch_stream_mode_action(&runtime, &service, event.state) {
-            let snapshot = audio::lock(&service).observe_snapshot();
-            let _ = app.emit("audio://snapshot", snapshot);
+            crate::stream_safe::publish_mode(app);
         }
         return;
     }

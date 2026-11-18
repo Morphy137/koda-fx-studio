@@ -32,6 +32,7 @@
     "show_window": "Show window",
     "hide_window": "Hide window",
     "mute": "Mute microphone",
+    "stream_mode": "Stream mode",
     "presets": "Presets",
     "start_engine": "Start engine",
     "stop_engine": "Stop engine",

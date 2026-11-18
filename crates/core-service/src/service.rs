@@ -71,6 +71,8 @@ struct Storage {
 pub struct TraySummary {
     pub running: bool,
     pub muted: bool,
+    /// Stream mode (session-only monitoring mute) is on.
+    pub stream_mode: bool,
     /// The active preset (factory id or `user:<slug>`).
     pub preset: Option<String>,
     /// `en` or `es`, from the UI preferences.
@@ -942,6 +944,7 @@ impl AudioService {
         TraySummary {
             running: self.session.is_some(),
             muted: self.muted,
+            stream_mode: self.stream_mode.as_ref().is_some_and(StreamMode::is_active),
             preset: self.settings.preset.clone(),
             locale: locale::normalize(stored_locale),
             presets_revision: self.presets_revision,
