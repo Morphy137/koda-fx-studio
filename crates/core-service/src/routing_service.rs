@@ -6,7 +6,7 @@ use crate::{
 };
 use fs_audio_engine::{DeviceFlow, DeviceKind, EngineState, StreamMode as EngineStreamMode};
 use fs_routing::policy::{AppRoutePolicy, RouteError, RouteSupport, RouteWorker};
-use fs_routing::{Backend, Observations, Session, SessionState, Worker};
+use fs_routing::{Backend, ListenReading, Observations, Session, SessionState, Worker};
 use serde::Serialize;
 use std::sync::{Mutex, PoisonError};
 
@@ -158,6 +158,7 @@ fn action_name(action: Action) -> &'static str {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // one cached input per argument, grouped only by this call
 fn build_snapshot(
     audio: &mut AudioService,
     observations: Observations,
@@ -166,6 +167,7 @@ fn build_snapshot(
     devices: Vec<AudioDevice>,
     device_error: Option<String>,
     routes: &RouteState,
+    listen_readings: &Result<Vec<ListenReading>, String>,
 ) -> StreamSafeSnapshot {
     let targets = app_routing::targets(&devices, is_known_virtual_render);
     for session in &mut sessions {
@@ -213,7 +215,8 @@ fn build_snapshot(
         .collect();
     let communications_app_virtual =
         crate::communications::communications_virtual(&descriptors, &marked, sessions_complete);
-    let listen = None;
+    let listen_verdict = crate::listen::evaluate(listen_readings, &devices, device_error_ref);
+    let listen = listen_verdict.listen;
     let findings = stream_safe::evaluate(Inputs {
         cable_mode,
         default_output_virtual: default_output.as_ref().ok().copied(),
@@ -240,6 +243,7 @@ fn build_snapshot(
                 "stream_safe.communications_unknown" => communications_output.clone().err(),
                 "stream_safe.sessions_incomplete" => enumeration_detail.clone(),
                 "stream_safe.app_routed_virtual" => Some(routed_virtual.join(", ")),
+                "stream_safe.listen_enabled" => listen_verdict.detail.clone(),
                 _ => None,
             },
         })
@@ -295,6 +299,8 @@ struct Cache {
     devices: Vec<AudioDevice>,
     device_error: Option<String>,
     routes: RouteState,
+    /// `None` until the first read.
+    listen: Option<Result<Vec<ListenReading>, String>>,
 }
 impl RoutingService {
     #[cfg(windows)]
@@ -374,6 +380,12 @@ impl RoutingService {
             }
         }
     }
+    /// Re-reads "Listen to this device" of the capture endpoints (read-only).
+    pub fn refresh_listen(&self) {
+        let readings = self.worker.listen_readings();
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        cache.listen = Some(readings);
+    }
     pub fn refresh_devices(&self, audio: &AudioService) {
         let result = audio.list_devices();
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
@@ -401,6 +413,10 @@ impl RoutingService {
             cache.devices.clone(),
             cache.device_error.clone(),
             &cache.routes,
+            &cache
+                .listen
+                .clone()
+                .unwrap_or_else(|| Err("Listen state not yet collected".into())),
         )
     }
 
@@ -527,6 +543,25 @@ mod tests {
             kind,
         }
     }
+    fn unread_listen() -> Result<Vec<ListenReading>, String> {
+        Err("not read".into())
+    }
+    fn capture(id: &str, name: &str, kind: DeviceKind) -> AudioDevice {
+        AudioDevice {
+            flow: DeviceFlow::Capture,
+            ..render(id, name, kind)
+        }
+    }
+    fn listen_on(id: &str) -> ListenReading {
+        ListenReading {
+            endpoint_id: id.into(),
+            name: id.into(),
+            setting: Ok(fs_routing::ListenSetting {
+                enabled: true,
+                target_id: Some("headphones".into()),
+            }),
+        }
+    }
     fn session(endpoint: &str, executable: &str) -> SessionView {
         SessionView {
             endpoint_id: endpoint.into(),
@@ -567,6 +602,7 @@ mod tests {
             vec![render("headphones", "Headphones (USB)", DeviceKind::Other)],
             None,
             &RouteState::default(),
+            &unread_listen(),
         );
         assert_eq!(snapshot.default_output_virtual, Some(false));
         assert_eq!(snapshot.communications_output_virtual, Some(false));
@@ -596,6 +632,7 @@ mod tests {
             devices,
             None,
             &RouteState::default(),
+            &unread_listen(),
         );
         assert_eq!(snapshot.default_output_virtual, Some(false));
         assert_eq!(snapshot.communications_output_virtual, Some(true));
@@ -620,6 +657,7 @@ mod tests {
             vec![render("headphones", "Headphones", DeviceKind::Other)],
             None,
             &RouteState::default(),
+            &unread_listen(),
         );
         assert_eq!(snapshot.default_output_virtual, Some(false));
         assert_eq!(snapshot.communications_output_virtual, None);
@@ -639,6 +677,7 @@ mod tests {
             vec![render("cable", "CABLE Input", DeviceKind::VirtualCable)],
             Some("enumerate failed".into()),
             &RouteState::default(),
+            &unread_listen(),
         );
         assert_eq!(snapshot.default_output_virtual, None);
         let unknown = finding(&snapshot, "stream_safe.default_output_unknown").unwrap();
@@ -661,6 +700,7 @@ mod tests {
             vec![render("headphones", "Headphones", DeviceKind::Other)],
             None,
             &RouteState::default(),
+            &unread_listen(),
         );
         assert!(!snapshot.sessions_complete);
         let notice = finding(&snapshot, "stream_safe.sessions_incomplete").unwrap();
@@ -688,6 +728,7 @@ mod tests {
             ],
             None,
             &RouteState::default(),
+            &unread_listen(),
         );
         assert_eq!(snapshot.communications_app_virtual, Some(true));
         assert!(finding(&snapshot, "stream_safe.communications_app_virtual").is_some());
@@ -712,6 +753,7 @@ mod tests {
                 vec![render("cable", name, DeviceKind::Other)],
                 None,
                 &RouteState::default(),
+                &unread_listen(),
             );
             assert_eq!(snapshot.default_output_virtual, Some(true), "{name}");
             assert_eq!(snapshot.communications_output_virtual, Some(true), "{name}");
@@ -729,6 +771,7 @@ mod tests {
             Vec::new(),
             Some("devices unavailable".into()),
             &RouteState::default(),
+            &unread_listen(),
         );
         assert_eq!(snapshot.cable_mode, "unknown");
         assert_eq!(snapshot.default_output_virtual, None);
@@ -746,6 +789,59 @@ mod tests {
         for code in ["stream_safe.cable_unknown", "stream_safe.listen_unknown"] {
             assert!(finding(&snapshot, code).is_some(), "{code}");
         }
+    }
+
+    #[test]
+    fn listen_on_the_microphone_is_a_problem_naming_the_device() {
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            roles("headphones", "headphones"),
+            vec![],
+            None,
+            vec![
+                render("headphones", "Headphones", DeviceKind::Other),
+                capture("mic", "Fifine K688", DeviceKind::K688),
+            ],
+            None,
+            &RouteState::default(),
+            &Ok(vec![listen_on("mic")]),
+        );
+        assert_eq!(snapshot.listen, Some(true));
+        let problem = finding(&snapshot, "stream_safe.listen_enabled").unwrap();
+        assert_eq!(problem.severity, "problem");
+        assert_eq!(problem.action, "disable_listen");
+        assert_eq!(
+            problem.detail.as_deref(),
+            Some("Fifine K688 \u{2192} Headphones")
+        );
+        assert!(finding(&snapshot, "stream_safe.listen_unknown").is_none());
+    }
+
+    #[test]
+    fn listen_off_everywhere_has_no_listen_finding() {
+        let snapshot = build_snapshot(
+            &mut AudioService::new(),
+            roles("headphones", "headphones"),
+            vec![],
+            None,
+            vec![
+                render("headphones", "Headphones", DeviceKind::Other),
+                capture("mic", "Fifine K688", DeviceKind::K688),
+            ],
+            None,
+            &RouteState::default(),
+            &Ok(vec![ListenReading {
+                endpoint_id: "mic".into(),
+                name: "mic".into(),
+                setting: Ok(fs_routing::ListenSetting {
+                    enabled: false,
+                    target_id: None,
+                }),
+            }]),
+        );
+        assert_eq!(snapshot.listen, Some(false));
+        assert!(finding(&snapshot, "stream_safe.listen_enabled").is_none());
+        assert!(finding(&snapshot, "stream_safe.listen_unknown").is_none());
     }
 
     struct RolesBackend;

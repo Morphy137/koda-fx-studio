@@ -59,7 +59,8 @@ export function mockSnapshot(scenario, mode = false, tick = 0, voice = true, sou
   if (warnings) findings.push(finding('sessions_incomplete', 'warning', 'none', `${SPEAKERS.name}: session manager: 0x88890004`));
   if (problems && voice && !mode) findings.push(finding('voice_monitor', 'info', 'disable_voice_monitor'));
   if (problems && soundboard && !mode) findings.push(finding('soundboard_monitor', 'info', 'disable_soundboard_monitor'));
-  findings.push(finding('listen_unknown', 'info', 'inspect_listen'));
+  if (problems) findings.push(finding('listen_enabled', 'problem', 'disable_listen', `Fifine K688 → ${SPEAKERS.name}`));
+  else findings.push(finding('listen_unknown', 'info', 'inspect_listen'));
 
   /** @param {number} pid @param {boolean} system */
   const routeOf = (pid, system) => {
@@ -90,7 +91,7 @@ export function mockSnapshot(scenario, mode = false, tick = 0, voice = true, sou
     default_output_virtual: problems,
     communications_output_virtual: warnings ? null : false,
     communications_app_virtual: problems,
-    listen: null,
+    listen: problems ? true : null,
     default_output_id: defaultOutput.id,
     devices: MOCK_TARGETS.map(target => ({ id: target.id, name: target.name, flow: 'render', is_default: target.id === defaultOutput.id, kind: target.is_virtual ? 'virtual_cable' : 'other' })),
     device_error: null,

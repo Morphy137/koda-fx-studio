@@ -1,0 +1,104 @@
+<script lang="ts">
+  // The title bar's single problem alert. It is absent while everything is fine; otherwise it
+  // shows how many problems are active (coloured by the worst one) and opens a menu that lists
+  // them and jumps to the screen where each is fixed. It also hosts the polite live region that
+  // announces engine state changes to assistive technology.
+  import { goto } from "$app/navigation";
+  import { engine, engineStateLabel, soundboard } from "$lib/audio";
+  import { errorLabel } from "$lib/audio/labels";
+  import { streamSafe } from "$lib/audio/stream-safe.svelte";
+  import { t } from "$lib/i18n/index.svelte";
+  import { Button, Menu, type MenuItem } from "$lib/ui";
+  import { collectIssues, worstSeverity, type Issue } from "./issues.js";
+  import { tip } from "./tip";
+
+  const issues = $derived(
+    collectIssues({
+      engineLoaded: engine.loaded,
+      engineState: engine.engineState,
+      findings: streamSafe.snapshot?.findings,
+      soundboardError: soundboard.loadError ? errorLabel(soundboard.loadError) : null,
+    }),
+  );
+  const severity = $derived(worstSeverity(issues));
+  const label = $derived(t(issues.length === 1 ? "titlebar.issues_one" : "titlebar.issues_other", { count: issues.length }));
+  const hint = $derived(t("titlebar.issues_hint"));
+  const announcement = $derived(t("titlebar.engine", { state: engineStateLabel(engine.engineState ?? "stopped") }));
+
+  let open = $state(false);
+  let trigger: HTMLButtonElement | undefined = $state();
+
+  function reasonOf(issue: Issue): string | undefined {
+    if (issue.detail) return issue.detail;
+    return issue.reasonKey ? t(issue.reasonKey, issue.params) : undefined;
+  }
+
+  const items = $derived<MenuItem[]>(
+    issues.map((issue) => ({
+      id: issue.id,
+      label: t(issue.titleKey),
+      description: reasonOf(issue),
+      icon: issue.severity === "danger" ? "error" : "warning",
+      danger: issue.severity === "danger",
+      onselect: () => void goto(issue.href),
+    })),
+  );
+
+  // The menu goes away with the last problem.
+  $effect(() => {
+    if (issues.length === 0) open = false;
+  });
+</script>
+
+<span class="sr-only" role="status" aria-live="polite">{announcement}</span>
+
+{#if severity}
+  <span class="slot">
+    <Button
+      bind:ref={trigger}
+      class="issues-btn"
+      size="sm"
+      hue={severity}
+      icon={severity === "danger" ? "error" : "warning"}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-label={`${label}. ${hint}`}
+      onclick={() => (open = !open)}
+      {@attach tip({ text: hint })}
+    >
+      {label}
+    </Button>
+    <Menu bind:open anchor={trigger ?? null} {items} label={label} placement="bottom-end" />
+  </span>
+{/if}
+
+<style>
+  /* Same shape and type as the mute button and the stream mode button: one control language in
+     the bar. The wrapper adds the specificity needed to override Button's own scoped rules. */
+  .slot {
+    display: inline-flex;
+    align-items: center;
+    animation: issues-in var(--dur-3) var(--ease-spring);
+  }
+
+  .slot :global(.issues-btn) {
+    --height: var(--titlebar-pill-height);
+    --lift: var(--lift-1);
+    height: var(--titlebar-pill-height);
+    gap: var(--s-1);
+    padding: 0 var(--s-2);
+    font-size: var(--fs-sm);
+  }
+
+  .slot :global(.issues-btn svg) {
+    width: 14px;
+    height: 14px;
+  }
+
+  @keyframes issues-in {
+    from {
+      opacity: 0;
+      transform: translateX(8px) scale(0.9);
+    }
+  }
+</style>

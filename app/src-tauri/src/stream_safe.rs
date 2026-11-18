@@ -1,5 +1,6 @@
 //! Tauri bridge for Stream Safe snapshots and per-app output routing.
 use crate::audio;
+use crate::tray;
 use fs_core_service::{
     AudioService, ServiceError,
     app_routing::{RouteTarget, RoutingView, SessionRoute},
@@ -59,14 +60,53 @@ pub fn stream_safe_communications_set(
     Ok(service.communications_executables())
 }
 
+/// Flips stream mode and tells every view at once: the audio snapshot (title bar), the
+/// Stream Safe snapshot (mixer) and the tray menu. Shared by the command, the tray item
+/// and the global shortcut.
+pub fn toggle_stream_mode(app: &AppHandle) -> StreamSafeSnapshot {
+    audio::lock(&app.state::<Mutex<AudioService>>()).toggle_stream_mode();
+    publish_mode(app)
+}
+
+/// Emits the audio and Stream Safe snapshots and refreshes the tray after stream mode changed.
+pub fn publish_mode(app: &AppHandle) -> StreamSafeSnapshot {
+    let runtime = app.state::<StreamSafeRuntime>();
+    let service = app.state::<Mutex<AudioService>>();
+    let (audio_snapshot, snapshot) = {
+        let mut audio = audio::lock(&service);
+        (
+            audio.observe_snapshot(),
+            runtime.routing.snapshot(&mut audio),
+        )
+    };
+    let _ = app.emit("audio://snapshot", audio_snapshot);
+    let _ = app.emit(SNAPSHOT_EVENT, &snapshot);
+    tray::sync(app);
+    snapshot
+}
+
 #[tauri::command]
-pub fn stream_safe_toggle_mode(
-    runtime: State<'_, StreamSafeRuntime>,
-    service: State<'_, Mutex<AudioService>>,
-) -> StreamSafeSnapshot {
-    let mut audio = audio::lock(&service);
-    audio.toggle_stream_mode();
-    runtime.routing.snapshot(&mut audio)
+pub fn stream_safe_toggle_mode(app: AppHandle) -> StreamSafeSnapshot {
+    toggle_stream_mode(&app)
+}
+
+/// Opens the classic Sound control panel on its Recording tab, where "Listen to this
+/// device" lives. Windows offers no settings URI for it, and writing it needs admin.
+#[tauri::command]
+pub fn stream_safe_open_recording_devices() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("control.exe")
+            .arg("mmsys.cpl,,1")
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(windows))]
+    Err("The Sound control panel is only available on Windows".into())
 }
 /// Whether per-app routing works here and why not, the outputs and the Stream mix option.
 #[tauri::command]
@@ -175,6 +215,7 @@ pub fn spawn_publisher(app: AppHandle) {
                 runtime
                     .routing
                     .refresh_devices(&audio::lock(&app.state::<Mutex<AudioService>>()));
+                runtime.routing.refresh_listen();
                 runtime.routing.refresh_routes();
                 let signature = runtime.routing.routing_signature();
                 if last_routing.as_ref() != Some(&signature) {

@@ -32,6 +32,7 @@
     "show_window": "Show window",
     "hide_window": "Hide window",
     "mute": "Mute microphone",
+    "stream_mode": "Stream mode",
     "presets": "Presets",
     "start_engine": "Start engine",
     "stop_engine": "Stop engine",
@@ -496,6 +497,21 @@
     "settings": "Settings"
   },
   "titlebar": {
+    "issues_one": "{count} problem",
+    "issues_other": "{count} problems",
+    "issues_hint": "See what needs attention",
+    "issues": {
+      "engine_starting": "Engine is starting",
+      "engine_starting_reason": "Audio is not flowing yet.",
+      "engine_reconnecting": "Engine is reconnecting",
+      "engine_reconnecting_reason": "A device changed or was lost. It will resume when the device is back.",
+      "engine_stopped": "Engine is stopped",
+      "engine_stopped_reason": "Nothing is processed until you start it.",
+      "engine_failed": "Engine failed",
+      "engine_failed_reason": "Check the devices, then start it again.",
+      "engine_unknown": "Engine state unknown",
+      "engine_unknown_reason": "The engine reported a state this version does not know."
+    },
     "engine": "Engine: {state}",
     "mute": "Mute microphone",
     "unmute": "Unmute microphone",
@@ -1261,15 +1277,11 @@
     "info_title": "Stream Safe",
     "info_body": "Stream Safe reads your Windows audio routing and lists anything that could put unwanted audio into your stream. It never changes Windows settings. Stream mode mutes the app's own monitoring while it is on.",
     "page_lead": "Makes sure your calls and screen shares carry only your voice and what you choose. It checks your audio setup and shows which apps are playing and where.",
-    "pill": "Stream Safe: {status}",
     "mode_label": "Stream mode",
-    "mode_on": "Stream mode: on",
+    "mode_toggle_on_hint": "Turn on Stream mode: mutes the app's own monitoring while you share your screen",
+    "mode_toggle_off_hint": "Turn off Stream mode and restore monitoring",
     "state_on": "On",
     "state_off": "Off",
-    "status_unknown": "Unknown",
-    "status_warning": "Review",
-    "status_problem": "Problem",
-    "status_clear": "OK",
     "unknown_title": "Status unknown",
     "unknown_body": "The audio service has not reported a current observation. Do not assume the stream is safe.",
     "findings_title": "Setup check",
@@ -1278,7 +1290,9 @@
     "notes_title": "Notes",
     "open_windows": "Open Windows sound settings",
     "open_device": "Open device settings",
+    "open_recording": "Open recording devices",
     "windows_manual": "Open Windows Settings → System → Sound manually. No Windows setting has been changed.",
+    "recording_manual": "Open the Sound control panel manually and go to the Recording tab. No Windows setting has been changed.",
     "fix_disable_voice_monitor": "Turn off voice monitoring",
     "fix_disable_soundboard_monitor": "Turn off soundboard monitoring",
     "finding": {
@@ -1328,11 +1342,11 @@
       },
       "listen_enabled": {
         "title": "Listen to this device is on",
-        "body": "Windows plays the microphone to another output."
+        "body": "Windows plays the microphone to another output, so a full-screen share can capture it and repeat your voice. Turn it off on: {detail}."
       },
       "listen_unknown": {
-        "title": "Listen to this device is not checked",
-        "body": "Windows keeps this option in an undocumented setting, so the app does not read it. If you use it, check it in the microphone's properties."
+        "title": "Listen to this device could not be checked",
+        "body": "The app could not read this Windows option. If you use it, check it in the microphone's properties."
       }
     },
     "sessions_title": "Apps playing audio",

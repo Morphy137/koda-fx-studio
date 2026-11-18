@@ -73,6 +73,13 @@ test('mock sessions use friendly names and system sounds on two outputs', () => 
   assert.notEqual(snapshot.sessions[0].level, mockSnapshot('clear', false, 1).sessions[0].level);
 });
 
+test('the problems mock reports Listen enabled with the device named', () => {
+  const listen = mockSnapshot('problems').findings.find(f => f.code === 'stream_safe.listen_enabled');
+  assert.equal(listen.action, 'disable_listen');
+  assert.ok(listen.detail.includes('Fifine K688'));
+  assert.equal(mockSnapshot('problems').findings.some(f => f.code === 'stream_safe.listen_unknown'), false);
+});
+
 test('stream mode removes the monitoring findings from the mock', () => {
   const monitors = mode => mockSnapshot('problems', mode).findings.filter(f => f.code.endsWith('_monitor'));
   assert.equal(monitors(false).length, 2);

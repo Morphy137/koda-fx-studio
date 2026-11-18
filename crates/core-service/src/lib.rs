@@ -8,6 +8,7 @@ mod chain_order;
 mod characters;
 pub mod communications;
 mod error;
+mod listen;
 pub mod locale;
 mod loudness_tap;
 mod meters;
