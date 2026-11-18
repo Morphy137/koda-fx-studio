@@ -8,11 +8,11 @@ use std::path::PathBuf;
 
 use fs_core_service::locale::{PRESET_FILTER_KEY, translate};
 use fs_core_service::storage::preset_file::PRESET_EXTENSION;
-use fs_core_service::{PresetEntry, ServiceError};
+use fs_core_service::{ParamValues, PresetEntry, ServiceError};
 use tauri::{AppHandle, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
-use crate::audio::{ServiceState, lock};
+use crate::audio::{self, ServiceState, lock};
 use crate::tray;
 
 /// Every preset: the factory ones first, then the user's by name.
@@ -35,7 +35,8 @@ pub async fn audio_preset_save(
     Ok(entry)
 }
 
-/// Replaces the contents of a user preset with the current chain and makes it active.
+/// Replaces the contents of a preset (a built-in becomes an override) with the current chain and
+/// makes it active.
 #[tauri::command]
 pub async fn audio_preset_overwrite(
     app: AppHandle,
@@ -47,7 +48,7 @@ pub async fn audio_preset_overwrite(
     Ok(entry)
 }
 
-/// Renames a user preset (its id stays).
+/// Renames a preset (its id stays); a built-in becomes an override that keeps its values.
 #[tauri::command]
 pub async fn audio_preset_rename(
     app: AppHandle,
@@ -60,7 +61,7 @@ pub async fn audio_preset_rename(
     Ok(entry)
 }
 
-/// Deletes a user preset.
+/// Deletes a preset; a built-in is hidden and comes back with the restore command.
 #[tauri::command]
 pub async fn audio_preset_delete(
     app: AppHandle,
@@ -70,6 +71,19 @@ pub async fn audio_preset_delete(
     lock(&service).delete_preset(&id)?;
     tray::sync(&app);
     Ok(())
+}
+
+/// Removes the overrides of the built-in presets and brings back the deleted ones; user presets
+/// stay. Returns the parameter values (the active built-in is applied again).
+#[tauri::command]
+pub async fn audio_presets_restore_factory(
+    app: AppHandle,
+    service: ServiceState<'_>,
+) -> Result<ParamValues, ServiceError> {
+    let values = lock(&service).restore_factory_presets()?;
+    tray::sync(&app);
+    audio::emit_params(&app, &values);
+    Ok(values)
 }
 
 /// Asks the user where to save the preset and writes it there. Returns the path, or `null` when

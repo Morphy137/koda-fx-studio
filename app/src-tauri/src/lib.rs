@@ -209,6 +209,7 @@ pub fn run() {
             presets::audio_preset_delete,
             presets::audio_preset_export,
             presets::audio_preset_import,
+            presets::audio_presets_restore_factory,
             preferences::behavior_get,
             preferences::behavior_update,
             preferences::ui_prefs_get,
