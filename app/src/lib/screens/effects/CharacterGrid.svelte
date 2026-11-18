@@ -5,6 +5,7 @@
   import { characterHint, characters, chain, preferences, type CharacterEntry } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { voiceLook } from "$lib/screens/cards/card-appearance";
+  import { favouritesFirst } from "$lib/screens/cards/favourites-first.js";
   import { CardGrid, CardTile, ContextMenu, IconButton, Menu, type MenuItem } from "$lib/ui";
   import { applyCharacter, characterMenuItems, restoreFactoryCharacters } from "./character-actions";
   import { characterDialog } from "./character-dialog.svelte";
@@ -15,10 +16,9 @@
   let menuOpen = $state(false);
   let menuButton: HTMLButtonElement | undefined = $state();
 
-  const orderedCharacters = $derived([
-    ...characters.entries.filter((entry) => preferences.isFavoriteCharacter(entry.id)),
-    ...characters.entries.filter((entry) => !preferences.isFavoriteCharacter(entry.id)),
-  ]);
+  const orderedCharacters = $derived(
+    favouritesFirst(characters.entries, (entry) => preferences.isFavoriteCharacter(entry.id)),
+  );
   const overflowItems = $derived<MenuItem[]>([
     {
       id: "restore",

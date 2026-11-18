@@ -150,8 +150,12 @@ impl ParamDescriptor {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ParamValues {
     pub values: BTreeMap<String, ParamValue>,
-    /// A factory id or `user:<slug>`; `None` once anything was changed by hand.
+    /// The active preset (a factory id or `user:<slug>`); `None` when none is active, e.g. after
+    /// it was deleted. Editing the voice chain keeps it and sets `preset_modified` instead.
     pub preset: Option<String>,
+    /// True while the voice chain values or the module order differ from what the active preset
+    /// has saved.
+    pub preset_modified: bool,
     /// The active voice character (a factory id including `"none"`, or `user:<slug>`). Editing an
     /// `fx_*` parameter keeps it and sets `character_modified` instead.
     pub character: Option<String>,

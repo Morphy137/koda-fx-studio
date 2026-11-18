@@ -101,6 +101,13 @@ interface FactoryOverride {
   values: Record<string, ParamValue>;
 }
 
+/** A built-in preset the user saved over; the name stays null until it is renamed. */
+interface FactoryPresetOverride {
+  name: string | null;
+  values: Record<string, ParamValue>;
+  chain_order: string[];
+}
+
 interface Persisted {
   settings: AudioSettings;
   values: Record<string, ParamValue>;
@@ -112,6 +119,8 @@ interface Persisted {
   userCharacters: UserCharacter[];
   factoryOverrides: Record<string, FactoryOverride>;
   hiddenCharacters: string[];
+  factoryPresetOverrides: Record<string, FactoryPresetOverride>;
+  hiddenPresets: string[];
   behavior: BehaviorSettings;
   shortcuts: ShortcutBindings;
   uiPrefs: Record<string, unknown>;
@@ -231,6 +240,27 @@ function normalizeHiddenCharacters(value: unknown): string[] {
   );
 }
 
+function normalizeFactoryPresetOverrides(value: unknown): Record<string, FactoryPresetOverride> {
+  if (typeof value !== "object" || value === null) return {};
+  const result: Record<string, FactoryPresetOverride> = {};
+  for (const [id, entry] of Object.entries(value)) {
+    if (!Object.hasOwn(FACTORY_PRESETS, id)) continue;
+    if (typeof entry !== "object" || entry === null || typeof entry.values !== "object" || entry.values === null) continue;
+    const order = Array.isArray(entry.chain_order) ? entry.chain_order.filter((item: unknown) => typeof item === "string") : [];
+    result[id] = {
+      name: typeof entry.name === "string" ? entry.name : null,
+      values: entry.values,
+      chain_order: order.length === DEFAULT_CHAIN_ORDER.length ? order : [...DEFAULT_CHAIN_ORDER],
+    };
+  }
+  return result;
+}
+
+function normalizeHiddenPresets(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((id): id is string => typeof id === "string" && Object.hasOwn(FACTORY_PRESETS, id));
+}
+
 function normalizeShortcuts(value: unknown): ShortcutBindings {
   try {
     return validateShortcuts({ ...DEFAULT_SHORTCUT_BINDINGS, ...(typeof value === "object" && value !== null ? value : {}) });
@@ -287,6 +317,7 @@ export class MockBackend {
   constructor() {
     this.#running = this.#state.behavior.start_engine_on_launch;
     this.#engineState = this.#running ? "running" : "stopped";
+    this.#restoreActivePresetValues();
     this.#restoreActiveCharacterValues();
     this.#tick();
     this.#scheduleHardwareMute();
@@ -357,25 +388,13 @@ export class MockBackend {
       audio_param_values: () => this.#paramValues(),
       audio_set_param: (args) => {
         const id = String(args.id);
-        const previous = this.#state.values[id];
         const stored = this.#setValue(id, args.value as ParamValue);
-        if (stored !== previous) {
-          if (!isFxModule(id)) this.#state.preset = null;
-        }
         this.#queueSave();
         return stored;
       },
       audio_set_params: (args) => {
         const changes = args.changes as Record<string, ParamValue>;
-        let touchedVoice = false;
-        Object.entries(changes).forEach(([id, value]) => {
-          const previous = this.#state.values[id];
-          const stored = this.#setValue(id, value);
-          if (stored !== previous) {
-            if (!isFxModule(id)) touchedVoice = true;
-          }
-        });
-        if (touchedVoice) this.#state.preset = null;
+        Object.entries(changes).forEach(([id, value]) => this.#setValue(id, value));
         this.#queueSave();
         return this.#paramValues();
       },
@@ -400,6 +419,7 @@ export class MockBackend {
       audio_preset_delete: (args) => this.#deletePreset(String(args.id)),
       audio_preset_export: (args) => this.#exportPreset(String(args.id)),
       audio_preset_import: () => this.#importPreset(),
+      audio_presets_restore_factory: () => this.#restoreFactoryPresets(),
 
       audio_list_characters: () => this.#characterEntries(),
       audio_character_save: (args) => this.#saveCharacter(String(args.name)),
@@ -726,6 +746,7 @@ export class MockBackend {
     return {
       values: { ...this.#state.values },
       preset: this.#state.preset,
+      preset_modified: this.#presetModified(),
       character: this.#state.character,
       character_modified: this.#characterModified(),
       fx_enabled: this.#state.fxEnabled,
@@ -741,7 +762,6 @@ export class MockBackend {
     const valid = order.length === DEFAULT_CHAIN_ORDER.length && DEFAULT_CHAIN_ORDER.every((id) => order.includes(id));
     if (!valid) throw fail("audio.invalid_chain_order", order.join(","));
     this.#state.chainOrder = [...order];
-    this.#state.preset = null;
     this.#queueSave();
     return this.#paramValues();
   }
@@ -760,7 +780,6 @@ export class MockBackend {
     if (samples.length === 0) return;
     this.#learnedFloor = samples.reduce((sum, level) => sum + level, 0) / samples.length;
     this.#setValue(GATE_THRESHOLD_ID, this.#learnedFloor + LEARN_MARGIN_DB);
-    this.#state.preset = null;
     this.#emitParams();
   }
 
@@ -776,11 +795,48 @@ export class MockBackend {
       return { values: { ...this.#state.values, ...voiceValues }, chainOrder: [...user.chain_order] };
     }
     const factory = FACTORY_PRESETS[id];
-    if (!factory) throw fail("audio.unknown_preset", id);
+    if (!factory || this.#state.hiddenPresets.includes(id)) throw fail("audio.unknown_preset", id);
+    const override = this.#state.factoryPresetOverrides[id];
+    if (override) {
+      return {
+        values: { ...this.#state.values, ...override.values },
+        chainOrder: [...override.chain_order],
+      };
+    }
     return {
       values: { ...defaultValues(this.#descriptors), ...factory, ...this.#preserved(), ...this.#preservedFx() },
       chainOrder: [...DEFAULT_CHAIN_ORDER],
     };
+  }
+
+  /** True while the voice chain or its order differ from what the active preset has saved. */
+  #presetModified(): boolean {
+    const id = this.#state.preset;
+    if (id === null) return false;
+    let saved: { values: Record<string, ParamValue>; chainOrder: string[] };
+    try {
+      saved = this.#presetValues(id);
+    } catch {
+      return false;
+    }
+    if (saved.chainOrder.join() !== this.#state.chainOrder.join()) return true;
+    return Object.entries(saved.values).some(
+      ([paramId, value]) =>
+        !PRESERVED_PARAM_IDS.includes(paramId) && !isFxModule(paramId) && this.#state.values[paramId] !== value,
+    );
+  }
+
+  /** Unsaved edits never survive a restart: the active preset loads with its saved values. */
+  #restoreActivePresetValues(): void {
+    const id = this.#state.preset;
+    if (id === null) return;
+    try {
+      const { values, chainOrder } = this.#presetValues(id);
+      this.#state.values = values;
+      this.#state.chainOrder = chainOrder;
+    } catch {
+      this.#state.preset = null;
+    }
   }
 
   #preserved(): Record<string, ParamValue> {
@@ -803,10 +859,14 @@ export class MockBackend {
   }
 
   #presetEntries(): PresetEntry[] {
-    return [
-      ...FACTORY_PRESET_IDS.map((id): PresetEntry => ({ id, kind: "factory", name: null })),
-      ...this.#state.userPresets.map((preset): PresetEntry => ({ id: preset.id, kind: "user", name: preset.name })),
-    ];
+    const factory = FACTORY_PRESET_IDS.filter((id) => !this.#state.hiddenPresets.includes(id)).map((id): PresetEntry => {
+      const override = this.#state.factoryPresetOverrides[id];
+      return { id, kind: "factory", name: override?.name ?? null, overridden: override !== undefined };
+    });
+    const user = this.#state.userPresets.map(
+      (preset): PresetEntry => ({ id: preset.id, kind: "user", name: preset.name, overridden: false }),
+    );
+    return [...factory, ...user];
   }
 
   #currentPresetValues(): Record<string, ParamValue> {
@@ -840,30 +900,56 @@ export class MockBackend {
     this.#state.preset = valid.id;
     this.#queueSave();
     this.#emitParams();
-    return { id: valid.id, kind: "user", name: valid.name };
+    return { id: valid.id, kind: "user", name: valid.name, overridden: false };
+  }
+
+  #isFactoryPreset(id: string): boolean {
+    if (!Object.hasOwn(FACTORY_PRESETS, id)) return false;
+    if (this.#state.hiddenPresets.includes(id)) throw fail("audio.unknown_preset", id);
+    return true;
   }
 
   #userPreset(id: string): UserPreset {
-    if (!id.startsWith(USER_PRESET_PREFIX)) {
-      if (FACTORY_PRESETS[id]) throw fail("audio.preset_read_only", id);
-      throw fail("audio.unknown_preset", id);
-    }
+    if (!id.startsWith(USER_PRESET_PREFIX)) throw fail("audio.unknown_preset", id);
     const preset = this.#state.userPresets.find((entry) => entry.id === id);
     if (!preset) throw fail("audio.unknown_preset", id);
     return preset;
   }
 
   #overwritePreset(id: string): PresetEntry {
+    if (this.#isFactoryPreset(id)) {
+      const name = this.#state.factoryPresetOverrides[id]?.name ?? null;
+      this.#state.factoryPresetOverrides[id] = {
+        name,
+        values: this.#currentPresetValues(),
+        chain_order: [...this.#state.chainOrder],
+      };
+      this.#state.preset = id;
+      this.#queueSave();
+      this.#emitParams();
+      return { id, kind: "factory", name, overridden: true };
+    }
     const preset = this.#userPreset(id);
     preset.values = this.#currentPresetValues();
     preset.chain_order = [...this.#state.chainOrder];
     this.#state.preset = id;
     this.#queueSave();
     this.#emitParams();
-    return { id, kind: "user", name: preset.name };
+    return { id, kind: "user", name: preset.name, overridden: false };
   }
 
   #renamePreset(id: string, name: string): PresetEntry {
+    if (this.#isFactoryPreset(id)) {
+      const valid = this.#validName(name);
+      const saved = this.#presetValues(id);
+      const values = Object.fromEntries(
+        Object.entries(saved.values).filter(([key]) => !PRESERVED_PARAM_IDS.includes(key) && !isFxModule(key)),
+      );
+      this.#state.factoryPresetOverrides[id] = { name: valid.name, values, chain_order: saved.chainOrder };
+      this.#queueSave();
+      this.#emitParams();
+      return { id, kind: "factory", name: valid.name, overridden: true };
+    }
     const preset = this.#userPreset(id);
     const valid = this.#validName(name, id);
     if (this.#state.preset === id) this.#state.preset = valid.id;
@@ -871,15 +957,30 @@ export class MockBackend {
     preset.name = valid.name;
     this.#queueSave();
     this.#emitParams();
-    return { id: valid.id, kind: "user", name: valid.name };
+    return { id: valid.id, kind: "user", name: valid.name, overridden: false };
   }
 
   #deletePreset(id: string): void {
-    this.#userPreset(id);
-    this.#state.userPresets = this.#state.userPresets.filter((preset) => preset.id !== id);
+    if (this.#isFactoryPreset(id)) {
+      delete this.#state.factoryPresetOverrides[id];
+      this.#state.hiddenPresets.push(id);
+    } else {
+      this.#userPreset(id);
+      this.#state.userPresets = this.#state.userPresets.filter((preset) => preset.id !== id);
+    }
     if (this.#state.preset === id) this.#state.preset = null;
     this.#queueSave();
     this.#emitParams();
+  }
+
+  #restoreFactoryPresets(): ParamValues {
+    this.#state.factoryPresetOverrides = {};
+    this.#state.hiddenPresets = [];
+    const active = this.#state.preset;
+    if (active !== null && Object.hasOwn(FACTORY_PRESETS, active)) this.#applyPreset(active);
+    this.#queueSave();
+    this.#emitParams();
+    return this.#paramValues();
   }
 
   #exportPreset(id: string): string {
@@ -903,7 +1004,7 @@ export class MockBackend {
     });
     this.#queueSave();
     this.#emitParams();
-    return { id, kind: "user", name };
+    return { id, kind: "user", name, overridden: false };
   }
 
   /* -------------------------------- characters, shortcuts -------------------------------- */
@@ -1157,6 +1258,8 @@ export class MockBackend {
       userCharacters: [],
       factoryOverrides: {},
       hiddenCharacters: [],
+      factoryPresetOverrides: {},
+      hiddenPresets: [],
       behavior: { ...DEFAULT_BEHAVIOR },
       shortcuts: { ...DEFAULT_SHORTCUT_BINDINGS },
       uiPrefs: {},
@@ -1176,6 +1279,8 @@ export class MockBackend {
         userCharacters,
         factoryOverrides: normalizeFactoryOverrides(stored.factoryOverrides),
         hiddenCharacters: normalizeHiddenCharacters(stored.hiddenCharacters),
+        factoryPresetOverrides: normalizeFactoryPresetOverrides(stored.factoryPresetOverrides),
+        hiddenPresets: normalizeHiddenPresets(stored.hiddenPresets),
         settings: {
           ...fresh.settings,
           ...stored.settings,

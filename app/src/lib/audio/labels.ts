@@ -76,12 +76,13 @@ export function presetHint(presetId: string): string | null {
 }
 
 /**
- * Display name of a preset entry: a built-in preset has the name the user gave it in "Edit
- * appearance" or else its localised name; a user preset has its own name.
+ * Display name of a preset entry: a built-in preset has the name the user gave it (renamed in the
+ * backend, or an older one kept in the appearance overlay) or else its localised name; a user
+ * preset has its own name.
  */
 export function presetEntryLabel(entry: PresetEntry): string {
   if (entry.kind !== "factory") return entry.name ?? entry.id;
-  return preferences.cardOverride("preset", entry.id)?.name ?? presetLabel(entry.id);
+  return entry.name ?? preferences.cardOverride("preset", entry.id)?.name ?? presetLabel(entry.id);
 }
 
 export function characterLabel(characterId: string): string {

@@ -716,7 +716,22 @@
     "deleted": "Deleted “{name}”",
     "exported": "Exported to {path}",
     "imported": "Imported “{name}”",
-    "info_label": "About {name}"
+    "info_label": "About {name}",
+    "user_hint": "Your saved preset",
+    "save_changes": "Save",
+    "revert": "Revert",
+    "save_as_new": "Save as new preset…",
+    "modified": "Unsaved changes",
+    "modified_hint": "“{name}” has edits that are not saved. Save them or revert to its saved sound.",
+    "updated": "Saved changes to “{name}”",
+    "reverted": "Reverted “{name}”",
+    "more": "Preset options",
+    "restore_factory": "Restore factory presets",
+    "restore_title": "Restore factory presets?",
+    "restore_message": "Built-in presets go back to their original sound and deleted ones return. Presets you created are not touched.",
+    "restore_confirm": "Restore",
+    "restored": "Factory presets restored",
+    "delete_builtin_message": "It leaves the list. You can bring it back with “Restore factory presets”."
   },
   "settings": {
     "theme": "Theme",

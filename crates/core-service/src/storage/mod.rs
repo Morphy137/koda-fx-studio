@@ -6,6 +6,8 @@
 pub(crate) mod atomic_file;
 pub mod character_file;
 pub mod factory_characters;
+pub mod factory_presets;
+pub(crate) mod hidden_list;
 pub mod preset_file;
 pub mod settings_file;
 pub(crate) mod timestamp;

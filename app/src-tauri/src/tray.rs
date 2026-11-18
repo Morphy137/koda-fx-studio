@@ -159,9 +159,10 @@ fn tooltip(view: &TrayView) -> String {
 }
 
 fn preset_label(view: &TrayView, preset: &PresetEntry) -> String {
-    match (&preset.kind, &preset.name) {
-        (PresetKind::User, Some(name)) => menu_label(name),
-        _ => menu_label(&text(view, &format!("audio.preset.{}", preset.id))),
+    // A user preset, or a built-in the user renamed, shows its own name.
+    match &preset.name {
+        Some(name) => menu_label(name),
+        None => menu_label(&text(view, &format!("audio.preset.{}", preset.id))),
     }
 }
 

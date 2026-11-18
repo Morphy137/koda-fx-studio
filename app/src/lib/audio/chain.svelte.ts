@@ -40,8 +40,10 @@ const MODIFIED_CHECK_DELAY_MS = 200;
 export class ChainStore {
   descriptors = $state.raw<ParamDescriptor[]>([]);
   values = $state<Record<string, ParamValue>>({});
-  /** Preset the voice chain values still match (`natural`, `user:<slug>`); null after a manual voice edit. */
+  /** Active preset (`natural`, `user:<slug>`); kept while the voice chain is edited, null once it is deleted. */
   preset = $state<string | null>(null);
+  /** True while the voice chain or its module order differ from what the active preset has saved. */
+  presetModified = $state(false);
   /** Active voice character (`none`, `chipmunk`, `user:<slug>`, ...); kept while its fx values are edited. */
   activeCharacter = $state<string | null>(null);
   /** True while the fx values differ from what the active character has saved. */
@@ -109,6 +111,7 @@ export class ChainStore {
   acceptValues(update: ParamValues): void {
     this.values = { ...update.values };
     this.preset = update.preset;
+    this.presetModified = update.preset_modified ?? false;
     if ((update.character ?? null) !== this.activeCharacter) this.voiceRevision += 1;
     this.activeCharacter = update.character ?? null;
     this.characterModified = update.character_modified ?? false;
@@ -153,7 +156,7 @@ export class ChainStore {
   setParam(descriptor: ParamDescriptor, value: ParamValue): void {
     this.values[descriptor.id] = value;
     if (isFxModule(descriptor.module)) this.characterModified = true;
-    else this.preset = null;
+    else if (this.preset !== null) this.presetModified = true;
     if (descriptor.id.startsWith(EQ_PARAM_PREFIX)) this.eqRevision += 1;
     if (isFloat(descriptor)) {
       this.#throttleFor(descriptor.id)(value);
@@ -184,6 +187,14 @@ export class ChainStore {
 
   async prevCharacter(): Promise<boolean> {
     return this.#acceptVoice(await guarded(() => audioApi.prevCharacter()));
+  }
+
+  /** Brings back the deleted built-in presets and drops every override; false when refused. */
+  async restoreFactoryPresets(): Promise<boolean> {
+    const update = await guarded(() => audioApi.presetsRestoreFactory());
+    if (!update) return false;
+    this.acceptValues(update);
+    return true;
   }
 
   /** Overwrites the active voice (a built-in becomes an override) with the current fx values. */
@@ -242,7 +253,7 @@ export class ChainStore {
   async setChainOrder(order: string[]): Promise<boolean> {
     const previous = this.chainOrder;
     this.chainOrder = [...order];
-    this.preset = null;
+    if (this.preset !== null) this.presetModified = true;
     const result = await attempt(() => audioApi.setChainOrder(order));
     if (result.ok) {
       this.acceptValues(result.value);
@@ -281,14 +292,16 @@ export class ChainStore {
     clearTimeout(this.#modifiedTimer);
     this.#modifiedTimer = setTimeout(async () => {
       const update = await guarded(() => audioApi.paramValues());
-      if (update && !this.#disposed) this.characterModified = update.character_modified ?? false;
+      if (!update || this.#disposed) return;
+      this.characterModified = update.character_modified ?? false;
+      this.presetModified = update.preset_modified ?? false;
     }, MODIFIED_CHECK_DELAY_MS);
   }
 
   async #send(id: string, value: ParamValue): Promise<void> {
     const result = await attempt(() => audioApi.setParam(id, value));
     if (result.ok) {
-      if (isFxModule(id)) this.#scheduleModifiedCheck();
+      this.#scheduleModifiedCheck();
       return;
     }
     reportError(result.error);

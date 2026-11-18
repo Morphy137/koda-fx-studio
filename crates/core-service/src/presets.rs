@@ -281,9 +281,12 @@ pub struct PresetEntry {
     /// A factory id (`natural`) or a user id (`user:my-voice`).
     pub id: String,
     pub kind: PresetKind,
-    /// The display name of a user preset; `None` for factory presets, whose names the UI
-    /// localises from the id.
+    /// The display name of a user preset or of a renamed built-in; `None` for built-ins still
+    /// named by their id, which the UI localises.
     pub name: Option<String>,
+    /// True for a built-in the user has saved over (its values and maybe its name differ from the
+    /// factory ones); always false for user presets.
+    pub overridden: bool,
 }
 
 /// The factory presets as list entries, in display order.
@@ -294,6 +297,7 @@ pub fn factory_entries() -> Vec<PresetEntry> {
             id: preset.id.to_owned(),
             kind: PresetKind::Factory,
             name: None,
+            overridden: false,
         })
         .collect()
 }
