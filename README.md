@@ -1,6 +1,6 @@
 # Koda FX
 
-Software personal de voz para el micrófono **Fifine K688**: limpieza de voz, cambiador de voz (clásico e IA), soundboard, compartir pantalla con audio sin eco ("Stream Safe") y control del hardware.
+Software personal de voz para **cualquier micrófono** (el **Fifine K688** es el micrófono de referencia, con un perfil propio opcional): limpieza de voz, cambiador de voz (clásico e IA), soundboard, compartir pantalla con audio sin eco ("Stream Safe") y control del hardware.
 
 > Uso personal. Windows 10 2004+ / Windows 11 x64.
 
@@ -11,7 +11,7 @@ crates/
   audio-engine/   WASAPI, hilo de audio en tiempo real, grafo de procesamiento
   voice-fx/       Efectos de voz: pitch, formantes, robot, vocoder, reverb, IA
   routing/        Loopback por proceso, enrutamiento por app, Stream Safe
-  device-k688/    USB Audio Class + HID del K688
+  mic-device/     Hardware del micrófono activo; módulo `k688` para el Fifine K688
   core-service/   Orquestación, presets, ajustes, API para la UI
 app/              Tauri 2 + SvelteKit (UI)
   src/lib/i18n/   Traducciones (en, es)

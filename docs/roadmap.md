@@ -14,7 +14,7 @@ flowchart LR
     F4 --> F5["F5 Soundboard"]
     F0 --> F6["F6 Stream Safe"]
     F1 --> F6
-    F0 --> F7["F7 Hardware K688"]
+    F0 --> F7["F7 Hardware del micrófono"]
     F3 --> F7
     F2 --> F8["F8 IA: denoise + voz"]
     F5 --> F9["F9 Pulido y 1.0"]
@@ -32,7 +32,7 @@ flowchart LR
 | 4 | Voice FX | `feature/voice-fx` | 3–4 | Cambiador de voz con presets y atajos |
 | 5 | Soundboard | `feature/soundboard` | 1–2 | Sonidos por tecla en Discord y en tus audífonos |
 | 6 | Stream Safe | `feature/stream-safe` | 2 | Compartir pantalla con audio sin eco |
-| 7 | Hardware K688 | `feature/k688-hardware` | 1–2 | Mute sincronizado y estado del micrófono en la app (solo lectura) |
+| 7 | Hardware del micrófono | `feature/mic-hardware` | 1–2 | Volumen y mute del micrófono activo; con el perfil K688, mute sincronizado y estado en la app (solo lectura) |
 | 8 | IA | `feature/ai-voice` | 3–4 | DeepFilterNet + voz IA (RVC) en la GPU AMD |
 | 9 | Pulido y 1.0 | `chore/release-1.0` | 2 | Instalable, perfiles, asistente, inicio con Windows |
 
@@ -260,16 +260,16 @@ Prueba real con amigos: compartir pantalla con audio de un video o juego, sin ec
 
 ---
 
-## Fase 7 — Hardware K688 (`crates/device-k688`)
-> El alcance depende de lo descubierto en la Fase 0. Se asume **solo lectura**: la app funciona completa aunque el micrófono no exponga nada más que audio.
+## Fase 7 — Hardware del micrófono (`crates/mic-device`)
+> La app funciona con cualquier micrófono; el Fifine K688 es un perfil de modelo opcional (`MicProfile::FifineK688`). Las tareas marcadas «perfil K688» solo se activan cuando el micrófono activo se detecta como K688. El alcance depende de lo descubierto en la Fase 0. Se asume **solo lectura**: la app funciona completa aunque el micrófono no exponga nada más que audio.
 
 ### Tareas
-- [ ] **7.1 Volumen y mute de captura** por UAC (`IAudioEndpointVolume`), sincronizados con la UI.
-- [ ] **7.2 Lectura HID** de los controles físicos (mute táctil y perillas, si se reportan) → eventos en `core-service`.
-- [ ] **7.3 Mute sincronizado:** el mute táctil también silencia el micrófono virtual. Se detecta por **silencio digital en la captura** (única vía, según la Fase 0: el mute táctil no cambia el estado UAC ni envía reportes HID). La app refleja el mute físico, pero no puede controlarlo.
-- [ ] **7.4 Pantalla Dispositivo:** estado, firmware o serial, ganancia con "zona verde" guiada y pruebas de controles.
-- [ ] **7.5 (Opcional) Jack de audífonos del K688:** ofrecerlo como salida de monitoreo y controlar su volumen. Hoy no se usa: no hay audífonos conectados al micrófono.
-- [ ] **7.6 (Condicional) Escritura en el canal vendor:** encender el LED desde la app u otros comandos, en un modo experto oculto con confirmación explícita. **Solo** si la tarea 0.3 encontró una referencia oficial y los comandos están documentados en `docs/protocol-k688.md`. Si no, se descarta.
+- [ ] **7.1 Volumen y mute de captura del micrófono activo** (cualquiera) por UAC (`IAudioEndpointVolume`), sincronizados con la UI. Vive en la raíz de `crates/mic-device`.
+- [ ] **7.2 (Perfil K688) Lectura HID** de los controles físicos (mute táctil y perillas, si se reportan) → eventos en `core-service`.
+- [ ] **7.3 (Perfil K688) Mute sincronizado:** el mute táctil también silencia el micrófono virtual. Se detecta por **silencio digital en la captura** (única vía, según la Fase 0: el mute táctil no cambia el estado UAC ni envía reportes HID). La app refleja el mute físico, pero no puede controlarlo.
+- [ ] **7.4 Pantalla Dispositivo:** micrófono activo con su nombre real (hecho: tarjeta genérica con extras del perfil K688), estado, firmware o serial (si el modelo lo expone), ganancia con "zona verde" guiada y pruebas de controles.
+- [ ] **7.5 (Opcional, perfil K688) Jack de audífonos del K688:** ofrecerlo como salida de monitoreo y controlar su volumen. Hoy no se usa: no hay audífonos conectados al micrófono.
+- [ ] **7.6 (Condicional, perfil K688) Escritura en el canal vendor:** encender el LED desde la app u otros comandos, en un modo experto oculto con confirmación explícita. **Solo** si la tarea 0.3 encontró una referencia oficial y los comandos están documentados en `docs/protocol-k688.md`. Si no, se descarta.
 
 ### Criterio de aceptación
 El estado de mute nunca se desincroniza entre el micrófono, la app y Discord. La dirección app → LED queda fuera del criterio.

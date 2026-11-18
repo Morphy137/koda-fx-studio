@@ -1,6 +1,6 @@
-# Propuesta: "Koda FX" — software premium para el Fifine K688
+# Propuesta: "Koda FX" — software premium para cualquier micrófono (referencia: Fifine K688)
 
-> Nombre provisional. La idea: una app tipo Elgato Wave Link + Voicemod + NVIDIA Broadcast, **gratis, local y sin suscripciones**, hecha a medida del K688.
+> Nombre provisional. La idea: una app tipo Elgato Wave Link + Voicemod + NVIDIA Broadcast, **gratis, local y sin suscripciones**, pensada para **cualquier micrófono**. El Fifine K688 es el micrófono de referencia del dueño y tiene un perfil de modelo opcional.
 >
 > **La app reemplaza a Wave Link**: se construye desde cero y no depende de ningún software con la misma función. Wave Link se desinstala. Las únicas dependencias externas son drivers de audio virtual firmados (VB-Audio).
 
@@ -13,13 +13,13 @@
 | 1 | **Voz pro**: limpiar y mejorar la voz | Puerta de ruido, supresión de ruido con IA, EQ, compresor, de-esser y limitador, en tiempo real |
 | 2 | **Cambiador de voz**: bromear con amigos | Robot, ardilla, demonio, radio, eco de caverna… además de presets propios |
 | 3 | **Compartir pantalla con audio sin eco** | Tus amigos escuchan el juego o video, **nunca su propia voz ni la tuya duplicada** |
-| 4 | **Control del hardware** | Ganancia, mute, monitoreo y botones del K688 desde la app |
+| 4 | **Control del hardware** | Ganancia y mute del micrófono activo desde la app; con el perfil K688, además mute táctil y botones |
 | 5 | **Toque premium** | UI moderna, animaciones, medidores en vivo, atajos globales y presets (overlay en juego: después de la 1.0) |
 | 6 | **Personalizable** | Cadena de efectos modular (arrastrar y soltar) y temas (plugins VST3/CLAP: después de la 1.0) |
 
 ---
 
-## 2. Diagnóstico del hardware (datos reales de tu equipo)
+## 2. Diagnóstico del hardware (datos reales del K688, el micrófono de referencia)
 
 | Elemento | Detalle | Qué podemos hacer |
 |---|---|---|
@@ -33,7 +33,7 @@
 | Perillas físicas | Ganancia y volumen de audífonos | Probablemente son analógicas o de firmware. Hay que confirmar si el firmware las expone por USB. |
 
 > [!NOTE]
-> El motor acepta cualquier dispositivo de captura. Con el micrófono conectado por **XLR** (a una interfaz de audio), todo el procesamiento de voz seguiría funcionando; solo se perdería el control de hardware por USB.
+> El motor acepta cualquier dispositivo de captura: la elección automática es el micrófono predeterminado de Windows y el K688 solo activa su perfil (canal 0, mute táctil por silencio digital) cuando se detecta por `VID_3142&PID_0068`. Con el micrófono conectado por **XLR** (a una interfaz de audio), todo el procesamiento de voz seguiría funcionando; solo se perdería el control de hardware por USB.
 
 ---
 
@@ -115,7 +115,7 @@ El orden es configurable y cada módulo puede activarse o saltarse (bypass):
 **Después de la 1.0 (backlog):**
 - Mezclador completo estilo Wave Link, con canales por app (Sistema, Juego, Navegador, Música, Chat) y mezclas **Monitor** y **Stream** independientes. Requiere más dispositivos virtuales (un cable por canal o por mezcla), porque capturar el audio de una app y volver a reproducirlo lo duplicaría si la app sigue sonando en su salida original.
 
-### 4.5 Control del hardware K688
+### 4.5 Control del hardware del micrófono (K688 como perfil de referencia)
 | Función | Vía | Estado |
 |---|---|---|
 | Volumen digital de captura | UAC Feature Unit / `IAudioEndpointVolume` | ✅ Estándar |
@@ -128,7 +128,7 @@ El orden es configurable y cada módulo puede activarse o saltarse (bypass):
 ### 4.6 Experiencia "premium"
 - UI oscura y clara con efectos de transparencia (Mica/Acrylic de Windows 11), animaciones fluidas y medidores a 60 fps.
 - Visualizador en vivo: forma de onda, espectro y reducción de ganancia del compresor.
-- **Asistente de primer uso**: detecta el K688, mide el ruido de tu habitación y propone un preset.
+- **Asistente de primer uso**: detecta el micrófono (y su perfil, si es un modelo conocido), mide el ruido de tu habitación y propone un preset.
 - **Overlay en juego** (después de la 1.0): muestra el efecto activo o el mute.
 - Icono en la bandeja del sistema, inicio con Windows y perfiles por app (por ejemplo, "si abro Valorant → preset Gaming").
 - Exportar e importar presets (`.fspreset`, JSON).
@@ -220,7 +220,7 @@ fifine-studio/
 │  ├─ dsp/              # Módulos de efectos (con tests unitarios)
 │  ├─ voice-fx/         # Pitch, formantes, vocoder
 │  ├─ routing/          # Loopback por proceso, enrutamiento por app
-│  ├─ device-k688/      # HID + UAC del micrófono
+│  ├─ mic-device/       # Hardware del micrófono activo; módulo k688 (HID)
 │  └─ core-service/     # Orquestación, presets, IPC
 ├─ app/                 # Tauri + Svelte (UI)
 │  └─ src/lib/i18n/locales/{en,es}.json
