@@ -1,7 +1,7 @@
 {
   "app": {
     "title": "Koda FX",
-    "subtitle": "Estudio de voz para el Fifine K688",
+    "subtitle": "Hecha para voces con carácter, streams tardíos y un poco de caos.",
     "version": "Versión {version}"
   },
   "ui": {

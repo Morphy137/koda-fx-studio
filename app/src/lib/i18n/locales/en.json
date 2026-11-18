@@ -1,7 +1,7 @@
 {
   "app": {
     "title": "Koda FX",
-    "subtitle": "Voice studio for the Fifine K688",
+    "subtitle": "Made for loud voices, late streams and a little chaos.",
     "version": "Version {version}"
   },
   "ui": {

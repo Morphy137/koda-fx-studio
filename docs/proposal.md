@@ -162,7 +162,7 @@ flowchart TD
 | Plugins | Host **VST3 / CLAP** (después de la 1.0) | Usar plugins gratuitos de terceros |
 | **UI** | **Tauri 2 + SvelteKit 5 + TypeScript**, Canvas/WebGL para medidores | Aspecto premium con poco consumo, a diferencia de Electron |
 | HID | Crate `hidapi` | Lectura de botones y perillas. El canal privado, solo lectura. |
-| Persistencia | JSON en `%APPDATA%/FifineStudio` | Presets y perfiles |
+| Persistencia | JSON en `%APPDATA%/KodaFX` | Presets y perfiles |
 | Instalador | NSIS (Tauri bundler) | No instala drivers: VB-Cable se instala aparte, guiado por el asistente |
 
 **Objetivo de latencia (medido en la Fase 0):** unos **21 ms** del micrófono a `CABLE Input` con la cadena vacía (10 ms de captura en modo compartido, la cola intermedia y 2 ms de salida en modo exclusivo), más unos **36 ms** dentro de VB-Cable: alrededor de **57 ms** hasta la app que escucha. RNNoise suma 10 ms y el pitch shift suma lo suyo. La meta original de "menos de 20 ms de punta a punta" no es alcanzable: la captura de un micrófono USB Audio Class 1 en modo compartido no baja de 10 ms y VB-Cable agrega su propio retardo.

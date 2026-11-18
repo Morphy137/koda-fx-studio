@@ -152,7 +152,7 @@ Cadena completa < 3 % de CPU a 48 kHz; un A/B a ciegas suena claramente mejor qu
 - [x] **3.3 Navegación:** Inicio · Voz · Efectos · Soundboard · Mezclador · Dispositivo · Ajustes.
 - [x] **3.4 Pantalla Voz:** cadena drag & drop, bypass por módulo y curva de EQ interactiva.
 - [x] **3.5 Visualizadores:** forma de onda, espectro (FFT en Rust, enviado decimado) y reducción de ganancia.
-- [x] **3.6 Persistencia:** ajustes y presets en `%APPDATA%/FifineStudio` (JSON con versión de esquema y migraciones); exportar e importar `.fspreset`.
+- [x] **3.6 Persistencia:** ajustes y presets en `%APPDATA%/KodaFX` (JSON con versión de esquema y migraciones); exportar e importar `.fspreset`.
 - [x] **3.7 Bandeja del sistema:** mute rápido, cambio de preset y salir.
 - [x] **3.8 i18n completo** (en/es) con selector de idioma.
 
@@ -160,7 +160,7 @@ Cadena completa < 3 % de CPU a 48 kHz; un A/B a ciegas suena claramente mejor qu
 >
 > - **Sistema de diseño** (`app/src/lib/ui/`): tokens en `tokens.css`, cinco temas (Retro Cream por defecto, Midnight Mod, Mint Soda, Sunset Tape, Mono Ink), seis acentos, animación reducida; unas 40 primitivas propias (botones, interruptores, desplegable, menú y menú contextual, tooltips, diálogos, avisos, pestañas…), 67 iconos SVG y los controles de audio (perilla, fader, medidores, espectro, forma de onda, curva de EQ arrastrable, tira reordenable). Galerías de desarrollo en `/dev/primitives` y `/dev/audio`.
 > - **App:** barra de título propia, menú lateral plegable, pantallas Inicio, Voz, Dispositivo y Ajustes; Efectos, Soundboard y Mezclador muestran "próximamente" hasta sus fases. Atajos: Ctrl+M (mute), Ctrl+B (menú), Ctrl+1…7 (navegar).
-> - **Backend:** ajustes en `%APPDATA%\FifineStudio\settings.json` (versión de esquema, migraciones, guardado automático, copia `.bak` si el archivo está dañado), presets de usuario en `presets\*.fspreset` con exportar e importar, cadena reordenable, mute por software (nunca se guarda), datos de espectro y forma de onda (`audio://visual`), bandeja del sistema traducida, cerrar a la bandeja e instancia única.
+> - **Backend:** ajustes en `%APPDATA%KodaFX\settings.json` (versión de esquema, migraciones, guardado automático, copia `.bak` si el archivo está dañado), presets de usuario en `presets\*.fspreset` con exportar e importar, cadena reordenable, mute por software (nunca se guarda), datos de espectro y forma de onda (`audio://visual`), bandeja del sistema traducida, cerrar a la bandeja e instancia única.
 > - **Desarrollo sin Tauri:** `npm run dev` abre la app en un navegador con un backend simulado (solo en desarrollo; no entra en la compilación final).
 >
 > **Cambios respecto al plan:** no se usa el efecto Mica (3.1): choca con el estilo plano y opaco elegido. El espectro se calcula con `realfft` en `core-service`.
