@@ -215,6 +215,7 @@ mod tests {
             kind: DeviceKind::Other,
             profile: None,
             output_risk: None,
+            usb_key: None,
         }
     }
     fn supported(routes: &[(u32, Result<Option<&str>, &str>)]) -> RouteState {

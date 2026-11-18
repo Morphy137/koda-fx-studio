@@ -1478,8 +1478,7 @@
     "risk": {
       "title": "El monitoreo puede causar realimentación",
       "speakers": "El monitoreo suena por parlantes o una salida de línea, que el micrófono puede captar. Usa audífonos.",
-      "mic_device": "El monitoreo suena por el propio dispositivo del micrófono (su salida de audífonos), junto a la cápsula. Mantén el volumen bajo.",
-      "unknown": "Windows no indica si la salida de monitoreo son audífonos o parlantes. Si son parlantes, el micrófono puede captarlos."
+      "mic_device": "El monitoreo suena por el propio dispositivo del micrófono (su salida de audífonos), junto a la cápsula. Mantén el volumen bajo."
     },
     "fix": {
       "monitor_off": "Apagar el monitoreo",

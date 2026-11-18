@@ -107,16 +107,6 @@ export class EngineStore {
   reconnections = $derived(this.#snapshot?.engine?.reconnections ?? 0);
   /** The live feedback warning raised by the engine. */
   feedback = $derived(this.#snapshot?.engine?.feedback ?? null);
-  /** Why the monitored output may be picked up by the microphone; null when monitoring is off or safe. */
-  monitorOutputRisk = $derived(
-    monitorOutputRisk({
-      devices: this.devices,
-      activeMonitorId: this.#snapshot?.engine?.monitor?.device_id,
-      monitorDeviceId: this.#settings.monitor_device_id,
-      // The stream is open for voice and for soundboard monitoring alike.
-      monitoring: this.#settings.monitor_enabled || (this.#snapshot?.engine?.monitor_stream_open ?? false),
-    }),
-  );
   monitorAvailability = $derived(this.#snapshot?.engine?.monitor_availability ?? null);
 
   inputPeakDb = $derived(linearToDb(this.#snapshot?.engine?.input.peak ?? 0, SILENCE_FLOOR_DB));
@@ -136,6 +126,17 @@ export class EngineStore {
   });
   /** The known model of the microphone in use, if it is one. */
   micProfile = $derived(this.activeMic?.profile ?? null);
+  /** Why the monitored output may be picked up by the microphone; null when monitoring is off or safe. */
+  monitorOutputRisk = $derived(
+    monitorOutputRisk({
+      devices: this.devices,
+      activeMonitorId: this.#snapshot?.engine?.monitor?.device_id,
+      monitorDeviceId: this.#settings.monitor_device_id,
+      micUsbKey: this.activeMic?.usb_key ?? null,
+      // The stream is open for voice and for soundboard monitoring alike.
+      monitoring: this.#settings.monitor_enabled || (this.#snapshot?.engine?.monitor_stream_open ?? false),
+    }),
+  );
 
   /** Subscribes to backend events and loads the initial state. */
   async init(): Promise<void> {

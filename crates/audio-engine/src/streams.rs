@@ -317,6 +317,7 @@ mod tests {
             kind: classify(DeviceFlow::Render, name),
             profile: None,
             output_risk: None,
+            usb_key: None,
         }
     }
 

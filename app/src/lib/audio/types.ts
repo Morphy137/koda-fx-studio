@@ -14,7 +14,7 @@ export type StreamRole = Open<"capture" | "cable" | "monitor">;
 export type EngineState = Open<"starting" | "running" | "failed" | "stopped" | "reconnecting">;
 export type MonitorAvailability = Open<"available" | "recovering" | "unavailable">;
 
-export type OutputRisk = Open<"speakers" | "unknown" | "mic_device">;
+export type OutputRisk = Open<"speakers">;
 
 export interface AudioDevice {
   id: string;
@@ -25,6 +25,8 @@ export interface AudioDevice {
   profile: MicProfile | null;
   /** Render endpoints: why monitoring through it may cause acoustic feedback; null when safe. */
   output_risk: OutputRisk | null;
+  /** Identity of the USB device behind the endpoint; equal for a microphone and its own outputs. */
+  usb_key: string | null;
 }
 
 /** `null` device ids mean automatic choice. The chain values are not part of it. */

@@ -8,7 +8,7 @@ export const MIN_MONITOR_DB = -60;
 /**
  * The output the monitor plays to: the open stream's device, else the saved choice, else the
  * system default render endpoint (never the virtual cable).
- * @param {{id: string, flow: string, kind: string, is_default: boolean, output_risk?: string | null}[]} devices
+ * @param {{id: string, flow: string, kind: string, is_default: boolean, output_risk?: string | null, usb_key?: string | null}[]} devices
  * @param {string | null | undefined} activeMonitorId
  * @param {string | null | undefined} monitorDeviceId
  */
@@ -22,12 +22,16 @@ export function monitorDevice(devices, activeMonitorId, monitorDeviceId) {
 /**
  * Why the monitored output may be picked up by the microphone, or null when monitoring is off or
  * the output is safe.
- * @param {{devices: Parameters<typeof monitorDevice>[0], activeMonitorId?: string | null, monitorDeviceId?: string | null, monitoring: boolean}} input
+ * @param {{devices: Parameters<typeof monitorDevice>[0], activeMonitorId?: string | null, monitorDeviceId?: string | null, micUsbKey?: string | null, monitoring: boolean}} input
  * @returns {string | null}
  */
-export function monitorOutputRisk({ devices, activeMonitorId = null, monitorDeviceId = null, monitoring }) {
+export function monitorOutputRisk({ devices, activeMonitorId = null, monitorDeviceId = null, micUsbKey = null, monitoring }) {
   if (!monitoring) return null;
-  return monitorDevice(devices, activeMonitorId, monitorDeviceId)?.output_risk ?? null;
+  const output = monitorDevice(devices, activeMonitorId, monitorDeviceId);
+  if (!output) return null;
+  // The output really is the microphone's own device (its headphone jack): same USB device.
+  if (micUsbKey && output.usb_key === micUsbKey) return 'mic_device';
+  return output.output_risk ?? null;
 }
 
 /** The monitor volume after the "lower" fix. @param {number} currentDb */

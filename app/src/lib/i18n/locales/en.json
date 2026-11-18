@@ -1478,8 +1478,7 @@
     "risk": {
       "title": "Monitoring may cause feedback",
       "speakers": "Monitoring is playing through speakers or a line out, which the microphone can pick up. Use headphones.",
-      "mic_device": "Monitoring is playing through the microphone's own device (its headphone jack), right next to the capsule. Keep the volume low.",
-      "unknown": "Windows does not say whether the monitoring output is headphones or speakers. If it is speakers, the microphone can pick it up."
+      "mic_device": "Monitoring is playing through the microphone's own device (its headphone jack), right next to the capsule. Keep the volume low."
     },
     "fix": {
       "monitor_off": "Turn off monitoring",

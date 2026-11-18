@@ -71,6 +71,8 @@ pub struct DeviceInfo {
     /// For a render endpoint: why monitoring through it may cause acoustic feedback; `None` when
     /// it is safe (headphones) or not a render endpoint.
     pub output_risk: Option<OutputRisk>,
+    /// Identity of the USB device behind the endpoint (see `usb_device_key`), when it is USB.
+    pub usb_key: Option<String>,
 }
 
 fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
@@ -177,6 +179,7 @@ pub(crate) mod test_support {
             kind: classify(flow, name),
             profile: None,
             output_risk: None,
+            usb_key: None,
         }
     }
 

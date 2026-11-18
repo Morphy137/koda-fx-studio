@@ -8,7 +8,8 @@ const devices = [
   render('cable', { kind: 'virtual_cable', is_default: true }),
   render('phones', { is_default: true }),
   render('speakers', { output_risk: 'speakers' }),
-  render('jack', { output_risk: 'mic_device' }),
+  render('jack', { usb_key: 'usb\vid_3142&pid_0068' }),
+  render('pc-usb-headset', { usb_key: 'usb\vid_0d8c&pid_0014' }),
   { id: 'mic', flow: 'capture', kind: 'microphone', is_default: true },
 ];
 
@@ -18,7 +19,14 @@ test('no risk while monitoring is off', () => {
 
 test('a risky saved device is reported while monitoring', () => {
   assert.equal(monitorOutputRisk({ devices, monitorDeviceId: 'speakers', monitoring: true }), 'speakers');
-  assert.equal(monitorOutputRisk({ devices, monitorDeviceId: 'jack', monitoring: true }), 'mic_device');
+  assert.equal(monitorOutputRisk({ devices, monitorDeviceId: 'jack', micUsbKey: 'usb\vid_3142&pid_0068', monitoring: true }), 'mic_device');
+});
+
+test('PC headphones are safe even when another USB device is the microphone', () => {
+  const mic = 'usb\vid_3142&pid_0068';
+  assert.equal(monitorOutputRisk({ devices, monitorDeviceId: 'pc-usb-headset', micUsbKey: mic, monitoring: true }), null);
+  assert.equal(monitorOutputRisk({ devices, monitorDeviceId: 'phones', micUsbKey: mic, monitoring: true }), null);
+  assert.equal(monitorOutputRisk({ devices, monitorDeviceId: 'phones', micUsbKey: null, monitoring: true }), null);
 });
 
 test('the open stream wins over the saved choice', () => {
@@ -27,8 +35,8 @@ test('the open stream wins over the saved choice', () => {
 
 test('automatic choice uses the default render device and skips the cable', () => {
   assert.equal(monitorDevice(devices, null, null).id, 'phones');
-  const risky = devices.map((d) => (d.id === 'phones' ? { ...d, output_risk: 'unknown' } : d));
-  assert.equal(monitorOutputRisk({ devices: risky, monitoring: true }), 'unknown');
+  const risky = devices.map((d) => (d.id === 'phones' ? { ...d, output_risk: 'speakers' } : d));
+  assert.equal(monitorOutputRisk({ devices: risky, monitoring: true }), 'speakers');
 });
 
 test('an unknown device id is no risk', () => {

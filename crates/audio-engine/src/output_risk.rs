@@ -1,19 +1,19 @@
 //! Static feedback risk of a monitoring output (pure logic).
 //!
-//! Monitoring through something the microphone can hear (speakers, a line out, the microphone's
-//! own headphone jack) can build up into acoustic feedback. Headphones and headsets are safe.
+//! Monitoring through speakers or a line out can be picked up by the microphone and build up
+//! into acoustic feedback. Headphones and headsets are safe, and anything Windows does not
+//! identify is not reported: a wrong warning is worse than none. Whether the output is the
+//! microphone's own device is decided by the UI from [`usb_device_key`], against the microphone
+//! actually in use.
 
 use serde::Serialize;
 
 /// `EndpointFormFactor` codes (`mmdeviceapi.h`).
 const FORM_FACTOR_SPEAKERS: u32 = 1;
 const FORM_FACTOR_LINE_LEVEL: u32 = 2;
-const FORM_FACTOR_HEADPHONES: u32 = 3;
-const FORM_FACTOR_HEADSET: u32 = 5;
-const FORM_FACTOR_HANDSET: u32 = 6;
 
-/// Case-insensitive name fragments that say "worn on the head", used when the form factor is
-/// missing or contradicts the name (some wireless headsets report themselves as speakers).
+/// Case-insensitive name fragments that say "worn on the head"; some wireless or USB headsets
+/// report themselves as speakers.
 const HEADPHONE_NAME_MARKERS: [&str; 7] = [
     "headphone",
     "headset",
@@ -21,11 +21,11 @@ const HEADPHONE_NAME_MARKERS: [&str; 7] = [
     "earbud",
     "airpods",
     "auricular",
-    "buds",
+    "audifono",
 ];
 
-/// Marker of a USB adapter instance id; only USB gadgets are matched as "the same device" (an
-/// onboard sound chip serves speakers and microphone jacks alike).
+/// Marker of a USB adapter instance id; only USB gadgets get a key (an onboard sound chip serves
+/// speakers and microphone jacks alike).
 const USB_ID_MARKER: &str = "usb\\";
 
 /// Why an output may be picked up by the microphone.
@@ -34,28 +34,16 @@ const USB_ID_MARKER: &str = "usb\\";
 pub enum OutputRisk {
     /// Speakers or a line out.
     Speakers,
-    /// Windows does not say what it is (HDMI, S/PDIF, wireless, ...).
-    Unknown,
-    /// The output is part of the same USB device as the microphone (its headphone jack).
-    MicDevice,
 }
 
-/// The risk of monitoring through an endpoint; `None` means safe.
-pub fn assess_output(
-    form_factor: Option<u32>,
-    name: &str,
-    shares_device_with_mic: bool,
-) -> Option<OutputRisk> {
-    if shares_device_with_mic {
-        return Some(OutputRisk::MicDevice);
-    }
+/// The risk of monitoring through an endpoint; `None` means safe or not known to be a risk.
+pub fn assess_output(form_factor: Option<u32>, name: &str) -> Option<OutputRisk> {
     if name_says_headphones(name) {
         return None;
     }
     match form_factor {
-        Some(FORM_FACTOR_HEADPHONES | FORM_FACTOR_HEADSET | FORM_FACTOR_HANDSET) => None,
         Some(FORM_FACTOR_SPEAKERS | FORM_FACTOR_LINE_LEVEL) => Some(OutputRisk::Speakers),
-        _ => Some(OutputRisk::Unknown),
+        _ => None,
     }
 }
 
@@ -66,15 +54,15 @@ fn name_says_headphones(name: &str) -> bool {
         .any(|marker| lower.contains(marker))
 }
 
-/// Whether two adapter instance ids (`{1}.USB\VID_xxxx&PID_xxxx&MI_00\...`) name the same USB
-/// device. The leading `{n}.` flow prefix is ignored.
-pub fn same_usb_device(a: &str, b: &str) -> bool {
-    let (a, b) = (strip_flow_prefix(a), strip_flow_prefix(b));
-    a.to_lowercase().contains(USB_ID_MARKER) && a.eq_ignore_ascii_case(b)
-}
-
-fn strip_flow_prefix(id: &str) -> &str {
-    id.split_once('.').map_or(id, |(_, rest)| rest)
+/// Identity of the USB device behind an endpoint, from its adapter instance id
+/// (`{1}.USB\VID_xxxx&PID_xxxx&MI_00\...`): the same for the capture and render endpoints of
+/// one device, `None` for anything that is not USB.
+pub fn usb_device_key(hardware_id: &str) -> Option<String> {
+    let rest = hardware_id
+        .split_once('.')
+        .map_or(hardware_id, |(_, rest)| rest)
+        .to_lowercase();
+    rest.starts_with(USB_ID_MARKER).then_some(rest)
 }
 
 #[cfg(test)]
@@ -84,7 +72,7 @@ mod tests {
     #[test]
     fn headphones_and_headsets_are_safe() {
         for code in [3, 5, 6] {
-            assert_eq!(assess_output(Some(code), "Output", false), None);
+            assert_eq!(assess_output(Some(code), "Output"), None);
         }
     }
 
@@ -92,47 +80,39 @@ mod tests {
     fn speakers_and_line_out_are_a_risk() {
         for code in [1, 2] {
             assert_eq!(
-                assess_output(Some(code), "Output", false),
+                assess_output(Some(code), "Output"),
                 Some(OutputRisk::Speakers)
             );
         }
     }
 
     #[test]
-    fn digital_and_missing_form_factors_are_unknown() {
+    fn unknown_and_digital_form_factors_are_not_reported() {
         for code in [Some(0), Some(7), Some(8), Some(9), Some(10), None] {
-            assert_eq!(
-                assess_output(code, "Output", false),
-                Some(OutputRisk::Unknown)
-            );
+            assert_eq!(assess_output(code, "Output"), None);
         }
     }
 
     #[test]
-    fn a_headphone_name_overrides_a_missing_or_wrong_form_factor() {
-        assert_eq!(assess_output(None, "Headphones (WH-1000XM5)", false), None);
-        assert_eq!(assess_output(Some(1), "Casque Headset", false), None);
-        assert_eq!(assess_output(Some(10), "Auriculares (USB)", false), None);
+    fn a_headphone_name_overrides_a_speakers_form_factor() {
+        assert_eq!(assess_output(Some(1), "Casque Headset"), None);
+        assert_eq!(assess_output(Some(1), "Audifonos PRO (PRO)"), None);
     }
 
     #[test]
-    fn the_microphones_own_device_is_a_risk_even_as_headphones() {
-        assert_eq!(
-            assess_output(Some(3), "Headphones (fifine)", true),
-            Some(OutputRisk::MicDevice)
+    fn capture_and_render_of_one_usb_device_share_a_key() {
+        let capture = r"{1}.USB\VID_3142&PID_0068&MI_00\6&1A2B";
+        let render = r"{2}.USB\VID_3142&PID_0068&MI_00\6&1A2B";
+        assert_eq!(usb_device_key(capture), usb_device_key(render));
+        assert!(usb_device_key(capture).is_some());
+        assert_ne!(
+            usb_device_key(capture),
+            usb_device_key(r"{2}.USB\VID_0D8C&PID_0014&MI_00\7&2")
         );
     }
 
     #[test]
-    fn only_usb_adapters_count_as_the_same_device() {
-        let capture = r"{1}.USB\VID_3142&PID_0068&MI_00\6&1A2B";
-        let render = r"{2}.USB\VID_3142&PID_0068&MI_00\6&1A2B";
-        assert!(same_usb_device(capture, render));
-        assert!(!same_usb_device(
-            r"{1}.USB\VID_3142&PID_0068&MI_00\6&1A2B",
-            r"{2}.USB\VID_0D8C&PID_0014&MI_00\7&2"
-        ));
-        let onboard = r"{1}.HDAUDIO\FUNC_01&VEN_10EC\5&2";
-        assert!(!same_usb_device(onboard, onboard));
+    fn non_usb_endpoints_have_no_key() {
+        assert_eq!(usb_device_key(r"{1}.HDAUDIO\FUNC_01&VEN_10EC\5&2"), None);
     }
 }

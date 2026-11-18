@@ -553,6 +553,7 @@ mod tests {
             kind,
             profile: None,
             output_risk: None,
+            usb_key: None,
         }
     }
     fn unread_listen() -> Result<Vec<ListenReading>, String> {
