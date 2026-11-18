@@ -31,7 +31,7 @@ export function isSilenced(state) {
  * @param {number} [holdMs]
  * @param {{setTimeout: typeof setTimeout, clearTimeout: typeof clearTimeout}} [timers]
  */
-export function createReleaseHold(onChange, holdMs = DEVICE_MUTE_RELEASE_HOLD_MS, timers = { setTimeout, clearTimeout }) {
+export function createReleaseHold(onChange, holdMs = DEVICE_MUTE_RELEASE_HOLD_MS, timers = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id) }) {
   let shown = false;
   /** @type {any} */
   let pending = null;
