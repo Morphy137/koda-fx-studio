@@ -45,6 +45,7 @@ import {
 import { bandsFrom, responseDb } from "./eq";
 import { SignalSimulator, type SimControls, type SimOutput } from "./signal";
 import { SoundboardMock } from "./soundboard";
+import { createMicHardwareMock } from "./mic-hardware";
 
 type Handler = (payload: never) => void;
 type Args = Record<string, unknown>;
@@ -258,6 +259,7 @@ export class MockBackend {
       Object.values(this.#state.shortcuts).some((binding) => binding !== null && canonicalBindingKey(binding) === canonicalBindingKey(candidate)),
   });
 
+  #micHardware = createMicHardwareMock((event, payload) => this.#emit(event, payload));
   #running: boolean;
   #engineState: EngineState;
   #muted = false;
@@ -312,6 +314,8 @@ export class MockBackend {
     return {
       app_info: () => ({ version: APP_VERSION }),
       app_quit: () => console.info("[mock] app_quit"),
+
+      ...this.#micHardware,
 
       audio_list_devices: () => MOCK_DEVICES,
       audio_start: () => this.#start(),

@@ -608,6 +608,18 @@
       "title": "Input gain",
       "hint": "Aim for the green zone."
     },
+    "hw_level": {
+      "title": "Windows mic level",
+      "software": "App gain (software)",
+      "hint": "The microphone's own level in Windows, ahead of everything this app does. Use the software gain above if you only want to adjust the app.",
+      "level": "Windows mic level",
+      "mute": "Mute the mic in Windows",
+      "mute_hint": "The same mute as the Sound panel; it silences every app.",
+      "range": "Range {min} to {max} dB",
+      "unsupported": "This microphone has no level control in Windows.",
+      "no_device": "No microphone is in use.",
+      "error": "Could not read the Windows mic level."
+    },
     "gauge_label": "Input level",
     "diag": {
       "title": "Diagnostics",

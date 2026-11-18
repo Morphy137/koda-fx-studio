@@ -11,6 +11,7 @@ import { attempt } from "./errors";
 import { chain } from "./chain.svelte";
 import { characters } from "./characters.svelte";
 import { engine } from "./engine.svelte";
+import { micHardware } from "./mic-hardware.svelte";
 import { notices } from "./notices.svelte";
 import { preferences } from "./prefs.svelte";
 import { presets } from "./presets.svelte";
@@ -45,6 +46,7 @@ export class AppStore {
       soundboard.init(),
       visual.init(),
       notices.init(),
+      micHardware.init(),
       this.#loadVersion(),
     ]);
     this.phase = engine.loaded && chain.loaded ? "ready" : "unreachable";
@@ -60,6 +62,7 @@ export class AppStore {
     soundboard.dispose();
     visual.dispose();
     notices.dispose();
+    micHardware.dispose();
     preferences.dispose();
   }
 

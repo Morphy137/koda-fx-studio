@@ -7,6 +7,7 @@ export { presets } from "./presets.svelte";
 export { characters } from "./characters.svelte";
 export { soundboard } from "./soundboard.svelte";
 export { visual, type VisualListener } from "./visual.svelte";
+export { micHardware, type MicHardwareLevel, type MicHardwareStatus, type MicHardwareView } from "./mic-hardware.svelte";
 export { notices } from "./notices.svelte";
 export { preferences, type CardKind, type CardOverride } from "./prefs.svelte";
 export { backendMode, type BackendMode } from "./backend";
