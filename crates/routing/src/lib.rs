@@ -16,15 +16,20 @@ mod icon;
 mod inventory;
 #[cfg(windows)]
 mod listen;
+pub mod mic_info;
 pub mod policy;
 #[cfg(windows)]
 mod version_info;
 #[cfg(windows)]
 mod windows_backend;
 #[cfg(windows)]
+mod windows_mic_info;
+#[cfg(windows)]
 mod windows_policy;
 #[cfg(windows)]
 pub use windows_backend::WindowsBackend;
+#[cfg(windows)]
+pub use windows_mic_info::read_mic_info;
 #[cfg(windows)]
 pub use windows_policy::{WindowsPolicy, current_windows_build};
 
