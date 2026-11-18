@@ -1,0 +1,25 @@
+# Rust
+/target/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.key
+
+# AI models and large binary assets (downloaded at runtime or kept locally)
+/models/
+*.onnx
+*.pth
+
+# Reverse-engineering captures (may be large; keep summaries in docs/)
+*.pcap
+*.pcapng
+/tools/captures/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/

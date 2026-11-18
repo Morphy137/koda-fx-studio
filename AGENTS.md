@@ -1,0 +1,46 @@
+# AGENTS.md — Koda FX
+
+Project-specific rules for any AI agent working in this repository. Global user rules still apply; these override them where they conflict.
+
+## Context
+- Personal-use desktop app (Windows 10 2004+ / Windows 11, x64) to process and control **any microphone**. The **Fifine K688** USB microphone (`VID_3142` / `PID_0068`) is the owner's mic and the reference model: it is an optional known-model profile (`MicProfile::FifineK688`), never a requirement.
+- Owner: Morphy137. Not distributed. Private GitHub repo.
+- Source of truth for scope: `docs/proposal.md`. Source of truth for progress: `docs/roadmap.md` (update checkboxes and the "Session log" at the end of every session).
+
+## Environment assumptions
+- The owner's K688 is connected over **USB-C straight to the PC**. Nothing is plugged into the microphone's headphone jack: the owner's headphones are connected to the PC and are the default output. Monitoring goes there by default.
+- The app **replaces Elgato Wave Link**, which is uninstalled. Never depend on, or route through, third-party software with overlapping functionality (Wave Link, Voicemod, etc.). The only external dependencies are signed VB-Audio virtual audio drivers.
+
+## Stack (see `docs/adr/`)
+- Rust workspace (`crates/*`) + Tauri 2 app (`app/src-tauri`) + SvelteKit 5 / TypeScript UI (`app/src`).
+- Virtual devices: **VB-Cable** (signed). **Never** propose self-signed / test-signed kernel drivers: kernel anti-cheats (Vanguard, FACEIT, EAC, BattlEye) block test-signing mode.
+
+## Architecture constraints
+- `crates/dsp`, `crates/voice-fx`: pure DSP, no I/O, no OS calls. Unit-test every module.
+- Anything that does I/O gets its own crate, created when its phase starts: `crates/soundboard` (file decoding, Phase 5) and `crates/voice-ai` (ONNX inference, model loading, worker threads, Phase 8). Rust tools under `tools/` are binary crates added to the workspace `members`.
+- **Real-time audio thread rules**: no allocation, no locks/mutexes, no blocking I/O, no logging, no panics in the audio callback. Use preallocated buffers, lock-free SPSC ring buffers and atomics for parameter changes. Flush denormals.
+- `crates/audio-engine`: WASAPI only (via the `windows` crate). Audio thread registered with MMCSS "Pro Audio". Stream modes (measured in Phase 0, see `docs/research/phase-0.md`):
+  - **Capture (K688 or any microphone) and monitoring output: shared mode.** The microphone and the owner's headphones must stay usable by other apps; never open them in exclusive mode.
+  - **Virtual cable output (`CABLE Input`): exclusive mode**, 48 kHz stereo 24-bit packed PCM. This is required for Stream Safe: a shared-mode stream to the cable is captured by Discord's full-screen share and duplicates the owner's voice; an exclusive stream is not. Handle `AUDCLNT_E_DEVICE_IN_USE` and `AUDCLNT_E_DEVICE_INVALIDATED`, and fall back to shared mode with a visible warning if exclusive mode is unavailable.
+- Microphone-agnostic by default: the engine treats every capture endpoint the same (automatic choice = the saved device, else the Windows default capture endpoint; multi-channel mics are downmixed). Model-specific behaviour (channel 0 for a mono-as-stereo mic, hardware-mute detection by digital silence) lives behind a `MicProfile` detected by USB `VID/PID` (name only as fallback) and must never apply to other microphones.
+- `crates/mic-device`: hardware access for the active microphone. Generic features (capture volume/mute through `IAudioEndpointVolume`) at the crate root work for any mic; K688-only features live in the `k688` module. K688 HID is **read-only by default**. Any write to the vendor channel (`UsagePage 0xFF00`, `Usage 0x55AA`) must be documented in `docs/protocol-k688.md` first, backed by a capture of official vendor software, and gated behind an explicit expert flag. Never fuzz or brute-force writes (risk of bricking). Hardware features are optional: the app must work fully with audio only.
+- `crates/core-service`: the only crate the Tauri layer talks to.
+- UI strings: never hardcoded. Use `t("semantic.key")` from `app/src/lib/i18n` and add keys to both `en.json` and `es.json`.
+- Prefer MIT/BSD/Apache dependencies (personal use, but keep it clean). Ask before adding heavy dependencies.
+
+## Commands
+```powershell
+# From repo root
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+# From app/
+npm run check      # svelte-check (types)
+npm run tauri dev  # run the app
+```
+Note: in PowerShell, `cargo ... 2>&1` reports a false failure; check `$LASTEXITCODE` instead.
+
+## Git workflow
+- `main` (stable) and `development` (integration). Never commit directly to either.
+- Task branches from `development`: `feature/…`, `fix/…`, `refactor/…`, `chore/…`. One branch per roadmap phase or sub-phase.
+- Conventional Commits in English. No AI co-author or attribution lines.

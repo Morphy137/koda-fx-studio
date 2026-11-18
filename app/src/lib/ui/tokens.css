@@ -1,0 +1,451 @@
+/*
+ * Koda FX design tokens — "Retro-Mod Flat".
+ *
+ * Borderless flat 2.0 with a mid-century palette: solid colour blocks, hard
+ * (unblurred) offset shadows, generous radii, condensed uppercase display type.
+ * Components must use ONLY these custom properties for colour, type, spacing,
+ * radius, shadow and motion, so every theme restyles the whole app.
+ *
+ * Themes are selected with `data-theme` on <html>; the accent hue with
+ * `data-accent`. Every hue has four roles:
+ *   --<hue>        solid fill
+ *   --<hue>-deep   darker shade, used for the flat offset shadow under the fill
+ *   --<hue>-soft   pale tint, used for large quiet areas and hover washes
+ *   --on-<hue>     text/icon colour that sits on the solid fill
+ */
+
+:root {
+  /* ---- Type ---- */
+  --font-display: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  /* Condensed width for Bahnschrift's variable axis; ignored by fallbacks. */
+  --display-stretch: 78%;
+  --display-tracking: 0.04em;
+
+  --fs-xs: 0.6875rem;
+  --fs-sm: 0.78125rem;
+  --fs-md: 0.875rem;
+  --fs-lg: 1rem;
+  --fs-xl: 1.25rem;
+  --fs-2xl: 1.75rem;
+  --fs-3xl: 2.5rem;
+
+  /* ---- Spacing (4 px grid) ---- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* ---- Radii ---- */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  /* ---- Flat shadows: hard edge, no blur. The colour comes from the element. ---- */
+  --lift-1: 2px;
+  --lift-2: 4px;
+  --lift-3: 7px;
+
+  /* ---- Motion ---- */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-1: 90ms;
+  --dur-2: 160ms;
+  --dur-3: 260ms;
+  --dur-4: 420ms;
+  /* Period of endless loops (spinner, indeterminate bar); slowed, not stopped, when motion is reduced. */
+  --dur-loop: 900ms;
+
+  /* ---- Layout ---- */
+  --titlebar-height: 40px;
+  --titlebar-pill-height: 22px;
+  --sidebar-width: 76px;
+  --sidebar-width-open: 208px;
+  /* Control heights (all hit targets are at least --ctl-sm). */
+  --ctl-sm: 32px;
+  --ctl-md: 40px;
+  --ctl-lg: 48px;
+  /* Compact cards (voices, presets, sounds and their add tiles) share one size and one grid. */
+  --card-h: 64px;
+  --card-col: 208px;
+
+  color-scheme: light;
+}
+
+/* ============================ Retro Cream (default) ============================ */
+:root,
+[data-theme="retro-cream"] {
+  --bg: #f7ebd3;
+  --surface: #efdcb6;
+  --surface-2: #e6cf9f;
+  --sunken: #1d2a3d;
+  --sunken-2: #2a3a52;
+  --on-sunken: #f7ebd3;
+  --on-sunken-soft: #9fb0c6;
+  --ink: #1d2a3d;
+  --ink-soft: #58637a;
+  --ink-faint: #9a9a8c;
+  --line: #dcc594;
+  --shadow-color: #d6bd88;
+  --scrim: rgb(29 42 61 / 0.35);
+
+  --track: #1d2a3d;
+  --track-off: #c9b68e;
+  --thumb: #fdf6e6;
+  --thumb-deep: #d9c9a3;
+
+  --red: #e8472b;
+  --red-deep: #b9321c;
+  --red-soft: #f6c9bb;
+  --on-red: #fff7ea;
+
+  --orange: #f57c1f;
+  --orange-deep: #c45d0d;
+  --orange-soft: #fbd6b0;
+  --on-orange: #fff7ea;
+
+  --yellow: #f9c22e;
+  --yellow-deep: #c99511;
+  --yellow-soft: #fce9a9;
+  --on-yellow: #fff7ea;
+
+  --green: #1dbf8e;
+  --green-deep: #12906a;
+  --green-soft: #b5ead8;
+  --on-green: #fff7ea;
+
+  --blue: #1fa3d9;
+  --blue-deep: #1379a6;
+  --blue-soft: #b9e1f3;
+  --on-blue: #fff7ea;
+
+  --purple: #8b4fc4;
+  --purple-deep: #673797;
+  --purple-soft: #dcc6f0;
+  --on-purple: #fff7ea;
+
+  color-scheme: light;
+}
+
+/* ================================ Midnight Mod ================================ */
+[data-theme="midnight-mod"] {
+  --bg: #26263f;
+  --surface: #32324f;
+  --surface-2: #3e3e60;
+  --sunken: #1a1a2e;
+  --sunken-2: #25253d;
+  --on-sunken: #f2efe9;
+  --on-sunken-soft: #8f8fb3;
+  --ink: #f2efe9;
+  --ink-soft: #b3b1cc;
+  --ink-faint: #74729a;
+  --line: #45456a;
+  --shadow-color: #1a1a2e;
+  --scrim: rgb(10 10 22 / 0.55);
+
+  --track: #15152a;
+  --track-off: #4a4a70;
+  --thumb: #f2efe9;
+  --thumb-deep: #b9b6cf;
+
+  --red: #f0325f;
+  --red-deep: #b61f43;
+  --red-soft: #5a2540;
+  --on-red: #ffffff;
+
+  --orange: #ff7a45;
+  --orange-deep: #c9542a;
+  --orange-soft: #5a3530;
+  --on-orange: #ffffff;
+
+  --yellow: #f7c948;
+  --yellow-deep: #c49a22;
+  --yellow-soft: #575033;
+  --on-yellow: #ffffff;
+
+  --green: #2fd3a3;
+  --green-deep: #1d9f79;
+  --green-soft: #26504e;
+  --on-green: #ffffff;
+
+  --blue: #4a9fdd;
+  --blue-deep: #2f77ae;
+  --blue-soft: #2b4264;
+  --on-blue: #ffffff;
+
+  --purple: #7d6fd6;
+  --purple-deep: #564aa6;
+  --purple-soft: #3b3768;
+  --on-purple: #ffffff;
+
+  color-scheme: dark;
+}
+
+/* ================================= Mint Soda ================================= */
+[data-theme="mint-soda"] {
+  --bg: #e4f3ea;
+  --surface: #cfe8da;
+  --surface-2: #badcc9;
+  --sunken: #173a3a;
+  --sunken-2: #225050;
+  --on-sunken: #e9f7ef;
+  --on-sunken-soft: #8fbdb3;
+  --ink: #173a3a;
+  --ink-soft: #4d6f6a;
+  --ink-faint: #8aa69e;
+  --line: #a9d0bd;
+  --shadow-color: #a5ccb8;
+  --scrim: rgb(23 58 58 / 0.35);
+
+  --track: #173a3a;
+  --track-off: #a3c7b6;
+  --thumb: #f8fffb;
+  --thumb-deep: #c2dccf;
+
+  --red: #ef5d60;
+  --red-deep: #bd3e41;
+  --red-soft: #f8cfcf;
+  --on-red: #ffffff;
+
+  --orange: #f6923a;
+  --orange-deep: #c46c1c;
+  --orange-soft: #fbdcbc;
+  --on-orange: #ffffff;
+
+  --yellow: #f5cb45;
+  --yellow-deep: #c29c1d;
+  --yellow-soft: #fbedb9;
+  --on-yellow: #ffffff;
+
+  --green: #12a67c;
+  --green-deep: #0b7d5c;
+  --green-soft: #a9e2cf;
+  --on-green: #ffffff;
+
+  --blue: #2c8fd0;
+  --blue-deep: #1b6c9f;
+  --blue-soft: #bcdcf1;
+  --on-blue: #ffffff;
+
+  --purple: #7e5bc2;
+  --purple-deep: #5c3f95;
+  --purple-soft: #d8cbee;
+  --on-purple: #ffffff;
+
+  color-scheme: light;
+}
+
+/* ================================ Sunset Tape ================================ */
+[data-theme="sunset-tape"] {
+  --bg: #2d1b1f;
+  --surface: #3d252a;
+  --surface-2: #4e3036;
+  --sunken: #1c0f12;
+  --sunken-2: #2a171b;
+  --on-sunken: #fbe9d0;
+  --on-sunken-soft: #b38f86;
+  --ink: #fbe9d0;
+  --ink-soft: #d1ad9c;
+  --ink-faint: #8d6a63;
+  --line: #5b3a40;
+  --shadow-color: #1c0f12;
+  --scrim: rgb(12 5 7 / 0.6);
+
+  --track: #170b0e;
+  --track-off: #5e3d43;
+  --thumb: #fbe9d0;
+  --thumb-deep: #c9ab8c;
+
+  --red: #f2553c;
+  --red-deep: #b93a26;
+  --red-soft: #5c2a26;
+  --on-red: #fff4e4;
+
+  --orange: #ff8a3d;
+  --orange-deep: #c9621f;
+  --orange-soft: #5e3824;
+  --on-orange: #fff4e4;
+
+  --yellow: #ffc94a;
+  --yellow-deep: #c99a22;
+  --yellow-soft: #5b4a26;
+  --on-yellow: #fff4e4;
+
+  --green: #47c29a;
+  --green-deep: #2d9173;
+  --green-soft: #26463d;
+  --on-green: #fff4e4;
+
+  --blue: #5aa9d6;
+  --blue-deep: #3a7ea6;
+  --blue-soft: #29404e;
+  --on-blue: #fff4e4;
+
+  --purple: #b06fc9;
+  --purple-deep: #84499b;
+  --purple-soft: #4a2f52;
+  --on-purple: #1c0f12;
+
+  color-scheme: dark;
+}
+
+/* ================================== Mono Ink ================================== */
+/* High-contrast option: near-black on paper, colour reserved for state. */
+[data-theme="mono-ink"] {
+  --bg: #f4f1ea;
+  --surface: #e6e2d8;
+  --surface-2: #d6d1c4;
+  --sunken: #151515;
+  --sunken-2: #262626;
+  --on-sunken: #f4f1ea;
+  --on-sunken-soft: #a6a39b;
+  --ink: #151515;
+  --ink-soft: #46443f;
+  --ink-faint: #8b877d;
+  --line: #c4bfb1;
+  --shadow-color: #bdb8aa;
+  --scrim: rgb(0 0 0 / 0.45);
+
+  --track: #151515;
+  --track-off: #b7b2a5;
+  --thumb: #ffffff;
+  --thumb-deep: #c9c5ba;
+
+  --red: #d7301a;
+  --red-deep: #9f2010;
+  --red-soft: #f0c9c2;
+  --on-red: #ffffff;
+
+  --orange: #d9670f;
+  --orange-deep: #a34b07;
+  --orange-soft: #f2d3b6;
+  --on-orange: #ffffff;
+
+  --yellow: #e0a800;
+  --yellow-deep: #a87e00;
+  --yellow-soft: #f3e2a6;
+  --on-yellow: #ffffff;
+
+  --green: #0f8f66;
+  --green-deep: #086a4b;
+  --green-soft: #b9e0d1;
+  --on-green: #ffffff;
+
+  --blue: #0f6fb0;
+  --blue-deep: #085283;
+  --blue-soft: #b8d6ea;
+  --on-blue: #ffffff;
+
+  --purple: #6a3fa8;
+  --purple-deep: #4c2b7c;
+  --purple-soft: #d5c6ea;
+  --on-purple: #ffffff;
+
+  color-scheme: light;
+}
+
+/* ====== Derived values: re-declared on every [data-theme] element so a scoped theme re-resolves them ====== */
+:root,
+[data-theme] {
+  --shadow-panel: 0 var(--lift-2) 0 var(--shadow-color);
+  --shadow-pop: 0 var(--lift-3) 0 var(--shadow-color), 0 18px 40px -12px var(--scrim);
+  /* Same lift for sunken (dark) floating blocks such as menus: the page shadow colour would
+     vanish against the page, so the edge is a deeper shade of the block itself. */
+  --sunken-deep: color-mix(in srgb, var(--sunken) 62%, #000);
+  --shadow-pop-sunken: 0 var(--lift-3) 0 var(--sunken-deep), 0 18px 40px -12px var(--scrim);
+  --focus-ring: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent);
+
+  --ok: var(--green);
+  --ok-deep: var(--green-deep);
+  --ok-soft: var(--green-soft);
+  --warn: var(--yellow);
+  --warn-deep: var(--yellow-deep);
+  --warn-soft: var(--yellow-soft);
+  --danger: var(--red);
+  --danger-deep: var(--red-deep);
+  --danger-soft: var(--red-soft);
+  --info: var(--blue);
+  --info-deep: var(--blue-deep);
+  --info-soft: var(--blue-soft);
+  --on-ok: var(--on-green);
+  --on-warn: var(--on-yellow);
+  --on-danger: var(--on-red);
+  --on-info: var(--on-blue);
+}
+
+/* ================================== Accent ================================== */
+:root,
+[data-theme],
+[data-accent="orange"] {
+  --accent: var(--orange);
+  --accent-deep: var(--orange-deep);
+  --accent-soft: var(--orange-soft);
+  --on-accent: var(--on-orange);
+}
+[data-accent="red"] {
+  --accent: var(--red);
+  --accent-deep: var(--red-deep);
+  --accent-soft: var(--red-soft);
+  --on-accent: var(--on-red);
+}
+[data-accent="yellow"] {
+  --accent: var(--yellow);
+  --accent-deep: var(--yellow-deep);
+  --accent-soft: var(--yellow-soft);
+  --on-accent: var(--on-yellow);
+}
+[data-accent="green"] {
+  --accent: var(--green);
+  --accent-deep: var(--green-deep);
+  --accent-soft: var(--green-soft);
+  --on-accent: var(--on-green);
+}
+[data-accent="blue"] {
+  --accent: var(--blue);
+  --accent-deep: var(--blue-deep);
+  --accent-soft: var(--blue-soft);
+  --on-accent: var(--on-blue);
+}
+[data-accent="purple"] {
+  --accent: var(--purple);
+  --accent-deep: var(--purple-deep);
+  --accent-soft: var(--purple-soft);
+  --on-accent: var(--on-purple);
+}
+
+/* Custom accent: theme.svelte.ts sets --accent-custom (the picked colour) and --accent-custom-on
+   on <html>. Deep and soft are derived so they relate to the theme surfaces like the built-in hues. */
+[data-accent="custom"] {
+  --accent: var(--accent-custom);
+  --accent-deep: color-mix(in srgb, var(--accent-custom) 78%, var(--sunken));
+  --accent-soft: color-mix(in srgb, var(--accent-custom) 30%, var(--surface));
+  --on-accent: var(--accent-custom-on);
+}
+
+/* ============================== Reduced motion ============================== */
+/* Applied by the OS preference or by the in-app setting (data-motion="reduced"). */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --dur-1: 0ms;
+    --dur-2: 0ms;
+    --dur-3: 0ms;
+    --dur-4: 0ms;
+    --dur-loop: 2400ms;
+  }
+}
+:root[data-motion="reduced"] {
+  --dur-1: 0ms;
+  --dur-2: 0ms;
+  --dur-3: 0ms;
+  --dur-4: 0ms;
+  --dur-loop: 2400ms;
+}

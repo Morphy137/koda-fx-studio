@@ -1,0 +1,1547 @@
+{
+  "app": {
+    "title": "Koda FX",
+    "subtitle": "Made for loud voices, late streams and a little chaos.",
+    "version": "Version {version}"
+  },
+  "ui": {
+    "language": "Language",
+    "theme": {
+      "retro-cream": "Retro Cream",
+      "midnight-mod": "Midnight Mod",
+      "mint-soda": "Mint Soda",
+      "sunset-tape": "Sunset Tape",
+      "mono-ink": "Mono Ink"
+    },
+    "accent": {
+      "orange": "Orange",
+      "red": "Red",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple",
+      "custom": "Custom"
+    },
+    "motion": {
+      "system": "System",
+      "full": "Full",
+      "reduced": "Reduced"
+    }
+  },
+  "tray": {
+    "show_window": "Show window",
+    "hide_window": "Hide window",
+    "mute": "Mute microphone",
+    "stream_mode": "Stream mode",
+    "presets": "Presets",
+    "start_engine": "Start engine",
+    "stop_engine": "Stop engine",
+    "quit": "Quit Koda FX",
+    "tooltip": {
+      "app": "Koda FX",
+      "engine_running": "Engine running",
+      "engine_stopped": "Engine stopped",
+      "muted": "Muted"
+    }
+  },
+  "audio": {
+    "engine": {
+      "title": "Audio engine",
+      "start": "Start",
+      "stop": "Stop",
+      "working": "Working…",
+      "state_label": "State",
+      "failure": "Stream failure: {description}",
+      "state": {
+        "starting": "Starting",
+        "running": "Running",
+        "stopped": "Stopped",
+        "failed": "Failed",
+        "reconnecting": "Reconnecting",
+        "unknown": "Unknown state"
+      }
+    },
+    "devices": {
+      "title": "Devices",
+      "microphone": "Microphone",
+      "cable": "Virtual cable",
+      "monitor": "Monitoring output",
+      "automatic": "Automatic",
+      "default_suffix": "(default)",
+      "refresh": "Refresh devices"
+    },
+    "levels": {
+      "title": "Levels",
+      "input": "Input",
+      "output": "Output",
+      "peak": "Peak",
+      "rms": "RMS",
+      "db": "{value} dB"
+    },
+    "mic": {
+      "muted": "Microphone muted on the device"
+    },
+    "cable": {
+      "mode_label": "Cable mode",
+      "mode": {
+        "exclusive": "Exclusive",
+        "shared": "Shared",
+        "shared_fallback": "Shared (fallback)",
+        "unknown": "Unknown"
+      }
+    },
+    "controls": {
+      "title": "Controls"
+    },
+    "monitor": {
+      "enabled": "Monitor my voice",
+      "volume": "Monitoring volume",
+      "hint": "Monitoring plays your voice to the monitoring output. Use headphones."
+    },
+    "diagnostics": {
+      "title": "Diagnostics",
+      "latency_cable": "Estimated latency (cable)",
+      "latency_monitor": "Estimated latency (monitoring)",
+      "underruns_cable": "Underruns (cable)",
+      "underruns_monitor": "Underruns (monitoring)",
+      "discontinuities": "Capture discontinuities",
+      "events": "Recent events",
+      "ms": "{value} ms",
+      "unavailable": "—"
+    },
+    "warning": {
+      "shared_cable": "The virtual cable is not in exclusive mode. Screen sharing may duplicate your voice."
+    },
+    "event": {
+      "cable_fell_back_to_shared": "The cable fell back to shared mode.",
+      "stream_error": "An audio stream failed.",
+      "device_lost": "An audio device was disconnected.",
+      "hardware_mute_changed": "The microphone mute state changed.",
+      "unknown": "Engine event: {type}",
+      "reconnecting": "The engine is reconnecting.",
+      "reconnected": "The engine reconnected.",
+      "monitor_unavailable": "Monitoring is unavailable.",
+      "monitor_restored": "Monitoring is back.",
+      "devices_changed": "The device list changed.",
+      "cable_restored_to_exclusive": "The cable is exclusive again."
+    },
+    "error": {
+      "dismiss": "Dismiss",
+      "generic": "Audio error: {message}",
+      "invalid_config": "The audio configuration is not valid.",
+      "no_capture_device": "No microphone was found.",
+      "no_cable_device": "The virtual cable (CABLE Input) was not found. Is VB-Cable installed?",
+      "no_monitor_device": "No output device is available for monitoring.",
+      "device_not_found": "The selected device is no longer available. Refresh the device list.",
+      "monitor_is_cable": "The monitoring output cannot be the virtual cable.",
+      "no_exclusive_format": "The device rejected every exclusive-mode format.",
+      "setup_timeout": "The audio device took too long to start.",
+      "engine_failed": "The audio engine could not start: {message}",
+      "chain_failed": "The audio processing chain failed: {message}",
+      "unknown_param": "Unknown control: {message}",
+      "invalid_param_value": "That value is not valid: {message}",
+      "unknown_preset": "That preset does not exist.",
+      "not_running": "Start the audio engine first.",
+      "gate_disabled": "Switch the noise gate on first.",
+      "settings_io": "Your settings could not be read or saved: {message}",
+      "invalid_chain_order": "That module order is not valid: {message}",
+      "invalid_preset_file": "That file is not a valid preset: {message}",
+      "unsupported_preset_version": "That preset was made by a newer version of Koda FX.",
+      "preset_file_too_large": "That preset file is too large.",
+      "invalid_preset_name": "Give the preset a name.",
+      "preset_name_conflict": "A preset with that name already exists.",
+      "preset_read_only": "Built-in presets cannot be changed.",
+      "invalid_ui_prefs": "The interface preferences could not be stored.",
+      "unknown_character": "Selected voice character does not exist.",
+      "invalid_shortcut": "Invalid or duplicate global shortcut binding.",
+      "backend_unavailable": "The audio engine is not connected.",
+      "character_read_only": "The Clean voice cannot be changed.",
+      "shortcut_conflict": "That shortcut is already used by another action or sound.",
+      "sound_not_found": "That sound is not in the library.",
+      "sound_not_ready": "That sound is still loading or its file is unavailable.",
+      "sound_limit_reached": "The soundboard is full. Remove a sound to add another.",
+      "sound_memory_budget": "There is not enough sound memory left for that sound. Remove another sound or trim it.",
+      "sound_file_missing": "The sound file was not found.",
+      "sound_file_unreadable": "The sound file could not be read.",
+      "sound_unsupported_format": "That file is not a supported audio format (WAV, MP3, OGG or FLAC).",
+      "sound_too_long": "That sound is longer than 15 minutes.",
+      "sound_file_too_large": "That sound file is larger than 64 MB.",
+      "sound_empty": "That file contains no audio.",
+      "sound_load_failed": "The sound could not be loaded.",
+      "sound_busy": "The sound player is busy. Try again.",
+      "invalid_sound_settings": "That sound setting is not valid: {message}",
+      "invalid_sound_order": "That sound order is not valid.",
+      "route_unsupported": "This version of Windows does not let the app change the output of another app.",
+      "route_not_routable": "The output of that app cannot be changed.",
+      "route_unknown_device": "That output is no longer available. Pick another one.",
+      "route_process_unavailable": "That app has closed or has no audio stream in Windows right now. Play something in it and try again.",
+      "ir_unknown_slot": "That impulse response slot does not exist.",
+      "ir_file_missing": "The impulse response file was not found.",
+      "ir_file_unreadable": "The impulse response file could not be read.",
+      "ir_unsupported_format": "That file is not a supported audio format. Use WAV, FLAC, OGG or MP3.",
+      "ir_file_too_large": "The impulse response file is too large.",
+      "ir_empty": "The impulse response file has no usable sound in it."
+    },
+    "notice": {
+      "settings_recovered": "Your settings file was damaged. It was set aside as a backup and the defaults were loaded.",
+      "settings_newer_version": "Your settings were saved by a newer version of Koda FX. A backup was kept and what could be read was loaded.",
+      "settings_unavailable": "The settings folder is not available, so changes will not be saved.",
+      "engine_autostart_failed": "The audio engine could not start automatically.",
+      "action_failed": "The action from the tray menu could not be completed.",
+      "soundboard_recovered": "Your soundboard library was unreadable. It was set aside as a backup and an empty library was loaded.",
+      "unknown": "Something needs your attention."
+    },
+    "preset_file_filter": "Koda FX preset",
+    "sound_file_filter": "Audio files",
+    "chain": {
+      "title": "Voice chain",
+      "loading": "Loading controls…",
+      "preset": "Preset",
+      "preset_custom": "Custom",
+      "latency": "Chain latency",
+      "latency_value": "{ms} ms ({frames} frames)",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "on": "On",
+      "module_on": "Enable {module}"
+    },
+    "module": {
+      "input_gain": "Input gain",
+      "denoise": "Noise suppression",
+      "gate": "Noise gate",
+      "eq": "Equalizer",
+      "compressor": "Compressor",
+      "deesser": "De-esser",
+      "saturation": "Saturation",
+      "limiter": "Limiter",
+      "output_gain": "Output gain",
+      "fx_autotune": "Auto-tune",
+      "fx_pitch": "Pitch & Formant",
+      "fx_vocoder": "Vocoder",
+      "fx_ringmod": "Ring Modulator",
+      "fx_bitcrusher": "Bitcrusher",
+      "fx_radio": "Radio / Walkie",
+      "fx_delay": "Delay / Echo",
+      "fx_reverb": "Reverb",
+      "fx_ir_reverb": "Convolution reverb (your IR)"
+    },
+    "preset": {
+      "natural": "Natural",
+      "podcast": "Podcast",
+      "radio": "Broadcast",
+      "gaming": "Gaming",
+      "warm": "Warm"
+    },
+    "preset_hint": {
+      "natural": "Transparent: rumble removed, light noise reduction, gentle compression.",
+      "podcast": "Clear and controlled: less boxiness, more presence, firmer compression.",
+      "radio": "Broadcast voice: warm low end, strong presence, heavy compression, light saturation.",
+      "gaming": "For noisy desks: strong noise reduction and a tight gate.",
+      "warm": "Rounder and softer: low-end warmth, calmer highs, light saturation."
+    },
+    "character": {
+      "none": "Clean (Off)",
+      "high": "High voice",
+      "deep": "Deep voice",
+      "chipmunk": "Chipmunk",
+      "giant": "Giant",
+      "demon": "Demon",
+      "alien": "Alien",
+      "ghost": "Ghost",
+      "robot": "Robot",
+      "child": "Child",
+      "elder": "Elder",
+      "radio": "Radio",
+      "megaphone": "Megaphone",
+      "synth": "Synth",
+      "tuned": "Tuned"
+    },
+    "character_hint": {
+      "none": "Natural voice with all voice effects bypassed.",
+      "high": "A natural, clearly higher voice.",
+      "deep": "A natural, clearly deeper voice.",
+      "chipmunk": "Cartoon squeak: an octave up with a tiny throat.",
+      "giant": "A huge body: a far larger throat, a lower voice and a hall.",
+      "demon": "An octave down with a dark growl and a cavern.",
+      "alien": "Metallic ring modulation and stereo space echo.",
+      "ghost": "A wavering whisper that fades into a vast, airy space.",
+      "robot": "Synthetic ring modulation and subtle bitcrushing.",
+      "child": "A small throat and a high voice, like a child.",
+      "elder": "An older voice: a longer throat and a thinner, worn tone.",
+      "radio": "Band-limited walkie-talkie with drive and a roger beep.",
+      "megaphone": "Punchy bullhorn projection with outdoor echo.",
+      "synth": "Robotic vocoder voice with a touch of room.",
+      "tuned": "Hard auto-tune for singing, snapped to the C major pentatonic scale. On speech it turns your intonation into robotic steps."
+    },
+    "param": {
+      "input_gain": {
+        "gain_db": "Input gain"
+      },
+      "denoise": {
+        "mix": "Mix",
+        "attenuation_limit_db": "Max noise reduction"
+      },
+      "gate": {
+        "threshold_db": "Threshold",
+        "hysteresis_db": "Hysteresis",
+        "ratio": "Ratio",
+        "range_db": "Range",
+        "attack_ms": "Attack",
+        "hold_ms": "Hold",
+        "release_ms": "Release"
+      },
+      "eq": {
+        "enabled": "On",
+        "kind": "Type",
+        "frequency_hz": "Frequency",
+        "gain_db": "Gain",
+        "q": "Q"
+      },
+      "compressor": {
+        "threshold_db": "Threshold",
+        "ratio": "Ratio",
+        "knee_db": "Knee",
+        "attack_ms": "Attack",
+        "release_ms": "Release",
+        "makeup_db": "Makeup gain",
+        "auto_makeup": "Automatic makeup gain",
+        "mix": "Mix"
+      },
+      "deesser": {
+        "frequency_hz": "Frequency",
+        "threshold_db": "Threshold",
+        "ratio": "Ratio",
+        "range_db": "Range",
+        "attack_ms": "Attack",
+        "release_ms": "Release",
+        "listen": "Listen to the sibilance band"
+      },
+      "saturation": {
+        "drive_db": "Drive",
+        "mix": "Mix",
+        "output_db": "Output trim",
+        "character": "Character"
+      },
+      "limiter": {
+        "ceiling_db": "Ceiling",
+        "release_ms": "Release"
+      },
+      "output_gain": {
+        "gain_db": "Output gain"
+      },
+      "fx_autotune": {
+        "key": "Key",
+        "scale": "Scale",
+        "speed_ms": "Speed",
+        "amount": "Amount"
+      },
+      "fx_pitch": {
+        "pitch_semitones": "Pitch",
+        "formant_semitones": "Formant"
+      },
+      "fx_vocoder": {
+        "bands": "Bands",
+        "carrier_hz": "Carrier",
+        "noise": "Noise",
+        "release_ms": "Release",
+        "mix": "Mix"
+      },
+      "fx_ringmod": {
+        "carrier_hz": "Carrier",
+        "mix": "Mix"
+      },
+      "fx_bitcrusher": {
+        "bit_depth": "Bit depth",
+        "sample_rate_hz": "Sample rate",
+        "mix": "Mix"
+      },
+      "fx_radio": {
+        "low_cut_hz": "Low cut",
+        "high_cut_hz": "High cut",
+        "drive_db": "Drive",
+        "noise_level": "Static noise",
+        "beep_level": "Roger beep",
+        "mix": "Mix"
+      },
+      "fx_delay": {
+        "time_ms": "Time",
+        "feedback": "Feedback",
+        "damping_hz": "Damping",
+        "ping_pong": "Ping-pong",
+        "mix": "Mix"
+      },
+      "fx_reverb": {
+        "size": "Size",
+        "decay_time_s": "Decay",
+        "damping": "Damping",
+        "pre_delay_ms": "Pre-delay",
+        "mix": "Mix"
+      },
+      "fx_ir_reverb": {
+        "ir": "Impulse response",
+        "pre_delay_ms": "Pre-delay",
+        "mix": "Mix"
+      }
+    },
+    "option": {
+      "eq": {
+        "kind": {
+          "low_pass": "Low-pass",
+          "high_pass": "High-pass",
+          "band_pass": "Band-pass",
+          "notch": "Notch",
+          "peaking": "Bell",
+          "low_shelf": "Low shelf",
+          "high_shelf": "High shelf"
+        }
+      },
+      "saturation": {
+        "character": {
+          "symmetric": "Symmetric",
+          "asymmetric": "Asymmetric"
+        }
+      },
+      "fx_autotune": {
+        "key": {
+          "c": "C",
+          "c_sharp": "C♯",
+          "d": "D",
+          "d_sharp": "D♯",
+          "e": "E",
+          "f": "F",
+          "f_sharp": "F♯",
+          "g": "G",
+          "g_sharp": "G♯",
+          "a": "A",
+          "a_sharp": "A♯",
+          "b": "B"
+        },
+        "scale": {
+          "chromatic": "Chromatic",
+          "major": "Major",
+          "natural_minor": "Natural minor",
+          "pentatonic_major": "Major pentatonic",
+          "pentatonic_minor": "Minor pentatonic"
+        }
+      },
+      "fx_ir_reverb": {
+        "ir": {
+          "none": "None",
+          "slot_1": "Slot 1",
+          "slot_2": "Slot 2",
+          "slot_3": "Slot 3",
+          "slot_4": "Slot 4"
+        }
+      }
+    },
+    "unit": {
+      "db": "{value} dB",
+      "ms": "{value} ms",
+      "hz": "{value} Hz",
+      "ratio": "{value}:1",
+      "percent": "{value} %",
+      "none": "{value}"
+    },
+    "meter": {
+      "gain_reduction": "Gain reduction",
+      "gate_open": "Open",
+      "gate_closed": "Closed",
+      "voice": "Voice activity",
+      "denoise_inactive": "Inactive (needs 48 kHz)"
+    },
+    "loudness": {
+      "title": "Output loudness",
+      "short_term": "Short-term",
+      "momentary": "Momentary",
+      "value": "{value} LUFS",
+      "idle": "—",
+      "hint": "Guidance: around −16 LUFS short-term is a common reference for streaming and voice chat."
+    },
+    "gate": {
+      "learn_start": "Learn silence",
+      "learn_finish": "Finish learning",
+      "learn_hint": "Stay quiet for a few seconds after pressing Learn silence, then press Finish learning.",
+      "learn_running": "Listening… stay quiet, then press Finish learning.",
+      "learn_unavailable": "Start the engine and switch the gate on to learn the room noise.",
+      "learned_floor": "Learned noise floor: {value} dB"
+    },
+    "eq": {
+      "band_heading": "Band",
+      "band": "Band {n}",
+      "curve_label": "Equalizer response, 20 Hz to 20 kHz, plus and minus 24 dB",
+      "curve_off": "Equalizer response (the equalizer is switched off)",
+      "col": {
+        "enabled": "On",
+        "kind": "Type",
+        "frequency": "Frequency",
+        "gain": "Gain",
+        "q": "Q"
+      }
+    },
+    "stream": {
+      "capture": "Microphone",
+      "cable": "Cable",
+      "monitor": "Monitor"
+    },
+    "reconnect": {
+      "device_missing": "A device is missing.",
+      "device_lost": "A device was lost.",
+      "stream_failed": "A stream failed.",
+      "open_failed": "A stream could not be opened.",
+      "devices_changed": "The devices changed.",
+      "unknown": "Reconnecting."
+    }
+  },
+  "common": {
+    "back": "Back",
+    "cancel": "Cancel",
+    "close": "Close",
+    "copy": "Copy",
+    "cut": "Cut",
+    "paste": "Paste",
+    "reload": "Reload",
+    "dismiss": "Dismiss",
+    "notifications": "Notifications",
+    "retry": "Try again",
+    "save": "Save",
+    "start": "Start",
+    "stop": "Stop",
+    "type_value": "Type a value"
+  },
+  "nav": {
+    "home": "Home",
+    "voice": "Voice",
+    "effects": "Effects",
+    "soundboard": "Soundboard",
+    "mixer": "Stream Safe",
+    "device": "Device",
+    "settings": "Settings"
+  },
+  "titlebar": {
+    "issues_one": "{count} problem",
+    "issues_other": "{count} problems",
+    "issues_hint": "See what needs attention",
+    "issues": {
+      "engine_starting": "Engine is starting",
+      "engine_starting_reason": "Audio is not flowing yet.",
+      "engine_reconnecting": "Engine is reconnecting",
+      "engine_reconnecting_reason": "A device changed or was lost. It will resume when the device is back.",
+      "engine_stopped": "Engine is stopped",
+      "engine_stopped_reason": "Nothing is processed until you start it.",
+      "engine_failed": "Engine failed",
+      "engine_failed_reason": "Check the devices, then start it again.",
+      "engine_unknown": "Engine state unknown",
+      "engine_unknown_reason": "The engine reported a state this version does not know."
+    },
+    "engine": "Engine: {state}",
+    "mute": "Mute microphone",
+    "unmute": "Unmute microphone",
+    "live": "Live",
+    "muted": "Muted",
+    "hardware_muted": "Device mute",
+    "hardware_muted_hint": "The microphone's own mute button is on.",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
+  },
+  "shell": {
+    "skip": "Skip to content",
+    "content": "Page content",
+    "loading": "Loading…",
+    "sidebar": {
+      "label": "Main navigation",
+      "collapse": "Collapse sidebar",
+      "expand": "Expand sidebar",
+      "menu": "Sidebar menu"
+    },
+    "context": {
+      "label": "Quick actions"
+    },
+    "unreachable": {
+      "title": "Can't reach the audio engine",
+      "browser": "Open Koda FX from the desktop app to use it.",
+      "engine": "The audio service isn't answering. Try again."
+    }
+  },
+  "home": {
+    "transport": {
+      "label": "Transport"
+    },
+    "cable": {
+      "ready": "Cable ready",
+      "missing": "No cable"
+    },
+    "input": {
+      "title": "Mic input",
+      "in": "In",
+      "out": "Out",
+      "reset_clip": "Reset clip indicator"
+    },
+    "presets": {
+      "title": "Presets",
+      "custom": "Custom",
+      "save_tile": "Save current…"
+    },
+    "live": {
+      "title": "Live",
+      "lanes": "Live waveforms",
+      "spectrum": "Spectrum"
+    },
+    "lane": {
+      "input": "Mic",
+      "output": "Out"
+    },
+    "chain": {
+      "title": "Voice chain",
+      "open": "Open {module} in Voice",
+      "short": {
+        "input_gain": "Input",
+        "denoise": "Denoise",
+        "gate": "Gate",
+        "eq": "EQ",
+        "compressor": "Compressor",
+        "deesser": "De-esser",
+        "saturation": "Saturation",
+        "limiter": "Limiter",
+        "output_gain": "Output"
+      }
+    }
+  },
+  "device": {
+    "kind": {
+      "microphone": "Microphone",
+      "virtual_cable": "Virtual cable",
+      "other": "Audio device"
+    },
+    "profile": {
+      "fifine_k688": "Fifine K688"
+    },
+    "mic": {
+      "title": "Active microphone",
+      "in_use": "In use",
+      "missing": "No microphone found",
+      "unmuted": "Mic on",
+      "modes": "Stream modes",
+      "touch_mute_title": "Touch mute",
+      "k688_touch_mute_note": "This model mutes by touch: the mute shows as a chip when the signal goes fully silent."
+    },
+    "gain": {
+      "title": "Input gain",
+      "hint": "Aim for the green zone."
+    },
+    "hw_level": {
+      "title": "Windows mic level",
+      "software": "App gain (software)",
+      "hint": "The microphone's own level in Windows, ahead of everything this app does. Use the app gain if you only want to adjust the app.",
+      "level": "Windows mic level",
+      "mute": "Mute the mic in Windows",
+      "mute_hint": "The same mute as the Sound panel; it silences every app.",
+      "range": "Range {min} to {max} dB",
+      "unsupported": "This microphone has no level control in Windows.",
+      "no_device": "No microphone is in use.",
+      "error": "Could not read the Windows mic level."
+    },
+    "gauge_label": "Input level",
+    "info": {
+      "title": "Device details",
+      "copy": "Copy details",
+      "copied": "Details copied",
+      "copy_failed": "Couldn't copy the details",
+      "not_reported": "Not reported by this device",
+      "loading": "Reading device details…",
+      "unavailable": "Device details can't be read here.",
+      "no_mic": "No microphone in use.",
+      "manufacturer": "Manufacturer",
+      "model": "Model",
+      "name": "Windows name",
+      "connection": "Connection",
+      "usb_id": "USB ID (VID:PID)",
+      "serial": "Serial number",
+      "firmware": "Firmware revision",
+      "format": "Shared-mode format",
+      "profile": "Known profile",
+      "profile_none": "None (generic microphone)",
+      "connection_usb": "USB",
+      "connection_bluetooth": "Bluetooth",
+      "connection_other": "Built-in or other",
+      "format_value": "{rate} kHz · {channels} ch · {bits}-bit",
+      "format_value_short": "{rate} kHz · {channels} ch"
+    },
+    "tests": {
+      "title": "Controls test",
+      "intro": "Speak at your normal volume and watch each check turn green. Nothing is changed on the microphone.",
+      "start": "Start test",
+      "stop": "Stop",
+      "restart": "Run again",
+      "needs_engine": "Start the engine first so the app can hear the microphone.",
+      "waiting": "Waiting…",
+      "passed": "Passed",
+      "passed_all": "All checks passed",
+      "signal": "Signal detected",
+      "signal_hint": "Say something or tap the microphone.",
+      "level": "Level reaches the green zone",
+      "level_hint": "Speak closer or louder, or raise the input gain.",
+      "touch": "Touch-mute detected",
+      "touch_hint": "Tap the microphone's mute, then tap again.",
+      "touch_muted": "Muted: now tap again to unmute."
+    },
+    "diag": {
+      "title": "Diagnostics",
+      "chain_latency": "Chain latency",
+      "underruns": "Underruns",
+      "overruns": "Overruns",
+      "reconnections": "Reconnections",
+      "no_events": "Nothing yet."
+    }
+  },
+  "presets": {
+    "apply": "Apply",
+    "rename": "Rename",
+    "overwrite": "Overwrite with current",
+    "export": "Export…",
+    "delete": "Delete",
+    "import": "Import preset",
+    "save_title": "Save current as…",
+    "rename_title": "Rename preset",
+    "name_label": "Name",
+    "name_placeholder": "My voice",
+    "saved": "Saved “{name}”",
+    "renamed": "Renamed to “{name}”",
+    "overwrite_title": "Overwrite “{name}”?",
+    "overwrite_message": "The preset will take the current voice settings.",
+    "overwritten": "Updated “{name}”",
+    "delete_title": "Delete “{name}”?",
+    "delete_message": "This can't be undone.",
+    "deleted": "Deleted “{name}”",
+    "exported": "Exported to {path}",
+    "imported": "Imported “{name}”",
+    "info_label": "About {name}",
+    "user_hint": "Your saved preset",
+    "save_changes": "Save",
+    "revert": "Revert",
+    "save_as_new": "Save as new preset…",
+    "modified": "Unsaved changes",
+    "modified_hint": "“{name}” has edits that are not saved. Save them or revert to its saved sound.",
+    "updated": "Saved changes to “{name}”",
+    "reverted": "Reverted “{name}”",
+    "more": "Preset options",
+    "restore_factory": "Restore factory presets",
+    "restore_title": "Restore factory presets?",
+    "restore_message": "Built-in presets go back to their original sound and deleted ones return. Presets you created are not touched.",
+    "restore_confirm": "Restore",
+    "restored": "Factory presets restored",
+    "delete_builtin_message": "It leaves the list. You can bring it back with “Restore factory presets”."
+  },
+  "settings": {
+    "theme": "Theme",
+    "accent": "Accent",
+    "motion": "Motion",
+    "tabs": {
+      "appearance": "Look",
+      "language": "Language",
+      "behavior": "Behavior",
+      "presets": "Presets",
+      "about": "About"
+    },
+    "language": {
+      "name": {
+        "en": "English",
+        "es": "Español"
+      }
+    },
+    "behavior": {
+      "start_engine": "Start engine on launch",
+      "close_to_tray": "Close to tray",
+      "start_minimized": "Start minimized"
+    },
+    "presets": {
+      "empty_title": "No saved presets",
+      "empty_hint": "Save your current voice to see it here.",
+      "active": "Active"
+    },
+    "about": {
+      "quit": "Quit",
+      "dev": "Developer galleries",
+      "gallery_primitives": "Primitives",
+      "gallery_audio": "Audio controls"
+    }
+  },
+  "soon": {
+    "badge": "Coming soon",
+    "effects": {
+      "title": "Voice effects",
+      "description": "Playful voice changers: pitch, robot, radio and more."
+    },
+    "mixer": {
+      "title": "Mixer",
+      "description": "Balance your voice, music and sounds on one board."
+    }
+  },
+  "voice": {
+    "advanced": "Advanced",
+    "strip": {
+      "label": "Voice chain",
+      "hint": "Drag a module to reorder it, or pick it up with Space, move it with the arrow keys and drop it with Space.",
+      "item": "{module}, {state}, position {position} of {total}"
+    },
+    "state": {
+      "on": "on",
+      "off": "off"
+    },
+    "announce": {
+      "pickup": "Picked up {module}, position {position} of {total}.",
+      "move": "{module}, position {position} of {total}.",
+      "drop": "Dropped {module} at position {position} of {total}.",
+      "cancel": "Move cancelled. {module} stays at position {position} of {total}."
+    },
+    "menu": {
+      "enable": "Switch on",
+      "disable": "Switch off",
+      "reset": "Reset to defaults",
+      "info": "How it works",
+      "move_left": "Move left",
+      "move_right": "Move right",
+      "remove": "Remove from chain"
+    },
+    "editor": {
+      "bypassed": "Bypassed",
+      "reset": "Reset to defaults",
+      "info": "How it works",
+      "remove": "Remove from chain"
+    },
+    "empty": {
+      "title": "No filters in use",
+      "description": "Your voice only passes through the input gain and the output gain. Add noise suppression, an equalizer or a compressor to shape it."
+    },
+    "add": {
+      "button": "Add filter",
+      "title": "Add filter",
+      "lead": "Pick a filter to put it in your voice chain with its current settings. Filters already in use are marked.",
+      "added": "{module} added to the chain.",
+      "removed": "{module} removed from the chain.",
+      "in_use": "In use",
+      "action_add": "Add to chain",
+      "action_show": "Show in chain",
+      "info": "How {module} works",
+      "group": {
+        "cleanup": "Cleanup",
+        "tone": "Tone",
+        "dynamics": "Dynamics",
+        "other": "Other"
+      },
+      "desc": {
+        "denoise": "Removes steady background noise such as hiss, fans and room hum, similar to the noise suppression of voice chat apps.",
+        "gate": "Closes the mic when you stop talking, so keyboard clicks and room sounds do not get through between sentences.",
+        "eq": "Shapes the tone with eight bands, including a high-pass that cuts low rumble.",
+        "deesser": "Softens harsh \"s\" and \"t\" sounds that compression and brightness can exaggerate.",
+        "saturation": "Adds warmth and density with gentle harmonic distortion.",
+        "compressor": "Evens out loud and quiet words so your voice stays at a steady level.",
+        "limiter": "Safety net that stops loud peaks from clipping and distorting your voice. Removing it leaves the voice unprotected.",
+        "unknown": "An extra filter in your voice chain."
+      },
+      "limiter_off_warning": "The limiter is off: loud peaks can now clip and distort your voice."
+    },
+    "info": {
+      "what_title": "What it does",
+      "when_title": "When to use it",
+      "controls_title": "Main controls",
+      "input_gain": {
+        "what": "Sets your microphone's incoming volume before any other effect runs on your voice.",
+        "when": "Adjust it when setting up your mic or whenever your voice looks too quiet or hits the red peak zone.",
+        "controls": {
+          "gain": {
+            "label": "Input gain",
+            "desc": "Raises or lowers the mic level in dB (decibels, a loudness scale). Aim so normal speech stays comfortably in the green and yellow zones without hitting the top."
+          },
+          "meter": {
+            "label": "In meter & Signal",
+            "desc": "Watch the level meter and live waveform as you speak normally to make sure loud words do not clip (distort at the top)."
+          }
+        }
+      },
+      "denoise": {
+        "what": "Separates your voice from steady background sounds like PC fans, air conditioning, or room hum.",
+        "when": "Keep it on whenever your room has constant background noise that your mic picks up.",
+        "controls": {
+          "mix": {
+            "label": "Mix",
+            "desc": "Blends between your untouched voice (0 %) and the cleaned signal (100 %). Lower it slightly if your voice starts sounding robotic."
+          },
+          "reduction": {
+            "label": "Max cut",
+            "desc": "Caps how strongly background noise can be lowered in dB. Lower values (10–20 dB) sound more natural but leave some hiss; 30–40 dB removes most steady noise; 100 dB removes as much as possible."
+          },
+          "voice_ring": {
+            "label": "Voice activity",
+            "desc": "Lights up while you speak to show that the detector recognises your voice against background noise."
+          }
+        }
+      },
+      "gate": {
+        "what": "Automatically lowers or mutes your mic whenever you stop speaking, blocking keyboard clicks and room sounds between sentences.",
+        "when": "Turn it on at noisy desks or when typing during calls and streams. Note: it needs a quiet moment below the threshold to close.",
+        "controls": {
+          "threshold": {
+            "label": "Threshold (or drag the scope line)",
+            "desc": "Any sound quieter than this level is turned down. Set it just above your room noise and below your quietest speech."
+          },
+          "learn": {
+            "label": "Learn silence",
+            "desc": "Press this, stay quiet for a few seconds, and press it again to set the threshold automatically just above your room's noise floor."
+          },
+          "range": {
+            "label": "Range",
+            "desc": "How far the volume drops when the gate closes. Around -60 to -90 dB nearly mutes silence; gentler values keep a bit of natural room feel."
+          },
+          "hold": {
+            "label": "Hold & Advanced",
+            "desc": "Hold keeps the gate open briefly after you stop talking so word endings are not cut off. Open Advanced to fine-tune Attack, Release, Hysteresis, and Ratio."
+          }
+        }
+      },
+      "eq": {
+        "what": "Shapes the tone of your voice across 8 adjustable bands by boosting or cutting low, middle, and high frequencies (pitches).",
+        "when": "Use it to clean up deep desk rumble, remove hollow boxiness, or add clarity and warmth.",
+        "controls": {
+          "graph": {
+            "label": "Graph & band pills (1–8)",
+            "desc": "Drag any numbered dot on the curve to boost, cut, or move its pitch. Click a pill's number to select it, or its coloured dot to switch that band on or off."
+          },
+          "type_freq": {
+            "label": "Type & Frequency",
+            "desc": "Choose the filter shape (for example, High-pass cuts low rumble; Bell shapes one area; Shelf lifts or lowers all bass or treble) and the pitch in Hz where it acts."
+          },
+          "gain_q": {
+            "label": "Gain & Q",
+            "desc": "Gain boosts or cuts that band (dimmed on cut-only filter types). Q sets how narrow or wide the adjustment curve is."
+          },
+          "flatten": {
+            "label": "Flatten",
+            "desc": "Resets every band's gain back to 0 dB while keeping your band types and frequencies."
+          }
+        }
+      },
+      "compressor": {
+        "what": "Evens out your volume by gently turning down loud shouts or laughs while keeping quieter speech easy to hear.",
+        "when": "Helpful for almost every voice setup so listeners do not have to turn their volume up and down.",
+        "controls": {
+          "threshold": {
+            "label": "Threshold",
+            "desc": "The loudness level where compression starts working. Lower it until the Reduction meter moves by about 3 to 6 dB on normal speech."
+          },
+          "ratio": {
+            "label": "Ratio",
+            "desc": "How strongly peaks above the threshold are squeezed. Around 2:1 to 3.5:1 sounds natural; 6:1 or higher gives a tighter broadcast sound."
+          },
+          "makeup": {
+            "label": "Makeup",
+            "desc": "Raises the overall volume back up after loud peaks have been turned down."
+          },
+          "advanced": {
+            "label": "Advanced",
+            "desc": "Fine-tune how fast it reacts (Attack and Release), how smooth the transition is (Knee), Automatic makeup gain, or parallel Mix."
+          }
+        }
+      },
+      "deesser": {
+        "what": "Softens harsh, piercing “S”, “SH”, and “T” sounds (called sibilance) without making the rest of your voice sound muffled.",
+        "when": "Turn it on if bright EQ or speaking close to the mic makes “S” sounds sharp in headphones.",
+        "controls": {
+          "listen": {
+            "label": "Listen",
+            "desc": "Temporarily solos only the high-frequency band being watched so you can find the sharpest “S” sound. Switch it off again when done."
+          },
+          "frequency": {
+            "label": "Freq",
+            "desc": "Selects the pitch range in Hz (often 5,000–8,000 Hz) where your sharpest “S” sounds sit."
+          },
+          "threshold": {
+            "label": "Threshold",
+            "desc": "Sets how strong an “S” must be before it is pulled down. Lower it while saying “S” words until the Reduction meter dips smoothly."
+          },
+          "range": {
+            "label": "Range & Advanced",
+            "desc": "Limits the maximum reduction so speech never sounds lispy. Open Advanced to adjust Ratio, Attack, and Release."
+          }
+        }
+      },
+      "saturation": {
+        "what": "Adds subtle harmonic warmth and thickness—like classic analog studio gear—so your voice sounds fuller and richer.",
+        "when": "Great for broadcast or storytelling voices, or whenever your microphone sounds a little thin.",
+        "controls": {
+          "drive": {
+            "label": "Drive",
+            "desc": "Controls how much warmth and colour is added. Low amounts (3–8 dB) add gentle fullness; higher settings add noticeable grit."
+          },
+          "mix": {
+            "label": "Mix",
+            "desc": "Blends the warmed signal with your clean voice so you can dial in just a subtle touch."
+          },
+          "character": {
+            "label": "Character",
+            "desc": "Switches between Symmetric (smooth, balanced warmth) and Asymmetric (extra tube-like harmonics), reflected on the Waveshaper curve."
+          },
+          "output_trim": {
+            "label": "Output trim (Advanced)",
+            "desc": "Lowers this module's output volume if high Drive makes your voice louder."
+          }
+        }
+      },
+      "limiter": {
+        "what": "Acts as a safety ceiling at the end of the chain so sudden shouts, coughs, or claps never distort or clip.",
+        "when": "Keep it on as a safety net whenever you stream, record, or talk loudly.",
+        "controls": {
+          "ceiling": {
+            "label": "Ceiling",
+            "desc": "The highest peak level allowed through. Around -1.0 dB leaves safe headroom below digital clipping (0 dB)."
+          },
+          "release": {
+            "label": "Release",
+            "desc": "How quickly volume recovers after catching a loud spike. Shorter times recover fast; longer times sound smoother on repeated peaks."
+          },
+          "readouts": {
+            "label": "Reduction & Peak",
+            "desc": "Watch the Peak readout and Reduction meter to see whenever the limiter steps in to catch a spike."
+          }
+        }
+      },
+      "output_gain": {
+        "what": "Sets the final volume of your processed voice going out to Discord, OBS, and other apps.",
+        "when": "Adjust this last so your speaking loudness lands at a comfortable, consistent level for your audience.",
+        "controls": {
+          "gain": {
+            "label": "Output gain",
+            "desc": "Raises or lowers your final processed level in dB after every other module has run."
+          },
+          "loudness": {
+            "label": "Output loudness",
+            "desc": "Measures perceived speech loudness in LUFS (loudness units). Aim for around −16 LUFS on the Short-term bar during normal speech."
+          }
+        }
+      }
+    },
+    "gain": {
+      "signal": "Signal"
+    },
+    "output": {
+      "hint": "Aim for about −16 LUFS"
+    },
+    "gate": {
+      "level": "Level",
+      "listening": "Stay quiet…",
+      "floor": "Floor {value} dB"
+    },
+    "compressor": {
+      "curve": "Transfer curve"
+    },
+    "saturation": {
+      "curve": "Waveshaper"
+    },
+    "deesser": {
+      "listen": "Listen",
+      "listen_warning": "Output is the sibilance band only"
+    },
+    "limiter": {
+      "peak": "Peak"
+    },
+    "eq": {
+      "flatten": "Flatten",
+      "flatten_title": "Flatten the equalizer?",
+      "flatten_message": "Every band gain goes back to 0 dB.",
+      "reset_band": "Reset band"
+    },
+    "stopped": {
+      "hint": "The engine is stopped. Settings are kept and apply as soon as it starts."
+    },
+    "short": {
+      "gain_reduction": "Reduction",
+      "gain_db": "Gain",
+      "mix": "Mix",
+      "attenuation_limit_db": "Max cut",
+      "threshold_db": "Threshold",
+      "ratio": "Ratio",
+      "makeup_db": "Makeup",
+      "knee_db": "Knee",
+      "attack_ms": "Attack",
+      "release_ms": "Release",
+      "hold_ms": "Hold",
+      "range_db": "Range",
+      "hysteresis_db": "Hysteresis",
+      "frequency_hz": "Freq",
+      "drive_db": "Drive",
+      "output_db": "Trim",
+      "ceiling_db": "Ceiling",
+      "q": "Q",
+      "fx_bitcrusher": {
+        "bit_depth": "Bit depth",
+        "sample_rate_hz": "Sample rate"
+      },
+      "fx_radio": {
+        "noise_level": "Static",
+        "beep_level": "Beep"
+      },
+      "fx_delay": {
+        "feedback": "Feedback",
+        "damping_hz": "Damping"
+      },
+      "fx_reverb": {
+        "damping": "Damping",
+        "pre_delay_ms": "Pre-delay"
+      }
+    }
+  },
+  "effects": {
+    "master": {
+      "title": "Master FX",
+      "description": "Bypass or engage all voice effects at once.",
+      "active": "Active",
+      "bypassed": "Bypassed",
+      "off_badge": "Master off",
+      "toggle_label": "Master FX switch"
+    },
+    "monitor": {
+      "on": "Monitoring on",
+      "off": "Monitoring off",
+      "hint": "Hear your voice effects in your headphones while previewing."
+    },
+    "characters": {
+      "title": "Character voices",
+      "user_hint": "Your saved voice",
+      "save_tile": "Save current voice",
+      "save_as_new": "Save as new voice…",
+      "save_changes": "Save",
+      "revert": "Revert",
+      "modified": "Unsaved changes",
+      "modified_hint": "“{name}” has edits that are not saved. Save them or revert to its saved sound.",
+      "updated": "Saved changes to “{name}”",
+      "reverted": "Reverted “{name}”",
+      "more": "Voice options",
+      "restore_factory": "Restore factory voices",
+      "restore_title": "Restore factory voices?",
+      "restore_message": "Built-in voices go back to their original sound and deleted ones return. Voices you created are not touched.",
+      "restore_confirm": "Restore",
+      "restored": "Factory voices restored",
+      "delete_builtin_message": "It leaves the list. You can bring it back with “Restore factory voices”.",
+      "save_title": "Save current voice",
+      "rename_title": "Rename voice",
+      "name_label": "Name",
+      "name_placeholder": "My character",
+      "name_conflict": "A voice with that name already exists.",
+      "name_invalid": "Give the voice a name.",
+      "saved": "Saved “{name}”",
+      "renamed": "Renamed to “{name}”",
+      "apply": "Apply",
+      "rename": "Rename",
+      "delete": "Delete",
+      "delete_title": "Delete “{name}”?",
+      "delete_message": "This can't be undone.",
+      "deleted": "Deleted “{name}”"
+    },
+    "modules": {
+      "title": "FX chain",
+      "add": "Add effect",
+      "add_title": "Add an effect",
+      "add_description": "Pick an effect to add to this voice. It starts with its default values.",
+      "in_use": "In use",
+      "remove": "Remove {module}",
+      "empty_title": "No effects in this voice",
+      "empty_description": "This voice sounds clean. Add an effect to start shaping it.",
+      "catalog": {
+        "fx_autotune": "Snaps your pitch to a musical key for a tuned-singer sound.",
+        "fx_pitch": "Raises or lowers your voice, and reshapes its character on its own.",
+        "fx_vocoder": "Turns your voice into a synthetic, talking-instrument sound.",
+        "fx_ringmod": "Adds a metallic, robotic ringing to your voice.",
+        "fx_bitcrusher": "Degrades the audio quality for a gritty, retro digital sound.",
+        "fx_radio": "A band-limited walkie-talkie sound with drive and a roger beep.",
+        "fx_delay": "Repeats your voice as echoes that fade away.",
+        "fx_reverb": "Places your voice in a room, from small to cavernous."
+      },
+      "master_bypassed_hint": "Master FX is bypassed. You can still inspect and edit parameters.",
+      "reset": "Reset {module}",
+      "radio_ptt": "Test roger beep",
+      "latency_warning": "Auto-tune and Pitch & Formant each add 40 ms of delay. With both on, your voice arrives about 80 ms late."
+    },
+    "shortcuts": {
+      "title": "Global shortcuts",
+      "subtitle": "Trigger voice effects from anywhere on your PC.",
+      "unbound": "Unbound",
+      "record": "Record",
+      "recording": "Press keys…",
+      "recording_hint": "Press shortcut, Backspace/Delete to clear, Esc to cancel",
+      "record_label": "Record shortcut for {action}",
+      "clear": "Clear",
+      "clear_label": "Clear shortcut for {action}",
+      "reset": "Reset to defaults",
+      "warning_label": "Shortcut warning",
+      "actions": {
+        "next_character": "Next voice character",
+        "prev_character": "Previous voice character",
+        "toggle_fx": "Toggle voice FX",
+        "hold_fx": "Hold to enable voice FX (PTT)",
+        "toggle_stream_mode": "Toggle Stream Mode"
+      }
+    }
+  },
+  "soundboard": {
+    "add": "Add sounds",
+    "stop_all": "Stop all",
+    "loading": "Loading your sounds",
+    "load_failed": "Your sounds could not be loaded.",
+    "stopped": {
+      "hint": "The engine is stopped, so sounds cannot play yet. Pads are ready as soon as it starts."
+    },
+    "empty": {
+      "title": "No sounds yet",
+      "description": "Add audio files (WAV, MP3, OGG or FLAC), or drop them anywhere on this window."
+    },
+    "mix": {
+      "title": "Soundboard mix",
+      "cable": "Audience volume",
+      "cable_info": "How loud your sounds are for the people who hear you: Discord, games, recordings.",
+      "monitor": "Headphones volume",
+      "monitor_toggle": "Hear sounds in my headphones",
+      "monitor_info": "Plays your sounds in your own headphones too, at their own volume. It never changes what your audience hears.",
+      "duck": "Lower my voice",
+      "duck_depth": "Voice reduction",
+      "duck_info": "While a sound plays, your voice is turned down by this amount so the sound stays clear.",
+      "volume_value": "{percent} %",
+      "depth_value": "{value} dB"
+    },
+    "pad": {
+      "label": "{name}, {mode}",
+      "play": "Play {name}",
+      "stop": "Stop {name}",
+      "playing": "Playing",
+      "loading": "Loading",
+      "preparing": "Preparing…",
+      "long": "Long",
+      "long_label": "Long sound: it loads when you press it",
+      "reload_label": "Reload {name}",
+      "seconds": "{value} s",
+      "progress": "Playback of {name}",
+      "list": "Sounds"
+    },
+    "mode": {
+      "one_shot": "One shot",
+      "loop": "Loop",
+      "toggle": "Toggle"
+    },
+    "menu": {
+      "play": "Play",
+      "stop": "Stop",
+      "edit": "Edit sound",
+      "rename": "Rename",
+      "move_earlier": "Move earlier",
+      "move_later": "Move later",
+      "reload": "Reload file",
+      "remove": "Remove"
+    },
+    "editor": {
+      "title": "Edit sound",
+      "close": "Close",
+      "name": "Name",
+      "name_placeholder": "Name of the sound",
+      "name_info": "Press Enter or leave the field to save the name.",
+      "volume": "Volume",
+      "volume_info": "Volume of this sound alone, from silent up to 400 %. Double-click the slider to go back to 100 %.",
+      "mode": "When pressed",
+      "mode_info": "One shot plays once, and pressing again restarts it. Loop repeats until you stop it. Toggle plays once, and pressing again stops it.",
+      "trim": "Trim",
+      "trim_info": "Drag the handles, or focus one and use the arrow keys (Shift for bigger steps), to play only part of the file.",
+      "trim_start": "Start (seconds)",
+      "trim_end": "End (seconds)",
+      "step_up": "Increase",
+      "step_down": "Decrease",
+      "trim_reset": "Reset trim",
+      "trim_start_handle": "Trim start",
+      "trim_end_handle": "Trim end",
+      "handle_value": "{value} seconds",
+      "waveform": "Waveform of {name}",
+      "waveform_pending": "The waveform appears once the sound has loaded.",
+      "colour": "Colour",
+      "shortcut": "Shortcut",
+      "shortcut_info": "A global shortcut plays the sound from anywhere on your PC, even while a game is open.",
+      "long": "Long sound",
+      "long_info": "Sounds longer than 60 seconds are not kept in memory. The first press takes a moment while the sound loads, then it plays by itself; press it again during that moment to cancel. It is released from memory after 10 minutes without use. Trim, volume and mode can be edited at any time.",
+      "long_summary": "Loads on demand and is released after 10 minutes unused.",
+      "unavailable": "This sound cannot play.",
+      "reload": "Reload file",
+      "remove": "Remove sound"
+    },
+    "shortcut": {
+      "unbound": "No shortcut",
+      "record": "Record",
+      "recording": "Press keys…",
+      "recording_hint": "Press the shortcut, Backspace or Delete to clear it, Esc to cancel.",
+      "clear": "Clear shortcut",
+      "warning_label": "Shortcut warning",
+      "keys": "Shortcut: {shortcut}"
+    },
+    "remove": {
+      "title": "Remove “{name}”?",
+      "message": "The sound leaves the soundboard. The audio file itself stays where it is.",
+      "confirm": "Remove",
+      "done": "Removed “{name}”"
+    },
+    "drop": {
+      "title": "Drop to add sounds",
+      "hint": "WAV, MP3, OGG or FLAC"
+    },
+    "add_result": {
+      "rejected": "{name}: {reason}",
+      "rejected_more": "{count} more files were not added.",
+      "long": "“{name}” is longer than 60 seconds. It loads when you press it and is released after 10 minutes unused."
+    }
+  },
+  "cards": {
+    "favorite_add": "Favorite {name}",
+    "favorite_remove": "Unfavorite {name}",
+    "more": "Options for {name}",
+    "reorder": {
+      "moved": "{name} moved to position {position} of {total}."
+    },
+    "edit": {
+      "menu": "Edit appearance",
+      "title": "Edit appearance",
+      "name": "Name",
+      "colour": "Colour",
+      "icon": "Icon",
+      "reset": "Reset appearance",
+      "reset_done": "“{name}” looks as it did at the start again."
+    },
+    "colour": {
+      "accent": "Theme accent",
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple"
+    },
+    "icon": {
+      "microphone": "Microphone",
+      "headphones": "Headphones",
+      "volume": "Speaker",
+      "waveform": "Waveform",
+      "spectrum": "Spectrum",
+      "equalizer": "Equalizer",
+      "faders": "Faders",
+      "sliders": "Sliders",
+      "saturation": "Saturation",
+      "compressor": "Compressor",
+      "wand": "Wand",
+      "pads": "Pads",
+      "play": "Play",
+      "refresh": "Repeat",
+      "record": "Record",
+      "music": "Music note",
+      "bell": "Bell",
+      "bolt": "Lightning bolt",
+      "flame": "Flame",
+      "rocket": "Rocket",
+      "heart": "Heart",
+      "star": "Star",
+      "smile": "Smile",
+      "cloud": "Cloud",
+      "sun": "Sun",
+      "moon": "Moon",
+      "gear": "Gear",
+      "palette": "Palette",
+      "globe": "Globe",
+      "power": "Power",
+      "clock": "Clock",
+      "keyboard": "Keyboard",
+      "pin": "Pin",
+      "char-high": "High voice",
+      "char-deep": "Deep voice",
+      "char-chipmunk": "Chipmunk",
+      "char-giant": "Giant",
+      "char-demon": "Demon",
+      "char-alien": "Alien",
+      "char-ghost": "Ghost",
+      "char-robot": "Robot",
+      "char-child": "Child",
+      "char-elder": "Elder",
+      "char-radio": "Radio",
+      "char-megaphone": "Megaphone",
+      "char-synth": "Synth",
+      "char-tuned": "Tuned voice"
+    }
+  },
+  "stream_safe": {
+    "info_title": "Stream Safe",
+    "info_body": "Stream Safe reads your Windows audio routing and lists anything that could put unwanted audio into your stream. It never changes Windows settings. Stream mode mutes the app's own monitoring while it is on.",
+    "page_lead": "Makes sure your calls and screen shares carry only your voice and what you choose. It checks your audio setup and shows which apps are playing and where.",
+    "mode_label": "Stream mode",
+    "mode_toggle_on_hint": "Turn on Stream mode: mutes the app's own monitoring while you share your screen",
+    "mode_toggle_off_hint": "Turn off Stream mode and restore monitoring",
+    "state_on": "On",
+    "state_off": "Off",
+    "unknown_title": "Status unknown",
+    "unknown_body": "The audio service has not reported a current observation. Do not assume the stream is safe.",
+    "findings_title": "Setup check",
+    "findings_lead": "Things that could let people in the call hear sounds they shouldn't, with a button to fix each one.",
+    "all_clear_title": "All clear",
+    "notes_title": "Notes",
+    "open_windows": "Open Windows sound settings",
+    "open_device": "Open device settings",
+    "open_recording": "Open recording devices",
+    "windows_manual": "Open Windows Settings → System → Sound manually. No Windows setting has been changed.",
+    "recording_manual": "Open the Sound control panel manually and go to the Recording tab. No Windows setting has been changed.",
+    "fix_disable_voice_monitor": "Turn off voice monitoring",
+    "fix_disable_soundboard_monitor": "Turn off soundboard monitoring",
+    "finding": {
+      "cable_shared": {
+        "title": "Virtual cable is in shared mode",
+        "body": "Discord's full-screen share can capture it and repeat your voice. Restart the engine to retry exclusive mode."
+      },
+      "cable_unknown": {
+        "title": "Virtual cable is not running",
+        "body": "The engine is not sending audio to the cable, so its mode cannot be checked."
+      },
+      "default_output_virtual": {
+        "title": "Default output is a virtual cable",
+        "body": "Apps that play to the default output are mixed into your microphone. Choose your headphones instead."
+      },
+      "default_output_unknown": {
+        "title": "Default output could not be read",
+        "body": "Windows returned an error: {detail}"
+      },
+      "communications_virtual": {
+        "title": "Default communication device is a virtual cable",
+        "body": "Calls and notifications that use it are mixed into your microphone. Choose your headphones instead."
+      },
+      "communications_unknown": {
+        "title": "Default communication device could not be read",
+        "body": "Windows returned an error: {detail}"
+      },
+      "communications_app_virtual": {
+        "title": "A call app plays to a virtual cable",
+        "body": "Discord or a marked app sends its audio into your microphone. Set its output to your headphones."
+      },
+      "app_routed_virtual": {
+        "title": "An app plays to a virtual cable",
+        "body": "The sound of {detail} is going into your microphone. Open the ⋯ menu on its card and use Play on to send it back to your headphones."
+      },
+      "sessions_incomplete": {
+        "title": "Some audio sessions could not be read",
+        "body": "Skipped: {detail}"
+      },
+      "voice_monitor": {
+        "title": "Voice monitoring is on",
+        "body": "You hear your processed voice in your headphones. Stream mode turns it off while you stream."
+      },
+      "soundboard_monitor": {
+        "title": "Soundboard monitoring is on",
+        "body": "You hear the soundboard in your headphones. Stream mode turns it off while you stream."
+      },
+      "listen_enabled": {
+        "title": "Listen to this device is on",
+        "body": "Windows plays the microphone to another output, so a full-screen share can capture it and repeat your voice. Turn it off on: {detail}."
+      },
+      "listen_unknown": {
+        "title": "Listen to this device could not be checked",
+        "body": "The app could not read this Windows option. If you use it, check it in the microphone's properties."
+      }
+    },
+    "sessions_title": "Apps playing audio",
+    "sessions_lead": "The device under each name is where that app plays. The star marks a call app (Discord always is): Stream Safe warns if it plays into your virtual microphone.",
+    "sessions_info": "Every app playing audio, and the output it uses. Star an app to mark it as a call app: Stream Safe then warns you if it plays to a virtual cable. Discord is always treated as one. Optional and advanced: the ⋯ menu of a card (Play on) sends that app to a different output, like Windows Settings → System → Sound → Volume mixer. Apps you do not change follow the Windows default.",
+    "no_sessions_title": "No audio sessions",
+    "no_sessions_body": "Apps appear here while they play audio.",
+    "system_sounds": "System sounds",
+    "unknown_app": "Unknown application",
+    "unknown_device": "Unknown device",
+    "devices_hint": "Outputs: {devices}",
+    "own_app_meta": "Your processed voice → {device}",
+    "own_app_hint": "Koda FX itself. Your processed voice goes to {device}.",
+    "session_menu": "Options for {name}",
+    "level": "Level",
+    "communications_add": "Mark {name} as a call app",
+    "communications_remove": "Unmark {name} as a call app",
+    "communications_builtin": "Discord is always treated as a call app",
+    "mock_label": "Mock scenario",
+    "scenario_clear": "All clear",
+    "scenario_warnings": "Warnings",
+    "scenario_problems": "Problems",
+    "scenario_all": "Everything",
+    "mock_routing_label": "Mock app routing",
+    "mock_routing_supported": "Supported",
+    "mock_routing_unsupported": "Unsupported",
+    "mock_routing_pending": "Pending",
+    "mock_cable_label": "Second cable",
+    "mock_cable_absent": "Not installed",
+    "mock_cable_present": "Installed",
+    "routing": {
+      "windows_default": "Windows default",
+      "windows_default_named": "Windows default ({device})",
+      "play_on": "Play on",
+      "virtual_heading": "Goes into your microphone",
+      "virtual_description": "Its sound goes into your microphone",
+      "virtual_badge": "Goes into your mic",
+      "custom_output": "Custom output",
+      "reset": "Reset to Windows default",
+      "reason_no_audio_context": "Windows cannot redirect this app's output.",
+      "reset_all": "Reset app outputs",
+      "reset_all_title": "Reset the output of every app?",
+      "reset_all_message": "Every app on this PC goes back to the Windows default output, including changes you made in Windows settings. Nothing else changes.",
+      "reset_all_confirm": "Reset all",
+      "unsupported_title": "Changing an app's output isn't available here",
+      "unsupported_body": "This version of Windows does not let Koda FX change the output of an app. You can still do it in Windows: open Settings → System → Sound → Volume mixer, then choose the output next to each app.",
+      "unsupported_reason": "Details: {reason}",
+      "open_volume_mixer": "Open Volume mixer",
+      "open_manual": "Open Windows Settings → System → Sound → Volume mixer manually. No Windows setting has been changed."
+    },
+    "stream_mix": {
+      "body": "Stream mix is not available yet. It would send only the apps you choose to OBS through a second virtual cable (VB-Cable A+B). Meanwhile, OBS can already capture a single app with Application Audio Capture.",
+      "cable_missing": "A second virtual cable is not installed.",
+      "cable_found": "Second cable detected: {name}."
+    },
+    "communications_mark_short": "Mark as call app",
+    "communications_unmark_short": "Unmark as call app"
+  },
+  "mute_sync": {
+    "silence_soundboard": "Mute soundboard while the mic is muted"
+  },
+  "feedback": {
+    "live": {
+      "title": "Feedback detected",
+      "body": "The microphone is picking up your monitoring output and a tone is building up. Lower the monitoring volume or use headphones.",
+      "body_ducked": "Feedback detected: your voice was cut from monitoring to stop it. Fix the cause, then bring monitoring back."
+    },
+    "risk": {
+      "title": "Monitoring may cause feedback",
+      "speakers": "Monitoring is playing through speakers or a line out, which the microphone can pick up. Use headphones.",
+      "mic_device": "Monitoring is playing through the microphone's own device (its headphone jack), right next to the capsule. Keep the volume low."
+    },
+    "fix": {
+      "monitor_off": "Turn off monitoring",
+      "monitor_lower": "Lower monitor volume",
+      "dismiss": "Dismiss"
+    },
+    "auto_duck": {
+      "label": "Cut monitoring when feedback is detected"
+    }
+  },
+  "fx": {
+    "ir_reverb": {
+      "description": "Places your voice in a real space using your own impulse response file.",
+      "slots_title": "Impulse responses",
+      "hint": "Load your own impulse response (WAV, FLAC, OGG or MP3). Koda FX ships none. The first 6 seconds are used.",
+      "empty_slot": "Empty",
+      "load": "Load a file into {slot}",
+      "replace": "Replace the file in {slot}",
+      "remove": "Empty {slot}",
+      "use": "Use {slot}",
+      "none_selected": "No impulse response selected: this effect does nothing.",
+      "seconds": "{seconds} s",
+      "status_missing": "File missing",
+      "status_unreadable": "Unreadable",
+      "loaded": "Loaded {name}.",
+      "load_cancelled": "No file chosen.",
+      "status_missing_note": "The selected file is missing, so this effect is bypassed.",
+      "status_unreadable_note": "The selected file cannot be read, so this effect is bypassed."
+    }
+  }
+}
