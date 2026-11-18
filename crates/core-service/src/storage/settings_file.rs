@@ -242,6 +242,7 @@ mod tests {
             start_engine_on_launch: false,
             close_to_tray: false,
             start_minimized: true,
+            silence_soundboard_when_muted: true,
         };
         file.chain_order = ChainOrder::from_ids_lenient(&["limiter", "saturation", "eq", "gate"]);
         file.ui.insert("theme".to_owned(), json!("dark"));

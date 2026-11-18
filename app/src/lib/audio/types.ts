@@ -236,6 +236,8 @@ export interface BehaviorSettings {
   start_engine_on_launch: boolean;
   close_to_tray: boolean;
   start_minimized: boolean;
+  /** Silence the soundboard on the virtual mic while the mic is muted (app or device). */
+  silence_soundboard_when_muted: boolean;
 }
 
 export type BehaviorPatch = Partial<BehaviorSettings>;
@@ -275,6 +277,7 @@ export const DEFAULT_BEHAVIOR: BehaviorSettings = {
   start_engine_on_launch: true,
   close_to_tray: true,
   start_minimized: false,
+  silence_soundboard_when_muted: false,
 };
 
 /* -------------------------------- Voice FX & shortcuts -------------------------------- */

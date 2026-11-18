@@ -14,6 +14,9 @@ pub struct BehaviorSettings {
     pub close_to_tray: bool,
     /// Launch with the window hidden in the tray.
     pub start_minimized: bool,
+    /// Silence the soundboard on the virtual microphone while the mic is muted (the software
+    /// mute or the microphone's own). Off: the soundboard keeps playing.
+    pub silence_soundboard_when_muted: bool,
 }
 
 impl Default for BehaviorSettings {
@@ -22,6 +25,7 @@ impl Default for BehaviorSettings {
             start_engine_on_launch: true,
             close_to_tray: true,
             start_minimized: false,
+            silence_soundboard_when_muted: false,
         }
     }
 }
@@ -33,6 +37,7 @@ pub struct BehaviorPatch {
     pub start_engine_on_launch: Option<bool>,
     pub close_to_tray: Option<bool>,
     pub start_minimized: Option<bool>,
+    pub silence_soundboard_when_muted: Option<bool>,
 }
 
 impl BehaviorSettings {
@@ -49,6 +54,10 @@ impl BehaviorSettings {
             start_engine_on_launch: flag("start_engine_on_launch", defaults.start_engine_on_launch),
             close_to_tray: flag("close_to_tray", defaults.close_to_tray),
             start_minimized: flag("start_minimized", defaults.start_minimized),
+            silence_soundboard_when_muted: flag(
+                "silence_soundboard_when_muted",
+                defaults.silence_soundboard_when_muted,
+            ),
         }
     }
 
@@ -60,6 +69,9 @@ impl BehaviorSettings {
                 .unwrap_or(self.start_engine_on_launch),
             close_to_tray: patch.close_to_tray.unwrap_or(self.close_to_tray),
             start_minimized: patch.start_minimized.unwrap_or(self.start_minimized),
+            silence_soundboard_when_muted: patch
+                .silence_soundboard_when_muted
+                .unwrap_or(self.silence_soundboard_when_muted),
         }
     }
 }
@@ -76,6 +88,22 @@ mod tests {
         assert!(defaults.start_engine_on_launch);
         assert!(defaults.close_to_tray);
         assert!(!defaults.start_minimized);
+    }
+
+    #[test]
+    fn the_soundboard_keeps_playing_while_muted_by_default_and_the_choice_persists() {
+        assert!(!BehaviorSettings::default().silence_soundboard_when_muted);
+        // A file written before the option existed gets the default.
+        let old = json!({ "start_minimized": true });
+        assert!(!BehaviorSettings::from_value_lenient(Some(&old)).silence_soundboard_when_muted);
+        let on = BehaviorSettings::default().patched(BehaviorPatch {
+            silence_soundboard_when_muted: Some(true),
+            ..BehaviorPatch::default()
+        });
+        let round_trip: Value = serde_json::to_value(on).unwrap();
+        assert!(
+            BehaviorSettings::from_value_lenient(Some(&round_trip)).silence_soundboard_when_muted
+        );
     }
 
     #[test]

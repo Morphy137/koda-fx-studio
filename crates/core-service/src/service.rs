@@ -189,6 +189,8 @@ impl AudioService {
         config.monitor_enabled = self.effective_monitoring().voice;
         let engine = Engine::start_with_source(config, Box::new(chain), Some(Box::new(source)))?;
         engine.set_post_chain_config(self.effective_soundboard_mix());
+        engine.set_software_muted(self.muted);
+        engine.set_silence_source_when_muted(self.behavior.silence_soundboard_when_muted);
         self.session = Some(Session { engine, handles });
         Ok(())
     }
@@ -321,6 +323,7 @@ impl AudioService {
         self.muted = muted;
         if let Some(session) = &self.session {
             session.handles.set_muted(muted);
+            session.engine.set_software_muted(muted);
         }
     }
 
@@ -800,6 +803,11 @@ impl AudioService {
         let next = self.behavior.patched(patch);
         if next != self.behavior {
             self.behavior = next;
+            if let Some(session) = &self.session {
+                session
+                    .engine
+                    .set_silence_source_when_muted(next.silence_soundboard_when_muted);
+            }
             self.touch();
         }
         next
@@ -1905,6 +1913,10 @@ mod tests {
         assert_eq!(restored.settings().monitor_gain_db, -12.0);
         assert_eq!(restored.chain_order(), reversed());
         assert!(restored.behavior().start_minimized);
+        assert!(
+            !restored.behavior().silence_soundboard_when_muted,
+            "the soundboard keeps playing while muted unless the user says otherwise"
+        );
         assert_eq!(restored.ui_prefs()["theme"], "dark");
         assert!(
             !restored.is_muted(),
@@ -2254,6 +2266,18 @@ mod tests {
             service.import_preset(&broken).unwrap_err().code(),
             "audio.invalid_preset_file"
         );
+    }
+
+    #[test]
+    fn the_soundboard_while_muted_choice_is_saved_and_restored() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.update_behavior(BehaviorPatch {
+            silence_soundboard_when_muted: Some(true),
+            ..BehaviorPatch::default()
+        });
+        save_now(&mut service);
+        assert!(open(&dir).behavior().silence_soundboard_when_muted);
     }
 
     #[test]
