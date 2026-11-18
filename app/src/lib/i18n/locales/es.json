@@ -1328,11 +1328,11 @@
       },
       "listen_enabled": {
         "title": "Escuchar este dispositivo está activado",
-        "body": "Windows reproduce el micrófono por otra salida."
+        "body": "Windows reproduce el micrófono por otra salida, así que un uso compartido de pantalla completa puede capturarlo y repetir tu voz. Desactívalo en: {detail}."
       },
       "listen_unknown": {
-        "title": "Escuchar este dispositivo no se comprueba",
-        "body": "Windows guarda esta opción en un ajuste no documentado, así que la app no la lee. Si la usas, revísala en las propiedades del micrófono."
+        "title": "No se pudo comprobar Escuchar este dispositivo",
+        "body": "La app no pudo leer esta opción de Windows. Si la usas, revísala en las propiedades del micrófono."
       }
     },
     "sessions_title": "Apps con audio",

@@ -1328,11 +1328,11 @@
       },
       "listen_enabled": {
         "title": "Listen to this device is on",
-        "body": "Windows plays the microphone to another output."
+        "body": "Windows plays the microphone to another output, so a full-screen share can capture it and repeat your voice. Turn it off on: {detail}."
       },
       "listen_unknown": {
-        "title": "Listen to this device is not checked",
-        "body": "Windows keeps this option in an undocumented setting, so the app does not read it. If you use it, check it in the microphone's properties."
+        "title": "Listen to this device could not be checked",
+        "body": "The app could not read this Windows option. If you use it, check it in the microphone's properties."
       }
     },
     "sessions_title": "Apps playing audio",

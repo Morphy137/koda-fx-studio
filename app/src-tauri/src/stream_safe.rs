@@ -175,6 +175,7 @@ pub fn spawn_publisher(app: AppHandle) {
                 runtime
                     .routing
                     .refresh_devices(&audio::lock(&app.state::<Mutex<AudioService>>()));
+                runtime.routing.refresh_listen();
                 runtime.routing.refresh_routes();
                 let signature = runtime.routing.routing_signature();
                 if last_routing.as_ref() != Some(&signature) {

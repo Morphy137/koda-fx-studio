@@ -139,8 +139,8 @@ pub fn evaluate(inputs: Inputs) -> Vec<Finding> {
         Severity::Problem,
         Action::DisableListen,
     );
-    // Listen lives in an undocumented endpoint property; the app does not read it, so
-    // it is a note, never a warning.
+    // Listen lives in an undocumented endpoint property that is read-only here (see
+    // `fs_routing`). It is unknown only when that read failed, so a note, never a warning.
     add(
         inputs.listen.is_none(),
         "stream_safe.listen_unknown",
@@ -240,6 +240,20 @@ mod tests {
                 code: "stream_safe.listen_unknown",
                 severity: Severity::Info,
                 action: Action::InspectListen
+            }]
+        );
+    }
+    #[test]
+    fn enabled_listen_is_a_problem_that_opens_windows_settings() {
+        assert_eq!(
+            evaluate(Inputs {
+                listen: Some(true),
+                ..safe_inputs()
+            }),
+            [Finding {
+                code: "stream_safe.listen_enabled",
+                severity: Severity::Problem,
+                action: Action::DisableListen
             }]
         );
     }

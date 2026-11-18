@@ -14,6 +14,8 @@ pub use windows::core::{
 mod icon;
 #[cfg(windows)]
 mod inventory;
+#[cfg(windows)]
+mod listen;
 pub mod policy;
 #[cfg(windows)]
 mod version_info;
@@ -105,6 +107,23 @@ impl Observations {
     }
 }
 
+/// The "Listen to this device" setting of one capture endpoint, as Windows stores it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListenSetting {
+    pub enabled: bool,
+    /// Render endpoint ID the capture is played to; `None` is the default playback device.
+    pub target_id: Option<String>,
+}
+
+/// One active capture endpoint and what could be read of its Listen setting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListenReading {
+    pub endpoint_id: String,
+    pub name: String,
+    /// `Err` says which read failed; it never stands for "off".
+    pub setting: Result<ListenSetting, String>,
+}
+
 /// Snapshot provider; called exclusively on the worker thread.
 pub trait Backend: Send + 'static {
     fn snapshot(&mut self) -> Result<Vec<Session>, String>;
@@ -117,6 +136,11 @@ pub trait Backend: Send + 'static {
     fn observations(&mut self) -> Observations {
         Observations::failed("default render roles unsupported by backend")
     }
+
+    /// Read-only "Listen to this device" state of every active capture endpoint.
+    fn listen_readings(&mut self) -> Result<Vec<ListenReading>, String> {
+        Err("Listen to this device unsupported by backend".into())
+    }
 }
 
 enum Command {
@@ -124,6 +148,7 @@ enum Command {
     Refresh(std::sync::mpsc::Sender<Result<Option<Vec<Session>>, String>>),
     Identity(std::sync::mpsc::Sender<Result<Vec<Session>, String>>),
     Observations(std::sync::mpsc::Sender<Observations>),
+    Listen(std::sync::mpsc::Sender<Result<Vec<ListenReading>, String>>),
 }
 
 /// A demand-driven worker. Metered refreshes are disabled while inactive;
@@ -156,6 +181,9 @@ impl Worker {
                     }
                     Command::Observations(reply) => {
                         let _ = reply.send(backend.observations());
+                    }
+                    Command::Listen(reply) => {
+                        let _ = reply.send(backend.listen_readings());
                     }
                 }
             }
@@ -197,5 +225,14 @@ impl Worker {
             .send(Command::Observations(tx))
             .map_err(|e| e.to_string())?;
         rx.recv().map_err(|e| e.to_string())
+    }
+
+    /// Read "Listen to this device" for every active capture endpoint, read-only.
+    pub fn listen_readings(&self) -> Result<Vec<ListenReading>, String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.sender
+            .send(Command::Listen(tx))
+            .map_err(|e| e.to_string())?;
+        rx.recv().map_err(|e| e.to_string())?
     }
 }

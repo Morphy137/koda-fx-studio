@@ -6,7 +6,7 @@
 use crate::icon::IconCache;
 use crate::inventory::Inventory;
 use crate::version_info::VersionInfoCache;
-use crate::{Backend, Observations, Session, SessionState};
+use crate::{Backend, ListenReading, Observations, Session, SessionState};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::os::windows::ffi::OsStringExt;
@@ -19,7 +19,7 @@ use windows::Win32::Media::Audio::{
     AudioSessionStateActive, AudioSessionStateExpired, AudioSessionStateInactive,
     DEVICE_STATE_ACTIVE, ERole, IAudioSessionControl, IAudioSessionControl2, IAudioSessionManager2,
     IAudioSessionNotification, IAudioSessionNotification_Impl, IMMDevice, IMMDeviceCollection,
-    IMMDeviceEnumerator, MMDeviceEnumerator, eCommunications, eConsole, eRender,
+    IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eCommunications, eConsole, eRender,
 };
 use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
@@ -109,7 +109,7 @@ impl Drop for ComGuard {
     }
 }
 
-fn take_string(raw: PWSTR) -> Result<String, String> {
+pub(crate) fn take_string(raw: PWSTR) -> Result<String, String> {
     if raw.is_null() {
         return Ok(String::new());
     }
@@ -169,6 +169,10 @@ impl Backend for WindowsBackend {
             Err(error) => Observations::failed(error),
         }
     }
+
+    fn listen_readings(&mut self) -> Result<Vec<ListenReading>, String> {
+        with_state(|state| state.listen_readings())
+    }
 }
 
 fn collect_snapshot(meters: bool) -> Result<Vec<Session>, String> {
@@ -221,6 +225,41 @@ impl State {
             .map_err(|e| format!("GetDefaultAudioEndpoint {}", hresult(&e)))?;
         let id = unsafe { device.GetId() }.map_err(|e| format!("GetId {}", hresult(&e)))?;
         take_string(id)
+    }
+
+    /// Every active capture endpoint with its Listen setting. One endpoint that cannot be
+    /// read is reported in its own entry; only a failed enumeration fails the whole call.
+    fn listen_readings(&self) -> Result<Vec<ListenReading>, String> {
+        // SAFETY: live enumerator and valid constants.
+        let devices = unsafe {
+            self.enumerator
+                .EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)
+        }
+        .map_err(|e| format!("enumerate active capture endpoints: {}", hresult(&e)))?;
+        let count = unsafe { devices.GetCount() }
+            .map_err(|e| format!("capture endpoint count: {}", hresult(&e)))?;
+        let mut readings = Vec::new();
+        for index in 0..count {
+            let Ok(device) = (unsafe { devices.Item(index) }) else {
+                continue;
+            };
+            let Ok(id) = unsafe { device.GetId() }
+                .map_err(|e| e.to_string())
+                .and_then(take_string)
+            else {
+                continue;
+            };
+            let name = unsafe { device.OpenPropertyStore(STGM_READ) }
+                .and_then(|store| unsafe { store.GetValue(&PKEY_Device_FriendlyName) })
+                .map(|value| value.to_string())
+                .unwrap_or_else(|_| id.clone());
+            readings.push(ListenReading {
+                setting: crate::listen::read_listen_setting(&device),
+                endpoint_id: id,
+                name,
+            });
+        }
+        Ok(readings)
     }
 
     fn add_endpoint(&mut self, id: &str, name: String, device: &IMMDevice) -> Result<(), String> {
