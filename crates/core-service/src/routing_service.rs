@@ -552,6 +552,7 @@ mod tests {
             is_default: false,
             kind,
             profile: None,
+            output_risk: None,
         }
     }
     fn unread_listen() -> Result<Vec<ListenReading>, String> {

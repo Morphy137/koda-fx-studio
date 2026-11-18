@@ -183,6 +183,7 @@ fn audio_from_value(value: Option<&Value>) -> AudioSettings {
         // Monitoring always starts off; any legacy `"monitor_enabled": true` on disk is ignored.
         monitor_enabled: defaults.monitor_enabled,
         monitor_gain_db: field(map, "monitor_gain_db", defaults.monitor_gain_db),
+        feedback_auto_duck: field(map, "feedback_auto_duck", defaults.feedback_auto_duck),
         input_gain_db: defaults.input_gain_db,
         chain,
         preset: field(map, "preset", defaults.preset),

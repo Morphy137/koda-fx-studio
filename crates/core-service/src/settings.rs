@@ -51,6 +51,9 @@ pub struct AudioSettings {
     /// the application always starts with monitoring off.
     pub monitor_enabled: bool,
     pub monitor_gain_db: f32,
+    /// Whether a detected acoustic-feedback build-up cuts the monitored voice by itself until
+    /// the user acknowledges the warning.
+    pub feedback_auto_duck: bool,
     pub input_gain_db: f32,
     /// Parameter values of the voice chain; empty when a snapshot omits them.
     pub chain: ParamMap,
@@ -71,6 +74,7 @@ impl Default for AudioSettings {
             monitor_device_id: None,
             monitor_enabled: false,
             monitor_gain_db: UNITY_GAIN_DB,
+            feedback_auto_duck: true,
             input_gain_db: UNITY_GAIN_DB,
             chain: presets::initial_values(),
             preset: Some(DEFAULT_PRESET_ID.to_owned()),

@@ -103,6 +103,7 @@ mod tests {
             is_default: false,
             kind,
             profile: None,
+            output_risk: None,
         }
     }
     fn mic() -> AudioDevice {

@@ -214,6 +214,7 @@ mod tests {
             is_default: false,
             kind: DeviceKind::Other,
             profile: None,
+            output_risk: None,
         }
     }
     fn supported(routes: &[(u32, Result<Option<&str>, &str>)]) -> RouteState {

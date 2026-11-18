@@ -254,6 +254,7 @@ mod tests {
             is_default,
             kind: fs_audio_engine::DeviceKind::Microphone,
             profile: None,
+            output_risk: None,
         }
     }
 
