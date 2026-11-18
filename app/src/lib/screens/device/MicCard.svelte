@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The microphone's status card: whether a K688 is detected, whether its own mute button is on
-  // and which mode each audio stream runs in.
+  // The active microphone's card: its real name, whether a microphone is in use, the model-specific
+  // extras (only for a known model such as the K688) and which mode each audio stream runs in.
   import { cableModeLabel, engine, streamRoleLabel } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { Badge, Icon, Panel } from "$lib/ui";
@@ -13,26 +13,38 @@
     cable: engine.cableMode,
     monitor: engine.monitorMode,
   });
+
+  const mic = $derived(engine.activeMic);
+  /** The K688 touch-mute is only reported for models known to expose it. */
+  const reportsHardwareMute = $derived(engine.micProfile === "fifine_k688");
 </script>
 
-<Panel tone="sunken" padding="lg" aria-label={t("device.k688.title")}>
+<Panel tone="sunken" padding="lg" aria-label={t("device.mic.title")}>
   <div class="card">
-    <span class={["mic", engine.k688Present && "present"]} aria-hidden="true">
+    <span class={["mic", mic && "present"]} aria-hidden="true">
       <Icon name={engine.hardwareMuted ? "microphone-off" : "microphone"} size={ICON_SIZE} />
     </span>
     <div class="info">
-      <h3 class="display">{t("device.k688.title")}</h3>
+      <h3 class="display">{mic ? mic.name : t("device.mic.title")}</h3>
       <div class="badges">
-        <Badge hue={engine.k688Present ? "ok" : "danger"} icon={engine.k688Present ? "check" : "error"}>
-          {engine.k688Present ? t("device.k688.detected") : t("device.k688.missing")}
+        <Badge hue={mic ? "ok" : "danger"} icon={mic ? "check" : "error"}>
+          {mic ? t("device.mic.in_use") : t("device.mic.missing")}
         </Badge>
-        <Badge hue={engine.hardwareMuted ? "warn" : "neutral"} variant={engine.hardwareMuted ? "solid" : "soft"} icon={engine.hardwareMuted ? "microphone-off" : "microphone"}>
-          {engine.hardwareMuted ? t("titlebar.hardware_muted") : t("device.k688.unmuted")}
-        </Badge>
+        {#if engine.micProfile}
+          <Badge hue="neutral" variant="soft" icon="microphone">{t(`device.profile.${engine.micProfile}`)}</Badge>
+        {/if}
+        {#if reportsHardwareMute}
+          <Badge hue={engine.hardwareMuted ? "warn" : "neutral"} variant={engine.hardwareMuted ? "solid" : "soft"} icon={engine.hardwareMuted ? "microphone-off" : "microphone"}>
+            {engine.hardwareMuted ? t("titlebar.hardware_muted") : t("device.mic.unmuted")}
+          </Badge>
+        {/if}
       </div>
+      {#if reportsHardwareMute}
+        <p class="note">{t("device.mic.k688_touch_mute_note")}</p>
+      {/if}
     </div>
   </div>
-  <ul class="modes" role="list" aria-label={t("device.k688.modes")}>
+  <ul class="modes" role="list" aria-label={t("device.mic.modes")}>
     {#each STREAM_ROLES as role (role)}
       <li class="mode">
         <span class="role display-sm">{streamRoleLabel(role)}</span>
@@ -73,6 +85,12 @@
   .info {
     display: grid;
     gap: var(--s-2);
+  }
+
+  .note {
+    margin: 0;
+    color: var(--on-sunken-soft);
+    font-size: var(--fs-xs);
   }
 
   .badges {

@@ -5,7 +5,7 @@
 // pending, `routing.secondCable` the Stream mix cable and `routing.overrides` (pid -> output id)
 // the apps sent to another output. System sounds are never routable.
 
-const HEADPHONES = { id: 'mock-headphones', name: 'Headphones (Fifine K688 USB Audio Monitor Output)' };
+const HEADPHONES = { id: 'mock-headphones', name: 'Headphones (USB Audio Device)' };
 const SPEAKERS = { id: 'mock-speakers', name: 'Speakers (Realtek High Definition Audio)' };
 const CABLE = { id: 'mock-cable', name: 'CABLE Input (VB-Audio Virtual Cable)' };
 const SECOND_CABLE_NAME = 'CABLE-B Input (VB-Audio Cable B)';
@@ -59,7 +59,7 @@ export function mockSnapshot(scenario, mode = false, tick = 0, voice = true, sou
   if (warnings) findings.push(finding('sessions_incomplete', 'warning', 'none', `${SPEAKERS.name}: session manager: 0x88890004`));
   if (problems && voice && !mode) findings.push(finding('voice_monitor', 'info', 'disable_voice_monitor'));
   if (problems && soundboard && !mode) findings.push(finding('soundboard_monitor', 'info', 'disable_soundboard_monitor'));
-  if (problems) findings.push(finding('listen_enabled', 'problem', 'disable_listen', `Fifine K688 → ${SPEAKERS.name}`));
+  if (problems) findings.push(finding('listen_enabled', 'problem', 'disable_listen', `USB Microphone → ${SPEAKERS.name}`));
   else findings.push(finding('listen_unknown', 'info', 'inspect_listen'));
 
   /** @param {number} pid @param {boolean} system */

@@ -76,7 +76,7 @@ test('mock sessions use friendly names and system sounds on two outputs', () => 
 test('the problems mock reports Listen enabled with the device named', () => {
   const listen = mockSnapshot('problems').findings.find(f => f.code === 'stream_safe.listen_enabled');
   assert.equal(listen.action, 'disable_listen');
-  assert.ok(listen.detail.includes('Fifine K688'));
+  assert.ok(listen.detail.includes('USB Microphone'));
   assert.equal(mockSnapshot('problems').findings.some(f => f.code === 'stream_safe.listen_unknown'), false);
 });
 

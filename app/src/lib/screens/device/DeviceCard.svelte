@@ -20,7 +20,7 @@
 
   const AUTOMATIC = "";
   const ICON_SIZE = 30;
-  const KIND_ICONS: Record<string, IconName> = { k688: "microphone", virtual_cable: "usb" };
+  const KIND_ICONS: Record<string, IconName> = { microphone: "microphone", virtual_cable: "usb" };
 
   let { label, icon, hue, devices, value, mode = null, onchange }: Props = $props();
 
@@ -28,10 +28,18 @@
     return KIND_ICONS[device.kind] ?? (device.flow === "capture" ? "microphone" : "volume");
   }
 
-  function kindLabel(kind: string): string {
-    const key = `device.kind.${kind}`;
+  function translated(key: string): string | null {
     const text = t(key);
-    return text === key ? t("device.kind.other") : text;
+    return text === key ? null : text;
+  }
+
+  /** The known model when there is one ("Fifine K688"), else the generic kind. */
+  function kindLabel(device: AudioDevice): string {
+    return (
+      (device.profile && translated(`device.profile.${device.profile}`)) ??
+      translated(`device.kind.${device.kind}`) ??
+      t("device.kind.other")
+    );
   }
 
   const options = $derived<SelectOption[]>([
@@ -40,7 +48,7 @@
       value: device.id,
       label: device.is_default ? `${device.name} ${t("audio.devices.default_suffix")}` : device.name,
       icon: deviceIcon(device),
-      description: kindLabel(device.kind),
+      description: kindLabel(device),
     })),
   ]);
 
@@ -62,7 +70,7 @@
     />
     <div class="badges">
       {#if chosen}
-        <Badge hue={hue} variant="soft" icon={deviceIcon(chosen)}>{kindLabel(chosen.kind)}</Badge>
+        <Badge hue={hue} variant="soft" icon={deviceIcon(chosen)}>{kindLabel(chosen)}</Badge>
       {:else}
         <Badge hue="neutral" variant="soft" icon="wand">{t("audio.devices.automatic")}</Badge>
       {/if}

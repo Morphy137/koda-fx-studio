@@ -80,7 +80,7 @@ export class EngineStore {
   running = $derived(this.#snapshot?.running ?? false);
   muted = $derived(this.#snapshot?.muted ?? false);
   engineState = $derived(this.#snapshot?.engine?.state ?? null);
-  /** The microphone's own mute button is pressed. */
+  /** The microphone's own mute is on; only reported for models known to expose it. */
   hardwareMuted = $derived(this.#snapshot?.engine?.hardware_muted ?? false);
   engine = $derived(this.#snapshot?.engine ?? null);
   /** Chain meters; a new object every frame, so read it only inside small expressions. */
@@ -107,8 +107,14 @@ export class EngineStore {
 
   captureDevices = $derived(this.devices.filter((device) => device.flow === "capture"));
   renderDevices = $derived(this.devices.filter((device) => device.flow === "render"));
-  /** A K688 is among the capture devices the system lists. */
-  k688Present = $derived(this.captureDevices.some((device) => device.kind === "k688"));
+  /** The microphone in use: the open capture stream's device, else the saved choice, else the system default. */
+  activeMic = $derived.by(() => {
+    const id = this.#snapshot?.engine?.capture?.device_id ?? this.#settings.capture_device_id;
+    if (id) return this.captureDevices.find((device) => device.id === id) ?? null;
+    return this.captureDevices.find((device) => device.is_default && device.kind === "microphone") ?? null;
+  });
+  /** The known model of the microphone in use, if it is one. */
+  micProfile = $derived(this.activeMic?.profile ?? null);
 
   /** Subscribes to backend events and loads the initial state. */
   async init(): Promise<void> {

@@ -589,16 +589,20 @@
   },
   "device": {
     "kind": {
-      "k688": "FIFINE K688",
+      "microphone": "Micrófono",
       "virtual_cable": "Cable virtual",
       "other": "Dispositivo de audio"
     },
-    "k688": {
-      "title": "FIFINE K688",
-      "detected": "Detectado",
-      "missing": "No encontrado",
+    "profile": {
+      "fifine_k688": "Fifine K688"
+    },
+    "mic": {
+      "title": "Micrófono activo",
+      "in_use": "En uso",
+      "missing": "No se encontró micrófono",
       "unmuted": "Micro activo",
-      "modes": "Modos de flujo"
+      "modes": "Modos de stream",
+      "k688_touch_mute_note": "Este modelo se silencia al tocarlo: el silencio aparece como una etiqueta cuando la señal queda totalmente muda."
     },
     "gain": {
       "title": "Ganancia de entrada",
