@@ -27,6 +27,7 @@ use crate::snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
 use crate::soundboard::{LIBRARY_FILE_NAME, Soundboard, load_library};
 use crate::soundboard_audio::{SoundboardAudio, SoundboardSource};
 use crate::storage::factory_characters::FactoryCharacterStore;
+use crate::storage::factory_presets::FactoryPresetStore;
 use crate::storage::preset_file::{PresetFile, normalize_name};
 use crate::storage::settings_file::SettingsFile;
 use crate::storage::timestamp::iso8601_utc;
@@ -62,6 +63,7 @@ struct Session {
 struct Storage {
     settings: SettingsStore,
     presets: UserPresetStore,
+    factory_presets: FactoryPresetStore,
     characters: UserCharacterStore,
     factory_characters: FactoryCharacterStore,
 }
@@ -109,6 +111,9 @@ pub struct AudioService {
     /// The `fx_*` values the active character has saved, to tell whether the chain was edited.
     /// `None` until needed and after anything that may change them.
     character_baseline: Option<ParamMap>,
+    /// The voice-chain values and module order the active preset has saved, to tell whether the
+    /// chain was edited. `None` until needed and after anything that may change them.
+    preset_baseline: Option<(ParamMap, ChainOrder)>,
     presets_revision: u64,
     /// The soundboard player controller and mix settings; they outlive engine sessions.
     soundboard_audio: SoundboardAudio,
@@ -144,10 +149,11 @@ impl AudioService {
         service.storage = Some(Storage {
             settings: settings_store,
             presets: UserPresetStore::new(data_dir),
+            factory_presets: FactoryPresetStore::new(data_dir),
             characters: UserCharacterStore::new(data_dir),
             factory_characters: FactoryCharacterStore::new(data_dir),
         });
-        service.forget_a_missing_active_preset();
+        service.load_active_preset();
         service.load_active_character();
         let mut notices = loaded.notices;
         let (library, library_notice) =
@@ -341,9 +347,11 @@ impl AudioService {
     pub fn param_values(&mut self) -> ParamValues {
         self.settle_gate_learning();
         let character_modified = self.character_is_modified();
+        let preset_modified = self.preset_is_modified();
         ParamValues {
             values: self.settings.chain.clone(),
             preset: self.settings.preset.clone(),
+            preset_modified,
             character: self.settings.character.clone(),
             character_modified,
             fx_enabled: self.settings.fx_enabled,
@@ -353,13 +361,11 @@ impl AudioService {
 
     /// Sets one parameter. The id and the value's kind are validated, floats are clamped, and
     /// the value is applied live to the running chain (or stored for the next start). Returns
-    /// the value that was stored. Changing a voice-chain parameter clears `preset`; changing an
-    /// `fx_*` parameter keeps the active character, which then reads as modified.
+    /// the value that was stored. Changing a voice-chain parameter keeps the active preset, which
+    /// then reads as modified; the same goes for an `fx_*` parameter and the active character.
     pub fn set_param(&mut self, id: &str, value: ParamValue) -> Result<ParamValue, ServiceError> {
         let (position, value) = registry().validate(id, &value)?;
-        if self.store_and_apply(position, value.clone())? && !is_fx_param(id) {
-            self.settings.preset = None;
-        }
+        self.store_and_apply(position, value.clone())?;
         self.sync_input_gain_mirror();
         Ok(value)
     }
@@ -374,18 +380,9 @@ impl AudioService {
             .iter()
             .map(|(id, value)| registry().validate(id, value))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut non_fx_changed = false;
-        let descriptors = registry().descriptors();
-        let result = validated.into_iter().try_for_each(|(position, value)| {
-            let changed = self.store_and_apply(position, value)?;
-            if changed && !is_fx_param(&descriptors[position].id) {
-                non_fx_changed = true;
-            }
-            Ok::<(), ServiceError>(())
-        });
-        if non_fx_changed {
-            self.settings.preset = None;
-        }
+        let result = validated
+            .into_iter()
+            .try_for_each(|(position, value)| self.store_and_apply(position, value).map(|_| ()));
         self.sync_input_gain_mirror();
         result?;
         Ok(self.param_values())
@@ -398,13 +395,12 @@ impl AudioService {
 
     /// Reorders the modules. `ids` must be a permutation of exactly the seven reorderable
     /// modules, otherwise nothing changes. Applied live without restarting the engine (a short
-    /// glitch while the signal path changes is possible) and persisted. A change clears the
-    /// active preset.
+    /// glitch while the signal path changes is possible) and persisted. A change keeps the
+    /// active preset, which then reads as modified.
     pub fn set_chain_order(&mut self, ids: &[String]) -> Result<ParamValues, ServiceError> {
         let order = ChainOrder::parse(ids)?;
         if order != self.chain_order {
             self.apply_order(order)?;
-            self.settings.preset = None;
         }
         Ok(self.param_values())
     }
@@ -415,12 +411,27 @@ impl AudioService {
         presets::list_presets()
     }
 
-    /// Every preset the user can pick: the factory presets, then the user presets by name.
+    /// Every preset the user can pick, in grid order: the built-in ones that were not deleted, in
+    /// display order, then the ones the user saved, by name.
     pub fn presets(&self) -> Vec<PresetEntry> {
-        let mut entries = presets::factory_entries();
-        if let Some(storage) = &self.storage {
-            entries.extend(storage.presets.list().into_iter().map(user_entry));
-        }
+        let Some(storage) = &self.storage else {
+            return presets::factory_entries();
+        };
+        let store = &storage.factory_presets;
+        let hidden = store.hidden();
+        let mut entries: Vec<PresetEntry> = presets::factory_entries()
+            .into_iter()
+            .filter(|entry| !hidden.contains(&entry.id))
+            .map(|mut entry| {
+                if let Some(file) = store.load(&entry.id) {
+                    // A built-in is localised from its id until the user renames it.
+                    entry.name = Some(file.name).filter(|name| *name != entry.id);
+                    entry.overridden = true;
+                }
+                entry
+            })
+            .collect();
+        entries.extend(storage.presets.list().into_iter().map(user_entry));
         entries
     }
 
@@ -437,6 +448,7 @@ impl AudioService {
             }
         }
         self.settings.preset = Some(id.to_owned());
+        self.preset_baseline = None;
         self.sync_input_gain_mirror();
         self.params_changed = true;
         self.touch();
@@ -454,6 +466,7 @@ impl AudioService {
         )?;
         self.presets_changed();
         self.settings.preset = Some(created.id.clone());
+        self.preset_baseline = None;
         Ok(user_entry(created))
     }
 
@@ -727,51 +740,109 @@ impl AudioService {
         self.set_shortcuts(ShortcutBindings::default())
     }
 
-    /// Replaces the values and order of user preset `id` with the current ones and makes it the
-    /// active preset. Its name stays.
+    /// Replaces the values and order of preset `id` with the current ones and makes it the active
+    /// preset. Its name stays. A built-in is saved as an override of the factory values.
     pub fn overwrite_preset(&mut self, id: &str) -> Result<PresetEntry, ServiceError> {
-        self.ensure_user_preset(id)?;
-        let updated = self.presets_store("save the preset")?.overwrite(
-            id,
-            &self.settings.chain,
-            self.chain_order.clone(),
-        )?;
+        self.ensure_known_preset(id)?;
+        let entry = if presets::is_preset(id) {
+            self.resolve_preset(id)?;
+            let file = self.factory_presets_store("save the preset")?.save(
+                id,
+                None,
+                &self.settings.chain,
+                self.chain_order.clone(),
+                SystemTime::now(),
+            )?;
+            factory_entry(id, &file.name)
+        } else {
+            let updated = self.presets_store("save the preset")?.overwrite(
+                id,
+                &self.settings.chain,
+                self.chain_order.clone(),
+            )?;
+            user_entry(updated)
+        };
         self.presets_changed();
-        self.settings.preset = Some(updated.id.clone());
-        Ok(user_entry(updated))
+        self.settings.preset = Some(id.to_owned());
+        self.preset_baseline = None;
+        Ok(entry)
     }
 
-    /// Changes the display name of user preset `id` (the id stays).
+    /// Changes the display name of preset `id` (the id stays). Renaming a built-in saves it as an
+    /// override that keeps its saved values.
     pub fn rename_preset(&mut self, id: &str, name: &str) -> Result<PresetEntry, ServiceError> {
-        self.ensure_user_preset(id)?;
+        self.ensure_known_preset(id)?;
+        if presets::is_preset(id) {
+            return self.rename_factory_preset(id, name);
+        }
         let renamed = self.presets_store("rename the preset")?.rename(id, name)?;
         self.presets_changed();
         Ok(user_entry(renamed))
     }
 
-    /// Deletes user preset `id`. If it was the active preset, the chain keeps its values but no
-    /// preset is active any more.
+    fn rename_factory_preset(&mut self, id: &str, name: &str) -> Result<PresetEntry, ServiceError> {
+        let name = normalize_name(name).ok_or(ServiceError::InvalidPresetName)?;
+        self.presets_store("rename the preset")?
+            .ensure_name_is_free(&name, None)?;
+        let (values, order) = self.resolve_preset(id)?;
+        let file = self.factory_presets_store("rename the preset")?.save(
+            id,
+            Some(&name),
+            &values,
+            order,
+            SystemTime::now(),
+        )?;
+        self.presets_changed();
+        Ok(factory_entry(id, &file.name))
+    }
+
+    /// Deletes preset `id`. A built-in is hidden rather than removed, and can come back with
+    /// [`restore_factory_presets`](Self::restore_factory_presets). If it was the active preset,
+    /// the chain keeps its values but no preset is active any more.
     pub fn delete_preset(&mut self, id: &str) -> Result<(), ServiceError> {
-        self.ensure_user_preset(id)?;
-        self.presets_store("delete the preset")?.delete(id)?;
+        self.ensure_known_preset(id)?;
+        if presets::is_preset(id) {
+            self.factory_presets_store("delete the preset")?.hide(id)?;
+        } else {
+            self.presets_store("delete the preset")?.delete(id)?;
+        }
         self.presets_changed();
         if self.settings.preset.as_deref() == Some(id) {
             self.settings.preset = None;
+            self.preset_baseline = None;
         }
         Ok(())
+    }
+
+    /// Removes every override of the built-in presets and brings the deleted ones back. User
+    /// presets are untouched. A built-in that is active is applied again with its factory values,
+    /// discarding unsaved edits.
+    pub fn restore_factory_presets(&mut self) -> Result<ParamValues, ServiceError> {
+        self.factory_presets_store("restore the presets")?
+            .restore_all()?;
+        self.presets_changed();
+        match self.settings.preset.clone() {
+            Some(id) if presets::is_preset(&id) => self.apply_preset(&id),
+            _ => {
+                self.preset_baseline = None;
+                Ok(self.param_values())
+            }
+        }
     }
 
     /// Writes preset `id` (factory or user) to `destination`, a path the user chose.
     pub fn export_preset(&self, id: &str, destination: &Path) -> Result<(), ServiceError> {
         let preset = if presets::is_preset(id) {
-            let chain = presets::resolve(id, &self.settings.chain)?;
-            let name = locale::translate(FACTORY_EXPORT_LOCALE, &format!("audio.preset.{id}"));
-            PresetFile::new(
-                name,
-                iso8601_utc(SystemTime::now()),
-                &chain,
-                ChainOrder::default(),
-            )
+            let (values, order) = self.resolve_preset(id)?;
+            let name = self
+                .storage
+                .as_ref()
+                .and_then(|storage| storage.factory_presets.load(id))
+                .map_or_else(
+                    || locale::translate(FACTORY_EXPORT_LOCALE, &format!("audio.preset.{id}")),
+                    |file| file.name,
+                );
+            PresetFile::new(name, iso8601_utc(SystemTime::now()), &values, order)
         } else {
             self.presets_store("export the preset")?.load(id)?
         };
@@ -1034,15 +1105,23 @@ impl AudioService {
             .ok_or_else(|| ServiceError::storage_unavailable(action))
     }
 
-    /// Refuses factory presets for the operations that only make sense on user presets.
-    fn ensure_user_preset(&self, id: &str) -> Result<(), ServiceError> {
-        if presets::is_preset(id) {
-            return Err(ServiceError::PresetReadOnly);
+    fn factory_presets_store(
+        &self,
+        action: &'static str,
+    ) -> Result<&FactoryPresetStore, ServiceError> {
+        self.storage
+            .as_ref()
+            .map(|storage| &storage.factory_presets)
+            .ok_or_else(|| ServiceError::storage_unavailable(action))
+    }
+
+    /// Refuses ids that name no preset (built-in or user).
+    fn ensure_known_preset(&self, id: &str) -> Result<(), ServiceError> {
+        if presets::is_preset(id) || is_user_preset_id(id) {
+            Ok(())
+        } else {
+            Err(ServiceError::UnknownPreset(id.to_owned()))
         }
-        if !is_user_preset_id(id) {
-            return Err(ServiceError::UnknownPreset(id.to_owned()));
-        }
-        Ok(())
     }
 
     fn characters_store(&self, action: &'static str) -> Result<&UserCharacterStore, ServiceError> {
@@ -1156,8 +1235,20 @@ impl AudioService {
         id: &str,
     ) -> Result<(BTreeMap<String, ParamValue>, ChainOrder), ServiceError> {
         if presets::is_preset(id) {
-            let values = presets::resolve(id, &self.settings.chain)?;
-            return Ok((values, ChainOrder::default()));
+            let storage = self.storage.as_ref();
+            if storage.is_some_and(|storage| storage.factory_presets.hidden().contains(id)) {
+                return Err(ServiceError::UnknownPreset(id.to_owned()));
+            }
+            return match storage.and_then(|storage| storage.factory_presets.load(id)) {
+                Some(file) => Ok((
+                    presets::resolve_user(&file.values, &self.settings.chain),
+                    file.chain_order,
+                )),
+                None => Ok((
+                    presets::resolve(id, &self.settings.chain)?,
+                    ChainOrder::default(),
+                )),
+            };
         }
         let Some(storage) = self.storage.as_ref().filter(|_| is_user_preset_id(id)) else {
             return Err(ServiceError::UnknownPreset(id.to_owned()));
@@ -1180,19 +1271,35 @@ impl AudioService {
         Ok(())
     }
 
-    /// A stored active user preset whose file is gone is no longer active.
-    fn forget_a_missing_active_preset(&mut self) {
-        let Some(storage) = &self.storage else {
+    /// True when the voice chain or the module order differ from what the active preset has saved.
+    fn preset_is_modified(&mut self) -> bool {
+        let Some(id) = self.settings.preset.clone() else {
+            return false;
+        };
+        if self.preset_baseline.is_none() {
+            self.preset_baseline = self.resolve_preset(&id).ok();
+        }
+        let Some((expected, order)) = &self.preset_baseline else {
+            return false;
+        };
+        self.chain_order != *order || !presets::preset_matches(expected, &self.settings.chain)
+    }
+
+    /// At startup the active preset's saved values and order replace the stored ones, so edits
+    /// that were never saved do not come back. A preset that is gone or deleted is no longer
+    /// active; the stored values stay as they are.
+    fn load_active_preset(&mut self) {
+        let Some(id) = self.settings.preset.clone() else {
             return;
         };
-        let missing = self
-            .settings
-            .preset
-            .as_deref()
-            .is_some_and(|id| is_user_preset_id(id) && !storage.presets.exists(id));
-        if missing {
-            self.settings.preset = None;
+        match self.resolve_preset(&id) {
+            Ok((values, order)) => {
+                self.settings.chain = values;
+                self.chain_order = order;
+            }
+            Err(_) => self.settings.preset = None,
         }
+        self.preset_baseline = None;
     }
 
     /// Stores `value` (already validated) and applies it to the running chain. Returns whether
@@ -1249,7 +1356,6 @@ impl AudioService {
             .chain
             .insert(GATE_THRESHOLD_PARAM_ID.to_owned(), live.clone());
         if previous.as_ref() != Some(&live) {
-            self.settings.preset = None;
             self.touch();
         }
         self.params_changed = true;
@@ -1273,6 +1379,16 @@ fn user_entry(info: UserPresetInfo) -> PresetEntry {
         id: info.id,
         kind: PresetKind::User,
         name: Some(info.name),
+        overridden: false,
+    }
+}
+
+fn factory_entry(id: &str, name: &str) -> PresetEntry {
+    PresetEntry {
+        id: id.to_owned(),
+        kind: PresetKind::Factory,
+        name: Some(name.to_owned()).filter(|name| name != id),
+        overridden: true,
     }
 }
 
@@ -1501,7 +1617,7 @@ mod tests {
         };
         service.apply_settings(stale).unwrap();
         assert_eq!(float(&mut service, "compressor.ratio"), 7.0);
-        assert_eq!(service.settings().preset, None);
+        assert!(service.param_values().preset_modified);
         assert!(service.settings().monitor_enabled);
     }
 
@@ -1700,17 +1816,23 @@ mod tests {
     }
 
     #[test]
-    fn a_manual_change_clears_the_preset_but_an_identical_value_does_not() {
+    fn a_manual_change_marks_the_preset_modified_and_changing_back_clears_it() {
         let mut service = AudioService::new();
         service.apply_preset("radio").unwrap();
         let ratio = service.param_values().values["compressor.ratio"].clone();
-        service.set_param("compressor.ratio", ratio).unwrap();
+        service
+            .set_param("compressor.ratio", ratio.clone())
+            .unwrap();
         assert_eq!(service.settings().preset.as_deref(), Some("radio"));
+        assert!(!service.param_values().preset_modified);
         service
             .set_param("compressor.ratio", ParamValue::Float(2.5))
             .unwrap();
-        assert_eq!(service.settings().preset, None);
-        assert_eq!(service.param_values().preset, None);
+        let edited = service.param_values();
+        assert_eq!(edited.preset.as_deref(), Some("radio"));
+        assert!(edited.preset_modified);
+        service.set_param("compressor.ratio", ratio).unwrap();
+        assert!(!service.param_values().preset_modified);
     }
 
     #[test]
@@ -1893,6 +2015,8 @@ mod tests {
         service.set_input_gain_db(6.0).unwrap();
         service.set_monitor_gain_db(-12.0);
         service.set_chain_order(&reversed()).unwrap();
+        // Edits only come back when they were saved into a preset.
+        service.save_preset("Mine").unwrap();
         service.set_muted(true);
         service.update_behavior(BehaviorPatch {
             start_minimized: Some(true),
@@ -2096,7 +2220,7 @@ mod tests {
         assert_eq!(service.param_values(), before);
         let applied = service.set_chain_order(&reversed()).unwrap();
         assert_eq!(applied.chain_order, reversed());
-        assert_eq!(applied.preset, None, "the order is part of a preset");
+        assert!(applied.preset_modified, "the order is part of a preset");
         assert_eq!(service.snapshot().chain_order, reversed());
         let order = ChainOrder::parse(&reversed()).unwrap();
         let (_chain, handles) = build_default_chain(&service.settings(), &order).unwrap();
@@ -2185,28 +2309,202 @@ mod tests {
     }
 
     #[test]
-    fn factory_presets_are_read_only_and_bad_ids_are_unknown() {
+    fn bad_preset_ids_are_unknown() {
         let dir = TempDir::new();
         let mut service = open(&dir);
-        assert_eq!(
-            service.delete_preset("natural").unwrap_err().code(),
-            "audio.preset_read_only"
-        );
-        assert_eq!(
-            service.rename_preset("natural", "x").unwrap_err().code(),
-            "audio.preset_read_only"
-        );
-        assert_eq!(
-            service.overwrite_preset("natural").unwrap_err().code(),
-            "audio.preset_read_only"
-        );
         for bad in ["user:../../x", "user:ghost", "ghost"] {
             assert_eq!(
                 service.apply_preset(bad).unwrap_err().code(),
                 "audio.unknown_preset",
                 "{bad}"
             );
+            assert_eq!(
+                service.delete_preset(bad).unwrap_err().code(),
+                "audio.unknown_preset",
+                "{bad}"
+            );
         }
+    }
+
+    #[test]
+    fn a_built_in_preset_is_saved_over_and_keeps_its_values_after_a_restart() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.apply_preset("podcast").unwrap();
+        service
+            .set_param("compressor.ratio", ParamValue::Float(9.0))
+            .unwrap();
+        service.set_chain_order(&reversed()).unwrap();
+        assert!(service.param_values().preset_modified);
+        let entry = service.overwrite_preset("podcast").unwrap();
+        assert!(entry.overridden && entry.name.is_none());
+        assert!(!service.param_values().preset_modified);
+        save_now(&mut service);
+
+        let mut restored = open(&dir);
+        assert_eq!(restored.param_values().preset.as_deref(), Some("podcast"));
+        assert_eq!(float(&mut restored, "compressor.ratio"), 9.0);
+        assert_eq!(restored.chain_order(), reversed());
+        assert!(!restored.param_values().preset_modified);
+        // Applying another preset and coming back gives the saved values, not the factory ones.
+        restored.apply_preset("natural").unwrap();
+        let again = restored.apply_preset("podcast").unwrap();
+        assert_eq!(again.values["compressor.ratio"], ParamValue::Float(9.0));
+        assert_eq!(again.chain_order, reversed());
+        assert!(
+            restored
+                .presets()
+                .iter()
+                .any(|entry| entry.id == "podcast" && entry.overridden)
+        );
+    }
+
+    #[test]
+    fn unsaved_preset_edits_do_not_come_back_at_start() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.apply_preset("radio").unwrap();
+        let factory = float(&mut service, "compressor.ratio");
+        service
+            .set_param("compressor.ratio", ParamValue::Float(factory + 1.0))
+            .unwrap();
+        save_now(&mut service);
+        let mut restored = open(&dir);
+        assert_eq!(restored.param_values().preset.as_deref(), Some("radio"));
+        assert_eq!(float(&mut restored, "compressor.ratio"), factory);
+        assert!(!restored.param_values().preset_modified);
+    }
+
+    #[test]
+    fn a_built_in_preset_can_be_renamed_hidden_and_restored() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        let renamed = service.rename_preset("gaming", "Mis partidas").unwrap();
+        assert_eq!(renamed.name.as_deref(), Some("Mis partidas"));
+        assert!(renamed.overridden);
+        let values = service.apply_preset("gaming").unwrap().values;
+        // The rename kept the factory values.
+        let factory = presets::resolve("gaming", &registry().defaults()).unwrap();
+        assert_eq!(values["gate.threshold_db"], factory["gate.threshold_db"]);
+        assert_eq!(
+            service.rename_preset("gaming", " ").unwrap_err().code(),
+            "audio.invalid_preset_name"
+        );
+        service.save_preset("Mine").unwrap();
+        assert_eq!(
+            service.rename_preset("gaming", "mine").unwrap_err().code(),
+            "audio.preset_name_conflict"
+        );
+
+        let revision = service.presets_revision();
+        service.apply_preset("gaming").unwrap();
+        service.delete_preset("gaming").unwrap();
+        assert!(service.presets_revision() > revision);
+        assert_eq!(service.param_values().preset, None, "the chain stays");
+        let ids: Vec<String> = service.presets().into_iter().map(|e| e.id).collect();
+        assert!(!ids.contains(&"gaming".to_owned()));
+        assert!(ids.contains(&"user:mine".to_owned()));
+        assert_eq!(
+            service.apply_preset("gaming").unwrap_err().code(),
+            "audio.unknown_preset"
+        );
+        save_now(&mut service);
+        let hidden_after_restart = open(&dir);
+        assert!(
+            !hidden_after_restart
+                .presets()
+                .iter()
+                .any(|e| e.id == "gaming")
+        );
+
+        service.apply_preset("radio").unwrap();
+        service
+            .set_param("compressor.ratio", ParamValue::Float(9.0))
+            .unwrap();
+        let restored = service.restore_factory_presets().unwrap();
+        assert_eq!(restored.preset.as_deref(), Some("radio"));
+        assert!(
+            !restored.preset_modified,
+            "the active built-in is applied again"
+        );
+        let entries = service.presets();
+        let gaming = entries.iter().find(|e| e.id == "gaming").unwrap();
+        assert!(!gaming.overridden && gaming.name.is_none());
+        assert!(
+            entries.iter().any(|e| e.id == "user:mine"),
+            "user presets stay"
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|e| e.kind == PresetKind::Factory)
+                .count(),
+            5
+        );
+    }
+
+    #[test]
+    fn deleting_a_built_in_that_was_never_overridden_does_not_touch_the_others() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.delete_preset("warm").unwrap();
+        let ids: Vec<String> = service.presets().into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["natural", "podcast", "radio", "gaming"]);
+        service.apply_preset("natural").unwrap();
+        assert!(service.preset_matches("natural").unwrap());
+    }
+
+    #[test]
+    fn a_hidden_active_preset_is_forgotten_at_start_and_the_chain_is_kept() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.apply_preset("warm").unwrap();
+        save_now(&mut service);
+        // Another instance deleted it meanwhile.
+        FactoryPresetStore::new(&data_dir(&dir))
+            .hide("warm")
+            .unwrap();
+        let mut restored = open(&dir);
+        let values = restored.param_values();
+        assert_eq!(values.preset, None);
+        assert!(!values.preset_modified);
+    }
+
+    #[test]
+    fn exporting_an_overridden_built_in_writes_its_saved_values_and_name() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.apply_preset("warm").unwrap();
+        service
+            .set_param("compressor.ratio", ParamValue::Float(8.0))
+            .unwrap();
+        service.overwrite_preset("warm").unwrap();
+        service.rename_preset("warm", "Cozy").unwrap();
+        let target = dir.path().join("cozy.fspreset");
+        service.export_preset("warm", &target).unwrap();
+        let file = PresetFile::from_bytes(&std::fs::read(&target).unwrap()).unwrap();
+        assert_eq!(file.name, "Cozy");
+        assert_eq!(file.values["compressor.ratio"], ParamValue::Float(8.0));
+    }
+
+    #[test]
+    fn a_user_preset_is_modified_by_edits_and_reverted_by_applying_it_again() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        service.apply_preset("radio").unwrap();
+        service.save_preset("Mine").unwrap();
+        assert!(!service.param_values().preset_modified);
+        service
+            .set_param("gate.threshold_db", ParamValue::Float(-30.0))
+            .unwrap();
+        assert!(service.param_values().preset_modified);
+        let reverted = service.apply_preset("user:mine").unwrap();
+        assert!(!reverted.preset_modified);
+        // Effects edits never count against a voice preset.
+        service
+            .set_param("fx_pitch.pitch_semitones", ParamValue::Float(3.0))
+            .unwrap();
+        assert!(!service.param_values().preset_modified);
     }
 
     #[test]
@@ -2323,7 +2621,7 @@ mod tests {
             .unwrap();
         let after_char = service.apply_character("chipmunk").unwrap();
         assert_eq!(after_char.character.as_deref(), Some("chipmunk"));
-        assert_eq!(after_char.preset, None);
+        assert_eq!(after_char.preset.as_deref(), Some("natural"));
         assert_eq!(
             after_char.values["gate.threshold_db"],
             ParamValue::Float(-48.0)
@@ -2346,12 +2644,14 @@ mod tests {
             ParamValue::Float(12.0)
         );
 
-        // Changing a non-FX param clears `preset` only.
+        // Changing a non-FX param marks the preset modified and leaves the character alone.
         service
             .set_param("compressor.ratio", ParamValue::Float(6.0))
             .unwrap();
         let after_voice_edit = service.param_values();
-        assert_eq!(after_voice_edit.preset, None);
+        assert_eq!(after_voice_edit.preset.as_deref(), Some("podcast"));
+        assert!(after_voice_edit.preset_modified);
+        assert!(!after_voice_edit.character_modified);
         assert_eq!(after_voice_edit.character.as_deref(), Some("chipmunk"));
 
         // Re-applying preset then editing an `fx_*` param keeps the character (now modified), and

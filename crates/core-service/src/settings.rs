@@ -54,8 +54,8 @@ pub struct AudioSettings {
     pub input_gain_db: f32,
     /// Parameter values of the voice chain; empty when a snapshot omits them.
     pub chain: ParamMap,
-    /// The preset (a factory id, or `user:<slug>`) the chain still matches, cleared by any
-    /// manual change.
+    /// The active preset (a factory id, or `user:<slug>`). Editing the chain keeps it (the service
+    /// then reports it as modified); it is cleared only when the preset is deleted.
     pub preset: Option<String>,
     /// Active voice character id (or `Some("none")` by default); `None` when FX params were edited manually.
     pub character: Option<String>,

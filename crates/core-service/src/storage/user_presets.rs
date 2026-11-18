@@ -294,7 +294,11 @@ impl UserPresetStore {
             .ok_or_else(|| ServiceError::PresetNameConflict(base.to_owned()))
     }
 
-    fn ensure_name_is_free(&self, name: &str, except_id: Option<&str>) -> Result<(), ServiceError> {
+    pub(crate) fn ensure_name_is_free(
+        &self,
+        name: &str,
+        except_id: Option<&str>,
+    ) -> Result<(), ServiceError> {
         let taken = self
             .list()
             .iter()

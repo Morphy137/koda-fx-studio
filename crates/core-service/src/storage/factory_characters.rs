@@ -7,14 +7,12 @@
 //! damaged hidden list reads as empty, so neither can lose the built-in voices.
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use serde_json::{Value, json};
-
 use super::atomic_file::{LimitedReadError, read_limited, write_atomic};
 use super::character_file::{CHARACTER_EXTENSION, CharacterFile, MAX_CHARACTER_FILE_BYTES};
+use super::hidden_list::{self, remove_if_present};
 use super::timestamp::iso8601_utc;
 use crate::characters::{CHARACTER_IDS, is_character};
 use crate::error::ServiceError;
@@ -22,10 +20,6 @@ use crate::registry::ParamMap;
 
 /// Name of the folder of overrides inside the characters folder.
 const FACTORY_DIR_NAME: &str = "factory";
-/// Name of the file that lists the deleted built-ins.
-const HIDDEN_FILE_NAME: &str = "hidden.json";
-/// Largest hidden list that is read, in bytes.
-const MAX_HIDDEN_FILE_BYTES: u64 = 64 * 1024;
 
 /// The overrides and the hidden list of the built-in characters.
 #[derive(Debug, Clone)]
@@ -94,22 +88,7 @@ impl FactoryCharacterStore {
 
     /// Ids of the built-ins the user deleted.
     pub fn hidden(&self) -> BTreeSet<String> {
-        let Ok(bytes) = read_limited(&self.dir.join(HIDDEN_FILE_NAME), MAX_HIDDEN_FILE_BYTES)
-        else {
-            return BTreeSet::new();
-        };
-        let Ok(Value::Object(document)) = serde_json::from_slice::<Value>(&bytes) else {
-            return BTreeSet::new();
-        };
-        document
-            .get("hidden")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .filter(|id| is_character(id))
-            .map(str::to_owned)
-            .collect()
+        hidden_list::read(&self.dir, is_character)
     }
 
     /// Deletes built-in `id`: its override goes and it is added to the hidden list.
@@ -131,24 +110,14 @@ impl FactoryCharacterStore {
     }
 
     fn write_hidden(&self, hidden: &BTreeSet<String>) -> Result<(), ServiceError> {
-        let document = json!({ "hidden": hidden });
-        let bytes = serde_json::to_vec_pretty(&document).unwrap_or_default();
-        write_atomic(&self.dir.join(HIDDEN_FILE_NAME), &bytes)
-            .map_err(|error| ServiceError::io("save the character", &error))
-    }
-}
-
-fn remove_if_present(path: &Path, action: &'static str) -> Result<(), ServiceError> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(ServiceError::io(action, &error))
-        }
-        _ => Ok(()),
+        hidden_list::write(&self.dir, hidden, "save the character")
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
     use crate::params::ParamValue;
     use crate::registry::registry;
