@@ -316,6 +316,7 @@ mod tests {
             is_default: false,
             kind: classify(DeviceFlow::Render, name),
             profile: None,
+            output_risk: None,
         }
     }
 

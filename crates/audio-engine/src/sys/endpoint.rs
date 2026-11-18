@@ -22,6 +22,8 @@ pub struct RawEndpoint {
     /// Hardware id of the device behind the endpoint (for USB audio it holds the VID/PID),
     /// when Windows exposes one.
     pub hardware_id: Option<String>,
+    /// `EndpointFormFactor` code of the endpoint (speakers, headphones, ...), when exposed.
+    pub form_factor: Option<u32>,
 }
 
 /// The endpoint property that holds the instance id of the audio adapter behind the endpoint,
@@ -29,6 +31,12 @@ pub struct RawEndpoint {
 const PKEY_ENDPOINT_ADAPTER_INSTANCE_ID: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0xb3f8fa53_0004_438e_9003_51a46e139bfc),
     pid: 2,
+};
+
+/// `PKEY_AudioEndpoint_FormFactor`: the physical kind of the endpoint as a `u32`.
+const PKEY_ENDPOINT_FORM_FACTOR: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0x1da5d803_d492_4edd_8c23_e0c0ffee7f0e),
+    pid: 0,
 };
 
 fn data_flow(flow: DeviceFlow) -> EDataFlow {
@@ -63,6 +71,7 @@ pub fn list_endpoints(
             id: endpoint_id(&device)?,
             name: friendly_name(&device).unwrap_or_else(|error| format!("<unknown name: {error}>")),
             hardware_id: hardware_id(&device),
+            form_factor: form_factor(&device),
         });
     }
     Ok(endpoints)
@@ -111,4 +120,13 @@ fn hardware_id(device: &IMMDevice) -> Option<String> {
     // SAFETY: the key is a valid constant and the store is alive.
     let value = unsafe { store.GetValue(&PKEY_ENDPOINT_ADAPTER_INSTANCE_ID) }.ok()?;
     Some(value.to_string()).filter(|id| !id.is_empty())
+}
+
+/// Best effort: a missing property is reported as unknown by the caller.
+fn form_factor(device: &IMMDevice) -> Option<u32> {
+    // SAFETY: plain COM call on a live device.
+    let store = unsafe { device.OpenPropertyStore(STGM_READ) }.ok()?;
+    // SAFETY: the key is a valid constant and the store is alive.
+    let value = unsafe { store.GetValue(&PKEY_ENDPOINT_FORM_FACTOR) }.ok()?;
+    u32::try_from(&value).ok()
 }
