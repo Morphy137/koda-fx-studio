@@ -173,6 +173,8 @@ pub fn run() {
             audio::audio_apply_settings,
             audio::audio_set_monitor_enabled,
             audio::audio_set_monitor_gain_db,
+            audio::audio_set_feedback_auto_duck,
+            audio::audio_acknowledge_feedback,
             audio::audio_set_input_gain_db,
             audio::audio_describe_params,
             audio::audio_param_values,

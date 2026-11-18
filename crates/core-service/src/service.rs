@@ -189,6 +189,7 @@ impl AudioService {
         config.monitor_enabled = self.effective_monitoring().voice;
         let engine = Engine::start_with_source(config, Box::new(chain), Some(Box::new(source)))?;
         engine.set_post_chain_config(self.effective_soundboard_mix());
+        engine.set_feedback_auto_duck(self.settings.feedback_auto_duck);
         engine.set_software_muted(self.muted);
         engine.set_silence_source_when_muted(self.behavior.silence_soundboard_when_muted);
         self.session = Some(Session { engine, handles });
@@ -295,6 +296,22 @@ impl AudioService {
         let mut mix = self.soundboard_audio.mix;
         mix.monitor_enabled = self.effective_monitoring().soundboard;
         mix
+    }
+
+    /// Chooses whether detected feedback cuts the monitored voice by itself.
+    pub fn set_feedback_auto_duck(&mut self, enabled: bool) {
+        self.settings.feedback_auto_duck = enabled;
+        self.touch();
+        if let Some(session) = &self.session {
+            session.engine.set_feedback_auto_duck(enabled);
+        }
+    }
+
+    /// Dismisses the feedback warning and brings the monitored voice back.
+    pub fn acknowledge_feedback(&self) {
+        if let Some(session) = &self.session {
+            session.engine.acknowledge_feedback();
+        }
     }
 
     pub fn set_monitor_gain_db(&mut self, gain_db: f32) {

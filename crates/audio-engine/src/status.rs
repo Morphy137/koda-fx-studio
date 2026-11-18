@@ -266,6 +266,18 @@ pub struct EngineStatus {
     pub reconnections: u64,
     /// Health of the monitor path. `monitor_available` is true unless this is `Unavailable`.
     pub monitor_availability: MonitorAvailability,
+    pub feedback: FeedbackStatus,
+}
+
+/// Live acoustic-feedback warning (see `feedback`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct FeedbackStatus {
+    /// A feedback build-up was detected and not acknowledged yet.
+    pub detected: bool,
+    /// The monitored voice is currently cut because of it.
+    pub ducked: bool,
+    /// Whether detection cuts the monitor by itself.
+    pub auto_duck: bool,
 }
 
 #[cfg(test)]

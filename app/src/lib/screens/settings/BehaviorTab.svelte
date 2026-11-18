@@ -1,6 +1,6 @@
 <script lang="ts">
   // Behaviour: launch and window switches. Each saves at once through the backend.
-  import { preferences, type BehaviorSettings } from "$lib/audio";
+  import { engine, preferences, type BehaviorSettings } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { Icon, Panel, Toggle, hueStyle, staggerIn, type Hue, type IconName } from "$lib/ui";
 
@@ -9,7 +9,6 @@
     icon: IconName;
     hue: Hue;
     labelKey: string;
-    hintKey?: string;
   }
 
   const ICON_SIZE = 24;
@@ -22,7 +21,6 @@
       icon: "microphone-off",
       hue: "red",
       labelKey: "mute_sync.silence_soundboard",
-      hintKey: "mute_sync.silence_soundboard_hint",
     },
   ];
 </script>
@@ -35,7 +33,6 @@
           <span class="block" style={hueStyle(row.hue)} aria-hidden="true"><Icon name={row.icon} size={ICON_SIZE} /></span>
           <span class="label">
             <span class="display">{t(row.labelKey)}</span>
-            {#if row.hintKey}<span class="hint">{t(row.hintKey)}</span>{/if}
           </span>
           <Toggle
             hue={row.hue}
@@ -47,6 +44,22 @@
       </Panel>
     </li>
   {/each}
+  <li use:staggerIn={{ index: ROWS.length }}>
+    <Panel padding="md">
+      <div class="row">
+        <span class="block" style={hueStyle("orange")} aria-hidden="true"><Icon name="headphones" size={ICON_SIZE} /></span>
+        <span class="label">
+          <span class="display">{t("feedback.auto_duck.label")}</span>
+        </span>
+        <Toggle
+          hue="orange"
+          checked={engine.settings.feedback_auto_duck}
+          aria-label={t("feedback.auto_duck.label")}
+          onchange={(checked) => void engine.setFeedbackAutoDuck(checked)}
+        />
+      </div>
+    </Panel>
+  </li>
 </ul>
 
 <style>
@@ -85,8 +98,4 @@
     font-size: var(--fs-lg);
   }
 
-  .hint {
-    color: var(--ink-soft);
-    font-size: var(--fs-sm);
-  }
 </style>

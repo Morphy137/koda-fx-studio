@@ -265,6 +265,7 @@ export class MockBackend {
   #engineState: EngineState;
   #muted = false;
   #monitorEnabled = false;
+  #feedbackDetected = false;
   #hardwareMuted = false;
   #cableMode: StreamMode = "exclusive";
   #visualizer = false;
@@ -330,7 +331,12 @@ export class MockBackend {
       audio_apply_settings: (args) => this.#applySettings(args.settings as AudioSettings),
       audio_set_monitor_enabled: (args) => {
         this.#monitorEnabled = Boolean(args.enabled);
+        if (!this.#monitorEnabled) this.#feedbackDetected = false;
         return this.#settings();
+      },
+      audio_set_feedback_auto_duck: (args) => this.#patchSettings({ feedback_auto_duck: Boolean(args.enabled) }),
+      audio_acknowledge_feedback: () => {
+        this.#feedbackDetected = false;
       },
       audio_set_monitor_gain_db: (args) =>
         this.#patchSettings({
@@ -589,6 +595,11 @@ export class MockBackend {
       reconnect_reason: this.#reason,
       reconnections: this.#reconnections,
       monitor_availability: alive ? "available" : "unavailable",
+      feedback: {
+        detected: this.#feedbackDetected,
+        ducked: this.#feedbackDetected && settings.feedback_auto_duck,
+        auto_duck: settings.feedback_auto_duck,
+      },
     };
   }
 
@@ -1128,6 +1139,7 @@ export class MockBackend {
         monitor_device_id: null,
         monitor_enabled: false,
         monitor_gain_db: 0,
+        feedback_auto_duck: true,
         input_gain_db: 0,
         preset: DEFAULT_PRESET_ID,
         character: DEFAULT_CHARACTER_ID,
@@ -1212,6 +1224,10 @@ export class MockBackend {
         } else {
           this.#emit("audio://event", { type: "cable_restored_to_exclusive" } satisfies AudioEvent);
         }
+      },
+      /** Simulate the engine detecting acoustic feedback (needs monitoring on). */
+      feedback: (detected = true) => {
+        this.#feedbackDetected = detected && this.#monitorEnabled;
       },
       /** Raise a backend notice (a toast). */
       notice: (code: AppNotice["code"]) => this.raiseNotice(code),

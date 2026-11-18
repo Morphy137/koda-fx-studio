@@ -2,6 +2,8 @@
 
 use serde::Serialize;
 
+use crate::output_risk::OutputRisk;
+
 /// USB vendor/product pair of the Fifine K688, as it appears in a hardware or instance id.
 const K688_USB_ID: &str = "vid_3142&pid_0068";
 /// Case-insensitive marker of the Fifine microphone family, used only when Windows gives no
@@ -66,6 +68,11 @@ pub struct DeviceInfo {
     pub kind: DeviceKind,
     /// The known microphone model, when the endpoint is one.
     pub profile: Option<MicProfile>,
+    /// For a render endpoint: why monitoring through it may cause acoustic feedback; `None` when
+    /// it is safe (headphones) or not a render endpoint.
+    pub output_risk: Option<OutputRisk>,
+    /// Identity of the USB device behind the endpoint (see `usb_device_key`), when it is USB.
+    pub usb_key: Option<String>,
 }
 
 fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
@@ -171,6 +178,8 @@ pub(crate) mod test_support {
             is_default,
             kind: classify(flow, name),
             profile: None,
+            output_risk: None,
+            usb_key: None,
         }
     }
 

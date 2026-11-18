@@ -167,6 +167,23 @@ pub async fn audio_set_monitor_gain_db(
 }
 
 #[tauri::command]
+pub async fn audio_set_feedback_auto_duck(
+    service: ServiceState<'_>,
+    enabled: bool,
+) -> Result<AudioSettings, ServiceError> {
+    let mut guard = lock(&service);
+    guard.set_feedback_auto_duck(enabled);
+    Ok(guard.settings())
+}
+
+/// Dismisses the live feedback warning and restores the monitored voice.
+#[tauri::command]
+pub async fn audio_acknowledge_feedback(service: ServiceState<'_>) -> Result<(), ServiceError> {
+    lock(&service).acknowledge_feedback();
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn audio_set_input_gain_db(
     service: ServiceState<'_>,
     gain_db: f32,

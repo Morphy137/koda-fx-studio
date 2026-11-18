@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use crate::config::{clamp_monitor_gain_db, db_to_linear};
 use crate::drift::{PullReport, producer_lead_frames};
+use crate::feedback::FeedbackTap;
 use crate::format::ENGINE_SAMPLE_RATE;
 use crate::meter::AtomicMeter;
 use crate::post_chain::{DuckSettings, PostChainConfig, PostMixSettings, PostSourceSlot};
@@ -106,6 +107,15 @@ pub struct SharedState {
     capture_burst_nanos: AtomicU64,
     capture_burst_frames: AtomicU32,
 
+    /// Mono microphone samples for the feedback watcher, written while the voice is monitored.
+    pub feedback_tap: FeedbackTap,
+    feedback_auto_duck: AtomicBool,
+    feedback_detected: AtomicBool,
+    /// The voice is cut from the monitor until the user acknowledges the warning.
+    feedback_ducked: AtomicBool,
+    /// Set by the control side; the watcher resets its analysis and clears it.
+    feedback_ack: AtomicBool,
+
     pub input_meter: AtomicMeter,
     pub output_meter: AtomicMeter,
     pub cable: PathCounters,
@@ -141,6 +151,11 @@ impl SharedState {
             capture_epoch: Instant::now(),
             capture_burst_nanos: AtomicU64::new(0),
             capture_burst_frames: AtomicU32::new(0),
+            feedback_tap: FeedbackTap::default(),
+            feedback_auto_duck: AtomicBool::new(true),
+            feedback_detected: AtomicBool::new(false),
+            feedback_ducked: AtomicBool::new(false),
+            feedback_ack: AtomicBool::new(false),
             input_meter: AtomicMeter::default(),
             output_meter: AtomicMeter::default(),
             cable: PathCounters::default(),
@@ -280,7 +295,7 @@ impl SharedState {
             } else {
                 0.0
             },
-            monitor_voice_gain: if self.monitor_enabled() {
+            monitor_voice_gain: if self.monitor_enabled() && !self.feedback_ducked() {
                 self.monitor_gain_linear()
             } else {
                 0.0
@@ -294,6 +309,44 @@ impl SharedState {
                 release_ms: config.duck_release_ms,
             },
         }
+    }
+
+    // --- feedback ----------------------------------------------------------------------------
+
+    pub fn feedback_auto_duck(&self) -> bool {
+        self.feedback_auto_duck.load(Ordering::Relaxed)
+    }
+
+    pub fn set_feedback_auto_duck(&self, enabled: bool) {
+        self.feedback_auto_duck.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn feedback_detected(&self) -> bool {
+        self.feedback_detected.load(Ordering::Relaxed)
+    }
+
+    pub fn feedback_ducked(&self) -> bool {
+        self.feedback_ducked.load(Ordering::Relaxed)
+    }
+
+    /// Watcher side: feedback was recognised; cuts the monitored voice when auto-duck is on.
+    pub fn raise_feedback(&self) {
+        self.feedback_detected.store(true, Ordering::Relaxed);
+        if self.feedback_auto_duck() {
+            self.feedback_ducked.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Clears the warning and restores the monitored voice; the watcher restarts its analysis.
+    pub fn acknowledge_feedback(&self) {
+        self.feedback_detected.store(false, Ordering::Relaxed);
+        self.feedback_ducked.store(false, Ordering::Relaxed);
+        self.feedback_ack.store(true, Ordering::Relaxed);
+    }
+
+    /// Watcher side: true once after an acknowledgement.
+    pub fn take_feedback_ack(&self) -> bool {
+        self.feedback_ack.swap(false, Ordering::Relaxed)
     }
 
     // --- capture facts -----------------------------------------------------------------------
@@ -517,5 +570,28 @@ mod tests {
             stored.duck_depth_db,
             PostChainConfig::default().duck_depth_db
         );
+    }
+
+    #[test]
+    fn detected_feedback_cuts_the_monitored_voice_until_acknowledged() {
+        let shared = SharedState::new(true, 0.0);
+        assert!(shared.post_mix_settings().monitor_voice_gain > 0.0);
+        shared.raise_feedback();
+        assert!(shared.feedback_detected() && shared.feedback_ducked());
+        assert_eq!(shared.post_mix_settings().monitor_voice_gain, 0.0);
+        shared.acknowledge_feedback();
+        assert!(!shared.feedback_detected() && !shared.feedback_ducked());
+        assert!(shared.post_mix_settings().monitor_voice_gain > 0.0);
+        assert!(shared.take_feedback_ack());
+        assert!(!shared.take_feedback_ack());
+    }
+
+    #[test]
+    fn without_auto_duck_the_warning_leaves_the_voice_audible() {
+        let shared = SharedState::new(true, 0.0);
+        shared.set_feedback_auto_duck(false);
+        shared.raise_feedback();
+        assert!(shared.feedback_detected() && !shared.feedback_ducked());
+        assert!(shared.post_mix_settings().monitor_voice_gain > 0.0);
     }
 }

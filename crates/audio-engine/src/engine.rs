@@ -12,6 +12,7 @@ use crate::device_scan::list_devices;
 use crate::devices::DeviceInfo;
 use crate::error::{EngineError, Result};
 use crate::events::EngineEvent;
+use crate::feedback_watch::FeedbackWatcher;
 use crate::plan::plan_devices;
 use crate::post_chain::{PostChainConfig, PostChainSource};
 use crate::published::{Published, status_snapshot};
@@ -29,6 +30,7 @@ pub struct Engine {
     wake: Sender<Wake>,
     events: Receiver<EngineEvent>,
     supervisor: Option<JoinHandle<()>>,
+    feedback_watcher: Option<FeedbackWatcher>,
 }
 
 impl Engine {
@@ -78,12 +80,14 @@ impl Engine {
             wake_receiver,
             ready: ready_sender,
         })?;
+        let feedback_watcher = Some(FeedbackWatcher::spawn(Arc::clone(&shared)));
         let engine = Self {
             shared,
             published,
             wake: wake_sender,
             events,
             supervisor: Some(supervisor),
+            feedback_watcher,
         };
         match ready.recv_timeout(FIRST_ATTEMPT_TIMEOUT) {
             Ok(Ok(())) => Ok(engine),
@@ -107,6 +111,16 @@ impl Engine {
     /// Sets the monitor gain, clamped to the accepted range.
     pub fn set_monitor_gain_db(&self, gain_db: f32) {
         self.shared.set_monitor_gain_db(gain_db);
+    }
+
+    /// Whether a detected feedback build-up cuts the monitored voice by itself (on by default).
+    pub fn set_feedback_auto_duck(&self, enabled: bool) {
+        self.shared.set_feedback_auto_duck(enabled);
+    }
+
+    /// Clears the feedback warning and brings the monitored voice back.
+    pub fn acknowledge_feedback(&self) {
+        self.shared.acknowledge_feedback();
     }
 
     /// Sets the gains, monitoring and ducking of the post-chain source. Values are clamped to
@@ -160,6 +174,7 @@ impl Engine {
     }
 
     fn shutdown(&mut self) {
+        self.feedback_watcher = None;
         let _ = self.wake.send(Wake::Stop);
         if let Some(handle) = self.supervisor.take() {
             let _ = handle.join();

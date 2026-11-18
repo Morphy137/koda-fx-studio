@@ -1466,7 +1466,26 @@
     "communications_unmark_short": "Unmark as call app"
   },
   "mute_sync": {
-    "silence_soundboard": "Mute soundboard while the mic is muted",
-    "silence_soundboard_hint": "Applies to the app's mute and the microphone's own mute. Off: the soundboard keeps playing to the virtual mic."
+    "silence_soundboard": "Mute soundboard while the mic is muted"
+  },
+  "feedback": {
+    "live": {
+      "title": "Feedback detected",
+      "body": "The microphone is picking up your monitoring output and a tone is building up. Lower the monitoring volume or use headphones.",
+      "body_ducked": "Feedback detected: your voice was cut from monitoring to stop it. Fix the cause, then bring monitoring back."
+    },
+    "risk": {
+      "title": "Monitoring may cause feedback",
+      "speakers": "Monitoring is playing through speakers or a line out, which the microphone can pick up. Use headphones.",
+      "mic_device": "Monitoring is playing through the microphone's own device (its headphone jack), right next to the capsule. Keep the volume low."
+    },
+    "fix": {
+      "monitor_off": "Turn off monitoring",
+      "monitor_lower": "Lower monitor volume",
+      "dismiss": "Dismiss"
+    },
+    "auto_duck": {
+      "label": "Cut monitoring when feedback is detected"
+    }
   }
 }
