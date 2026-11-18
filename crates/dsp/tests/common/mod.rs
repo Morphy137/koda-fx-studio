@@ -89,25 +89,24 @@ impl Knob {
 pub struct Module {
     pub name: &'static str,
     pub processor: Box<dyn Processor>,
-    pub knobs: Vec<Knob>,
+    pub knobs: Knobs,
 }
 
-impl Module {
+/// All the controls of one processor.
+pub struct Knobs(pub Vec<Knob>);
+
+impl Knobs {
     pub fn set_all(&self, fraction: f32) {
-        self.knobs
-            .iter()
-            .for_each(|knob| knob.set_fraction(fraction));
+        self.0.iter().for_each(|knob| knob.set_fraction(fraction));
     }
 
     pub fn randomize(&self, rng: &mut Rng) {
-        self.knobs
-            .iter()
-            .for_each(|knob| knob.set_fraction(rng.unit()));
+        self.0.iter().for_each(|knob| knob.set_fraction(rng.unit()));
     }
 
     /// Every knob independently at one of its two limits.
     pub fn randomize_extremes(&self, rng: &mut Rng) {
-        self.knobs
+        self.0
             .iter()
             .for_each(|knob| knob.set_fraction(if rng.next_u64() & 1 == 0 { 0.0 } else { 1.0 }));
     }
@@ -185,42 +184,48 @@ pub fn all_modules() -> Vec<Module> {
         Module {
             name: "gate",
             processor: Box::new(gate),
-            knobs: gate_knobs,
+            knobs: Knobs(gate_knobs),
         },
         Module {
             name: "denoiser",
             processor: Box::new(denoiser),
-            knobs: floats(&[&denoiser_params.mix, &denoiser_params.attenuation_limit_db]),
+            knobs: Knobs(floats(&[
+                &denoiser_params.mix,
+                &denoiser_params.attenuation_limit_db,
+            ])),
         },
         Module {
             name: "eq",
             processor: Box::new(eq),
-            knobs: eq_knobs,
+            knobs: Knobs(eq_knobs),
         },
         Module {
             name: "deesser",
             processor: Box::new(deesser),
-            knobs: deesser_knobs,
+            knobs: Knobs(deesser_knobs),
         },
         Module {
             name: "compressor",
             processor: Box::new(compressor),
-            knobs: compressor_knobs,
+            knobs: Knobs(compressor_knobs),
         },
         Module {
             name: "saturator",
             processor: Box::new(saturator),
-            knobs: saturator_knobs,
+            knobs: Knobs(saturator_knobs),
         },
         Module {
             name: "limiter",
             processor: Box::new(limiter),
-            knobs: floats(&[&limiter_params.ceiling_db, &limiter_params.release_ms]),
+            knobs: Knobs(floats(&[
+                &limiter_params.ceiling_db,
+                &limiter_params.release_ms,
+            ])),
         },
         Module {
             name: "gain",
             processor: Box::new(gain),
-            knobs: floats(&[&gain_param]),
+            knobs: Knobs(floats(&[&gain_param])),
         },
     ]
 }
