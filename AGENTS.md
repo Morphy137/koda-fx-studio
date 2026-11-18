@@ -1,4 +1,4 @@
-# AGENTS.md — Fifine Studio
+# AGENTS.md — Koda FX
 
 Project-specific rules for any AI agent working in this repository. Global user rules still apply; these override them where they conflict.
 

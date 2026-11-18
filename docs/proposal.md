@@ -1,4 +1,4 @@
-# Propuesta: "Fifine Studio" — software premium para el Fifine K688
+# Propuesta: "Koda FX" — software premium para el Fifine K688
 
 > Nombre provisional. La idea: una app tipo Elgato Wave Link + Voicemod + NVIDIA Broadcast, **gratis, local y sin suscripciones**, hecha a medida del K688.
 >

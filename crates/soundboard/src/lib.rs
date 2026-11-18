@@ -1,4 +1,4 @@
-//! Soundboard for Fifine Studio: offline decoding of sound files and a real-time polyphonic
+//! Soundboard for Koda FX: offline decoding of sound files and a real-time polyphonic
 //! player.
 //!
 //! * [`decode_file`] turns WAV, MP3, OGG/Vorbis and FLAC files into stereo `f32` frames at the

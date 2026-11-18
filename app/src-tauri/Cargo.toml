@@ -1,6 +1,6 @@
 [package]
 name = "fifine-studio"
-description = "Fifine Studio - voice processing and control for the Fifine K688"
+description = "Koda FX - voice processing and control for the Fifine K688"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

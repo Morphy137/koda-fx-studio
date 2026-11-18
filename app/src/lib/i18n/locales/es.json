@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "Fifine Studio",
+    "title": "Koda FX",
     "subtitle": "Estudio de voz para el Fifine K688",
     "version": "Versión {version}"
   },
@@ -35,9 +35,9 @@
     "presets": "Preajustes",
     "start_engine": "Iniciar motor",
     "stop_engine": "Detener motor",
-    "quit": "Salir de Fifine Studio",
+    "quit": "Salir de Koda FX",
     "tooltip": {
-      "app": "Fifine Studio",
+      "app": "Koda FX",
       "engine_running": "Motor en marcha",
       "engine_stopped": "Motor detenido",
       "muted": "Silenciado"
@@ -145,7 +145,7 @@
       "settings_io": "No se pudo leer o guardar tu configuración: {message}",
       "invalid_chain_order": "Ese orden de módulos no es válido: {message}",
       "invalid_preset_file": "Ese archivo no es un preajuste válido: {message}",
-      "unsupported_preset_version": "Ese preajuste fue creado con una versión más reciente de Fifine Studio.",
+      "unsupported_preset_version": "Ese preajuste fue creado con una versión más reciente de Koda FX.",
       "preset_file_too_large": "Ese archivo de preajuste es demasiado grande.",
       "invalid_preset_name": "Ponle un nombre al preajuste.",
       "preset_name_conflict": "Ya existe un preajuste con ese nombre.",
@@ -177,14 +177,14 @@
     },
     "notice": {
       "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
-      "settings_newer_version": "Tu configuración fue guardada por una versión más reciente de Fifine Studio. Se conservó una copia de seguridad y se cargó lo que se pudo leer.",
+      "settings_newer_version": "Tu configuración fue guardada por una versión más reciente de Koda FX. Se conservó una copia de seguridad y se cargó lo que se pudo leer.",
       "settings_unavailable": "La carpeta de configuración no está disponible, así que los cambios no se guardarán.",
       "engine_autostart_failed": "El motor de audio no se pudo iniciar automáticamente.",
       "action_failed": "No se pudo completar la acción del menú de la bandeja.",
       "soundboard_recovered": "Tu biblioteca de sonidos no se pudo leer. Se guardó como copia de seguridad y se cargó una biblioteca vacía.",
       "unknown": "Algo requiere tu atención."
     },
-    "preset_file_filter": "Preajuste de Fifine Studio",
+    "preset_file_filter": "Preajuste de Koda FX",
     "sound_file_filter": "Archivos de audio",
     "chain": {
       "title": "Cadena de voz",
@@ -523,7 +523,7 @@
     },
     "unreachable": {
       "title": "No se puede conectar con el motor de audio",
-      "browser": "Abre Fifine Studio desde la aplicación de escritorio para usarlo.",
+      "browser": "Abre Koda FX desde la aplicación de escritorio para usarlo.",
       "engine": "El servicio de audio no responde. Inténtalo de nuevo."
     }
   },
@@ -1345,7 +1345,7 @@
     "unknown_device": "Dispositivo desconocido",
     "devices_hint": "Salidas: {devices}",
     "own_app_meta": "Tu voz procesada → {device}",
-    "own_app_hint": "Fifine Studio en sí. Tu voz procesada va a {device}.",
+    "own_app_hint": "Koda FX en sí. Tu voz procesada va a {device}.",
     "session_menu": "Opciones de {name}",
     "level": "Nivel",
     "communications_add": "Marcar {name} como app de llamadas",
@@ -1378,7 +1378,7 @@
       "reset_all_message": "Todas las aplicaciones de este PC vuelven a la salida predeterminada de Windows, incluidos los cambios que hiciste en la configuración de Windows. Nada más cambia.",
       "reset_all_confirm": "Restablecer todo",
       "unsupported_title": "Aquí no se puede cambiar la salida de una app",
-      "unsupported_body": "Esta versión de Windows no permite que Fifine Studio cambie la salida de una aplicación. Aun así puedes hacerlo en Windows: abre Configuración → Sistema → Sonido → Mezclador de volumen y elige la salida junto a cada aplicación.",
+      "unsupported_body": "Esta versión de Windows no permite que Koda FX cambie la salida de una aplicación. Aun así puedes hacerlo en Windows: abre Configuración → Sistema → Sonido → Mezclador de volumen y elige la salida junto a cada aplicación.",
       "unsupported_reason": "Detalles: {reason}",
       "open_volume_mixer": "Abrir mezclador de volumen",
       "open_manual": "Abre manualmente Configuración de Windows → Sistema → Sonido → Mezclador de volumen. No se ha cambiado ningún ajuste de Windows."

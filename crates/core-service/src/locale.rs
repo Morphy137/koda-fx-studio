@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn the_locales_differ_where_they_should() {
-        assert_eq!(translate("en", "tray.quit"), "Quit Fifine Studio");
+        assert_eq!(translate("en", "tray.quit"), "Quit Koda FX");
         assert_ne!(translate("es", "tray.quit"), translate("en", "tray.quit"));
         assert!(translate("es", "tray.show_window").contains("ventana"));
     }

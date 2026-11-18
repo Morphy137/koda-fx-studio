@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "Fifine Studio",
+    "title": "Koda FX",
     "subtitle": "Voice studio for the Fifine K688",
     "version": "Version {version}"
   },
@@ -35,9 +35,9 @@
     "presets": "Presets",
     "start_engine": "Start engine",
     "stop_engine": "Stop engine",
-    "quit": "Quit Fifine Studio",
+    "quit": "Quit Koda FX",
     "tooltip": {
-      "app": "Fifine Studio",
+      "app": "Koda FX",
       "engine_running": "Engine running",
       "engine_stopped": "Engine stopped",
       "muted": "Muted"
@@ -145,7 +145,7 @@
       "settings_io": "Your settings could not be read or saved: {message}",
       "invalid_chain_order": "That module order is not valid: {message}",
       "invalid_preset_file": "That file is not a valid preset: {message}",
-      "unsupported_preset_version": "That preset was made by a newer version of Fifine Studio.",
+      "unsupported_preset_version": "That preset was made by a newer version of Koda FX.",
       "preset_file_too_large": "That preset file is too large.",
       "invalid_preset_name": "Give the preset a name.",
       "preset_name_conflict": "A preset with that name already exists.",
@@ -177,14 +177,14 @@
     },
     "notice": {
       "settings_recovered": "Your settings file was damaged. It was set aside as a backup and the defaults were loaded.",
-      "settings_newer_version": "Your settings were saved by a newer version of Fifine Studio. A backup was kept and what could be read was loaded.",
+      "settings_newer_version": "Your settings were saved by a newer version of Koda FX. A backup was kept and what could be read was loaded.",
       "settings_unavailable": "The settings folder is not available, so changes will not be saved.",
       "engine_autostart_failed": "The audio engine could not start automatically.",
       "action_failed": "The action from the tray menu could not be completed.",
       "soundboard_recovered": "Your soundboard library was unreadable. It was set aside as a backup and an empty library was loaded.",
       "unknown": "Something needs your attention."
     },
-    "preset_file_filter": "Fifine Studio preset",
+    "preset_file_filter": "Koda FX preset",
     "sound_file_filter": "Audio files",
     "chain": {
       "title": "Voice chain",
@@ -523,7 +523,7 @@
     },
     "unreachable": {
       "title": "Can't reach the audio engine",
-      "browser": "Open Fifine Studio from the desktop app to use it.",
+      "browser": "Open Koda FX from the desktop app to use it.",
       "engine": "The audio service isn't answering. Try again."
     }
   },
@@ -1345,7 +1345,7 @@
     "unknown_device": "Unknown device",
     "devices_hint": "Outputs: {devices}",
     "own_app_meta": "Your processed voice → {device}",
-    "own_app_hint": "Fifine Studio itself. Your processed voice goes to {device}.",
+    "own_app_hint": "Koda FX itself. Your processed voice goes to {device}.",
     "session_menu": "Options for {name}",
     "level": "Level",
     "communications_add": "Mark {name} as a call app",
@@ -1378,7 +1378,7 @@
       "reset_all_message": "Every app on this PC goes back to the Windows default output, including changes you made in Windows settings. Nothing else changes.",
       "reset_all_confirm": "Reset all",
       "unsupported_title": "Changing an app's output isn't available here",
-      "unsupported_body": "This version of Windows does not let Fifine Studio change the output of an app. You can still do it in Windows: open Settings → System → Sound → Volume mixer, then choose the output next to each app.",
+      "unsupported_body": "This version of Windows does not let Koda FX change the output of an app. You can still do it in Windows: open Settings → System → Sound → Volume mixer, then choose the output next to each app.",
       "unsupported_reason": "Details: {reason}",
       "open_volume_mixer": "Open Volume mixer",
       "open_manual": "Open Windows Settings → System → Sound → Volume mixer manually. No Windows setting has been changed."
