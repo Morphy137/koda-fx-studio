@@ -1,7 +1,7 @@
 <script lang="ts">
   // Device: pick the microphone, the virtual cable and the monitoring output (all "Automatic" by
   // default), see which microphone is in use, set the input gain by watching the gauge, and unfold the
-  // diagnostics when something needs explaining.
+  // diagnostics when something needs explaining. The detail sections stay folded until asked for.
   import { engine } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import PageHeader from "$lib/shell/PageHeader.svelte";
@@ -69,17 +69,14 @@
     </div>
   </div>
 
-  <div class="status">
-    <div use:staggerIn={{ index: 3 }}><MicCard /></div>
-    <div use:staggerIn={{ index: 4 }}><GainCard /></div>
-  </div>
+  <div use:staggerIn={{ index: 3 }}><MicCard /></div>
+  <div use:staggerIn={{ index: 4 }}><GainCard /></div>
 
-  <div class="status even">
+  <div class="folds">
     <div use:staggerIn={{ index: 5 }}><DeviceInfo /></div>
     <div use:staggerIn={{ index: 6 }}><ControlsTest /></div>
+    <div use:staggerIn={{ index: 7 }}><Diagnostics /></div>
   </div>
-
-  <div use:staggerIn={{ index: 7 }}><Diagnostics /></div>
 </div>
 
 <style>
@@ -95,24 +92,29 @@
   }
 
   .cards > div,
-  .status > div {
+  .folds > div {
     min-width: 0;
   }
 
-  .status {
+  /* The three selector cards share one height whatever their badges. */
+  .cards > div {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+
+  /* The folded sections: two side by side, the last one across the full width; each grows only when opened. */
+  .folds {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-4);
     align-items: start;
   }
 
-  .status.even {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .folds > div:last-child {
+    grid-column: 1 / -1;
   }
 
-  @media (max-width: 860px) {
-    .status,
-    .status.even {
+  @media (max-width: 760px) {
+    .folds {
       grid-template-columns: minmax(0, 1fr);
     }
   }
