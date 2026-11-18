@@ -1,8 +1,8 @@
 <script lang="ts">
   // The window's title bar. The window is undecorated, so this bar is the drag region (a double
   // click on it maximises, handled by Tauri's drag-region script) and carries the app mark, the
-  // engine status, the mute switch and the window controls.
-  import { app, engine } from "$lib/audio";
+  // engine status, the stream mode and mute switches and the window controls.
+  import { app } from "$lib/audio";
   import { onMount } from "svelte";
   import { indicatorStatus } from "$lib/audio/stream-safe.js";
   import { streamSafe, streamSafeUi } from "$lib/audio/stream-safe.svelte";
@@ -11,6 +11,7 @@
   import { findingKey, isNote } from "$lib/screens/mixer/findings.js";
   import EnginePill from "./EnginePill.svelte";
   import MuteButton from "./MuteButton.svelte";
+  import StreamModeButton from "./StreamModeButton.svelte";
   import { tip } from "./tip";
   import WindowControls from "./WindowControls.svelte";
   import { isDesktop } from "./desktop-window";
@@ -53,11 +54,7 @@
     <span class="text display-sm">{pillLabel}</span>
   </a>
   {#if app.phase === "ready"}
-    {#if streamSafe.snapshot?.stream_mode_active || engine.snapshot?.stream_mode_active}
-      <span role="status" class="pill stream-mode" style={hueStyle("accent")}>
-        <span class="text display-sm">{t("stream_safe.mode_on")}</span>
-      </span>
-    {/if}
+    <StreamModeButton />
     <EnginePill />
     <MuteButton />
   {/if}

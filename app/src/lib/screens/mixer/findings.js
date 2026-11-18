@@ -2,7 +2,7 @@
 // destination (for example Windows sound settings) gets one button for the whole group.
 
 /** @typedef {import('$lib/audio/stream-safe.svelte').StreamSafeFinding} Finding */
-/** @typedef {'voice' | 'soundboard' | 'device' | 'windows' | 'none'} Destination */
+/** @typedef {'voice' | 'soundboard' | 'device' | 'windows' | 'recording' | 'none'} Destination */
 /** @typedef {{destination: Destination, severity: Finding['severity'], findings: Finding[]}} FindingGroup */
 
 const SEVERITY_RANK = { info: 0, warning: 1, problem: 2 };
@@ -15,7 +15,8 @@ const DESTINATIONS = {
   inspect_cable: 'device',
   use_physical_output: 'windows',
   inspect_output: 'windows',
-  disable_listen: 'windows',
+  // The Listen checkbox lives on the classic Recording tab, not in the Settings app.
+  disable_listen: 'recording',
   inspect_listen: 'windows',
 };
 

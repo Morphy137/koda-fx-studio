@@ -7,12 +7,19 @@ test('findings sharing the Windows settings destination get one group and one bu
   const groups = groupFindings([
     { code: 'a', action: 'inspect_output', severity: 'warning' },
     { code: 'b', action: 'use_physical_output', severity: 'problem' },
-    { code: 'c', action: 'disable_listen', severity: 'problem' },
   ]);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].destination, 'windows');
   assert.equal(groups[0].severity, 'problem');
-  assert.deepEqual(groups[0].findings.map(f => f.code), ['a', 'b', 'c']);
+  assert.deepEqual(groups[0].findings.map(f => f.code), ['a', 'b']);
+});
+
+test('Listen enabled opens the Recording tab, apart from the Settings app', () => {
+  const groups = groupFindings([
+    { code: 'out', action: 'use_physical_output', severity: 'problem' },
+    { code: 'listen', action: 'disable_listen', severity: 'problem' },
+  ]);
+  assert.deepEqual(groups.map(g => g.destination), ['windows', 'recording']);
 });
 
 test('groups are ordered problem, warning, info and keep their own rows', () => {

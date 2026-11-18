@@ -5,7 +5,7 @@
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { backendMode } from "$lib/audio/backend";
+  import { backendMode, invoke } from "$lib/audio/backend";
   import { canMarkCommunications, isBuiltInCommunications, isCommunicationsApp } from "$lib/audio/communications.js";
   import { streamSafe, streamSafeUi, type StreamSafeFinding } from "$lib/audio/stream-safe.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -65,6 +65,7 @@
   let sessionInfoOpen = $state(false);
   let sessionInfoAnchor = $state<HTMLButtonElement | undefined>();
   let settingsMessage = $state(false);
+  let recordingMessage = $state(false);
   let volumeMessage = $state(false);
 
   const snapshot = $derived(streamSafe.snapshot);
@@ -108,6 +109,20 @@
 
   async function openSettings() {
     if (!(await openSettingsPage("ms-settings:sound"))) settingsMessage = true;
+  }
+
+  /** The classic Sound panel on its Recording tab, where "Listen to this device" is switched off. */
+  async function openRecordingDevices() {
+    recordingMessage = false;
+    if (backendMode !== "tauri") {
+      recordingMessage = true;
+      return;
+    }
+    try {
+      await invoke("stream_safe_open_recording_devices");
+    } catch {
+      recordingMessage = true;
+    }
   }
 
   async function openVolumeMixer() {
@@ -216,6 +231,8 @@
         return { label: t("stream_safe.open_device"), run: () => void goto("/device") };
       case "windows":
         return { label: t("stream_safe.open_windows"), run: () => void openSettings() };
+      case "recording":
+        return { label: t("stream_safe.open_recording"), run: () => void openRecordingDevices() };
       default:
         return null;
     }
@@ -367,6 +384,9 @@
       {/if}
       {#if settingsMessage}
         <Callout variant="info" role="status">{t("stream_safe.windows_manual")}</Callout>
+      {/if}
+      {#if recordingMessage}
+        <Callout variant="info" role="status">{t("stream_safe.recording_manual")}</Callout>
       {/if}
       <InfoPopover
         bind:open={notesOpen}
