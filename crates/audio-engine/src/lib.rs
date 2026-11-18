@@ -54,7 +54,7 @@ pub use convert::write_stereo_as_frames;
 pub use device_scan::list_devices;
 pub use devices::{
     DefaultDevices, DeviceFlow, DeviceInfo, DeviceKind, MicProfile, classify, default_cable_device,
-    default_capture_device, default_monitor_device, pick_default_devices,
+    default_capture_device, default_monitor_device, is_virtual_cable_capture, pick_default_devices,
 };
 pub use drift::{DriftCompensator, DriftSettings, Frame, PullReport};
 pub use engine::Engine;

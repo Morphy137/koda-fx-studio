@@ -112,7 +112,7 @@ fn of_flow(devices: &[DeviceInfo], flow: DeviceFlow) -> impl Iterator<Item = &De
 /// Such an endpoint carries whatever is rendered to the cable, i.e. the
 /// engine's own output: capturing from it would feed the engine back into
 /// itself.
-fn is_virtual_cable_capture(device: &DeviceInfo) -> bool {
+pub fn is_virtual_cable_capture(device: &DeviceInfo) -> bool {
     device.flow == DeviceFlow::Capture && is_virtual_cable_capture_name(&device.name)
 }
 

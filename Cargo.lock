@@ -1111,10 +1111,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fs-device-k688"
-version = "0.1.0"
-
-[[package]]
 name = "fs-dsp"
 version = "0.1.0"
 dependencies = [
@@ -1145,6 +1141,10 @@ dependencies = [
  "windows",
  "windows-core",
 ]
+
+[[package]]
+name = "fs-mic-device"
+version = "0.1.0"
 
 [[package]]
 name = "fs-routing"
