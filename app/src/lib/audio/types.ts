@@ -303,40 +303,95 @@ export const DEFAULT_BEHAVIOR: BehaviorSettings = {
 
 /* -------------------------------- Voice FX & shortcuts -------------------------------- */
 
-export type ShortcutAction = "next_character" | "prev_character" | "toggle_fx" | "hold_fx" | "toggle_stream_mode";
+export type ShortcutAction =
+  | "toggle_engine"
+  | "toggle_mute"
+  | "toggle_hw_mute"
+  | "toggle_monitor"
+  | "toggle_stream_mode"
+  | "next_preset"
+  | "prev_preset"
+  | "toggle_fx"
+  | "hold_fx"
+  | "next_character"
+  | "prev_character"
+  | "radio_ptt"
+  | "stop_all_sounds";
 
 export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
-  "next_character",
-  "prev_character",
+  "toggle_engine",
+  "toggle_mute",
+  "toggle_hw_mute",
+  "toggle_monitor",
+  "toggle_stream_mode",
+  "next_preset",
+  "prev_preset",
   "toggle_fx",
   "hold_fx",
-  "toggle_stream_mode",
+  "next_character",
+  "prev_character",
+  "radio_ptt",
+  "stop_all_sounds",
 ];
 
 export interface ShortcutBindings {
-  next_character: string | null;
-  prev_character: string | null;
+  toggle_engine: string | null;
+  toggle_mute: string | null;
+  toggle_hw_mute: string | null;
+  toggle_monitor: string | null;
+  toggle_stream_mode: string | null;
+  next_preset: string | null;
+  prev_preset: string | null;
   toggle_fx: string | null;
   hold_fx: string | null;
-  toggle_stream_mode: string | null;
+  next_character: string | null;
+  prev_character: string | null;
+  radio_ptt: string | null;
+  stop_all_sounds: string | null;
+  modules: Record<string, string>;
+  presets: Record<string, string>;
+  characters: Record<string, string>;
 }
 
 export interface ShortcutsState {
   bindings: ShortcutBindings;
-  /** Registration warnings, by action or `sound:<id>` for a sound's shortcut. */
-  warnings: Partial<Record<ShortcutAction | `sound:${string}`, string>>;
+  /** Registration warnings by core action, `module:<id>`, `preset:<id>`, `character:<id>`, or `sound:<id>`. */
+  warnings: Partial<Record<string, string>>;
 }
 
 export const DEFAULT_SHORTCUT_BINDINGS: ShortcutBindings = {
-  next_character: "Ctrl+Shift+F10",
-  prev_character: "Ctrl+Shift+F9",
+  toggle_engine: null,
+  toggle_mute: null,
+  toggle_hw_mute: null,
+  toggle_monitor: null,
+  toggle_stream_mode: null,
+  next_preset: null,
+  prev_preset: null,
   toggle_fx: "Ctrl+Shift+F11",
   hold_fx: "Ctrl+Shift+F12",
-  toggle_stream_mode: null,
+  next_character: "Ctrl+Shift+F10",
+  prev_character: "Ctrl+Shift+F9",
+  radio_ptt: null,
+  stop_all_sounds: null,
+  modules: {},
+  presets: {},
+  characters: {},
 };
 
+/** Returns a deep copy of `bindings` including its dynamic target maps. */
+export function cloneShortcutBindings(
+  bindings: ShortcutBindings = DEFAULT_SHORTCUT_BINDINGS,
+): ShortcutBindings {
+  return {
+    ...bindings,
+    modules: { ...(bindings.modules ?? {}) },
+    presets: { ...(bindings.presets ?? {}) },
+    characters: { ...(bindings.characters ?? {}) },
+  };
+}
+
 export const DEFAULT_SHORTCUTS_STATE: ShortcutsState = {
-  bindings: { ...DEFAULT_SHORTCUT_BINDINGS },
+  bindings: cloneShortcutBindings(DEFAULT_SHORTCUT_BINDINGS),
   warnings: {},
 };
 

@@ -123,6 +123,13 @@ export function shortcutActionLabel(action: ShortcutAction | (string & {})): str
   return translateFirst([`effects.shortcuts.actions.${action}`], action);
 }
 
+/** Short description of a core shortcut action, or null when none is defined. */
+export function shortcutActionDescription(action: ShortcutAction | (string & {})): string | null {
+  const key = `effects.shortcuts.action_hints.${action}`;
+  const text = t(key);
+  return text === key ? null : text;
+}
+
 /** Message of a backend notice (`audio.notice.<code>`), followed by the failure behind it if any. */
 export function noticeLabel(notice: AppNotice): string {
   const base = translateOr(`audio.notice.${notice.code}`, "audio.notice.unknown");

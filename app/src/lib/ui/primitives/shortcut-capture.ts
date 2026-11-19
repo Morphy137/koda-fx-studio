@@ -1,4 +1,4 @@
-// Keyboard capture and formatting helpers for global FX shortcuts.
+// Keyboard capture and formatting helpers for global shortcuts.
 // Outputs accelerator strings compatible with both `fs-core-service` validation and
 // `tauri-plugin-global-shortcut` (e.g. "Ctrl+Shift+F10", "Alt+F8").
 

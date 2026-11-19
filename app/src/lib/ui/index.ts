@@ -58,4 +58,12 @@ export { default as ColorSwatchPicker, type Swatch } from "./primitives/ColorSwa
 export { default as CardTile } from "./primitives/CardTile.svelte";
 export { default as CardGrid, type CardGridItem } from "./primitives/CardGrid.svelte";
 export { default as IconPicker, type IconChoice } from "./primitives/IconPicker.svelte";
+export { default as ShortcutRow } from "./primitives/ShortcutRow.svelte";
+export {
+  acceleratorFromKeyEvent,
+  interpretCaptureKey,
+  liveModifiersFromEvent,
+  splitShortcutTokens,
+  type CaptureOutcome,
+} from "./primitives/shortcut-capture";
 export { default as ThemePreviewCard } from "./primitives/ThemePreviewCard.svelte";

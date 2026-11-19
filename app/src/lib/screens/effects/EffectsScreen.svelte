@@ -1,6 +1,6 @@
 <script lang="ts">
   // Effects screen: Master FX and headphone monitoring controls, the Character Voices grid
-  // (favourites pinned first), per-module FX controls and Global Shortcut bindings.
+  // (favourites pinned first), and per-module FX controls.
   import { chain, characters, engine } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import StoppedHint from "$lib/screens/voice/StoppedHint.svelte";
@@ -9,7 +9,6 @@
   import CharacterGrid from "./CharacterGrid.svelte";
   import ControlBar from "./ControlBar.svelte";
   import FxModulesSection from "./FxModulesSection.svelte";
-  import ShortcutsSection from "./ShortcutsSection.svelte";
 
   const ENTER_DISTANCE_PX = 12;
 
@@ -36,10 +35,6 @@
 
     <div use:staggerIn={{ index: 2 }}>
       <FxModulesSection />
-    </div>
-
-    <div use:staggerIn={{ index: 3 }}>
-      <ShortcutsSection />
     </div>
   {:else}
     <div class="skeleton" aria-busy="true" aria-label={t("audio.chain.loading")}>

@@ -25,6 +25,7 @@ import {
 import { createThrottle, SLIDER_SEND_INTERVAL_MS } from "./throttle";
 import {
   DEFAULT_SHORTCUT_BINDINGS,
+  cloneShortcutBindings,
   type ShortcutBindings,
   type ShortcutsState,
 } from "./types";
@@ -56,7 +57,7 @@ export class ChainStore {
   chainOrder = $state.raw<string[]>([]);
   /** Global shortcut bindings and any OS registration warnings from the desktop shell. */
   shortcuts = $state.raw<ShortcutsState>({
-    bindings: { ...DEFAULT_SHORTCUT_BINDINGS },
+    bindings: cloneShortcutBindings(DEFAULT_SHORTCUT_BINDINGS),
     warnings: {},
   });
   /** Incremented whenever the equaliser settings may have changed on the backend. */
@@ -122,7 +123,7 @@ export class ChainStore {
 
   acceptShortcuts(state: ShortcutsState): void {
     this.shortcuts = {
-      bindings: { ...state.bindings },
+      bindings: cloneShortcutBindings(state.bindings),
       warnings: { ...state.warnings },
     };
   }

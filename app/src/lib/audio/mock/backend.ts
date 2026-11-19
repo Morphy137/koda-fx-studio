@@ -19,7 +19,6 @@ import type {
   ReconnectReason,
   ServiceError,
   SoundInfo,
-  ShortcutAction,
   ShortcutBindings,
   ShortcutsState,
   StreamInfo,
@@ -27,7 +26,7 @@ import type {
   VisualFrame,
   VisualLayout,
 } from "../types";
-import { DEFAULT_BEHAVIOR, DEFAULT_SHORTCUT_BINDINGS, SHORTCUT_ACTIONS } from "../types";
+import { DEFAULT_BEHAVIOR, DEFAULT_SHORTCUT_BINDINGS, SHORTCUT_ACTIONS, cloneShortcutBindings } from "../types";
 import {
   CHARACTER_IDS,
   DEFAULT_CHAIN_ORDER,
@@ -189,15 +188,47 @@ function validateBinding(value: unknown, action: string): string | null {
   return parts.join("+");
 }
 
+const SHORTCUT_REFUSED_PREFIX = "super+";
+const SHORTCUT_REFUSED_WARNING = "The operating system refused this shortcut: it is reserved.";
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function validateBindingMap(
+  rawMap: unknown,
+  mapName: string,
+  seen: Set<string>,
+): Record<string, string> {
+  if (rawMap === undefined) return {};
+  if (!isPlainObject(rawMap)) throw fail("audio.invalid_shortcut", mapName);
+  const result: Record<string, string> = {};
+  for (const [key, rawBinding] of Object.entries(rawMap)) {
+    const targetId = key.trim();
+    if (!targetId || typeof rawBinding !== "string") {
+      throw fail("audio.invalid_shortcut", `${mapName}.${key}`);
+    }
+    const binding = validateBinding(rawBinding, `${mapName}.${targetId}`);
+    if (binding === null) throw fail("audio.invalid_shortcut", `${mapName}.${targetId}`);
+    const canonical = canonicalBindingKey(binding);
+    if (seen.has(canonical)) {
+      throw fail("audio.invalid_shortcut", `Duplicate shortcut: ${binding}`);
+    }
+    seen.add(canonical);
+    result[targetId] = binding;
+  }
+  return result;
+}
+
 function validateShortcuts(raw: unknown): ShortcutBindings {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isPlainObject(raw)) {
     throw fail("audio.invalid_shortcut", "Expected shortcut bindings");
   }
-  const record = raw as Record<string, unknown>;
   const seen = new Set<string>();
-  const validated = { ...DEFAULT_SHORTCUT_BINDINGS };
+  const validated = cloneShortcutBindings(DEFAULT_SHORTCUT_BINDINGS);
   for (const action of SHORTCUT_ACTIONS) {
-    const binding = validateBinding(record[action], action);
+    const candidate = raw[action] === undefined ? DEFAULT_SHORTCUT_BINDINGS[action] : raw[action];
+    const binding = validateBinding(candidate, action);
     if (binding !== null) {
       const canonical = canonicalBindingKey(binding);
       if (seen.has(canonical)) {
@@ -207,7 +238,47 @@ function validateShortcuts(raw: unknown): ShortcutBindings {
     }
     validated[action] = binding;
   }
+  validated.modules = validateBindingMap(raw.modules, "modules", seen);
+  validated.presets = validateBindingMap(raw.presets, "presets", seen);
+  validated.characters = validateBindingMap(raw.characters, "characters", seen);
   return validated;
+}
+
+function allShortcutBindings(bindings: ShortcutBindings): string[] {
+  const result: string[] = [];
+  for (const action of SHORTCUT_ACTIONS) {
+    const binding = bindings[action];
+    if (binding !== null) result.push(binding);
+  }
+  for (const map of [bindings.modules, bindings.presets, bindings.characters]) {
+    for (const binding of Object.values(map)) {
+      result.push(binding);
+    }
+  }
+  return result;
+}
+
+function globalShortcutWarnings(bindings: ShortcutBindings): Record<string, string> {
+  const warnings: Record<string, string> = {};
+  for (const action of SHORTCUT_ACTIONS) {
+    const binding = bindings[action];
+    if (binding?.toLowerCase().startsWith(SHORTCUT_REFUSED_PREFIX)) {
+      warnings[action] = SHORTCUT_REFUSED_WARNING;
+    }
+  }
+  const groups: Array<[string, Record<string, string>]> = [
+    ["module", bindings.modules],
+    ["preset", bindings.presets],
+    ["character", bindings.characters],
+  ];
+  for (const [prefix, map] of groups) {
+    for (const [id, binding] of Object.entries(map)) {
+      if (binding.toLowerCase().startsWith(SHORTCUT_REFUSED_PREFIX)) {
+        warnings[`${prefix}:${id}`] = SHORTCUT_REFUSED_WARNING;
+      }
+    }
+  }
+  return warnings;
 }
 
 function normalizeCharacter(value: unknown, userIds: readonly string[]): string | null {
@@ -271,12 +342,52 @@ function normalizeHiddenPresets(value: unknown): string[] {
   return value.filter((id): id is string => typeof id === "string" && Object.hasOwn(FACTORY_PRESETS, id));
 }
 
-function normalizeShortcuts(value: unknown): ShortcutBindings {
-  try {
-    return validateShortcuts({ ...DEFAULT_SHORTCUT_BINDINGS, ...(typeof value === "object" && value !== null ? value : {}) });
-  } catch {
-    return { ...DEFAULT_SHORTCUT_BINDINGS };
+function normalizeBindingMapLenient(rawMap: unknown, seen: Set<string>): Record<string, string> {
+  if (!isPlainObject(rawMap)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, rawBinding] of Object.entries(rawMap)) {
+    const targetId = key.trim();
+    if (!targetId || typeof rawBinding !== "string") continue;
+    try {
+      const binding = validateBinding(rawBinding, targetId);
+      if (!binding) continue;
+      const canonical = canonicalBindingKey(binding);
+      if (seen.has(canonical)) continue;
+      seen.add(canonical);
+      result[targetId] = binding;
+    } catch {
+      // Ignore malformed persisted entries leniently.
+    }
   }
+  return result;
+}
+
+function normalizeShortcuts(value: unknown): ShortcutBindings {
+  const defaults = cloneShortcutBindings(DEFAULT_SHORTCUT_BINDINGS);
+  if (!isPlainObject(value)) return defaults;
+  const seen = new Set<string>();
+  const loaded = cloneShortcutBindings(DEFAULT_SHORTCUT_BINDINGS);
+  for (const action of SHORTCUT_ACTIONS) {
+    const rawField = value[action];
+    let binding: string | null = defaults[action];
+    if (rawField !== undefined) {
+      try {
+        binding = validateBinding(rawField, action);
+      } catch {
+        binding = defaults[action];
+      }
+    }
+    if (binding !== null) {
+      const canonical = canonicalBindingKey(binding);
+      if (seen.has(canonical)) binding = null;
+      else seen.add(canonical);
+    }
+    loaded[action] = binding;
+  }
+  loaded.modules = normalizeBindingMapLenient(value.modules, seen);
+  loaded.presets = normalizeBindingMapLenient(value.presets, seen);
+  loaded.characters = normalizeBindingMapLenient(value.characters, seen);
+  return loaded;
 }
 
 function slugify(name: string): string {
@@ -306,8 +417,10 @@ export class MockBackend {
     emit: (event, payload) => this.#emit(event, payload),
     isEngineRunning: () => this.#engineState === "running",
     normaliseBinding: (binding) => validateBinding(binding, "sound") ?? binding,
-    isActionBinding: (candidate) =>
-      Object.values(this.#state.shortcuts).some((binding) => binding !== null && canonicalBindingKey(binding) === canonicalBindingKey(candidate)),
+    isActionBinding: (candidate) => {
+      const key = canonicalBindingKey(candidate);
+      return allShortcutBindings(this.#state.shortcuts).some((binding) => canonicalBindingKey(binding) === key);
+    },
   });
 
   #micHardware = createMicHardwareMock((event, payload) => this.#emit(event, payload));
@@ -1217,14 +1330,21 @@ export class MockBackend {
   }
 
   #shortcutsState(): ShortcutsState {
-    return { bindings: { ...this.#state.shortcuts }, warnings: this.#soundboard.shortcutWarnings() };
+    return {
+      bindings: cloneShortcutBindings(this.#state.shortcuts),
+      warnings: {
+        ...globalShortcutWarnings(this.#state.shortcuts),
+        ...this.#soundboard.shortcutWarnings(),
+      },
+    };
   }
 
   #setShortcuts(raw: unknown): ShortcutsState {
     const validated = validateShortcuts(raw);
     const sounds = this.#soundboard.commands().soundboard_list({}) as SoundInfo[];
-    for (const binding of Object.values(validated)) {
-      if (binding !== null && sounds.some((sound) => sound.shortcut !== null && canonicalBindingKey(sound.shortcut) === canonicalBindingKey(binding))) {
+    for (const binding of allShortcutBindings(validated)) {
+      const key = canonicalBindingKey(binding);
+      if (sounds.some((sound) => sound.shortcut !== null && canonicalBindingKey(sound.shortcut) === key)) {
         throw fail("audio.shortcut_conflict", binding);
       }
     }
@@ -1236,7 +1356,7 @@ export class MockBackend {
   }
 
   #resetShortcuts(): ShortcutsState {
-    return this.#setShortcuts({ ...DEFAULT_SHORTCUT_BINDINGS });
+    return this.#setShortcuts(cloneShortcutBindings(DEFAULT_SHORTCUT_BINDINGS));
   }
 
   /* --------------------------------- preferences, notices --------------------------------- */
@@ -1285,7 +1405,7 @@ export class MockBackend {
       factoryPresetOverrides: {},
       hiddenPresets: [],
       behavior: { ...DEFAULT_BEHAVIOR },
-      shortcuts: { ...DEFAULT_SHORTCUT_BINDINGS },
+      shortcuts: cloneShortcutBindings(DEFAULT_SHORTCUT_BINDINGS),
       uiPrefs: {},
     };
   }
