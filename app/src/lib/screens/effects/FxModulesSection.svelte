@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The FX chain of the active voice: only the effects in use (in chain order), an "Add effect"
-  // panel for the rest, and the edit-then-save controls of the voice (Save, Revert, Save as new).
-  // Shows a non-blocking hint whenever Master FX is bypassed and a latency note when auto-tune and
-  // pitch stack.
-  import { characters, chain, characterEntryLabel } from "$lib/audio";
+  // The FX chain of the active voice: compact tiles in a CardGrid for effects in use (with a
+  // quiet "Add effect" tail tile), a single bounded editor panel below for the selected module,
+  // and the edit-then-save controls of the voice (Save, Revert, Save as new). Shows a non-blocking
+  // hint whenever Master FX is bypassed and a latency note when auto-tune and pitch stack.
+  import { characters, chain, characterEntryLabel, moduleDescription, moduleLabel, moduleVisual } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
-  import { Button, Callout, Chip, EmptyState, staggerIn, tooltip } from "$lib/ui";
+  import ModuleSwitch from "$lib/screens/voice/controls/ModuleSwitch.svelte";
+  import { Button, Callout, CardGrid, CardTile, Chip, EmptyState, fade, flyIn, tokenMs, tooltip } from "$lib/ui";
   import AddEffectSheet from "./AddEffectSheet.svelte";
   import { characterDialog } from "./character-dialog.svelte";
   import { revertActiveCharacter, saveActiveCharacter } from "./character-actions";
@@ -16,6 +17,7 @@
   const AUTOTUNE_MODULE = "fx_autotune";
   const PITCH_MODULE = "fx_pitch";
   const CLEAN_VOICE_ID = "none";
+  const ENTER_DISTANCE_PX = 12;
 
   let addOpen = $state(false);
 
@@ -24,6 +26,9 @@
   );
   const visibleModules = $derived(
     chain.fxModules.filter((module) => fxChainView.isShown(module.id) || enabledIds.includes(module.id)),
+  );
+  const selectedModule = $derived(
+    fxChainView.selectedId ? visibleModules.find((module) => module.id === fxChainView.selectedId) ?? null : null,
   );
   const activeEntry = $derived(chain.activeCharacter ? characters.find(chain.activeCharacter) : undefined);
   const activeName = $derived(activeEntry ? characterEntryLabel(activeEntry) : "");
@@ -71,9 +76,11 @@
         </Button>
       </div>
     {/if}
-    <Button size="sm" variant="soft" hue="accent" icon="plus" onclick={() => (addOpen = true)}>
-      {t("effects.modules.add")}
-    </Button>
+    {#if visibleModules.length === 0}
+      <Button size="sm" variant="soft" hue="accent" icon="plus" onclick={() => (addOpen = true)}>
+        {t("effects.modules.add")}
+      </Button>
+    {/if}
   </header>
 
   {#if !chain.fxEnabled}
@@ -91,13 +98,51 @@
       {/snippet}
     </EmptyState>
   {:else}
-    <div class="grid">
-      {#each visibleModules as module, index (module.id)}
-        <div class="cell" id="fx-module-{module.id}" use:staggerIn={{ index, step: 35 }}>
-          <FxModuleCard {module} masterEnabled={chain.fxEnabled} onremove={() => fxChainView.remove(module.id)} />
-        </div>
-      {/each}
-    </div>
+    <CardGrid items={visibleModules} label={t("effects.modules.title")}>
+      {#snippet item(module)}
+        {@const visual = moduleVisual(module.id)}
+        {@const moduleOn = chain.moduleEnabled(module.id) !== false}
+        {@const selected = fxChainView.selectedId === module.id}
+        <CardTile
+          id="fx-module-{module.id}"
+          name={moduleLabel(module.id)}
+          icon={visual.icon}
+          hue={visual.hue}
+          hint={moduleDescription(module.id)}
+          {selected}
+          muted={!chain.fxEnabled || !moduleOn}
+          aria-expanded={selected}
+          aria-controls={selected ? "fx-module-editor" : undefined}
+          onclick={() => fxChainView.select(module.id)}
+        >
+          {#snippet trailing()}
+            <ModuleSwitch moduleId={module.id} size="sm" />
+          {/snippet}
+        </CardTile>
+      {/snippet}
+      {#snippet tail()}
+        <CardTile quiet icon="plus" name={t("effects.modules.add")} onclick={() => (addOpen = true)} />
+      {/snippet}
+    </CardGrid>
+
+    {#if selectedModule}
+      <div id="fx-module-editor" class="editor-stage">
+        {#key selectedModule.id}
+          <div
+            class="editor-slot"
+            in:flyIn|global={{ y: ENTER_DISTANCE_PX }}
+            out:fade|global={{ duration: tokenMs("--dur-2") }}
+          >
+            <FxModuleCard
+              module={selectedModule}
+              masterEnabled={chain.fxEnabled}
+              onremove={() => fxChainView.remove(selectedModule.id)}
+              onclose={() => fxChainView.close()}
+            />
+          </div>
+        {/key}
+      </div>
+    {/if}
   {/if}
 </section>
 
@@ -127,20 +172,16 @@
     gap: var(--s-2);
   }
 
-  .grid {
+  .editor-stage {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-    gap: var(--s-4);
-    align-items: start;
+    max-inline-size: 560px;
+    width: 100%;
+    min-inline-size: 0;
   }
 
-  .cell {
-    min-width: 0;
-  }
-
-  @media (max-width: 520px) {
-    .grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
+  .editor-slot {
+    grid-area: 1 / 1;
+    min-inline-size: 0;
+    padding-bottom: var(--lift-2);
   }
 </style>

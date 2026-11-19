@@ -175,7 +175,7 @@
       "route_not_routable": "No se puede cambiar la salida de esa aplicación.",
       "route_unknown_device": "Esa salida ya no está disponible. Elige otra.",
       "route_process_unavailable": "Esa aplicación se cerró o ahora no tiene audio en Windows. Reproduce algo en ella y vuelve a intentarlo.",
-      "ir_unknown_slot": "Esa ranura de respuesta al impulso no existe.",
+      "ir_not_found": "Esa respuesta al impulso no existe.",
       "ir_file_missing": "No se encontró el archivo de respuesta al impulso.",
       "ir_file_unreadable": "No se pudo leer el archivo de respuesta al impulso.",
       "ir_unsupported_format": "Ese archivo no tiene un formato de audio compatible. Usa WAV, FLAC, OGG o MP3.",
@@ -223,7 +223,7 @@
       "fx_radio": "Radio / Walkie",
       "fx_delay": "Retardo / Eco",
       "fx_reverb": "Reverberación",
-      "fx_ir_reverb": "Reverb de convolución (tu IR)"
+      "fx_ir_reverb": "Reverb de convolución"
     },
     "preset": {
       "natural": "Natural",
@@ -433,11 +433,7 @@
       },
       "fx_ir_reverb": {
         "ir": {
-          "none": "Ninguna",
-          "slot_1": "Ranura 1",
-          "slot_2": "Ranura 2",
-          "slot_3": "Ranura 3",
-          "slot_4": "Ranura 4"
+          "none": "Ninguna"
         }
       }
     },
@@ -1176,6 +1172,7 @@
       },
       "master_bypassed_hint": "FX maestro está omitido. Aún puedes inspeccionar y editar los parámetros.",
       "reset": "Restablecer {module}",
+      "close": "Cerrar {module}",
       "radio_ptt": "Probar pitido Roger",
       "latency_warning": "Auto-Tune y Tono y formante añaden 40 ms de retardo cada uno. Con ambos activos, tu voz llega unos 80 ms tarde."
     },
@@ -1544,19 +1541,17 @@
   "fx": {
     "ir_reverb": {
       "description": "Coloca tu voz en un espacio real usando tu propio archivo de respuesta al impulso.",
-      "slots_title": "Respuestas al impulso",
       "hint": "Carga tu propia respuesta al impulso (WAV, FLAC, OGG o MP3). Koda FX no incluye ninguna. Se usan los primeros 6 segundos.",
-      "empty_slot": "Vacía",
-      "load": "Cargar un archivo en {slot}",
-      "replace": "Reemplazar el archivo de {slot}",
-      "remove": "Vaciar {slot}",
-      "use": "Usar {slot}",
-      "none_selected": "No hay respuesta al impulso seleccionada: este efecto no hace nada.",
+      "placeholder": "Elige una respuesta al impulso",
+      "none_option": "Ninguna",
+      "add_file": "Añadir respuesta al impulso",
+      "replace_selected": "Reemplazar respuesta al impulso seleccionada",
+      "remove_selected": "Eliminar respuesta al impulso seleccionada",
+      "remove_item": "Eliminar {name}",
       "seconds": "{seconds} s",
       "status_missing": "Falta el archivo",
       "status_unreadable": "Ilegible",
       "loaded": "Se cargó {name}.",
-      "load_cancelled": "No se eligió ningún archivo.",
       "status_missing_note": "Falta el archivo seleccionado, así que este efecto está omitido.",
       "status_unreadable_note": "No se puede leer el archivo seleccionado, así que este efecto está omitido."
     }

@@ -130,6 +130,14 @@ interface Persisted {
 
 const fail = (code: string, message = code): ServiceError => ({ code, message });
 const MAX_SHORTCUT_CHARS = 64;
+const MAX_DYNAMIC_CHOICE_ID_CHARS = 64;
+const DYNAMIC_CHOICE_ID_RE = /^[a-z0-9_-]+$/;
+const IR_PARAM_ID = "fx_ir_reverb.ir";
+const NO_IR_ID = "none";
+
+function isValidDynamicChoiceId(id: string): boolean {
+  return id.length >= 1 && id.length <= MAX_DYNAMIC_CHOICE_ID_CHARS && DYNAMIC_CHOICE_ID_RE.test(id);
+}
 const MODIFIER_TOKENS = new Set([
   "ctrl",
   "control",
@@ -285,7 +293,15 @@ export class MockBackend {
   #listeners = new Map<string, Set<Handler>>();
   #sim = new SignalSimulator();
   #notices: AppNotice[] = [];
-  #impulseResponses = new ImpulseResponseMock();
+  #impulseResponses = new ImpulseResponseMock({
+    onRemove: (id) => {
+      if (this.#state.values[IR_PARAM_ID] === id) {
+        this.#state.values[IR_PARAM_ID] = NO_IR_ID;
+        this.#queueSave();
+        this.#emitParams();
+      }
+    },
+  });
   #soundboard = new SoundboardMock({
     emit: (event, payload) => this.#emit(event, payload),
     isEngineRunning: () => this.#engineState === "running",
@@ -737,7 +753,12 @@ export class MockBackend {
       if (typeof value !== "boolean") throw fail("audio.invalid_param_value", id);
       stored = value;
     } else {
-      if (typeof value !== "string" || !descriptor.options.includes(value)) throw fail("audio.invalid_param_value", id);
+      if (typeof value !== "string") throw fail("audio.invalid_param_value", id);
+      if (descriptor.options.length === 0) {
+        if (!isValidDynamicChoiceId(value)) throw fail("audio.invalid_param_value", id);
+      } else if (!descriptor.options.includes(value)) {
+        throw fail("audio.invalid_param_value", id);
+      }
       stored = value;
     }
     this.#state.values[id] = stored;

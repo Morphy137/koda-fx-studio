@@ -43,9 +43,6 @@ const BUTTERWORTH_Q = Math.SQRT1_2;
 const GAIN_LIMIT_DB = 24;
 
 /** One float, bool or choice descriptor with the fields of `audio_describe_params`. */
-/** `none` plus the four impulse-response slots of the convolution reverb. */
-export const IR_SLOT_OPTIONS = ["none", "slot_1", "slot_2", "slot_3", "slot_4"];
-
 function descriptor(
   module: string,
   group: string | null,
@@ -192,7 +189,7 @@ export function buildDescriptors(): ParamDescriptor[] {
     float("fx_reverb", "mix", "percent", 0, 1, 0.25),
 
     disabledSwitch("fx_ir_reverb"),
-    descriptor("fx_ir_reverb", null, "ir", "choice", "none", 0, 0, "none", IR_SLOT_OPTIONS),
+    descriptor("fx_ir_reverb", null, "ir", "choice", "none", 0, 0, "none", []),
     float("fx_ir_reverb", "pre_delay_ms", "ms", 0, 200, 0),
     float("fx_ir_reverb", "mix", "percent", 0, 1, 0.3),
 
