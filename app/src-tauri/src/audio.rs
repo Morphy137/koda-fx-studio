@@ -40,6 +40,10 @@ pub(crate) fn emit_params(app: &AppHandle, values: &ParamValues) {
     let _ = app.emit(PARAMS_EVENT, values);
 }
 
+pub(crate) fn emit_snapshot(app: &AppHandle, snapshot: &AudioSnapshot) {
+    let _ = app.emit(SNAPSHOT_EVENT, snapshot);
+}
+
 /// Stops the engine and writes any unsaved settings; used when the application exits.
 pub fn shutdown(service: &Mutex<AudioService>) {
     let mut guard = lock(service);
@@ -77,7 +81,7 @@ fn publish_forever(app: &AppHandle) {
         if let Some(frame) = &visual {
             let _ = app.emit(VISUAL_EVENT, frame);
         }
-        let _ = app.emit(SNAPSHOT_EVENT, &snapshot);
+        emit_snapshot(app, &snapshot);
         // The file is written without the service lock; a failed write is retried.
         if let Some(save) = save
             && let Err(error) = save.write()
