@@ -11,11 +11,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use fs_denoise_hq::{DenoiseEngine, DenoiseSelector, EngineControl};
 use fs_dsp::biquad::BiquadFilterKind;
 use fs_dsp::chain::ProcessorId;
 use fs_dsp::compressor::{Compressor, CompressorParams};
 use fs_dsp::deesser::{DeEsser, DeEsserParams};
-use fs_dsp::denoise::{Denoiser, DenoiserParams};
+use fs_dsp::denoise::DenoiserParams;
 use fs_dsp::eq::{EQ_BAND_COUNT, EqBandSettings, ParametricEq};
 use fs_dsp::gain::{GAIN_MAX_DB, GainProcessor};
 use fs_dsp::gate::{NoiseGate, NoiseGateParams};
@@ -209,7 +210,7 @@ pub(crate) fn assemble() -> Assembly {
     let mut assembler = Assembler::new();
     assembler.input_gain();
     let input_tap = assembler.visual_tap(INPUT_TAP_ID);
-    let denoiser = assembler.denoise();
+    let (denoiser, denoise_engine) = assembler.denoise();
     let gate = assembler.gate();
     assembler.eq();
     let compressor = assembler.compressor();
@@ -237,6 +238,7 @@ pub(crate) fn assemble() -> Assembly {
         meters: MeterSources {
             gate,
             denoiser,
+            denoise_engine,
             compressor,
             deesser,
             limiter,
@@ -305,10 +307,22 @@ impl Assembler {
         );
     }
 
-    fn denoise(&mut self) -> DenoiserParams {
+    fn denoise(&mut self) -> (DenoiserParams, EngineControl) {
         self.begin(&DENOISE);
-        let processor = Denoiser::new();
+        let processor = DenoiseSelector::new();
         let params = processor.params();
+        let control = processor.control();
+        let (engine_get, engine_set) = (control.clone(), control.clone());
+        self.table.choice(
+            "engine",
+            &DenoiseEngine::IDS,
+            move || engine_get.requested().index(),
+            move |option| {
+                if let Some(engine) = DenoiseEngine::from_index(option) {
+                    engine_set.request(engine);
+                }
+            },
+        );
         self.table.float("mix", ParamUnit::Percent, &params.mix);
         self.table.float(
             "attenuation_limit_db",
@@ -316,7 +330,7 @@ impl Assembler {
             &params.attenuation_limit_db,
         );
         self.push(processor);
-        params
+        (params, control)
     }
 
     fn gate(&mut self) -> NoiseGateParams {

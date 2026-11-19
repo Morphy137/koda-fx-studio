@@ -144,6 +144,7 @@ mod tests {
         let expected = [
             "input_gain.gain_db",
             "denoise.enabled",
+            "denoise.engine",
             "denoise.mix",
             "denoise.attenuation_limit_db",
             "gate.enabled",
