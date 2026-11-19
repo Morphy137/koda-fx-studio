@@ -212,6 +212,7 @@
 
   .body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 1fr auto;
     align-items: start;
     min-height: 224px;
@@ -232,6 +233,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
+    min-inline-size: 0;
     min-height: 120px;
     gap: var(--s-4) var(--s-5);
   }

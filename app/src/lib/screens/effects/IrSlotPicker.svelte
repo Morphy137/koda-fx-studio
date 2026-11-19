@@ -4,7 +4,7 @@
   // choosing it leaves the effect bypassed. The app ships no impulse responses.
   import { chain, impulseResponses, optionLabel, paramLabel, type ImpulseResponseInfo } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
-  import { Badge, IconButton, Spinner, type Hue } from "$lib/ui";
+  import { Badge, IconButton, Spinner, tooltip, type Hue } from "$lib/ui";
 
   interface Props {
     /** The `fx_ir_reverb.ir` parameter id. */
@@ -19,6 +19,39 @@
   const descriptor = $derived(chain.descriptor(paramId));
   const selected = $derived(String(chain.values[paramId] ?? NONE));
   const selectedInfo = $derived(impulseResponses.find(selected));
+  let truncated = $state<Record<string, boolean>>({});
+
+  function observeTruncation(node: HTMLElement, params: { id: string; text: string }) {
+    let currentId = params.id;
+    let rafId: number | undefined;
+    const measure = () => {
+      const isTruncated = node.scrollWidth > node.clientWidth;
+      if (truncated[currentId] !== isTruncated) {
+        truncated[currentId] = isTruncated;
+      }
+    };
+    const scheduleMeasure = () => {
+      if (rafId !== undefined) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = undefined;
+        measure();
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    scheduleMeasure();
+    return {
+      update(next: { id: string; text: string }) {
+        currentId = next.id;
+        void next.text;
+        scheduleMeasure();
+      },
+      destroy() {
+        if (rafId !== undefined) cancelAnimationFrame(rafId);
+        observer.disconnect();
+      },
+    };
+  }
 
   function slotName(slot: ImpulseResponseInfo): string {
     return slot.name ?? t("fx.ir_reverb.empty_slot");
@@ -54,37 +87,45 @@
           disabled={!usable}
           aria-label={t("fx.ir_reverb.use", { slot: slotLabel(slot) })}
           onchange={() => choose(slot.id)}
+          use:tooltip={{ text: slot.name ?? "", disabled: !slot.name || !truncated[slot.id] }}
         />
-        <span class="name" title={slot.name ?? undefined}>{slotName(slot)}</span>
+        <span
+          class="name"
+          use:observeTruncation={{ id: slot.id, text: slotName(slot) }}
+          use:tooltip={{ text: slot.name ?? "", disabled: !slot.name || !truncated[slot.id] }}
+        >
+          {slotName(slot)}
+        </span>
         {#if slot.status === "ready" && slot.duration_s !== null}
           <span class="meta">{t("fx.ir_reverb.seconds", { seconds: slot.duration_s.toFixed(1) })}</span>
         {:else if slot.status === "missing" || slot.status === "unreadable"}
-          <Badge hue="danger" size="sm" icon="warning">{t(`fx.ir_reverb.status_${slot.status}`)}</Badge>
+          <Badge class="status" hue="danger" size="sm" icon="warning">{t(`fx.ir_reverb.status_${slot.status}`)}</Badge>
         {/if}
-        <span class="spacer"></span>
-        {#if impulseResponses.busySlot === slot.id}
-          <Spinner size={16} />
-        {:else}
-          <IconButton
-            icon="folder-open"
-            variant="solid"
-            hue={uiHue}
-            size="sm"
-            disabled={impulseResponses.busySlot !== null}
-            label={t(slot.status === "empty" ? "fx.ir_reverb.load" : "fx.ir_reverb.replace", { slot: slotLabel(slot) })}
-            onclick={() => load(slot)}
-          />
-        {/if}
-        {#if usable}
-          <IconButton
-            icon="trash"
-            variant="solid"
-            hue="ink"
-            size="sm"
-            label={t("fx.ir_reverb.remove", { slot: slotLabel(slot) })}
-            onclick={() => remove(slot)}
-          />
-        {/if}
+        <div class="actions">
+          {#if impulseResponses.busySlot === slot.id}
+            <Spinner size={16} />
+          {:else}
+            <IconButton
+              icon="folder-open"
+              variant="solid"
+              hue={uiHue}
+              size="sm"
+              disabled={impulseResponses.busySlot !== null}
+              label={t(slot.status === "empty" ? "fx.ir_reverb.load" : "fx.ir_reverb.replace", { slot: slotLabel(slot) })}
+              onclick={() => load(slot)}
+            />
+          {/if}
+          {#if usable}
+            <IconButton
+              icon="trash"
+              variant="solid"
+              hue="ink"
+              size="sm"
+              label={t("fx.ir_reverb.remove", { slot: slotLabel(slot) })}
+              onclick={() => remove(slot)}
+            />
+          {/if}
+        </div>
       </div>
     {/each}
   </div>
@@ -100,20 +141,25 @@
 <style>
   .picker {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--s-2);
-    min-width: 0;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     flex: 1 1 100%;
   }
 
   .list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--s-1);
+    min-inline-size: 0;
   }
 
   .row {
     display: flex;
     align-items: center;
     gap: var(--s-2);
+    min-inline-size: 0;
     min-height: var(--ctl-md);
     padding: 0 var(--s-2);
     border-radius: var(--r-md);
@@ -132,7 +178,8 @@
   }
 
   .name {
-    min-width: 0;
+    flex: 0 1 auto;
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -140,12 +187,21 @@
 
   .meta {
     flex: none;
+    white-space: nowrap;
     color: var(--ink-soft);
     font-variant-numeric: tabular-nums;
   }
 
-  .spacer {
-    flex: 1;
+  .row :global(.status) {
+    flex: none;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    flex: none;
+    margin-inline-start: auto;
   }
 
   input[type="radio"] {
