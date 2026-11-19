@@ -26,6 +26,10 @@
     active?: boolean;
     /** Raised without a check: a sound that is playing. */
     playing?: boolean;
+    /** Raised with a crisp selection highlight (e.g. expanding an editor panel below). */
+    selected?: boolean;
+    /** Softens and hatches the card face when an effect is bypassed. */
+    muted?: boolean;
     /** The quiet "add" look: a neutral block instead of a coloured one. */
     quiet?: boolean;
     /** A sound that is still loading (inert and dimmed) or whose file cannot be used. */
@@ -45,6 +49,8 @@
     glyph?: Snippet;
     /** The secondary line under the name. */
     meta?: Snippet;
+    /** Interactive control anchored on the right side outside the card button. */
+    trailing?: Snippet;
     ref?: HTMLButtonElement;
   }
 
@@ -65,6 +71,8 @@
     hint = null,
     active = false,
     playing = false,
+    selected = false,
+    muted = false,
     quiet = false,
     status,
     modifiedLabel,
@@ -76,6 +84,7 @@
     menuLabel,
     glyph,
     meta,
+    trailing,
     ref = $bindable(),
     class: className,
     style,
@@ -88,6 +97,9 @@
 
   const tip = $derived(hint ? `${name}. ${hint}` : name);
   const hasStar = $derived(Boolean(onToggleFavorite));
+  const hasMenu = $derived(Boolean(menuLabel));
+  const hasTrailing = $derived(Boolean(trailing));
+  const hasExpanded = $derived(rest["aria-expanded"] !== undefined);
 
   function playBounce() {
     const duration = tokenMs("--dur-4");
@@ -114,9 +126,13 @@
     "card-tile",
     active && "active",
     playing && "playing",
+    selected && "selected",
+    muted && "muted",
     quiet && "quiet",
     status,
     hasStar && "has-star",
+    hasMenu && "has-menu",
+    hasTrailing && "has-trailing",
     progress !== null && "has-progress",
     className,
   ]}
@@ -126,7 +142,7 @@
     bind:this={ref}
     type="button"
     class="card slab"
-    aria-pressed={quiet || status ? undefined : active || playing}
+    aria-pressed={quiet || status || hasExpanded ? undefined : active || playing || selected}
     aria-busy={status === "loading" || undefined}
     disabled={status === "loading"}
     onclick={(event) => {
@@ -205,6 +221,12 @@
       <span class="face"><Icon name={favorite ? "star-filled" : "star"} size={ACTION_ICON_SIZE} /></span>
     </button>
   {/if}
+
+  {#if trailing}
+    <div class="trailing" data-no-drag>
+      {@render trailing()}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -220,7 +242,8 @@
   }
 
   .card-tile.active,
-  .card-tile.playing {
+  .card-tile.playing,
+  .card-tile.selected {
     --tile-lift: var(--lift-3);
   }
 
@@ -229,7 +252,8 @@
   }
 
   .card-tile:has(> .card:hover:not(:disabled, [data-pressed="true"])),
-  .card-tile:has(> .action:hover) {
+  .card-tile:has(> .action:hover),
+  .card-tile:has(> .trailing:hover) {
     --tile-push: -0.25;
   }
 
@@ -237,8 +261,9 @@
     --tile-push: 1;
   }
 
-  /* Hovering an on-card button lifts the card too: one tile, one motion. */
-  .card-tile:has(> .action:hover) > .card:not(:disabled) {
+  /* Hovering an on-card button or trailing control lifts the card too: one tile, one motion. */
+  .card-tile:has(> .action:hover) > .card:not(:disabled),
+  .card-tile:has(> .trailing:hover) > .card:not(:disabled) {
     --push: -0.25;
   }
 
@@ -257,9 +282,27 @@
     text-align: left;
   }
 
+  .has-trailing .card {
+    padding-inline-end: calc(56px + var(--s-2));
+  }
+
+  .has-trailing:is(.has-star, .has-menu) .card {
+    padding-inline-end: calc(var(--ctl-md) + 56px + var(--s-2));
+  }
+
+  .has-trailing.has-star.has-menu .card {
+    padding-inline-end: calc(var(--ctl-md) * 2 + 56px + var(--s-2));
+  }
+
   .active .card,
-  .playing .card {
+  .playing .card,
+  .selected .card {
     --lift: var(--lift-3);
+  }
+
+  .selected .card {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
 
   .icon {
@@ -428,6 +471,59 @@
     .more {
       opacity: 1;
     }
+  }
+
+  .trailing {
+    position: absolute;
+    top: calc(50% - var(--bar-room) / 2);
+    right: var(--s-3);
+    display: flex;
+    align-items: center;
+    gap: var(--s-1);
+    transform: translateY(calc(-50% + var(--tile-push) * var(--tile-lift)));
+    transition: transform var(--dur-3) var(--ease-spring);
+  }
+
+  .has-trailing:is(.has-star, .has-menu) .trailing {
+    right: calc(var(--ctl-md) + var(--s-2));
+  }
+
+  .has-trailing.has-star.has-menu .trailing {
+    right: calc(var(--ctl-md) * 2 + var(--s-2));
+  }
+
+  /* Bypassed/muted card: soft tinted face with subtle diagonal hatching, keeping interaction natural. */
+  .muted .card {
+    --shade: var(--c-soft-shade, color-mix(in srgb, var(--c) 30%, var(--c-soft)));
+    background-color: var(--c-soft);
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 5px,
+      color-mix(in srgb, var(--ink) 12%, transparent) 5px 8px
+    );
+    color: var(--ink);
+  }
+
+  .muted .icon {
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+
+  .muted .badge,
+  .muted .modified {
+    background: var(--ink);
+    color: var(--c-soft);
+  }
+
+  .muted .action {
+    color: var(--ink);
+  }
+
+  .muted .face {
+    background: color-mix(in srgb, var(--ink) 12%, var(--c-soft));
+  }
+
+  .muted .action:hover .face {
+    background: color-mix(in srgb, var(--ink) 22%, var(--c-soft));
   }
 
   /* The quiet "add" tile: a neutral block with a plain chip. */
