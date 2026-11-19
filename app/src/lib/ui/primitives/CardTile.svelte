@@ -301,8 +301,16 @@
   }
 
   .selected .card {
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
+    box-shadow:
+      inset 0 0 0 2px color-mix(in srgb, currentColor 58%, transparent),
+      0 calc((1 - var(--push)) * var(--lift)) 0 var(--shade);
+  }
+
+  .selected .card:focus-visible {
+    box-shadow:
+      var(--focus-ring),
+      inset 0 0 0 2px color-mix(in srgb, currentColor 58%, transparent),
+      0 calc((1 - var(--push)) * var(--lift)) 0 var(--shade);
   }
 
   .icon {
@@ -499,9 +507,13 @@
     background-image: repeating-linear-gradient(
       135deg,
       transparent 0 5px,
-      color-mix(in srgb, var(--ink) 12%, transparent) 5px 8px
+      color-mix(in srgb, var(--ink) 10%, transparent) 5px 8px
     );
     color: var(--ink);
+  }
+
+  .muted .meta {
+    opacity: 1;
   }
 
   .muted .icon {

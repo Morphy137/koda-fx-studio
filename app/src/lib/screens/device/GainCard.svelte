@@ -63,11 +63,14 @@
           {t("device.hw_level.hint")}
           {#if level}{t("device.hw_level.range", { min: level.min_db.toFixed(1), max: level.max_db.toFixed(1) })}.{/if}
         </InfoHint>
+        {#if level}
+          <span class="level-value mono">{formatLevel(level.db)}</span>
+        {/if}
       </div>
       {#if level}
         <div class="slider">
           <Slider
-            bubble="always"
+            bubble="active"
             min={level.min_db}
             max={level.max_db}
             step={micHardware.uiStep}
@@ -106,6 +109,14 @@
     gap: var(--s-2);
   }
 
+  .level-value {
+    margin-inline-start: auto;
+    color: var(--ink-soft);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
   .row {
     display: flex;
     align-items: center;
@@ -126,9 +137,8 @@
     text-align: center;
   }
 
-  /* Room above the slider for its always-visible value bubble. */
   .slider {
-    padding-top: var(--s-5);
+    padding-top: var(--s-1);
   }
 
   .status {
