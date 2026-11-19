@@ -8,8 +8,6 @@
 //! [`crate::chain_order::REORDERABLE_MODULES`].
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use fs_denoise_hq::{DenoiseEngine, DenoiseSelector, EngineControl};
 use fs_dsp::biquad::BiquadFilterKind;
@@ -31,7 +29,7 @@ use fs_voice_fx::effects::{
 };
 use fs_voice_fx::pitch::{AutoTune, PitchFormantShifter};
 
-use crate::impulse_response::IR_CHOICE_IDS;
+use crate::impulse_response::NO_IR_ID;
 use crate::loudness_tap::{LOUDNESS_TAP_ID, LoudnessTap};
 use crate::meters::MeterSources;
 use crate::mute_stage::{MUTE_STAGE_ID, MuteHandle, MuteStage};
@@ -616,15 +614,8 @@ impl Assembler {
         self.begin(&FX_IR_REVERB);
         let (processor, control) = IrReverb::with_control();
         let params = control.params();
-        // The slot is applied by the service (it has to load the file); the table only stores it.
-        let selected = Arc::new(AtomicUsize::new(0));
-        let (selected_get, selected_set) = (Arc::clone(&selected), selected);
-        self.table.choice(
-            "ir",
-            &IR_CHOICE_IDS,
-            move || selected_get.load(Ordering::Relaxed),
-            move |option| selected_set.store(option, Ordering::Relaxed),
-        );
+        // The IR id is applied by the service (it has to load the file off the audio thread).
+        self.table.dynamic_choice("ir", NO_IR_ID);
         self.table
             .float("pre_delay_ms", ParamUnit::Ms, &params.pre_delay_ms);
         self.table.float("mix", ParamUnit::Percent, &params.mix);
