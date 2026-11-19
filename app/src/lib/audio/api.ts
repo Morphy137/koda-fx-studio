@@ -107,9 +107,12 @@ export const audioApi = {
 
 export const impulseResponseApi = {
   list: () => invoke<ImpulseResponseInfo[]>("ir_list"),
-  /** Opens a native file dialog and imports the file into `slot`; null when cancelled. */
-  importFile: (slot: string) => invoke<ImpulseResponseInfo | null>("ir_import", { slot }),
-  remove: (slot: string) => invoke<void>("ir_remove", { slot }),
+  /** Opens a native file dialog and adds the chosen file to the library; null when cancelled. */
+  add: () => invoke<ImpulseResponseInfo | null>("ir_add"),
+  /** Opens a native file dialog and replaces impulse response `id` in place; null when cancelled. */
+  replace: (id: string) => invoke<ImpulseResponseInfo | null>("ir_replace", { id }),
+  /** Removes impulse response `id` and deletes its kept copy. */
+  remove: (id: string) => invoke<void>("ir_remove", { id }),
 };
 
 export const soundboardApi = {

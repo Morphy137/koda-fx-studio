@@ -4,7 +4,7 @@
   // Modules already in the chain are marked; choosing another adds it with its default values.
   import { chain, moduleDescription, moduleLabel, moduleVisual, type ModuleView } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
-  import { Badge, Drawer, Icon, hueStyle, press } from "$lib/ui";
+  import { Badge, Drawer, Icon, hueStyle, motionReduced, press } from "$lib/ui";
   import { fxChainView } from "./fx-chain.svelte";
 
   interface Props {
@@ -22,10 +22,16 @@
   function add(module: ModuleView) {
     fxChainView.add(module);
     open = false;
-    // The card appears once the sheet has closed; bring it into view.
-    requestAnimationFrame(() =>
-      document.getElementById(`fx-module-${module.id}`)?.scrollIntoView({ block: "nearest" }),
-    );
+    // The editor appears once the sheet has closed; bring it (or the selected tile) into view.
+    requestAnimationFrame(() => {
+      const target =
+        document.getElementById("fx-module-editor") ??
+        document.getElementById(`fx-module-${module.id}`);
+      target?.scrollIntoView({
+        block: "nearest",
+        behavior: motionReduced() ? "auto" : "smooth",
+      });
+    });
   }
 </script>
 

@@ -104,9 +104,21 @@ pub struct ParamDescriptor {
     pub step: Option<f32>,
 }
 
+/// Longest identifier accepted by a service-managed dynamic choice parameter.
+const MAX_DYNAMIC_CHOICE_ID_BYTES: usize = 64;
+
+/// True when `id` is a valid plain choice id (`1..=64` ASCII chars in `a..=z`, `0..=9`, `_`, `-`).
+fn is_valid_dynamic_choice_id(id: &str) -> bool {
+    (1..=MAX_DYNAMIC_CHOICE_ID_BYTES).contains(&id.len())
+        && id
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
+}
+
 impl ParamDescriptor {
     /// Checks `value` against this descriptor: the kind must match, floats are clamped into the
-    /// range, choices must be one of the options. Returns the value to store.
+    /// range, choices must be one of the options (or a valid plain id when `options` is empty).
+    /// Returns the value to store.
     pub(crate) fn coerce(&self, value: &ParamValue) -> Result<ParamValue, ServiceError> {
         match (self.kind, value) {
             (ParamKind::Float, ParamValue::Float(number)) if number.is_nan() => {
@@ -117,7 +129,13 @@ impl ParamDescriptor {
             )),
             (ParamKind::Bool, ParamValue::Bool(_)) => Ok(value.clone()),
             (ParamKind::Choice, ParamValue::Choice(option)) => {
-                if self.options.iter().any(|candidate| candidate == option) {
+                if self.options.is_empty() {
+                    if is_valid_dynamic_choice_id(option) {
+                        Ok(value.clone())
+                    } else {
+                        Err(self.invalid("the choice id is invalid"))
+                    }
+                } else if self.options.iter().any(|candidate| candidate == option) {
                     Ok(value.clone())
                 } else {
                     Err(self.invalid("the option does not exist"))
@@ -176,13 +194,15 @@ pub(crate) enum ParamTarget {
         get: Box<dyn Fn() -> usize + Send>,
         set: Box<dyn Fn(usize) + Send>,
     },
+    /// Service-managed string choice (loaded/synced off the audio thread); not readable from DSP.
+    DynamicChoice,
     /// The module's on/off switch: the inverse of the chain's bypass flag.
     Enabled(ProcessorId),
 }
 
 impl ParamTarget {
-    /// The value currently held by the DSP handle. `None` for module switches, whose state lives
-    /// in the chain rather than in a readable handle.
+    /// The value currently held by the DSP handle. `None` for module switches and service-managed
+    /// dynamic choices, whose state does not live in a readable DSP handle.
     pub(crate) fn read(&self) -> Option<ParamValue> {
         match self {
             Self::Float(param) => Some(ParamValue::Float(param.get())),
@@ -190,7 +210,7 @@ impl ParamTarget {
             Self::Choice { options, get, .. } => options
                 .get(get())
                 .map(|option| ParamValue::Choice((*option).to_owned())),
-            Self::Enabled(_) => None,
+            Self::DynamicChoice | Self::Enabled(_) => None,
         }
     }
 }
@@ -310,6 +330,19 @@ impl ParamTableBuilder {
                 get: Box::new(get),
                 set: Box::new(set),
             },
+        );
+    }
+
+    /// A service-managed string choice whose allowed ids are not statically enumerated.
+    pub(crate) fn dynamic_choice(&mut self, name: &str, default: &str) {
+        self.push(
+            name,
+            ParamKind::Choice,
+            ParamUnit::Unitless,
+            (0.0, 0.0),
+            ParamValue::Choice(default.to_owned()),
+            &[],
+            ParamTarget::DynamicChoice,
         );
     }
 
@@ -439,5 +472,50 @@ mod tests {
         builder.float_limited("v", ParamUnit::Db, &param, -100.0, 3.0);
         let (descriptors, _) = builder.finish();
         assert_eq!((descriptors[0].min, descriptors[0].max), (-5.0, 3.0));
+    }
+
+    #[test]
+    fn dynamic_choice_builds_empty_options_and_coerces_plain_ids() {
+        let mut builder = ParamTableBuilder::new();
+        builder.module("fx_ir_reverb");
+        builder.dynamic_choice("ir", "none");
+        let (descriptors, targets) = builder.finish();
+        let descriptor = &descriptors[0];
+        assert_eq!(descriptor.id, "fx_ir_reverb.ir");
+        assert_eq!(descriptor.kind, ParamKind::Choice);
+        assert!(descriptor.options.is_empty());
+        assert_eq!(descriptor.default, ParamValue::Choice("none".to_owned()));
+        assert!(matches!(targets[0], ParamTarget::DynamicChoice));
+        assert_eq!(targets[0].read(), None);
+
+        let max_len_id = "a".repeat(64);
+        for valid in ["none", "big_hall", "room-01_v2", max_len_id.as_str()] {
+            assert_eq!(
+                descriptor
+                    .coerce(&ParamValue::Choice(valid.to_owned()))
+                    .unwrap(),
+                ParamValue::Choice(valid.to_owned()),
+                "{valid}"
+            );
+        }
+
+        let too_long_id = "a".repeat(65);
+        for invalid in [
+            "",
+            "Upper",
+            "with space",
+            "dot.wav",
+            "path/slash",
+            "café",
+            too_long_id.as_str(),
+        ] {
+            assert!(
+                descriptor
+                    .coerce(&ParamValue::Choice(invalid.to_owned()))
+                    .is_err(),
+                "{invalid}"
+            );
+        }
+        assert!(descriptor.coerce(&ParamValue::Bool(false)).is_err());
     }
 }

@@ -1,5 +1,5 @@
-//! The convolution reverb's impulse responses on [`AudioService`]: importing, listing, removing
-//! and keeping the running chain in step with the selected slot.
+//! The convolution reverb's impulse responses on [`AudioService`]: listing, adding, replacing,
+//! removing, and keeping the running chain in step with the selected impulse response id.
 
 use std::path::Path;
 
@@ -7,61 +7,82 @@ use fs_voice_fx::effects::IrKernel;
 
 use super::AudioService;
 use crate::error::ServiceError;
-use crate::impulse_response::{IR_PARAM_ID, ImpulseResponseInfo, NO_SLOT_ID};
+use crate::impulse_response::{IR_PARAM_ID, ImpulseResponseInfo, NO_IR_ID};
 use crate::params::ParamValue;
 
 impl AudioService {
-    /// The slots and what they hold. A slot whose kept copy is gone or damaged says so; selecting
-    /// it leaves the effect bypassed.
+    /// All imported impulse responses in insertion order. Entries whose kept copy is gone or
+    /// damaged report so; selecting them leaves the effect bypassed.
     pub fn impulse_responses(&mut self) -> Vec<ImpulseResponseInfo> {
         self.impulse_responses.list()
     }
 
-    /// Imports the audio file at `source` into `slot` (`slot_1` to `slot_4`), replacing its
-    /// content, and reloads the chain when that slot is the selected one. Decodes on the calling
-    /// thread, so call it from a worker, not the audio thread.
-    pub fn import_impulse_response(
+    /// Imports the audio file at `source` as a new impulse response in the library. Decodes on the
+    /// calling thread, so call it from a worker, not the audio thread.
+    pub fn add_impulse_response(
         &mut self,
-        slot: &str,
         source: &Path,
     ) -> Result<ImpulseResponseInfo, ServiceError> {
-        let info = self.impulse_responses.import(slot, source)?;
-        if self.selected_impulse_response() == slot {
+        let info = self.impulse_responses.add(source)?;
+        if self.selected_impulse_response() == info.id {
             self.sync_impulse_response();
         }
         Ok(info)
     }
 
-    /// Empties `slot`. A preset that still names it keeps the reference and plays as a bypass.
-    pub fn remove_impulse_response(&mut self, slot: &str) -> Result<(), ServiceError> {
-        self.impulse_responses.remove(slot)?;
-        if self.selected_impulse_response() == slot {
+    /// Replaces impulse response `id` in place with the audio file at `source`, and reloads the
+    /// chain when `id` is currently selected. Decodes on the calling thread, so call it from a
+    /// worker, not the audio thread.
+    pub fn replace_impulse_response(
+        &mut self,
+        id: &str,
+        source: &Path,
+    ) -> Result<ImpulseResponseInfo, ServiceError> {
+        let info = self.impulse_responses.replace(id, source)?;
+        if self.selected_impulse_response() == id {
             self.sync_impulse_response();
         }
-        Ok(())
+        Ok(info)
     }
 
-    /// The slot id chosen in `fx_ir_reverb.ir`, or `none`.
+    /// Removes impulse response `id` and deletes its kept copy. When `id` was selected in
+    /// `fx_ir_reverb.ir`, resets the parameter to `"none"`, clears the live kernel, marks settings
+    /// dirty, and returns `Ok(true)`; otherwise returns `Ok(false)`.
+    pub fn remove_impulse_response(&mut self, id: &str) -> Result<bool, ServiceError> {
+        self.impulse_responses.remove(id)?;
+        if self.selected_impulse_response() == id {
+            self.settings.chain.insert(
+                IR_PARAM_ID.to_owned(),
+                ParamValue::Choice(NO_IR_ID.to_owned()),
+            );
+            self.sync_impulse_response();
+            self.touch();
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// The impulse response id chosen in `fx_ir_reverb.ir`, or `none`.
     pub(super) fn selected_impulse_response(&self) -> String {
         self.settings
             .chain
             .get(IR_PARAM_ID)
             .and_then(ParamValue::as_choice)
-            .unwrap_or(NO_SLOT_ID)
+            .unwrap_or(NO_IR_ID)
             .to_owned()
     }
 
-    /// The kernel of the selected slot, or `None` when no slot is selected or the slot cannot be
-    /// loaded (missing or damaged file). A failure is not an error of the caller: the effect is
-    /// bypassed and [`impulse_responses`](Self::impulse_responses) reports why.
+    /// The kernel of the selected impulse response, or `None` when none is selected or the entry
+    /// cannot be loaded (missing or damaged file). A failure is not an error of the caller: the
+    /// effect is bypassed and [`impulse_responses`](Self::impulse_responses) reports why.
     pub(super) fn selected_impulse_response_kernel(&mut self) -> Option<IrKernel> {
-        let slot = self.selected_impulse_response();
-        (slot != NO_SLOT_ID)
-            .then(|| self.impulse_responses.kernel(&slot).ok())
+        let id = self.selected_impulse_response();
+        (id != NO_IR_ID)
+            .then(|| self.impulse_responses.kernel(&id).ok())
             .flatten()
     }
 
-    /// Loads the selected slot into the running chain.
+    /// Loads the selected impulse response into the running chain.
     pub(super) fn sync_impulse_response(&mut self) {
         let kernel = self.selected_impulse_response_kernel();
         if let Some(session) = &mut self.session {
@@ -73,7 +94,7 @@ impl AudioService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::impulse_response::SlotStatus;
+    use crate::impulse_response::ImpulseResponseStatus;
     use crate::storage::atomic_file::test_support::TempDir;
 
     fn wav_bytes(samples: &[f32]) -> Vec<u8> {
@@ -92,39 +113,103 @@ mod tests {
         bytes
     }
 
-    #[test]
-    fn a_slot_survives_a_restart_and_a_missing_file_only_bypasses_the_effect() {
-        let dir = TempDir::new();
-        let source = dir.path().join("room.wav");
-        let tail: Vec<f32> = (0..12_000)
+    fn write_ir_wav(dir: &Path, name: &str, len: usize) -> std::path::PathBuf {
+        let path = dir.join(name);
+        let tail: Vec<f32> = (0..len)
             .map(|i| (-(i as f32) / 3_000.0).exp() * 0.5)
             .collect();
-        std::fs::write(&source, wav_bytes(&tail)).unwrap();
+        std::fs::write(&path, wav_bytes(&tail)).unwrap();
+        path
+    }
+
+    #[test]
+    fn library_supports_more_than_four_items_replace_remove_and_restart() {
+        let dir = TempDir::new();
+        let sources = [
+            write_ir_wav(dir.path(), "Room.wav", 12_000),
+            write_ir_wav(dir.path(), "Hall.wav", 12_000),
+            write_ir_wav(dir.path(), "Plate.wav", 12_000),
+            write_ir_wav(dir.path(), "Spring.wav", 12_000),
+            write_ir_wav(dir.path(), "Cathedral.wav", 12_000),
+        ];
 
         let (mut service, _) = AudioService::open(dir.path());
-        let info = service.import_impulse_response("slot_1", &source).unwrap();
-        assert_eq!(info.status, SlotStatus::Ready);
+        let mut added = Vec::new();
+        for source in &sources {
+            let info = service.add_impulse_response(source).unwrap();
+            assert_eq!(info.status, ImpulseResponseStatus::Ready);
+            added.push(info);
+        }
+        assert_eq!(service.impulse_responses().len(), 5);
+
+        let selected_id = added[1].id.clone();
         service
-            .set_param(IR_PARAM_ID, ParamValue::Choice("slot_1".to_owned()))
+            .set_param(IR_PARAM_ID, ParamValue::Choice(selected_id.clone()))
             .unwrap();
-        assert_eq!(service.selected_impulse_response(), "slot_1");
+        assert_eq!(service.selected_impulse_response(), selected_id);
+        // Save into a user character so the selection itself survives a restart.
+        service.save_character("Hall Space").unwrap();
+        service.flush().unwrap();
+
+        // Replace in place preserves id, order, and selection.
+        let replacement = write_ir_wav(dir.path(), "Longer Hall.wav", 36_000);
+        let replaced = service
+            .replace_impulse_response(&selected_id, &replacement)
+            .unwrap();
+        assert_eq!(replaced.id, selected_id);
+        assert_eq!(replaced.name, "Longer Hall");
+        assert_eq!(service.impulse_responses()[1].id, selected_id);
+        assert_eq!(service.selected_impulse_response(), selected_id);
 
         let (mut reopened, _) = AudioService::open(dir.path());
-        // The slot choice itself belongs to the active character; the slots belong to the app.
-        assert_eq!(reopened.impulse_responses()[0].status, SlotStatus::Ready);
-        reopened
-            .set_param(IR_PARAM_ID, ParamValue::Choice("slot_1".to_owned()))
-            .unwrap();
+        let reopened_list = reopened.impulse_responses();
+        assert_eq!(reopened_list.len(), 5);
+        assert_eq!(reopened_list[1].id, selected_id);
+        assert_eq!(reopened_list[1].name, "Longer Hall");
+        assert_eq!(reopened_list[1].status, ImpulseResponseStatus::Ready);
+        assert_eq!(reopened.selected_impulse_response(), selected_id);
         assert!(reopened.selected_impulse_response_kernel().is_some());
 
-        reopened.remove_impulse_response("slot_1").unwrap();
-        // The reference stays (presets keep working), the effect is a bypass.
-        assert_eq!(reopened.selected_impulse_response(), "slot_1");
+        // Removing an unselected item keeps the active selection and returns false.
+        assert!(!reopened.remove_impulse_response(&added[0].id).unwrap());
+        assert_eq!(reopened.selected_impulse_response(), selected_id);
+
+        // Removing the selected item resets fx_ir_reverb.ir to "none" and returns true.
+        assert!(reopened.remove_impulse_response(&selected_id).unwrap());
+        assert_eq!(reopened.selected_impulse_response(), NO_IR_ID);
         assert!(reopened.selected_impulse_response_kernel().is_none());
-        assert_eq!(reopened.impulse_responses()[0].status, SlotStatus::Empty);
+        // Save the character update so restarting keeps fx_ir_reverb.ir = "none".
+        reopened.save_active_character().unwrap();
+        reopened.flush().unwrap();
+
+        let (mut reopened_again, _) = AudioService::open(dir.path());
+        assert_eq!(reopened_again.selected_impulse_response(), NO_IR_ID);
+
+        // Missing and unreadable files on disk report their status and bypass the effect.
+        let missing_id = added[2].id.clone();
+        let corrupt_id = added[3].id.clone();
+        let ir_dir = dir.path().join(crate::impulse_response::IR_DIR_NAME);
+        std::fs::remove_file(ir_dir.join(format!("{missing_id}.wav"))).unwrap();
+        std::fs::write(ir_dir.join(format!("{corrupt_id}.wav")), b"corrupt data").unwrap();
+
+        let (mut with_broken, _) = AudioService::open(dir.path());
+        let list = with_broken.impulse_responses();
+        let missing_entry = list.iter().find(|item| item.id == missing_id).unwrap();
+        let corrupt_entry = list.iter().find(|item| item.id == corrupt_id).unwrap();
+        assert_eq!(missing_entry.status, ImpulseResponseStatus::Missing);
+        assert_eq!(missing_entry.duration_s, None);
+        assert_eq!(corrupt_entry.status, ImpulseResponseStatus::Unreadable);
+        assert_eq!(corrupt_entry.duration_s, None);
+
+        with_broken
+            .set_param(IR_PARAM_ID, ParamValue::Choice(missing_id))
+            .unwrap();
+        assert!(with_broken.selected_impulse_response_kernel().is_none());
+
+        // Invalid choice ids are still rejected.
         assert!(
-            reopened
-                .set_param(IR_PARAM_ID, ParamValue::Choice("slot_9".to_owned()))
+            reopened_again
+                .set_param(IR_PARAM_ID, ParamValue::Choice("../bad".to_owned()))
                 .is_err()
         );
     }

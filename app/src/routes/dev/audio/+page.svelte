@@ -4,6 +4,17 @@
   import { onMount } from "svelte";
   import "../../../lib/ui/tokens.css";
   import {
+    Badge,
+    CardGrid,
+    CardTile,
+    IconButton,
+    ItemPicker,
+    ModulePanel,
+    Toggle,
+    type IconName,
+    type ItemPickerOption,
+  } from "$lib/ui";
+  import {
     DonutRing,
     EqGraph,
     Fader,
@@ -196,6 +207,73 @@
 
   function announce(message: SortableAnnouncement) {
     announcement = `${message.type}: ${MODULE_INFO[message.id].name}, position ${message.position} of ${message.total}`;
+  }
+
+  // ---------------------------------------------------------------- module panel & controls
+  interface DemoModule {
+    id: string;
+    name: string;
+    icon: IconName;
+    hue: Hue;
+    enabled: boolean;
+  }
+
+  let demoModules = $state<DemoModule[]>([
+    { id: "ir", name: "IR Reverb", icon: "fx-reverb", hue: "green", enabled: true },
+    { id: "delay", name: "Stereo Delay", icon: "fx-delay", hue: "blue", enabled: false },
+    { id: "pitch", name: "Pitch Shift", icon: "fx-pitch", hue: "purple", enabled: true },
+  ]);
+  let selectedModuleId = $state("ir");
+  const selectedModule = $derived(demoModules.find((entry) => entry.id === selectedModuleId) ?? demoModules[0]);
+
+  let irItems = $state<ItemPickerOption[]>([
+    { value: "hall", label: "Cathedral_Hall_Stereo.wav", meta: "2.4 s" },
+    { value: "plate", label: "Warm_Studio_Plate_48kHz_Long_Name.wav", meta: "1.6 s" },
+    { value: "missing", label: "Broken_Room.wav", badge: "Missing", badgeHue: "danger" },
+  ]);
+  let irSelected = $state<string | null>("hall");
+  let irAddCounter = 1;
+
+  let irPreDelay = $state(12);
+  let irMix = $state(35);
+  let delayTime = $state(240);
+  let delayFeedback = $state(30);
+  let pitchSemi = $state(3);
+  let pitchFormant = $state(-1.5);
+
+  function setDemoModuleEnabled(id: string, enabled: boolean) {
+    demoModules = demoModules.map((entry) => (entry.id === id ? { ...entry, enabled } : entry));
+  }
+
+  function resetSelectedModule() {
+    if (selectedModule.id === "ir") {
+      irPreDelay = 12;
+      irMix = 35;
+    } else if (selectedModule.id === "delay") {
+      delayTime = 240;
+      delayFeedback = 30;
+    } else {
+      pitchSemi = 0;
+      pitchFormant = 0;
+    }
+  }
+
+  function addDemoIr() {
+    const num = irAddCounter++;
+    const id = `ir-${num}`;
+    irItems = [...irItems, { value: id, label: `Custom_Room_${num}.wav`, meta: "1.2 s" }];
+    irSelected = id;
+  }
+
+  function replaceDemoIr(id: string) {
+    irItems = irItems.map((entry) =>
+      entry.value === id ? { value: id, label: "Replaced_Studio_Hall.wav", meta: "1.8 s" } : entry,
+    );
+  }
+
+  function removeDemoIr(id: string) {
+    irItems = irItems.filter((entry) => entry.value !== id);
+    if (irSelected === id) irSelected = null;
   }
 </script>
 
@@ -442,6 +520,88 @@
       {/snippet}
     </SortableStrip>
   </section>
+
+  <!-- ============================================================ MODULE PANEL & CONTROLS -->
+  <section>
+    <h2>Module panel &amp; controls</h2>
+    <p class="note">Composing <code>CardTile</code>, <code>ModulePanel</code>, <code>ItemPicker</code>, and <code>Knob</code> across <code>$lib/ui</code> and <code>$lib/ui/audio</code>.</p>
+    <div class="module-showcase">
+      <CardGrid items={demoModules} label="Effect modules">
+        {#snippet item(entry)}
+          <CardTile
+            name={entry.name}
+            icon={entry.icon}
+            hue={entry.hue}
+            selected={selectedModule.id === entry.id}
+            muted={!entry.enabled}
+            onclick={() => (selectedModuleId = entry.id)}
+          >
+            {#snippet trailing()}
+              <Toggle
+                size="sm"
+                hue="ink"
+                checked={entry.enabled}
+                aria-label="Enable {entry.name}"
+                onchange={(next) => setDemoModuleEnabled(entry.id, next)}
+              />
+            {/snippet}
+          </CardTile>
+        {/snippet}
+      </CardGrid>
+
+      <ModulePanel
+        title={selectedModule.name}
+        icon={selectedModule.icon}
+        hue={selectedModule.hue}
+        muted={!selectedModule.enabled}
+      >
+        {#snippet badge()}
+          {#if !selectedModule.enabled}<Badge hue="ink" size="sm">Bypassed</Badge>{/if}
+        {/snippet}
+        {#snippet actions()}
+          <IconButton icon="refresh" variant="solid" hue="ink" size="sm" label="Reset {selectedModule.name}" onclick={resetSelectedModule} />
+          <Toggle
+            size="sm"
+            hue="ink"
+            checked={selectedModule.enabled}
+            aria-label="Enable {selectedModule.name}"
+            onchange={(next) => setDemoModuleEnabled(selectedModule.id, next)}
+          />
+        {/snippet}
+
+        <div class="panel-controls">
+          {#if selectedModule.id === "ir"}
+            <div class="picker-col">
+              <ItemPicker
+                value={irSelected}
+                items={irItems}
+                placeholder="Choose impulse response"
+                noneLabel="None"
+                addLabel="Add impulse response"
+                label="Impulse response"
+                replaceLabel="Replace IR"
+                removeLabel="Remove IR"
+                removeItemLabel={(item) => `Delete ${item.label}`}
+                hue={selectedModule.hue}
+                onchange={(next) => (irSelected = next)}
+                onadd={addDemoIr}
+                onreplace={replaceDemoIr}
+                onremove={removeDemoIr}
+              />
+            </div>
+            <Knob bind:value={irPreDelay} min={0} max={100} step={1} hue={selectedModule.hue} label="Pre-delay" format={(v: number) => `${v.toFixed(0)} ms`} defaultValue={12} />
+            <Knob bind:value={irMix} min={0} max={100} step={1} hue={selectedModule.hue} label="Mix" format={formatPercent} defaultValue={35} />
+          {:else if selectedModule.id === "delay"}
+            <Knob bind:value={delayTime} min={20} max={1000} step={5} hue={selectedModule.hue} label="Time" format={(v: number) => `${v.toFixed(0)} ms`} defaultValue={240} />
+            <Knob bind:value={delayFeedback} min={0} max={90} step={1} hue={selectedModule.hue} label="Feedback" format={formatPercent} defaultValue={30} />
+          {:else}
+            <Knob bind:value={pitchSemi} min={-12} max={12} step={0.5} bipolar hue={selectedModule.hue} label="Pitch" format={(v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)} st`} defaultValue={0} />
+            <Knob bind:value={pitchFormant} min={-12} max={12} step={0.5} bipolar hue={selectedModule.hue} label="Formant" format={(v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)} st`} defaultValue={0} />
+          {/if}
+        </div>
+      </ModulePanel>
+    </div>
+  </section>
 </div>
 
 <style>
@@ -646,5 +806,24 @@
   .handle:focus-visible {
     outline: none;
     box-shadow: var(--focus-ring);
+  }
+
+  .module-showcase {
+    display: grid;
+    gap: var(--s-4);
+  }
+
+  .panel-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-5);
+    min-inline-size: 0;
+  }
+
+  .picker-col {
+    flex: 1 1 260px;
+    min-inline-size: 0;
+    max-width: 420px;
   }
 </style>

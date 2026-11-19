@@ -175,7 +175,7 @@
       "route_not_routable": "The output of that app cannot be changed.",
       "route_unknown_device": "That output is no longer available. Pick another one.",
       "route_process_unavailable": "That app has closed or has no audio stream in Windows right now. Play something in it and try again.",
-      "ir_unknown_slot": "That impulse response slot does not exist.",
+      "ir_not_found": "That impulse response does not exist.",
       "ir_file_missing": "The impulse response file was not found.",
       "ir_file_unreadable": "The impulse response file could not be read.",
       "ir_unsupported_format": "That file is not a supported audio format. Use WAV, FLAC, OGG or MP3.",
@@ -223,7 +223,7 @@
       "fx_radio": "Radio / Walkie",
       "fx_delay": "Delay / Echo",
       "fx_reverb": "Reverb",
-      "fx_ir_reverb": "Convolution reverb (your IR)"
+      "fx_ir_reverb": "Convolution reverb"
     },
     "preset": {
       "natural": "Natural",
@@ -433,11 +433,7 @@
       },
       "fx_ir_reverb": {
         "ir": {
-          "none": "None",
-          "slot_1": "Slot 1",
-          "slot_2": "Slot 2",
-          "slot_3": "Slot 3",
-          "slot_4": "Slot 4"
+          "none": "None"
         }
       }
     },
@@ -1176,6 +1172,7 @@
       },
       "master_bypassed_hint": "Master FX is bypassed. You can still inspect and edit parameters.",
       "reset": "Reset {module}",
+      "close": "Close {module}",
       "radio_ptt": "Test roger beep",
       "latency_warning": "Auto-tune and Pitch & Formant each add 40 ms of delay. With both on, your voice arrives about 80 ms late."
     },
@@ -1544,19 +1541,17 @@
   "fx": {
     "ir_reverb": {
       "description": "Places your voice in a real space using your own impulse response file.",
-      "slots_title": "Impulse responses",
       "hint": "Load your own impulse response (WAV, FLAC, OGG or MP3). Koda FX ships none. The first 6 seconds are used.",
-      "empty_slot": "Empty",
-      "load": "Load a file into {slot}",
-      "replace": "Replace the file in {slot}",
-      "remove": "Empty {slot}",
-      "use": "Use {slot}",
-      "none_selected": "No impulse response selected: this effect does nothing.",
+      "placeholder": "Choose impulse response",
+      "none_option": "None",
+      "add_file": "Add impulse response",
+      "replace_selected": "Replace selected impulse response",
+      "remove_selected": "Remove selected impulse response",
+      "remove_item": "Remove {name}",
       "seconds": "{seconds} s",
       "status_missing": "File missing",
       "status_unreadable": "Unreadable",
       "loaded": "Loaded {name}.",
-      "load_cancelled": "No file chosen.",
       "status_missing_note": "The selected file is missing, so this effect is bypassed.",
       "status_unreadable_note": "The selected file cannot be read, so this effect is bypassed."
     }

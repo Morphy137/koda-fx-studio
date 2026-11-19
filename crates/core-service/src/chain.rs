@@ -69,6 +69,7 @@ impl ChainHandles {
                     set(index);
                 }
             }
+            (ParamTarget::DynamicChoice, ParamValue::Choice(_)) => {}
             (ParamTarget::Enabled(processor), ParamValue::Bool(enabled)) => {
                 let active = *enabled && (self.fx_enabled || !is_fx_processor(*processor));
                 self.controller.set_bypassed(*processor, !active)?;

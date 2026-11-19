@@ -114,8 +114,8 @@ pub enum ServiceError {
     InvalidSoundSettings(&'static str),
     #[error("the order must list every sound of the library exactly once")]
     InvalidSoundOrder,
-    #[error("`{0}` is not an impulse response slot")]
-    IrUnknownSlot(String),
+    #[error("impulse response `{0}` does not exist")]
+    IrNotFound(String),
     #[error("the impulse response file was not found")]
     IrFileMissing,
     #[error("the impulse response file could not be read")]
@@ -174,7 +174,7 @@ impl ServiceError {
             Self::SoundBusy => CODE_SOUND_BUSY,
             Self::InvalidSoundSettings(_) => "audio.invalid_sound_settings",
             Self::InvalidSoundOrder => "audio.invalid_sound_order",
-            Self::IrUnknownSlot(_) => "audio.ir_unknown_slot",
+            Self::IrNotFound(_) => "audio.ir_not_found",
             Self::IrFileMissing => "audio.ir_file_missing",
             Self::IrFileUnreadable => "audio.ir_file_unreadable",
             Self::IrUnsupportedFormat => "audio.ir_unsupported_format",
@@ -290,6 +290,10 @@ mod tests {
             (
                 ServiceError::InvalidUiPrefs { limit: 1 },
                 "audio.invalid_ui_prefs",
+            ),
+            (
+                ServiceError::IrNotFound("big_hall".to_owned()),
+                "audio.ir_not_found",
             ),
         ];
         for (error, code) in cases {
