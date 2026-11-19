@@ -67,7 +67,7 @@ flowchart LR
 - [x] **0.5 Prototipo de loopback por proceso:** capturar el audio de **un** proceso (por ejemplo, el navegador) y luego excluir uno (Discord).
 - [x] **0.6 Prueba de Discord (Stream Safe):** con el prototipo de 0.4 reproduciendo tu voz en `CABLE Input` y en tus audífonos, compartir en Discord *pantalla completa* y luego *una ventana*, y anotar en cada caso si quien mira la transmisión oye: (a) las voces de la llamada, (b) tu voz por el monitoreo en la salida principal, (c) tu voz por lo que se reproduce en `CABLE Input`. Repetir con el monitoreo en una salida que no sea la principal. Hacerlo **sin Wave Link** (ya desinstalado).
 - [x] **0.7 Instalar VB-Cable** y verificar que Discord lo ve como micrófono. Configurar ambos extremos a 48 kHz. Desinstalar Wave Link.
-- [ ] **0.8 Prototipo de voz IA** _(aplazada el 2026-11-11 por decisión del dueño: primero la app funcional y la cadena de voz profesional; se hace al empezar la Fase 8)_**:** medir RVC en ONNX Runtime con DirectML en la RX 9060 XT (tiempo de inferencia por bloque, uso de GPU con un juego abierto). Es el riesgo principal del proyecto: si no alcanza, se decide aquí el plan alternativo de la Fase 8.
+- [x] **0.8 Prototipo de voz IA** _(hecho el 2026-11-19; resultado: descartada)_**:** RVC v2 en ONNX/DirectML en la RX 9060 XT es rápido (≈ 49 ms p95 por bloque de 100 ms con 2 s de contexto, ≈ 230 ms de latencia), pero el dueño juzgó el resultado metálico y poco natural. Detalle en `docs/research/phase-8-rvc.md`.
 - [x] **0.9 CI:** workflow de GitHub Actions en `windows-latest` con `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` y `npm run check`, en cada push y pull request hacia `development` y `main`.
 
 > Las herramientas en Rust (`tools/hid-monitor`, `tools/latency-probe`) son crates binarios y se agregan a `members` en el `Cargo.toml` raíz al crearlas.
@@ -276,20 +276,15 @@ El estado de mute nunca se desincroniza entre el micrófono, la app y Discord. L
 
 ---
 
-## Fase 8 — IA (`crates/voice-ai`, crate nuevo)
+## Fase 8 — IA (reducida a denoise de alta calidad)
 **Objetivo:** denoise de alta calidad y voz IA en tu RX 9060 XT.
 
 > Va en un crate propio y no en `voice-fx`: carga modelos, usa la GPU y tiene hilos de trabajo, y `voice-fx` es DSP puro sin I/O. Parte del prototipo de la tarea 0.8.
 
 ### Tareas
-- [ ] **8.1 ONNX Runtime** (`ort`) con proveedor **DirectML**, descarga del runtime y detección de GPU con alternativa a CPU.
-- [ ] **8.2 DeepFilterNet 3** como denoise "Alta calidad" (alternativa a RNNoise), con medición de latencia y CPU. Evaluar primero el crate nativo `deep_filter` (Rust, inferencia en CPU con `tract`): si sirve, no depende de 8.1 y esta tarea puede adelantarse a la Fase 2.
-- [ ] **8.3 Voz IA (RVC v2):**
-  - [ ] Exportar a ONNX el extractor de contenido (HuBERT/ContentVec), el detector de pitch (RMVPE) y el sintetizador.
-  - [ ] Inferencia por bloques en un **hilo de trabajo aparte** (nunca en el hilo de audio), con crossfade entre bloques.
-  - [ ] Parámetros: tamaño de bloque (latencia vs. calidad), transposición e índice de timbre.
-- [ ] **8.4 Gestor de modelos:** importar `.onnx` o `.pth` (conversión con un script de Python en `tools/`), carpeta `models/` (ignorada por Git), miniatura y nombre.
-- [ ] **8.5 UI:** pestaña "Voces IA", indicador de latencia real y aviso de carga de GPU.
+- [ ] ~~**8.1 ONNX Runtime**~~ **Descartada (2026-11-19):** implementada y medida (DirectML funciona en la RX 9060 XT), pero sin la voz IA no tiene uso y añadía ~23 MB al ejecutable, `DirectML.dll` y el runtime de Visual C++. No se fusionó; documentado en `docs/research/phase-8-runtime.md`.
+- [x] **8.2 DeepFilterNet 3** como denoise "Alta calidad" (alternativa a RNNoise), con medición de latencia y CPU. Evaluar primero el crate nativo `deep_filter` (Rust, inferencia en CPU con `tract`): si sirve, no depende de 8.1 y esta tarea puede adelantarse a la Fase 2. **Hecho (2026-11-19):** `crates/denoise-hq` con `deep-filter-rt` (CPU, `tract`), motor «Alta calidad» en el módulo Denoise; ≈ 2 % de un núcleo, 50 ms de latencia, ~10 dB más de reducción de siseo que RNNoise en pruebas sintéticas. Detalle en `docs/research/phase-8-deepfilter.md`.
+- [ ] ~~**8.3 Voz IA (RVC v2)**, **8.4 Gestor de modelos**, **8.5 UI «Voces IA»**~~ **Descartadas (2026-11-19):** la exportación a ONNX y la inferencia por bloques se probaron con un modelo real y la voz del dueño (tarea 0.8). Aun corrigiendo el pipeline (relleno del tono no sonoro, recuperación con `.index`, nivel), el resultado sonaba metálico, robótico y poco parecido al personaje, con ≈ 230 ms de retraso. Decisión del dueño: en lugar de voces IA, ampliar los efectos ajustables y crear un catálogo de efectos.
 
 ### Criterio de aceptación
 Voz IA estable con latencia ≤ 300 ms sin cortes durante 15 minutos de uso con un juego abierto.
@@ -359,3 +354,4 @@ Una semana de uso diario sin fallos.
 | 2026-11-16 | 6 | Stream Safe más limpia tras la revisión del dueño: textos explicativos movidos a los iconos ⓘ, «Todo en orden» y Notas en una línea compacta del encabezado (notas en un popover), menú ⋯ plano (estrella, «Reproducir en» y cables bajo su encabezado). Primitivos compartidos: el resaltado del menú se quita al salir con el ratón, el ⋯ ya no se queda visible tras cerrar el menú, la estrella y el ⋯ suben, bajan y rebotan con la tarjeta, y con barra de nivel el texto se centra en el espacio sobre ella (9,5 px arriba y abajo, medido). Revisado con el backend simulado en temas claro y oscuro; Effects sin cambios visuales | Revisar en la ventana real |
 | 2026-11-18 | 6 | 6.4 cerrada en `feature/stream-safe-listen`: lectura de «Escuchar este dispositivo» (K688 y `CABLE Output`) con detalle del dispositivo y arreglo que abre la pestaña Grabación; modo transmisión manual a un clic desde la barra de título y la bandeja, sincronizado con el atajo. En `feature/titlebar-issues`, los pills «Stream Safe: OK» y «Running» se sustituyen por una sola alerta que aparece solo con problemas (motor, hallazgos de Stream Safe, carga del soundboard) y lleva a la pantalla donde se arreglan. Probado por el dueño en la app; caso «Escuchar» activo no probado | Prueba real con Discord (criterio de aceptación de la Fase 6); empezar la Fase 7 (7.1 volumen y mute por UAC) |
 | 2026-11-18 | 7 | App generalizada a cualquier micrófono (K688 como perfil `MicProfile::FifineK688` por VID/PID), repo renombrado a `koda-fx-studio`. Fase 7 en tres sesiones paralelas: 7.1 nivel y mute de Windows (`crates/mic-device`), 7.3 mute sincronizado con opción de soundboard, 7.4 detalles del dispositivo y prueba de controles; pantalla Dispositivo compactada con secciones plegables. Verificado por el dueño con el K688 real. 7.2, 7.5 y 7.6 descartadas | Prueba real con Discord (criterios de las Fases 6 y 7); decidir entre Fase 8 (IA) y Fase 9 (pulido) |
+| 2026-11-19 | 8 | Fase 8 en tres sesiones paralelas: 0.8 (bench y exportación RVC), 8.1 (ONNX Runtime + DirectML) y 8.2 (DeepFilterNet 3). RVC funciona rápido en la GPU, pero el dueño lo descartó por calidad; 8.1 y 8.3–8.5 descartadas y documentadas, solo se fusiona 8.2 | Ampliar efectos por categorías y catálogo de efectos a pantalla completa |
