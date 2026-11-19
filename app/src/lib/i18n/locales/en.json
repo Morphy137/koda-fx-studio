@@ -751,6 +751,7 @@
       "language": "Language",
       "behavior": "Behavior",
       "presets": "Presets",
+      "shortcuts": "Shortcuts",
       "about": "About"
     },
     "language": {
@@ -1178,7 +1179,7 @@
     },
     "shortcuts": {
       "title": "Global shortcuts",
-      "subtitle": "Trigger voice effects from anywhere on your PC.",
+      "subtitle": "Trigger audio controls, presets, voice effects, and soundboard pads from anywhere on your PC.",
       "unbound": "Unbound",
       "record": "Record",
       "recording": "Press keys…",
@@ -1188,12 +1189,60 @@
       "clear_label": "Clear shortcut for {action}",
       "reset": "Reset to defaults",
       "warning_label": "Shortcut warning",
+      "search_placeholder": "Search shortcuts…",
+      "search_label": "Search global shortcuts",
+      "search_clear": "Clear search",
+      "search_empty_title": "No matching shortcuts",
+      "search_empty_hint": "Try another keyword or clear the search filter.",
+      "active_count": "{count} active",
+      "filters_empty_hint": "No toggleable voice filters are available.",
+      "fx_modules_empty_hint": "No individual FX modules are available.",
+      "soundboard_empty_hint": "No soundboard pads yet. Add sounds on the Soundboard screen to bind individual shortcuts.",
+      "categories": {
+        "audio": "Audio & Engine",
+        "presets": "Voice Presets",
+        "filters": "Voice Filters",
+        "effects": "Voice Effects & Characters",
+        "fx_modules": "Individual FX Modules",
+        "soundboard": "Soundboard"
+      },
+      "dynamic": {
+        "preset_desc": "Applies this voice preset.",
+        "filter_desc": "Toggles this voice filter on or off.",
+        "character_desc": "Toggles this voice character on or off.",
+        "character_clean_desc": "Switches back to your clean voice without effects.",
+        "fx_module_desc": "Toggles this voice effect module on or off.",
+        "sound_desc": "Triggers this soundboard pad globally."
+      },
       "actions": {
-        "next_character": "Next voice character",
-        "prev_character": "Previous voice character",
+        "toggle_engine": "Start or stop audio engine",
+        "toggle_mute": "Mute or unmute microphone",
+        "toggle_hw_mute": "Toggle microphone hardware mute",
+        "toggle_monitor": "Toggle voice monitoring",
+        "toggle_stream_mode": "Toggle Stream Mode",
+        "next_preset": "Next voice preset",
+        "prev_preset": "Previous voice preset",
         "toggle_fx": "Toggle voice FX",
         "hold_fx": "Hold to enable voice FX (PTT)",
-        "toggle_stream_mode": "Toggle Stream Mode"
+        "next_character": "Next voice character",
+        "prev_character": "Previous voice character",
+        "radio_ptt": "Radio walkie-talkie PTT",
+        "stop_all_sounds": "Stop all sounds"
+      },
+      "action_hints": {
+        "toggle_engine": "Starts or stops the audio processing engine.",
+        "toggle_mute": "Mutes or unmutes your processed microphone output.",
+        "toggle_hw_mute": "Toggles the microphone's Windows mute state.",
+        "toggle_monitor": "Turns headphone voice monitoring on or off.",
+        "toggle_stream_mode": "Switches Stream Mode on or off to keep your stream safe.",
+        "next_preset": "Cycles forward through your saved voice presets.",
+        "prev_preset": "Cycles backward through your saved voice presets.",
+        "toggle_fx": "Switches the master voice FX block on or off.",
+        "hold_fx": "Enables voice FX only while the shortcut is held down.",
+        "next_character": "Cycles forward through your voice characters.",
+        "prev_character": "Cycles backward through your voice characters.",
+        "radio_ptt": "Holds Radio / Walkie-talkie transmission active while pressed and plays the roger beep on release.",
+        "stop_all_sounds": "Immediately stops every soundboard pad that is currently playing."
       }
     }
   },

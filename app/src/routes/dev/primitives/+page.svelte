@@ -10,6 +10,7 @@
   import SectionIcons from "./SectionIcons.svelte";
   import SectionInputs from "./SectionInputs.svelte";
   import SectionOverlays from "./SectionOverlays.svelte";
+  import SectionShortcuts from "./SectionShortcuts.svelte";
   import SectionSurfaces from "./SectionSurfaces.svelte";
   import Toolbar from "./Toolbar.svelte";
 
@@ -25,6 +26,7 @@
   <main class="g-content">
     <SectionButtons />
     <SectionInputs />
+    <SectionShortcuts />
     <SectionOverlays />
     <SectionSurfaces />
     <SectionIcons />

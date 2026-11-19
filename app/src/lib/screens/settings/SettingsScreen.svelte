@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings, grouped in tabs: Appearance, Language, Behaviour, Presets and About.
+  // Settings, grouped in tabs: Appearance, Language, Behaviour, Presets, Shortcuts and About.
   import { t } from "$lib/i18n/index.svelte";
   import PageHeader from "$lib/shell/PageHeader.svelte";
   import { Tabs, type TabItem } from "$lib/ui";
@@ -8,6 +8,7 @@
   import BehaviorTab from "./BehaviorTab.svelte";
   import LanguageTab from "./LanguageTab.svelte";
   import PresetsTab from "./PresetsTab.svelte";
+  import ShortcutsTab from "./ShortcutsTab.svelte";
 
   let tab = $state("appearance");
 
@@ -16,6 +17,7 @@
     { value: "language", label: t("settings.tabs.language"), icon: "globe" },
     { value: "behavior", label: t("settings.tabs.behavior"), icon: "sliders" },
     { value: "presets", label: t("settings.tabs.presets"), icon: "save" },
+    { value: "shortcuts", label: t("settings.tabs.shortcuts"), icon: "keyboard" },
     { value: "about", label: t("settings.tabs.about"), icon: "info" },
   ]);
 </script>
@@ -33,6 +35,8 @@
           <BehaviorTab />
         {:else if current === "presets"}
           <PresetsTab />
+        {:else if current === "shortcuts"}
+          <ShortcutsTab />
         {:else}
           <AboutTab />
         {/if}

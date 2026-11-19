@@ -751,6 +751,7 @@
       "language": "Idioma",
       "behavior": "Comportamiento",
       "presets": "Preajustes",
+      "shortcuts": "Atajos",
       "about": "Acerca de"
     },
     "language": {
@@ -1178,7 +1179,7 @@
     },
     "shortcuts": {
       "title": "Atajos globales",
-      "subtitle": "Controla los efectos de voz desde cualquier lugar de tu PC.",
+      "subtitle": "Activa controles de audio, preajustes, efectos de voz y sonidos desde cualquier lugar de tu PC.",
       "unbound": "Sin asignar",
       "record": "Grabar",
       "recording": "Pulsa teclas…",
@@ -1188,12 +1189,60 @@
       "clear_label": "Borrar atajo para {action}",
       "reset": "Restablecer valores",
       "warning_label": "Advertencia de atajo",
+      "search_placeholder": "Buscar atajos…",
+      "search_label": "Buscar atajos globales",
+      "search_clear": "Limpiar búsqueda",
+      "search_empty_title": "No hay atajos que coincidan",
+      "search_empty_hint": "Prueba con otra palabra clave o borra el filtro de búsqueda.",
+      "active_count": "{count} activos",
+      "filters_empty_hint": "No hay filtros de voz activables disponibles.",
+      "fx_modules_empty_hint": "No hay módulos de efectos individuales disponibles.",
+      "soundboard_empty_hint": "Aún no hay sonidos en el soundboard. Añade sonidos en la pantalla Sonidos para asignar atajos individuales.",
+      "categories": {
+        "audio": "Audio y motor",
+        "presets": "Preajustes de voz",
+        "filters": "Filtros de voz",
+        "effects": "Efectos y personajes de voz",
+        "fx_modules": "Módulos de efectos individuales",
+        "soundboard": "Soundboard"
+      },
+      "dynamic": {
+        "preset_desc": "Aplica este preajuste de voz.",
+        "filter_desc": "Activa o desactiva este filtro de voz.",
+        "character_desc": "Activa o desactiva este personaje de voz.",
+        "character_clean_desc": "Vuelve a tu voz limpia sin efectos.",
+        "fx_module_desc": "Activa o desactiva este módulo de efecto de voz.",
+        "sound_desc": "Dispara este sonido del soundboard desde cualquier lugar."
+      },
       "actions": {
-        "next_character": "Siguiente personaje de voz",
-        "prev_character": "Personaje de voz anterior",
+        "toggle_engine": "Iniciar o detener el motor de audio",
+        "toggle_mute": "Silenciar o activar micrófono",
+        "toggle_hw_mute": "Alternar silencio físico del micrófono",
+        "toggle_monitor": "Alternar monitorización de voz",
+        "toggle_stream_mode": "Alternar modo de transmisión",
+        "next_preset": "Siguiente preajuste de voz",
+        "prev_preset": "Preajuste de voz anterior",
         "toggle_fx": "Alternar efectos de voz",
         "hold_fx": "Mantener para activar efectos de voz",
-        "toggle_stream_mode": "Alternar modo de transmisión"
+        "next_character": "Siguiente personaje de voz",
+        "prev_character": "Personaje de voz anterior",
+        "radio_ptt": "Pulsar para hablar (Radio walkie)",
+        "stop_all_sounds": "Detener todos los sonidos"
+      },
+      "action_hints": {
+        "toggle_engine": "Inicia o detiene el motor de procesamiento de audio.",
+        "toggle_mute": "Silencia o activa la salida procesada de tu micrófono.",
+        "toggle_hw_mute": "Alterna el estado de silencio del micrófono en Windows.",
+        "toggle_monitor": "Activa o desactiva la monitorización de tu voz en auriculares.",
+        "toggle_stream_mode": "Activa o desactiva el modo transmisión para proteger tu directo.",
+        "next_preset": "Avanza al siguiente preajuste de voz.",
+        "prev_preset": "Retrocede al preajuste de voz anterior.",
+        "toggle_fx": "Activa o desactiva el bloque maestro de efectos de voz.",
+        "hold_fx": "Activa los efectos de voz solo mientras mantienes pulsado el atajo.",
+        "next_character": "Avanza al siguiente personaje de voz.",
+        "prev_character": "Retrocede al personaje de voz anterior.",
+        "radio_ptt": "Mantiene activa la transmisión de Radio / Walkie mientras se pulsa y emite el pitido Roger al soltar.",
+        "stop_all_sounds": "Detiene al instante todos los sonidos que están sonando."
       }
     }
   },
