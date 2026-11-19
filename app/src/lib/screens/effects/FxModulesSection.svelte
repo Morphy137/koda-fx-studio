@@ -6,7 +6,19 @@
   import { characters, chain, characterEntryLabel, moduleDescription, moduleLabel, moduleVisual } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import ModuleSwitch from "$lib/screens/voice/controls/ModuleSwitch.svelte";
-  import { Button, Callout, CardGrid, CardTile, Chip, EmptyState, fade, flyIn, tokenMs, tooltip } from "$lib/ui";
+  import {
+    Button,
+    Callout,
+    CardGrid,
+    CardTile,
+    Chip,
+    EmptyState,
+    expandSlide,
+    fade,
+    flyIn,
+    tokenMs,
+    tooltip,
+  } from "$lib/ui";
   import AddEffectSheet from "./AddEffectSheet.svelte";
   import { characterDialog } from "./character-dialog.svelte";
   import { revertActiveCharacter, saveActiveCharacter } from "./character-actions";
@@ -17,7 +29,8 @@
   const AUTOTUNE_MODULE = "fx_autotune";
   const PITCH_MODULE = "fx_pitch";
   const CLEAN_VOICE_ID = "none";
-  const ENTER_DISTANCE_PX = 12;
+  const EXPAND_OFFSET_PX = -8;
+  const SWITCH_OFFSET_PX = 8;
 
   let addOpen = $state(false);
 
@@ -126,12 +139,16 @@
     </CardGrid>
 
     {#if selectedModule}
-      <div id="fx-module-editor" class="editor-stage">
+      <div
+        id="fx-module-editor"
+        class="editor-stage"
+        transition:expandSlide={{ y: EXPAND_OFFSET_PX }}
+      >
         {#key selectedModule.id}
           <div
             class="editor-slot"
-            in:flyIn|global={{ y: ENTER_DISTANCE_PX }}
-            out:fade|global={{ duration: tokenMs("--dur-2") }}
+            in:flyIn={{ y: SWITCH_OFFSET_PX, duration: tokenMs("--dur-2"), delay: tokenMs("--dur-1") }}
+            out:fade={{ duration: tokenMs("--dur-1") }}
           >
             <FxModuleCard
               module={selectedModule}

@@ -8,7 +8,19 @@ export { ICON_NAMES, type IconName } from "./icons/shapes";
 
 export { hueStyle, HUES, type Hue } from "./hue";
 export * from "./theme.svelte";
-export { press, hoverLift, staggerIn, fade, flyIn, popIn, slideIn, tokenMs, tokenEasing, motionReduced } from "./motion";
+export {
+  press,
+  hoverLift,
+  staggerIn,
+  fade,
+  flyIn,
+  popIn,
+  slideIn,
+  expandSlide,
+  tokenMs,
+  tokenEasing,
+  motionReduced,
+} from "./motion";
 
 export { portal, layer, layerRoot, type LayerKind, type DismissReason } from "./layer/layers";
 export { floating, type FloatingOptions, type Anchor } from "./layer/floating";
