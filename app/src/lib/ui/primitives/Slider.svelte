@@ -206,10 +206,10 @@
       {onkeydown}
     >
       <span class="grip"></span>
-      {#if bubble !== "never"}
-        <span class={["bubble", bubble === "always" && "always"]} aria-hidden="true">{format(value)}</span>
-      {/if}
     </div>
+    {#if bubble !== "never"}
+      <span class={["bubble", bubble === "always" && "always"]} aria-hidden="true">{format(value)}</span>
+    {/if}
   </div>
 </div>
 
@@ -269,8 +269,8 @@
     place-items: center;
     width: var(--thumb-size);
     height: var(--thumb-size);
-    /* The thumb is a face plus its hard shadow: that whole block is centred on the rail. */
-    margin: calc((var(--thumb-size) + var(--lift-2)) / -2) 0 0 calc(var(--thumb-size) / -2);
+    /* Keep the thumb face centred vertically on the rail across rest, hover, and drag states. */
+    margin: calc(var(--thumb-size) / -2) 0 0 calc(var(--thumb-size) / -2);
     --thumb-size: 28px;
     border-radius: var(--r-sm);
     background: var(--thumb);
@@ -288,18 +288,20 @@
   }
 
   .slider:not(.disabled) .thumb:hover {
-    transform: translateY(-1px);
+    transform: scale(1.04);
   }
 
-  .dragging .thumb {
+  .slider.dragging .thumb {
     cursor: grabbing;
-    transform: translateY(var(--lift-2));
-    box-shadow: 0 0 0 var(--thumb-deep);
+    transform: scale(1.08);
+    box-shadow: 0 var(--lift-1) 0 var(--thumb-deep);
     transition-duration: var(--dur-1);
   }
 
-  .dragging .thumb:focus-visible {
-    box-shadow: var(--focus-ring);
+  .slider.dragging .thumb:focus-visible {
+    box-shadow:
+      var(--focus-ring),
+      0 var(--lift-1) 0 var(--thumb-deep);
   }
 
   .grip {
@@ -321,28 +323,31 @@
 
   .bubble {
     position: absolute;
-    bottom: calc(100% + var(--s-3));
-    left: 50%;
+    bottom: calc(100% + var(--s-4));
+    left: calc(var(--p) * 100%);
     padding: 3px var(--s-2);
     border-radius: var(--r-xs);
     background: var(--sunken);
     color: var(--on-sunken);
     font-family: var(--font-mono);
     font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;
-    transform: translate(-50%, 4px);
+    /* Keep horizontal edge clamping synchronous with --p while springing only vertical reveal. */
+    transform: translateX(calc(var(--p) * -100%));
+    translate: 0 4px;
     transition:
       opacity var(--dur-2) var(--ease-out),
-      transform var(--dur-3) var(--ease-spring);
+      translate var(--dur-3) var(--ease-spring);
   }
 
   .bubble.always,
   .slider:not(.disabled):hover .bubble,
   .dragging .bubble,
-  .thumb:focus-visible .bubble {
+  .slider:has(.thumb:focus-visible) .bubble {
     opacity: 1;
-    transform: translate(-50%, 0);
+    translate: 0 0;
   }
 </style>

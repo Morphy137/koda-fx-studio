@@ -56,10 +56,15 @@
     { id: "pitch", name: "Pitch & Formant", icon: "fx-pitch", hue: "purple", enabled: true },
     { id: "delay", name: "Echo Delay", icon: "fx-delay", hue: "blue", enabled: false },
     { id: "reverb", name: "Cathedral Convolution Reverb Long Title", icon: "fx-reverb", hue: "green", enabled: true },
+    { id: "bitcrusher", name: "Bitcrusher", icon: "fx-bitcrusher", hue: "orange", enabled: false },
   ]);
-  let selectedFx = $state("pitch");
+  let selectedFx = $state<string[]>(["pitch", "delay"]);
   let panelActiveOn = $state(true);
   let panelMutedOn = $state(false);
+
+  function toggleFxSelected(id: string) {
+    selectedFx = selectedFx.includes(id) ? selectedFx.filter((entry) => entry !== id) : [...selectedFx, id];
+  }
 
   function setFxEnabled(id: string, enabled: boolean) {
     fxCards = fxCards.map((entry) => (entry.id === id ? { ...entry, enabled } : entry));
@@ -169,7 +174,7 @@
     {/each}
   </div>
 
-  <p class="g-label" style="margin-top: var(--s-5)">CardGrid &amp; CardTile (standard + compact effect tiles)</p>
+  <p class="g-label" style="margin-top: var(--s-5)">CardGrid &amp; CardTile (standard + selected ring on active &amp; muted effect tiles)</p>
   <div class="g-col">
     <CardGrid items={standardCards} label="Standard cards">
       {#snippet item(entry)}
@@ -199,9 +204,9 @@
           name={entry.name}
           icon={entry.icon}
           hue={entry.hue}
-          selected={selectedFx === entry.id}
+          selected={selectedFx.includes(entry.id)}
           muted={!entry.enabled}
-          onclick={() => (selectedFx = entry.id)}
+          onclick={() => toggleFxSelected(entry.id)}
         >
           {#snippet meta()}<span>{entry.enabled ? "Active" : "Bypassed"}</span>{/snippet}
           {#snippet trailing()}
