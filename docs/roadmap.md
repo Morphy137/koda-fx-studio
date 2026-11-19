@@ -277,9 +277,7 @@ El estado de mute nunca se desincroniza entre el micrófono, la app y Discord. L
 ---
 
 ## Fase 8 — IA (reducida a denoise de alta calidad)
-**Objetivo:** denoise de alta calidad y voz IA en tu RX 9060 XT.
-
-> Va en un crate propio y no en `voice-fx`: carga modelos, usa la GPU y tiene hilos de trabajo, y `voice-fx` es DSP puro sin I/O. Parte del prototipo de la tarea 0.8.
+**Objetivo:** denoise de alta calidad. La voz IA se probó y se descartó (ver tareas 0.8 y 8.3–8.5).
 
 ### Tareas
 - [ ] ~~**8.1 ONNX Runtime**~~ **Descartada (2026-11-19):** implementada y medida (DirectML funciona en la RX 9060 XT), pero sin la voz IA no tiene uso y añadía ~23 MB al ejecutable, `DirectML.dll` y el runtime de Visual C++. No se fusionó; documentado en `docs/research/phase-8-runtime.md`.
@@ -287,10 +285,7 @@ El estado de mute nunca se desincroniza entre el micrófono, la app y Discord. L
 - [ ] ~~**8.3 Voz IA (RVC v2)**, **8.4 Gestor de modelos**, **8.5 UI «Voces IA»**~~ **Descartadas (2026-11-19):** la exportación a ONNX y la inferencia por bloques se probaron con un modelo real y la voz del dueño (tarea 0.8). Aun corrigiendo el pipeline (relleno del tono no sonoro, recuperación con `.index`, nivel), el resultado sonaba metálico, robótico y poco parecido al personaje, con ≈ 230 ms de retraso. Decisión del dueño: en lugar de voces IA, ampliar los efectos ajustables y crear un catálogo de efectos.
 
 ### Criterio de aceptación
-Voz IA estable con latencia ≤ 300 ms sin cortes durante 15 minutos de uso con un juego abierto.
-
-> [!WARNING]
-> Riesgo principal del proyecto: rendimiento de RVC con DirectML en RDNA4. El prototipo de medición se adelantó a la Fase 0 (tarea 0.8); si no alcanza, se evalúa un modelo más liviano o modo CPU con mayor latencia.
+El denoise «Alta calidad» quita el siseo de fondo de forma audible respecto a RNNoise sin cortes ni artefactos, dentro del presupuesto de CPU. La voz IA queda fuera del alcance de la 1.0.
 
 ---
 
