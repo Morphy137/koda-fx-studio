@@ -1,49 +1,82 @@
 //! Global shortcut registration and dispatch via `tauri-plugin-global-shortcut`.
 //!
 //! Persisted bindings live in `fs-core-service` (`ShortcutBindings`). This module translates
-//! those accelerator strings into OS global hotkeys, records per-action warnings when parsing
-//! or OS registration fails without aborting startup or saving, and emits `shortcuts://changed`
-//! / `audio://params` when bindings change or hotkeys fire.
+//! those accelerator strings into OS global hotkeys, records per-target warnings when parsing
+//! or OS registration fails without aborting startup or saving, and emits `shortcuts://changed`,
+//! `audio://params`, `audio://snapshot`, or `mic-hardware://changed` when bindings change or
+//! hotkeys fire.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use fs_core_service::{AudioService, ParamValues, ServiceError, ShortcutBindings, SoundShortcut};
+use fs_core_service::{
+    AudioService, AudioSnapshot, ParamValues, ServiceError, ShortcutBindings, SoundShortcut,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
-use crate::audio::{self, emit_params};
+use crate::audio::{self, emit_params, emit_snapshot};
+use crate::tray;
 
 /// Event carrying `ShortcutsState`, emitted whenever bindings are updated or reset.
 pub const SHORTCUTS_CHANGED_EVENT: &str = "shortcuts://changed";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ShortcutAction {
-    NextCharacter,
-    PrevCharacter,
+const MODULE_WARNING_PREFIX: &str = "module:";
+const PRESET_WARNING_PREFIX: &str = "preset:";
+const CHARACTER_WARNING_PREFIX: &str = "character:";
+const SOUND_WARNING_PREFIX: &str = "sound:";
+
+/// Code of the error a sound trigger gets while the engine is stopped: not worth reporting.
+const NOT_RUNNING_CODE: &str = "audio.not_running";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ShortcutTarget {
+    ToggleEngine,
+    ToggleMute,
+    ToggleHwMute,
+    ToggleMonitor,
+    ToggleStreamMode,
+    NextPreset,
+    PrevPreset,
     ToggleFx,
     HoldFx,
-    ToggleStreamMode,
+    NextCharacter,
+    PrevCharacter,
+    RadioPtt,
+    StopAllSounds,
+    Module(String),
+    Preset(String),
+    Character(String),
+    Sound(String),
 }
 
-impl ShortcutAction {
-    const fn key(self) -> &'static str {
+impl ShortcutTarget {
+    fn warning_key(&self) -> String {
         match self {
-            Self::NextCharacter => "next_character",
-            Self::PrevCharacter => "prev_character",
-            Self::ToggleFx => "toggle_fx",
-            Self::HoldFx => "hold_fx",
-            Self::ToggleStreamMode => "toggle_stream_mode",
+            Self::ToggleEngine => "toggle_engine".to_owned(),
+            Self::ToggleMute => "toggle_mute".to_owned(),
+            Self::ToggleHwMute => "toggle_hw_mute".to_owned(),
+            Self::ToggleMonitor => "toggle_monitor".to_owned(),
+            Self::ToggleStreamMode => "toggle_stream_mode".to_owned(),
+            Self::NextPreset => "next_preset".to_owned(),
+            Self::PrevPreset => "prev_preset".to_owned(),
+            Self::ToggleFx => "toggle_fx".to_owned(),
+            Self::HoldFx => "hold_fx".to_owned(),
+            Self::NextCharacter => "next_character".to_owned(),
+            Self::PrevCharacter => "prev_character".to_owned(),
+            Self::RadioPtt => "radio_ptt".to_owned(),
+            Self::StopAllSounds => "stop_all_sounds".to_owned(),
+            Self::Module(id) => format!("{MODULE_WARNING_PREFIX}{id}"),
+            Self::Preset(id) => format!("{PRESET_WARNING_PREFIX}{id}"),
+            Self::Character(id) => format!("{CHARACTER_WARNING_PREFIX}{id}"),
+            Self::Sound(id) => format!("{SOUND_WARNING_PREFIX}{id}"),
         }
     }
 }
 
-/// Prefix of the warning key of a sound's shortcut: `sound:<sound id>`.
-const SOUND_WARNING_PREFIX: &str = "sound:";
-
-/// Configured shortcut bindings paired with per-action registration warnings.
+/// Configured shortcut bindings paired with per-target registration warnings.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ShortcutsState {
     pub bindings: ShortcutBindings,
@@ -57,22 +90,20 @@ const HOLD_RESTORE_OFF: u8 = 1;
 /// The hold-FX key is held and master FX was already on: release leaves it on.
 const HOLD_RESTORE_ON: u8 = 2;
 
-/// Managed runtime state tracking currently registered global hotkey IDs, warnings, and
-/// whether (and over which prior FX state) the hold-FX shortcut is held down.
+/// Managed runtime state tracking currently registered global hotkey IDs, held hotkeys,
+/// warnings, and whether (and over which prior FX state) the hold-FX shortcut is held down.
 #[derive(Default)]
 pub struct ShortcutsRuntime {
     inner: Mutex<RuntimeInner>,
     hold_fx: AtomicU8,
-    stream_mode_held: AtomicBool,
 }
 
 #[derive(Default)]
 struct RuntimeInner {
-    registered: HashMap<u32, ShortcutAction>,
-    /// Hotkey id to the id of the sound it triggers.
-    sounds: HashMap<u32, String>,
-    /// Sound hotkeys that are down right now, so that OS key repeat does not retrigger them.
-    held_sounds: HashSet<u32>,
+    registered: HashMap<u32, ShortcutTarget>,
+    /// Hotkey IDs currently pressed down so OS key repeat does not retrigger actions and release
+    /// handlers only run when paired with a prior press.
+    held_hotkeys: HashSet<u32>,
     warnings: BTreeMap<String, String>,
 }
 
@@ -99,23 +130,53 @@ impl HotkeyBackend for TauriHotkeyBackend<'_> {
     }
 }
 
-fn binding_entries(bindings: &ShortcutBindings) -> [(ShortcutAction, Option<&str>); 5] {
-    [
+fn binding_entries(bindings: &ShortcutBindings) -> Vec<(ShortcutTarget, Option<&str>)> {
+    let mut entries = vec![
         (
-            ShortcutAction::NextCharacter,
+            ShortcutTarget::ToggleEngine,
+            bindings.toggle_engine.as_deref(),
+        ),
+        (ShortcutTarget::ToggleMute, bindings.toggle_mute.as_deref()),
+        (
+            ShortcutTarget::ToggleHwMute,
+            bindings.toggle_hw_mute.as_deref(),
+        ),
+        (
+            ShortcutTarget::ToggleMonitor,
+            bindings.toggle_monitor.as_deref(),
+        ),
+        (
+            ShortcutTarget::ToggleStreamMode,
+            bindings.toggle_stream_mode.as_deref(),
+        ),
+        (ShortcutTarget::NextPreset, bindings.next_preset.as_deref()),
+        (ShortcutTarget::PrevPreset, bindings.prev_preset.as_deref()),
+        (ShortcutTarget::ToggleFx, bindings.toggle_fx.as_deref()),
+        (ShortcutTarget::HoldFx, bindings.hold_fx.as_deref()),
+        (
+            ShortcutTarget::NextCharacter,
             bindings.next_character.as_deref(),
         ),
         (
-            ShortcutAction::PrevCharacter,
+            ShortcutTarget::PrevCharacter,
             bindings.prev_character.as_deref(),
         ),
-        (ShortcutAction::ToggleFx, bindings.toggle_fx.as_deref()),
-        (ShortcutAction::HoldFx, bindings.hold_fx.as_deref()),
+        (ShortcutTarget::RadioPtt, bindings.radio_ptt.as_deref()),
         (
-            ShortcutAction::ToggleStreamMode,
-            bindings.toggle_stream_mode.as_deref(),
+            ShortcutTarget::StopAllSounds,
+            bindings.stop_all_sounds.as_deref(),
         ),
-    ]
+    ];
+    for (id, accel) in &bindings.modules {
+        entries.push((ShortcutTarget::Module(id.clone()), Some(accel.as_str())));
+    }
+    for (id, accel) in &bindings.presets {
+        entries.push((ShortcutTarget::Preset(id.clone()), Some(accel.as_str())));
+    }
+    for (id, accel) in &bindings.characters {
+        entries.push((ShortcutTarget::Character(id.clone()), Some(accel.as_str())));
+    }
+    entries
 }
 
 #[cfg(test)]
@@ -135,59 +196,60 @@ fn apply_with_sounds(
 ) -> ShortcutsState {
     let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
     runtime.hold_fx.store(HOLD_IDLE, Ordering::Release);
-    runtime.stream_mode_held.store(false, Ordering::Release);
     if let Err(err) = backend.unregister_all() {
         eprintln!("could not unregister existing global shortcuts: {err}");
     }
     inner.registered.clear();
-    inner.sounds.clear();
-    inner.held_sounds.clear();
+    inner.held_hotkeys.clear();
 
     let mut warnings = BTreeMap::new();
-    for (action, maybe_binding) in binding_entries(&bindings) {
+    for (target, maybe_binding) in binding_entries(&bindings) {
         let Some(binding) = maybe_binding else {
             continue;
         };
-        let shortcut = match binding.parse::<Shortcut>() {
-            Ok(shortcut) => shortcut,
-            Err(err) => {
-                warnings.insert(action.key().to_owned(), err.to_string());
-                continue;
-            }
-        };
-        if let Err(err) = backend.register(shortcut) {
-            warnings.insert(action.key().to_owned(), err);
-            continue;
-        }
-        inner.registered.insert(shortcut.id(), action);
+        register_target(&mut inner, backend, &mut warnings, target, binding);
     }
     for sound in sounds {
-        let warning_key = format!("{SOUND_WARNING_PREFIX}{}", sound.id);
-        let shortcut = match sound.accelerator.parse::<Shortcut>() {
-            Ok(shortcut) => shortcut,
-            Err(err) => {
-                warnings.insert(warning_key, err.to_string());
-                continue;
-            }
-        };
-        if inner.registered.contains_key(&shortcut.id())
-            || inner.sounds.contains_key(&shortcut.id())
-        {
-            warnings.insert(
-                warning_key,
-                "shortcut already registered in this app".to_owned(),
-            );
-            continue;
-        }
-        if let Err(err) = backend.register(shortcut) {
-            warnings.insert(warning_key, err);
-            continue;
-        }
-        inner.sounds.insert(shortcut.id(), sound.id.clone());
+        register_target(
+            &mut inner,
+            backend,
+            &mut warnings,
+            ShortcutTarget::Sound(sound.id.clone()),
+            &sound.accelerator,
+        );
     }
 
     inner.warnings = warnings.clone();
     ShortcutsState { bindings, warnings }
+}
+
+fn register_target(
+    inner: &mut RuntimeInner,
+    backend: &dyn HotkeyBackend,
+    warnings: &mut BTreeMap<String, String>,
+    target: ShortcutTarget,
+    binding: &str,
+) {
+    let warning_key = target.warning_key();
+    let shortcut = match binding.parse::<Shortcut>() {
+        Ok(shortcut) => shortcut,
+        Err(err) => {
+            warnings.insert(warning_key, err.to_string());
+            return;
+        }
+    };
+    if inner.registered.contains_key(&shortcut.id()) {
+        warnings.insert(
+            warning_key,
+            "shortcut already registered in this app".to_owned(),
+        );
+        return;
+    }
+    if let Err(err) = backend.register(shortcut) {
+        warnings.insert(warning_key, err);
+        return;
+    }
+    inner.registered.insert(shortcut.id(), target);
 }
 
 /// Registers persisted global shortcuts from `AudioService` during app setup.
@@ -201,7 +263,7 @@ pub fn init_from_service(app: &AppHandle) {
 /// Replaces all OS shortcut registrations with `bindings`, returning the new state and warnings.
 pub fn apply(app: &AppHandle, bindings: ShortcutBindings) -> ShortcutsState {
     let runtime = app.state::<ShortcutsRuntime>();
-    release_held_hold_fx(app, &runtime);
+    release_held_holds(app, &runtime, true);
     let backend = TauriHotkeyBackend(app);
     let sounds = app
         .try_state::<Mutex<AudioService>>()
@@ -231,16 +293,48 @@ pub fn sound_warning(app: &AppHandle, sound_id: &str) -> Option<String> {
         .cloned()
 }
 
-/// Re-registering unregisters the hold-FX key, so its release event would never arrive: end a
-/// hold in progress now so master FX returns to the state it had before the press.
-fn release_held_hold_fx(app: &AppHandle, runtime: &ShortcutsRuntime) {
+/// Re-registering or shutting down unregisters held keys so their release events never arrive:
+/// restore master FX if `HoldFx` was active and end `RadioPtt` if it was held.
+fn release_held_holds(app: &AppHandle, runtime: &ShortcutsRuntime, emit: bool) {
     let Some(service) = app.try_state::<Mutex<AudioService>>() else {
         return;
     };
-    let restored = end_hold_fx(runtime, &mut audio::lock(&service));
-    if let Some(values) = restored {
+    let restored = release_held_actions(runtime, &service);
+    if emit && let Some(values) = restored {
         emit_params(app, &values);
     }
+}
+
+fn release_held_actions(
+    runtime: &ShortcutsRuntime,
+    service: &Mutex<AudioService>,
+) -> Option<ParamValues> {
+    release_held_actions_with(runtime, service, &mut |svc| svc.trigger_radio_ptt_end())
+}
+
+fn release_held_actions_with(
+    runtime: &ShortcutsRuntime,
+    service: &Mutex<AudioService>,
+    on_radio_ptt_end: &mut dyn FnMut(&AudioService),
+) -> Option<ParamValues> {
+    let radio_ptt_held = {
+        let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        let ptt_ids: Vec<u32> = inner
+            .held_hotkeys
+            .iter()
+            .copied()
+            .filter(|id| matches!(inner.registered.get(id), Some(ShortcutTarget::RadioPtt)))
+            .collect();
+        for id in &ptt_ids {
+            inner.held_hotkeys.remove(id);
+        }
+        !ptt_ids.is_empty()
+    };
+    let mut guard = audio::lock(service);
+    if radio_ptt_held {
+        on_radio_ptt_end(&guard);
+    }
+    end_hold_fx(runtime, &mut guard)
 }
 
 /// Returns `bindings` combined with the warnings recorded by the most recent registration pass.
@@ -260,21 +354,56 @@ pub fn emit_changed(app: &AppHandle, state: &ShortcutsState) {
     let _ = app.emit(SHORTCUTS_CHANGED_EVENT, state);
 }
 
-/// Unregisters all global shortcuts and clears runtime hotkey state on exit.
+/// Unregisters all global shortcuts, ends any active held shortcut, and clears runtime state.
 pub fn shutdown(app: &AppHandle) {
     if let Some(runtime) = app.try_state::<ShortcutsRuntime>() {
+        release_held_holds(app, &runtime, false);
         runtime.hold_fx.store(HOLD_IDLE, Ordering::Release);
-        runtime
-            .inner
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .registered
-            .clear();
         let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        inner.sounds.clear();
-        inner.held_sounds.clear();
+        inner.registered.clear();
+        inner.held_hotkeys.clear();
     }
     let _ = app.global_shortcut().unregister_all();
+}
+
+#[derive(Debug, PartialEq)]
+enum DispatchOutcome {
+    None,
+    Params(ParamValues),
+    ParamsAndTray(ParamValues),
+    SnapshotAndTray(Box<AudioSnapshot>),
+    StreamMode,
+    HwMute,
+}
+
+trait DispatchEffects {
+    fn toggle_engine(&mut self, service: &mut AudioService);
+    fn radio_ptt_start(&mut self, service: &AudioService);
+    fn radio_ptt_end(&mut self, service: &AudioService);
+}
+
+struct LiveDispatchEffects;
+
+impl DispatchEffects for LiveDispatchEffects {
+    fn toggle_engine(&mut self, service: &mut AudioService) {
+        let result = if service.is_running() {
+            service.stop();
+            Ok(())
+        } else {
+            service.start()
+        };
+        if let Err(err) = result {
+            eprintln!("global shortcut `toggle_engine` failed: {err}");
+        }
+    }
+
+    fn radio_ptt_start(&mut self, service: &AudioService) {
+        service.trigger_radio_ptt_start();
+    }
+
+    fn radio_ptt_end(&mut self, service: &AudioService) {
+        service.trigger_radio_ptt_end();
+    }
 }
 
 /// Handles global shortcut press/release events from `tauri-plugin-global-shortcut`.
@@ -282,129 +411,166 @@ pub fn handle_event(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) 
     let Some(runtime) = app.try_state::<ShortcutsRuntime>() else {
         return;
     };
-    let (action, sound) = {
+    let target = {
         let inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        (
-            inner.registered.get(&shortcut.id()).copied(),
-            inner.sounds.get(&shortcut.id()).cloned(),
-        )
+        inner.registered.get(&shortcut.id()).cloned()
+    };
+    let Some(target) = target else {
+        return;
     };
     let Some(service) = app.try_state::<Mutex<AudioService>>() else {
         return;
     };
-    if let Some(sound) = sound {
-        if let Err(err) = execute_sound(&runtime, &service, shortcut.id(), &sound, event.state)
-            && err.code() != NOT_RUNNING_CODE
-        {
-            eprintln!("global shortcut for sound `{sound}` failed: {err}");
+    let mut effects = LiveDispatchEffects;
+    match dispatch_hotkey_with(
+        &runtime,
+        &service,
+        shortcut.id(),
+        &target,
+        event.state,
+        &mut effects,
+    ) {
+        DispatchOutcome::None => {}
+        DispatchOutcome::Params(values) => emit_params(app, &values),
+        DispatchOutcome::ParamsAndTray(values) => {
+            emit_params(app, &values);
+            tray::sync(app);
         }
-        return;
-    }
-    let Some(action) = action else {
-        return;
-    };
-    if action == ShortcutAction::ToggleStreamMode {
-        if dispatch_stream_mode_action(&runtime, &service, event.state) {
+        DispatchOutcome::SnapshotAndTray(snapshot) => {
+            emit_snapshot(app, &snapshot);
+            tray::sync(app);
+        }
+        DispatchOutcome::StreamMode => {
             crate::stream_safe::publish_mode(app);
         }
-        return;
-    }
-    if let Some(values) = execute_action(&runtime, &service, action, event.state) {
-        emit_params(app, &values);
-    }
-}
-
-fn dispatch_stream_mode_action(
-    runtime: &ShortcutsRuntime,
-    service: &Mutex<AudioService>,
-    state: ShortcutState,
-) -> bool {
-    let mut changed = false;
-    dispatch_stream_mode(runtime, state, || {
-        audio::lock(service).toggle_stream_mode();
-        changed = true;
-    });
-    changed
-}
-
-fn dispatch_stream_mode(
-    runtime: &ShortcutsRuntime,
-    state: ShortcutState,
-    mut toggle: impl FnMut(),
-) {
-    match state {
-        ShortcutState::Released => runtime.stream_mode_held.store(false, Ordering::Release),
-        ShortcutState::Pressed if !runtime.stream_mode_held.swap(true, Ordering::AcqRel) => {
-            toggle()
+        DispatchOutcome::HwMute => {
+            crate::mic_hardware::toggle_muted(app);
         }
-        ShortcutState::Pressed => {}
     }
 }
 
-/// Code of the error a sound trigger gets while the engine is stopped: not worth reporting.
-const NOT_RUNNING_CODE: &str = "audio.not_running";
+fn update_held_state(runtime: &ShortcutsRuntime, hotkey_id: u32, state: ShortcutState) -> bool {
+    let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
+    match state {
+        ShortcutState::Pressed => inner.held_hotkeys.insert(hotkey_id),
+        ShortcutState::Released => inner.held_hotkeys.remove(&hotkey_id),
+    }
+}
 
-/// Triggers the sound on the key press only, and ignores OS key repeat while the key is down.
-fn execute_sound(
+fn dispatch_hotkey_with(
     runtime: &ShortcutsRuntime,
     service: &Mutex<AudioService>,
     hotkey_id: u32,
-    sound: &str,
+    target: &ShortcutTarget,
     state: ShortcutState,
-) -> Result<(), ServiceError> {
-    let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
-    match state {
-        ShortcutState::Released => {
-            inner.held_sounds.remove(&hotkey_id);
-            Ok(())
-        }
-        ShortcutState::Pressed if !inner.held_sounds.insert(hotkey_id) => Ok(()),
-        ShortcutState::Pressed => {
-            drop(inner);
-            audio::lock(service).soundboard_trigger(sound)
-        }
+    effects: &mut dyn DispatchEffects,
+) -> DispatchOutcome {
+    if !update_held_state(runtime, hotkey_id, state) {
+        return DispatchOutcome::None;
     }
-}
 
-fn execute_action(
-    runtime: &ShortcutsRuntime,
-    service: &Mutex<AudioService>,
-    action: ShortcutAction,
-    state: ShortcutState,
-) -> Option<ParamValues> {
-    match (action, state) {
-        (ShortcutAction::NextCharacter, ShortcutState::Pressed) => {
-            report_if_err(action, audio::lock(service).next_character())
+    match (target, state) {
+        (ShortcutTarget::ToggleEngine, ShortcutState::Pressed) => {
+            let mut guard = audio::lock(service);
+            effects.toggle_engine(&mut guard);
+            DispatchOutcome::SnapshotAndTray(Box::new(guard.observe_snapshot()))
         }
-        (ShortcutAction::PrevCharacter, ShortcutState::Pressed) => {
-            report_if_err(action, audio::lock(service).prev_character())
+        (ShortcutTarget::ToggleMute, ShortcutState::Pressed) => {
+            let mut guard = audio::lock(service);
+            let next = !guard.is_muted();
+            guard.set_muted(next);
+            DispatchOutcome::SnapshotAndTray(Box::new(guard.observe_snapshot()))
         }
-        (ShortcutAction::ToggleFx, ShortcutState::Pressed) => {
+        (ShortcutTarget::ToggleHwMute, ShortcutState::Pressed) => DispatchOutcome::HwMute,
+        (ShortcutTarget::ToggleMonitor, ShortcutState::Pressed) => {
+            let mut guard = audio::lock(service);
+            let next = !guard.settings().monitor_enabled;
+            guard.set_monitor_enabled(next);
+            DispatchOutcome::SnapshotAndTray(Box::new(guard.observe_snapshot()))
+        }
+        (ShortcutTarget::ToggleStreamMode, ShortcutState::Pressed) => {
+            audio::lock(service).toggle_stream_mode();
+            DispatchOutcome::StreamMode
+        }
+        (ShortcutTarget::NextPreset, ShortcutState::Pressed) => {
+            report_if_err(target, audio::lock(service).next_preset())
+                .map_or(DispatchOutcome::None, DispatchOutcome::ParamsAndTray)
+        }
+        (ShortcutTarget::PrevPreset, ShortcutState::Pressed) => {
+            report_if_err(target, audio::lock(service).prev_preset())
+                .map_or(DispatchOutcome::None, DispatchOutcome::ParamsAndTray)
+        }
+        (ShortcutTarget::Preset(id), ShortcutState::Pressed) => {
+            report_if_err(target, audio::lock(service).apply_preset(id))
+                .map_or(DispatchOutcome::None, DispatchOutcome::ParamsAndTray)
+        }
+        (ShortcutTarget::Module(id), ShortcutState::Pressed) => {
+            report_if_err(target, audio::lock(service).toggle_module(id))
+                .map_or(DispatchOutcome::None, DispatchOutcome::Params)
+        }
+        (ShortcutTarget::Character(id), ShortcutState::Pressed) => {
+            report_if_err(target, audio::lock(service).toggle_character(id))
+                .map_or(DispatchOutcome::None, DispatchOutcome::Params)
+        }
+        (ShortcutTarget::NextCharacter, ShortcutState::Pressed) => {
+            report_if_err(target, audio::lock(service).next_character())
+                .map_or(DispatchOutcome::None, DispatchOutcome::Params)
+        }
+        (ShortcutTarget::PrevCharacter, ShortcutState::Pressed) => {
+            report_if_err(target, audio::lock(service).prev_character())
+                .map_or(DispatchOutcome::None, DispatchOutcome::Params)
+        }
+        (ShortcutTarget::ToggleFx, ShortcutState::Pressed) => {
             let mut guard = audio::lock(service);
             let next = !guard.param_values().fx_enabled;
-            report_if_err(action, guard.set_fx_enabled(next))
+            report_if_err(target, guard.set_fx_enabled(next))
+                .map_or(DispatchOutcome::None, DispatchOutcome::Params)
         }
-        (ShortcutAction::HoldFx, ShortcutState::Pressed) => {
+        (ShortcutTarget::HoldFx, ShortcutState::Pressed) => {
             let mut guard = audio::lock(service);
-            // Ignore OS key-repeat events while the hold-FX hotkey is already held down.
             if runtime.hold_fx.load(Ordering::Acquire) != HOLD_IDLE {
-                return None;
+                return DispatchOutcome::None;
             }
             if guard.param_values().fx_enabled {
                 runtime.hold_fx.store(HOLD_RESTORE_ON, Ordering::Release);
-                return None;
+                return DispatchOutcome::None;
             }
             runtime.hold_fx.store(HOLD_RESTORE_OFF, Ordering::Release);
-            let values = report_if_err(action, guard.set_fx_enabled(true));
+            let values = report_if_err(target, guard.set_fx_enabled(true));
             if values.is_none() {
                 runtime.hold_fx.store(HOLD_IDLE, Ordering::Release);
             }
-            values
+            values.map_or(DispatchOutcome::None, DispatchOutcome::Params)
         }
-        (ShortcutAction::HoldFx, ShortcutState::Released) => {
+        (ShortcutTarget::HoldFx, ShortcutState::Released) => {
             end_hold_fx(runtime, &mut audio::lock(service))
+                .map_or(DispatchOutcome::None, DispatchOutcome::Params)
         }
-        _ => None,
+        (ShortcutTarget::RadioPtt, ShortcutState::Pressed) => {
+            effects.radio_ptt_start(&audio::lock(service));
+            DispatchOutcome::None
+        }
+        (ShortcutTarget::RadioPtt, ShortcutState::Released) => {
+            effects.radio_ptt_end(&audio::lock(service));
+            DispatchOutcome::None
+        }
+        (ShortcutTarget::StopAllSounds, ShortcutState::Pressed) => {
+            if let Err(err) = audio::lock(service).soundboard_stop_all()
+                && err.code() != NOT_RUNNING_CODE
+            {
+                eprintln!("global shortcut `{}` failed: {err}", target.warning_key());
+            }
+            DispatchOutcome::None
+        }
+        (ShortcutTarget::Sound(id), ShortcutState::Pressed) => {
+            if let Err(err) = audio::lock(service).soundboard_trigger(id)
+                && err.code() != NOT_RUNNING_CODE
+            {
+                eprintln!("global shortcut for sound `{id}` failed: {err}");
+            }
+            DispatchOutcome::None
+        }
+        (_, ShortcutState::Released) => DispatchOutcome::None,
     }
 }
 
@@ -419,17 +585,17 @@ fn end_hold_fx(runtime: &ShortcutsRuntime, service: &mut AudioService) -> Option
     if service.param_values().fx_enabled == restore_on {
         return None;
     }
-    report_if_err(ShortcutAction::HoldFx, service.set_fx_enabled(restore_on))
+    report_if_err(&ShortcutTarget::HoldFx, service.set_fx_enabled(restore_on))
 }
 
 fn report_if_err(
-    action: ShortcutAction,
+    target: &ShortcutTarget,
     result: Result<ParamValues, ServiceError>,
 ) -> Option<ParamValues> {
     match result {
         Ok(values) => Some(values),
         Err(err) => {
-            eprintln!("global shortcut `{}` failed: {err}", action.key());
+            eprintln!("global shortcut `{}` failed: {err}", target.warning_key());
             None
         }
     }
@@ -438,6 +604,8 @@ fn report_if_err(
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};
+
+    use fs_core_service::ParamValue;
 
     use super::*;
 
@@ -474,68 +642,33 @@ mod tests {
         }
     }
 
-    #[test]
-    fn stream_mode_dispatch_toggles_service_and_ignores_repeat() {
-        let runtime = ShortcutsRuntime::default();
-        let service = Mutex::new(AudioService::new());
-        dispatch_stream_mode_action(&runtime, &service, ShortcutState::Pressed);
-        assert!(
-            serde_json::to_value(audio::lock(&service).snapshot()).unwrap()["stream_mode_active"]
-                == true
-        );
-        dispatch_stream_mode_action(&runtime, &service, ShortcutState::Pressed);
-        assert!(
-            serde_json::to_value(audio::lock(&service).snapshot()).unwrap()["stream_mode_active"]
-                == true
-        );
-        dispatch_stream_mode_action(&runtime, &service, ShortcutState::Released);
-        dispatch_stream_mode_action(&runtime, &service, ShortcutState::Pressed);
-        assert!(
-            serde_json::to_value(audio::lock(&service).snapshot()).unwrap()["stream_mode_active"]
-                == false
-        );
+    #[derive(Default)]
+    struct FakeEffects {
+        running: bool,
+        start_calls: usize,
+        stop_calls: usize,
+        ptt_starts: usize,
+        ptt_ends: usize,
     }
 
-    #[test]
-    fn stream_mode_dispatch_toggles_once_per_press() {
-        let runtime = ShortcutsRuntime::default();
-        let mut calls = 0;
-        let mut toggle = || {
-            calls += 1;
-        };
-        dispatch_stream_mode(&runtime, ShortcutState::Pressed, &mut toggle);
-        dispatch_stream_mode(&runtime, ShortcutState::Pressed, &mut toggle);
-        dispatch_stream_mode(&runtime, ShortcutState::Released, &mut toggle);
-        dispatch_stream_mode(&runtime, ShortcutState::Pressed, &mut toggle);
-        assert_eq!(calls, 2);
-    }
+    impl DispatchEffects for FakeEffects {
+        fn toggle_engine(&mut self, _service: &mut AudioService) {
+            if self.running {
+                self.running = false;
+                self.stop_calls += 1;
+            } else {
+                self.running = true;
+                self.start_calls += 1;
+            }
+        }
 
-    #[test]
-    fn configured_stream_mode_shortcut_registers_and_reports_os_conflicts() {
-        let bindings = ShortcutBindings {
-            toggle_stream_mode: Some("Ctrl+Alt+S".to_owned()),
-            ..ShortcutBindings::default()
-        };
-        let shortcut: Shortcut = "Ctrl+Alt+S".parse().unwrap();
-        let runtime = ShortcutsRuntime::default();
-        let backend = FakeHotkeyBackend::new(None);
-        let state = apply_with(&runtime, &backend, bindings.clone());
-        assert!(state.warnings.is_empty());
-        assert_eq!(
-            runtime.inner.lock().unwrap().registered.get(&shortcut.id()),
-            Some(&ShortcutAction::ToggleStreamMode)
-        );
-        let failing = FakeHotkeyBackend::new(Some(shortcut));
-        let state = apply_with(&runtime, &failing, bindings);
-        assert!(state.warnings.contains_key("toggle_stream_mode"));
-        assert!(
-            !runtime
-                .inner
-                .lock()
-                .unwrap()
-                .registered
-                .contains_key(&shortcut.id())
-        );
+        fn radio_ptt_start(&mut self, _service: &AudioService) {
+            self.ptt_starts += 1;
+        }
+
+        fn radio_ptt_end(&mut self, _service: &AudioService) {
+            self.ptt_ends += 1;
+        }
     }
 
     #[test]
@@ -548,6 +681,96 @@ mod tests {
         assert_eq!(backend.unregistered_calls.get(), 1);
         assert_eq!(backend.registered.borrow().len(), 4);
         assert_eq!(runtime.inner.lock().unwrap().registered.len(), 4);
+    }
+
+    #[test]
+    fn core_and_dynamic_targets_register_and_use_expected_warning_keys() {
+        let mut bindings = ShortcutBindings {
+            toggle_engine: Some("Ctrl+Alt+E".to_owned()),
+            toggle_mute: Some("Ctrl+Alt+M".to_owned()),
+            toggle_hw_mute: Some("Ctrl+Alt+H".to_owned()),
+            toggle_monitor: Some("Ctrl+Alt+O".to_owned()),
+            toggle_stream_mode: Some("Ctrl+Alt+S".to_owned()),
+            next_preset: Some("Ctrl+Alt+Right".to_owned()),
+            prev_preset: Some("Ctrl+Alt+Left".to_owned()),
+            radio_ptt: Some("Ctrl+Alt+R".to_owned()),
+            stop_all_sounds: Some("Ctrl+Alt+X".to_owned()),
+            ..ShortcutBindings::default()
+        };
+        bindings
+            .modules
+            .insert("gate".to_owned(), "Ctrl+Alt+G".to_owned());
+        bindings
+            .modules
+            .insert("bad_mod".to_owned(), "Ctrl+NotAKey".to_owned());
+        bindings
+            .presets
+            .insert("podcast".to_owned(), "Ctrl+Alt+P".to_owned());
+        bindings
+            .characters
+            .insert("robot".to_owned(), "Ctrl+Alt+B".to_owned());
+
+        let failing_preset: Shortcut = "Ctrl+Alt+P".parse().unwrap();
+        let runtime = ShortcutsRuntime::default();
+        let backend = FakeHotkeyBackend::new(Some(failing_preset));
+        let sounds = [SoundShortcut {
+            id: "snd-1".to_owned(),
+            accelerator: "Ctrl+Alt+1".to_owned(),
+        }];
+
+        let state = apply_with_sounds(&runtime, &backend, bindings, &sounds);
+        assert_eq!(state.warnings.len(), 2);
+        assert!(state.warnings.contains_key("module:bad_mod"));
+        assert!(state.warnings.contains_key("preset:podcast"));
+
+        let inner = runtime.inner.lock().unwrap();
+        let engine_sc: Shortcut = "Ctrl+Alt+E".parse().unwrap();
+        let gate_sc: Shortcut = "Ctrl+Alt+G".parse().unwrap();
+        let robot_sc: Shortcut = "Ctrl+Alt+B".parse().unwrap();
+        let sound_sc: Shortcut = "Ctrl+Alt+1".parse().unwrap();
+        assert_eq!(
+            inner.registered.get(&engine_sc.id()),
+            Some(&ShortcutTarget::ToggleEngine)
+        );
+        assert_eq!(
+            inner.registered.get(&gate_sc.id()),
+            Some(&ShortcutTarget::Module("gate".to_owned()))
+        );
+        assert_eq!(
+            inner.registered.get(&robot_sc.id()),
+            Some(&ShortcutTarget::Character("robot".to_owned()))
+        );
+        assert_eq!(
+            inner.registered.get(&sound_sc.id()),
+            Some(&ShortcutTarget::Sound("snd-1".to_owned()))
+        );
+    }
+
+    #[test]
+    fn duplicate_target_accelerators_produce_warning_without_overwriting() {
+        let mut bindings = ShortcutBindings {
+            toggle_mute: Some("Ctrl+Alt+1".to_owned()),
+            ..ShortcutBindings::default()
+        };
+        bindings
+            .characters
+            .insert("robot".to_owned(), "Ctrl+Alt+1".to_owned());
+        let sounds = [SoundShortcut {
+            id: "snd-1".to_owned(),
+            accelerator: "Ctrl+Alt+1".to_owned(),
+        }];
+
+        let runtime = ShortcutsRuntime::default();
+        let backend = FakeHotkeyBackend::new(None);
+        let state = apply_with_sounds(&runtime, &backend, bindings, &sounds);
+
+        assert!(state.warnings.contains_key("character:robot"));
+        assert!(state.warnings.contains_key("sound:snd-1"));
+        let sc: Shortcut = "Ctrl+Alt+1".parse().unwrap();
+        assert_eq!(
+            runtime.inner.lock().unwrap().registered.get(&sc.id()),
+            Some(&ShortcutTarget::ToggleMute)
+        );
     }
 
     #[test]
@@ -579,114 +802,484 @@ mod tests {
                 .unwrap()
                 .registered
                 .get(&hold_shortcut.id()),
-            Some(&ShortcutAction::HoldFx)
+            Some(&ShortcutTarget::HoldFx)
         );
+    }
+
+    #[test]
+    fn toggle_and_one_shot_actions_suppress_key_repeats() {
+        let runtime = ShortcutsRuntime::default();
+        let service = Mutex::new(AudioService::new());
+        let mut effects = FakeEffects::default();
+
+        // ToggleEngine: first Press starts, repeat Press ignored, Release ignored, second Press stops.
+        let engine_out = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            1,
+            &ShortcutTarget::ToggleEngine,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert!(matches!(engine_out, DispatchOutcome::SnapshotAndTray(_)));
+        assert_eq!(effects.start_calls, 1);
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                1,
+                &ShortcutTarget::ToggleEngine,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+        assert_eq!(effects.start_calls, 1);
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            1,
+            &ShortcutTarget::ToggleEngine,
+            ShortcutState::Released,
+            &mut effects,
+        );
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            1,
+            &ShortcutTarget::ToggleEngine,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert_eq!(effects.stop_calls, 1);
+
+        // ToggleMute & ToggleMonitor & ToggleStreamMode & ToggleHwMute: one trigger per press.
+        let mute_snap = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            2,
+            &ShortcutTarget::ToggleMute,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert!(matches!(mute_snap, DispatchOutcome::SnapshotAndTray(s) if s.muted));
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                2,
+                &ShortcutTarget::ToggleMute,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+        assert!(service.lock().unwrap().is_muted());
+
+        let mon_snap = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            3,
+            &ShortcutTarget::ToggleMonitor,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert!(
+            matches!(mon_snap, DispatchOutcome::SnapshotAndTray(s) if s.settings.monitor_enabled)
+        );
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                3,
+                &ShortcutTarget::ToggleMonitor,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                4,
+                &ShortcutTarget::ToggleStreamMode,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::StreamMode
+        );
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                4,
+                &ShortcutTarget::ToggleStreamMode,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                5,
+                &ShortcutTarget::ToggleHwMute,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::HwMute
+        );
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                5,
+                &ShortcutTarget::ToggleHwMute,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+
+        // NextPreset / PrevPreset / Preset / Module / Character / StopAllSounds.
+        let next_preset = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            6,
+            &ShortcutTarget::NextPreset,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert!(
+            matches!(next_preset, DispatchOutcome::ParamsAndTray(v) if v.preset.as_deref() == Some("podcast"))
+        );
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                6,
+                &ShortcutTarget::NextPreset,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+
+        let radio_preset = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            7,
+            &ShortcutTarget::Preset("radio".to_owned()),
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert!(
+            matches!(radio_preset, DispatchOutcome::ParamsAndTray(v) if v.preset.as_deref() == Some("radio"))
+        );
+
+        let gate_toggle = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            8,
+            &ShortcutTarget::Module("gate".to_owned()),
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert!(
+            matches!(gate_toggle, DispatchOutcome::Params(v) if v.values.get("gate.enabled") == Some(&ParamValue::Bool(true)))
+        );
+
+        let robot_on = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            9,
+            &ShortcutTarget::Character("robot".to_owned()),
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert!(
+            matches!(robot_on, DispatchOutcome::Params(v) if v.character.as_deref() == Some("robot"))
+        );
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            9,
+            &ShortcutTarget::Character("robot".to_owned()),
+            ShortcutState::Released,
+            &mut effects,
+        );
+        let robot_off = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            9,
+            &ShortcutTarget::Character("robot".to_owned()),
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert!(
+            matches!(robot_off, DispatchOutcome::Params(v) if v.character.as_deref() == Some("none"))
+        );
+
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                10,
+                &ShortcutTarget::StopAllSounds,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+    }
+
+    #[test]
+    fn radio_ptt_fires_once_per_press_and_release_and_cleans_up_when_reapplied() {
+        let runtime = ShortcutsRuntime::default();
+        let backend = FakeHotkeyBackend::new(None);
+        let bindings = ShortcutBindings {
+            radio_ptt: Some("Ctrl+Alt+R".to_owned()),
+            ..ShortcutBindings::default()
+        };
+        let sc: Shortcut = "Ctrl+Alt+R".parse().unwrap();
+        apply_with(&runtime, &backend, bindings.clone());
+
+        let service = Mutex::new(AudioService::new());
+        let mut effects = FakeEffects::default();
+
+        // Stray release before press is ignored.
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::RadioPtt,
+            ShortcutState::Released,
+            &mut effects,
+        );
+        assert_eq!((effects.ptt_starts, effects.ptt_ends), (0, 0));
+
+        // First press starts once; OS repeats do not retrigger.
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::RadioPtt,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::RadioPtt,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert_eq!((effects.ptt_starts, effects.ptt_ends), (1, 0));
+
+        // Release ends once; second stray release ignored.
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::RadioPtt,
+            ShortcutState::Released,
+            &mut effects,
+        );
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::RadioPtt,
+            ShortcutState::Released,
+            &mut effects,
+        );
+        assert_eq!((effects.ptt_starts, effects.ptt_ends), (1, 1));
+
+        // Press again, then simulate re-apply/shutdown cleanup while held.
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::RadioPtt,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert_eq!((effects.ptt_starts, effects.ptt_ends), (2, 1));
+
+        let mut cleanup_ends = 0;
+        release_held_actions_with(&runtime, &service, &mut |_| cleanup_ends += 1);
+        assert_eq!(cleanup_ends, 1);
+        assert!(runtime.inner.lock().unwrap().held_hotkeys.is_empty());
+
+        // Late OS release after cleanup is ignored.
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::RadioPtt,
+            ShortcutState::Released,
+            &mut effects,
+        );
+        assert_eq!(effects.ptt_ends, 1);
     }
 
     #[test]
     fn press_actions_and_hold_fx_ignore_repeats_and_trigger_properly() {
         let runtime = ShortcutsRuntime::default();
         let service = Mutex::new(AudioService::new());
+        let mut effects = FakeEffects::default();
 
         // Start with FX off so hold_fx press turns it on.
         service.lock().unwrap().set_fx_enabled(false).unwrap();
 
         // Hold FX press -> enables FX.
-        let first_press = execute_action(
+        let first_press = dispatch_hotkey_with(
             &runtime,
             &service,
-            ShortcutAction::HoldFx,
+            20,
+            &ShortcutTarget::HoldFx,
             ShortcutState::Pressed,
+            &mut effects,
         );
-        assert!(first_press.unwrap().fx_enabled);
+        assert!(matches!(first_press, DispatchOutcome::Params(v) if v.fx_enabled));
 
-        // Repeat press while held -> ignored (returns None).
-        let repeat_press = execute_action(
+        // Repeat press while held -> ignored.
+        let repeat_press = dispatch_hotkey_with(
             &runtime,
             &service,
-            ShortcutAction::HoldFx,
+            20,
+            &ShortcutTarget::HoldFx,
             ShortcutState::Pressed,
+            &mut effects,
         );
-        assert!(repeat_press.is_none());
+        assert_eq!(repeat_press, DispatchOutcome::None);
         assert!(service.lock().unwrap().param_values().fx_enabled);
 
         // Release -> disables FX.
-        let release = execute_action(
+        let release = dispatch_hotkey_with(
             &runtime,
             &service,
-            ShortcutAction::HoldFx,
+            20,
+            &ShortcutTarget::HoldFx,
             ShortcutState::Released,
+            &mut effects,
         );
-        assert!(!release.unwrap().fx_enabled);
+        assert!(matches!(release, DispatchOutcome::Params(v) if !v.fx_enabled));
 
         // Stray release without prior press -> ignored.
-        let stray_release = execute_action(
+        let stray_release = dispatch_hotkey_with(
             &runtime,
             &service,
-            ShortcutAction::HoldFx,
+            20,
+            &ShortcutTarget::HoldFx,
             ShortcutState::Released,
+            &mut effects,
         );
-        assert!(stray_release.is_none());
+        assert_eq!(stray_release, DispatchOutcome::None);
 
         // Toggle FX flips state on Press only.
-        assert!(
-            execute_action(
+        assert_eq!(
+            dispatch_hotkey_with(
                 &runtime,
                 &service,
-                ShortcutAction::ToggleFx,
+                21,
+                &ShortcutTarget::ToggleFx,
                 ShortcutState::Released,
-            )
-            .is_none()
+                &mut effects,
+            ),
+            DispatchOutcome::None
         );
-        let toggled_on = execute_action(
+        let toggled_on = dispatch_hotkey_with(
             &runtime,
             &service,
-            ShortcutAction::ToggleFx,
+            21,
+            &ShortcutTarget::ToggleFx,
             ShortcutState::Pressed,
-        )
-        .unwrap();
-        assert!(toggled_on.fx_enabled);
+            &mut effects,
+        );
+        assert!(matches!(toggled_on, DispatchOutcome::Params(v) if v.fx_enabled));
 
         // Next / prev character work on Press only.
-        let next = execute_action(
+        let next = dispatch_hotkey_with(
             &runtime,
             &service,
-            ShortcutAction::NextCharacter,
+            22,
+            &ShortcutTarget::NextCharacter,
             ShortcutState::Pressed,
-        )
-        .unwrap();
-        assert_eq!(next.character.as_deref(), Some("high"));
+            &mut effects,
+        );
         assert!(
-            execute_action(
+            matches!(next, DispatchOutcome::Params(v) if v.character.as_deref() == Some("high"))
+        );
+        assert_eq!(
+            dispatch_hotkey_with(
                 &runtime,
                 &service,
-                ShortcutAction::PrevCharacter,
+                23,
+                &ShortcutTarget::PrevCharacter,
                 ShortcutState::Released,
-            )
-            .is_none()
+                &mut effects,
+            ),
+            DispatchOutcome::None
         );
-        let prev = execute_action(
+        let prev = dispatch_hotkey_with(
             &runtime,
             &service,
-            ShortcutAction::PrevCharacter,
+            23,
+            &ShortcutTarget::PrevCharacter,
             ShortcutState::Pressed,
-        )
-        .unwrap();
-        assert_eq!(prev.character.as_deref(), Some("none"));
+            &mut effects,
+        );
+        assert!(
+            matches!(prev, DispatchOutcome::Params(v) if v.character.as_deref() == Some("none"))
+        );
     }
 
     #[test]
     fn hold_fx_when_already_enabled_changes_nothing_on_press_or_release() {
         let runtime = ShortcutsRuntime::default();
         let service = Mutex::new(AudioService::new());
+        let mut effects = FakeEffects::default();
         assert!(service.lock().unwrap().param_values().fx_enabled);
 
-        let press = |state| execute_action(&runtime, &service, ShortcutAction::HoldFx, state);
-        assert!(press(ShortcutState::Pressed).is_none());
-        // Key repeat while held is ignored.
-        assert!(press(ShortcutState::Pressed).is_none());
-        // Releasing restores the state before the press: FX were on, so they stay on.
-        assert!(press(ShortcutState::Released).is_none());
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                20,
+                &ShortcutTarget::HoldFx,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                20,
+                &ShortcutTarget::HoldFx,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                20,
+                &ShortcutTarget::HoldFx,
+                ShortcutState::Released,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
         assert!(service.lock().unwrap().param_values().fx_enabled);
         assert_eq!(runtime.hold_fx.load(Ordering::Acquire), HOLD_IDLE);
     }
@@ -695,43 +1288,69 @@ mod tests {
     fn hold_fx_release_restores_on_even_if_fx_were_toggled_off_during_the_hold() {
         let runtime = ShortcutsRuntime::default();
         let service = Mutex::new(AudioService::new());
-        let press = |action, state| execute_action(&runtime, &service, action, state);
+        let mut effects = FakeEffects::default();
 
-        press(ShortcutAction::HoldFx, ShortcutState::Pressed);
-        let toggled = press(ShortcutAction::ToggleFx, ShortcutState::Pressed).unwrap();
-        assert!(!toggled.fx_enabled);
-        let released = press(ShortcutAction::HoldFx, ShortcutState::Released).unwrap();
-        assert!(released.fx_enabled);
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            20,
+            &ShortcutTarget::HoldFx,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        let toggled = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            21,
+            &ShortcutTarget::ToggleFx,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert!(matches!(toggled, DispatchOutcome::Params(v) if !v.fx_enabled));
+
+        let released = dispatch_hotkey_with(
+            &runtime,
+            &service,
+            20,
+            &ShortcutTarget::HoldFx,
+            ShortcutState::Released,
+            &mut effects,
+        );
+        assert!(matches!(released, DispatchOutcome::Params(v) if v.fx_enabled));
     }
 
     #[test]
     fn ending_a_hold_in_progress_restores_fx_that_were_off() {
         let runtime = ShortcutsRuntime::default();
         let service = Mutex::new(AudioService::new());
+        let mut effects = FakeEffects::default();
         service.lock().unwrap().set_fx_enabled(false).unwrap();
 
-        let pressed = execute_action(
+        let pressed = dispatch_hotkey_with(
             &runtime,
             &service,
-            ShortcutAction::HoldFx,
+            20,
+            &ShortcutTarget::HoldFx,
             ShortcutState::Pressed,
-        )
-        .unwrap();
-        assert!(pressed.fx_enabled);
+            &mut effects,
+        );
+        assert!(matches!(pressed, DispatchOutcome::Params(v) if v.fx_enabled));
 
-        // What re-applying the bindings does while the key is down.
-        let restored = end_hold_fx(&runtime, &mut service.lock().unwrap()).unwrap();
+        let restored = release_held_actions(&runtime, &service).unwrap();
         assert!(!restored.fx_enabled);
-        assert!(end_hold_fx(&runtime, &mut service.lock().unwrap()).is_none());
-        // The release that never arrives (or arrives late) is ignored.
-        assert!(
-            execute_action(
+        assert!(release_held_actions(&runtime, &service).is_none());
+
+        // Late release after cleanup is ignored.
+        assert_eq!(
+            dispatch_hotkey_with(
                 &runtime,
                 &service,
-                ShortcutAction::HoldFx,
+                20,
+                &ShortcutTarget::HoldFx,
                 ShortcutState::Released,
-            )
-            .is_none()
+                &mut effects,
+            ),
+            DispatchOutcome::None
         );
         assert!(!service.lock().unwrap().param_values().fx_enabled);
     }
@@ -781,13 +1400,12 @@ mod tests {
         assert!(state.warnings.contains_key("sound:snd-3"));
         assert_eq!(backend.registered.borrow().len(), 5);
         let inner = runtime.inner.lock().unwrap();
-        assert_eq!(inner.registered.len(), 4, "the four actions are unchanged");
+        assert_eq!(inner.registered.len(), 5);
         let first: Shortcut = "Ctrl+Alt+1".parse().unwrap();
         assert_eq!(
-            inner.sounds.get(&first.id()).map(String::as_str),
-            Some("snd-1")
+            inner.registered.get(&first.id()),
+            Some(&ShortcutTarget::Sound("snd-1".to_owned()))
         );
-        assert_eq!(inner.sounds.len(), 1);
     }
 
     #[test]
@@ -801,37 +1419,68 @@ mod tests {
         let state = apply_with_sounds(&runtime, &backend, ShortcutBindings::default(), &[]);
         assert!(state.warnings.is_empty());
         assert_eq!(backend.registered.borrow().len(), 4);
-        assert!(runtime.inner.lock().unwrap().sounds.is_empty());
+        assert!(
+            runtime
+                .inner
+                .lock()
+                .unwrap()
+                .registered
+                .values()
+                .all(|target| !matches!(target, ShortcutTarget::Sound(_)))
+        );
     }
 
     #[test]
     fn a_sound_hotkey_fires_on_press_only_and_ignores_key_repeat() {
         let runtime = ShortcutsRuntime::default();
         let service = Mutex::new(AudioService::new());
-        // The sound does not exist, so every real trigger reports an error we can count.
-        let press = |state| execute_sound(&runtime, &service, 7, "snd-404", state);
+        let mut effects = FakeEffects::default();
+        let target = ShortcutTarget::Sound("snd-404".to_owned());
 
+        // First press triggers soundboard_trigger; repeat is ignored; release resets.
         assert_eq!(
-            press(ShortcutState::Pressed).unwrap_err().code(),
-            "audio.sound_not_found"
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                7,
+                &target,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
         );
-        assert!(
-            press(ShortcutState::Pressed).is_ok(),
-            "key repeat is ignored"
-        );
-        assert!(press(ShortcutState::Released).is_ok());
+        assert!(runtime.inner.lock().unwrap().held_hotkeys.contains(&7));
         assert_eq!(
-            press(ShortcutState::Pressed).unwrap_err().code(),
-            "audio.sound_not_found"
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                7,
+                &target,
+                ShortcutState::Pressed,
+                &mut effects,
+            ),
+            DispatchOutcome::None
         );
+        assert_eq!(
+            dispatch_hotkey_with(
+                &runtime,
+                &service,
+                7,
+                &target,
+                ShortcutState::Released,
+                &mut effects,
+            ),
+            DispatchOutcome::None
+        );
+        assert!(!runtime.inner.lock().unwrap().held_hotkeys.contains(&7));
     }
 
     #[test]
-    fn registering_again_forgets_held_sound_hotkeys() {
+    fn registering_again_forgets_held_hotkeys() {
         let runtime = ShortcutsRuntime::default();
         let backend = FakeHotkeyBackend::new(None);
-        runtime.inner.lock().unwrap().held_sounds.insert(7);
+        runtime.inner.lock().unwrap().held_hotkeys.insert(7);
         apply_with_sounds(&runtime, &backend, ShortcutBindings::default(), &[]);
-        assert!(runtime.inner.lock().unwrap().held_sounds.is_empty());
+        assert!(runtime.inner.lock().unwrap().held_hotkeys.is_empty());
     }
 }

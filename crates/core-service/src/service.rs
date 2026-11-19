@@ -19,7 +19,7 @@ use crate::locale;
 use crate::modules::{
     GATE, GATE_THRESHOLD_PARAM_ID, INPUT_GAIN_PARAM_ID, eq_band_settings, is_fx_param,
 };
-use crate::params::{ParamDescriptor, ParamValue, ParamValues};
+use crate::params::{ENABLED_PARAM_NAME, ParamDescriptor, ParamValue, ParamValues};
 use crate::presets::{self, PresetEntry, PresetKind};
 use crate::registry::{ParamMap, registry};
 use crate::settings::{AudioSettings, clamp_input_gain_db, clamp_monitor_gain_db};
@@ -494,6 +494,24 @@ impl AudioService {
         Ok(user_entry(created))
     }
 
+    /// Cycles to the next visible preset (grid order, wrapping around).
+    pub fn next_preset(&mut self) -> Result<ParamValues, ServiceError> {
+        self.cycle_preset(1)
+    }
+
+    /// Cycles to the previous visible preset (wrapping from the first to the last).
+    pub fn prev_preset(&mut self) -> Result<ParamValues, ServiceError> {
+        self.cycle_preset(-1)
+    }
+
+    fn cycle_preset(&mut self, step: isize) -> Result<ParamValues, ServiceError> {
+        let ids: Vec<String> = self.presets().into_iter().map(|entry| entry.id).collect();
+        let Some(id) = cycle_id(&ids, self.settings.preset.as_deref(), step) else {
+            return Ok(self.param_values());
+        };
+        self.apply_preset(&id)
+    }
+
     /// Built-in character ids in display order (`"none"` first), deleted ones included.
     pub fn list_characters(&self) -> &'static [&'static str] {
         characters::list_characters()
@@ -689,18 +707,47 @@ impl AudioService {
             .into_iter()
             .map(|entry| entry.id)
             .collect();
+        let Some(id) = cycle_id(&ids, self.settings.character.as_deref(), step) else {
+            return Ok(self.param_values());
+        };
+        self.apply_character(&id)
+    }
+
+    /// Applies voice character `character_id`, or switches back to `"none"` when it is already
+    /// active (except `"none"` itself).
+    pub fn toggle_character(&mut self, character_id: &str) -> Result<ParamValues, ServiceError> {
+        let target = if self.settings.character.as_deref() == Some(character_id)
+            && character_id != NONE_ID
+        {
+            NONE_ID
+        } else {
+            character_id
+        };
+        self.apply_character(target)
+    }
+
+    /// Toggles `<module_id>.enabled` for any disableable voice or FX module and returns the updated
+    /// parameter values.
+    pub fn toggle_module(&mut self, module_id: &str) -> Result<ParamValues, ServiceError> {
+        let param_id = format!("{module_id}.{ENABLED_PARAM_NAME}");
+        if module_id.contains('.') {
+            return Err(ServiceError::UnknownParam(param_id));
+        }
+        let position = registry().position(&param_id)?;
         let current = self
             .settings
-            .character
-            .as_deref()
-            .and_then(|current| ids.iter().position(|candidate| candidate == current));
-        let target = match current {
-            Some(index) => (index as isize + step).rem_euclid(ids.len() as isize) as usize,
-            None if step > 0 => 0,
-            None => ids.len() - 1,
-        };
-        let id = ids[target].clone();
-        self.apply_character(&id)
+            .chain
+            .get(&param_id)
+            .and_then(ParamValue::as_bool)
+            .unwrap_or_else(|| {
+                registry().descriptors()[position]
+                    .default
+                    .as_bool()
+                    .unwrap_or(false)
+            });
+        self.store_and_apply(position, ParamValue::Bool(!current))?;
+        self.params_changed = true;
+        Ok(self.param_values())
     }
 
     /// Switches the master FX bypass without modifying any `<fx_*>.enabled` parameters or the
@@ -1400,6 +1447,19 @@ impl AudioService {
             .engine
             .set_monitor_gain_db(self.settings.monitor_gain_db);
     }
+}
+
+fn cycle_id(ids: &[String], current: Option<&str>, step: isize) -> Option<String> {
+    if ids.is_empty() {
+        return None;
+    }
+    let position = current.and_then(|active| ids.iter().position(|candidate| candidate == active));
+    let target = match position {
+        Some(index) => (index as isize + step).rem_euclid(ids.len() as isize) as usize,
+        None if step > 0 => 0,
+        None => ids.len() - 1,
+    };
+    Some(ids[target].clone())
 }
 
 fn user_entry(info: UserPresetInfo) -> PresetEntry {
@@ -3239,6 +3299,153 @@ mod tests {
 
         let reset = reopened.reset_shortcuts().unwrap();
         assert_eq!(reset, ShortcutBindings::default());
+    }
+
+    #[test]
+    fn preset_cycling_includes_user_presets_wraps_and_handles_empty_list() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        assert_eq!(service.param_values().preset.as_deref(), Some("natural"));
+
+        service.save_preset("Zeta").unwrap();
+        service.save_preset("Alpha").unwrap();
+        service.apply_preset("warm").unwrap();
+
+        let next = service.next_preset().unwrap();
+        assert_eq!(next.preset.as_deref(), Some("user:alpha"));
+        let next = service.next_preset().unwrap();
+        assert_eq!(next.preset.as_deref(), Some("user:zeta"));
+        let wrapped = service.next_preset().unwrap();
+        assert_eq!(wrapped.preset.as_deref(), Some("natural"));
+
+        let wrapped_prev = service.prev_preset().unwrap();
+        assert_eq!(wrapped_prev.preset.as_deref(), Some("user:zeta"));
+
+        // Deleting the active preset clears `preset`; cycling picks first or last cleanly.
+        service.delete_preset("user:zeta").unwrap();
+        assert_eq!(service.param_values().preset, None);
+        assert_eq!(
+            service.prev_preset().unwrap().preset.as_deref(),
+            Some("user:alpha")
+        );
+        service.delete_preset("user:alpha").unwrap();
+        assert_eq!(
+            service.next_preset().unwrap().preset.as_deref(),
+            Some("natural")
+        );
+
+        // Hiding every remaining preset leaves cycling as a safe no-op.
+        for id in service.list_presets() {
+            service.delete_preset(id).unwrap();
+        }
+        assert!(service.presets().is_empty());
+        assert_eq!(service.next_preset().unwrap().preset, None);
+        assert_eq!(service.prev_preset().unwrap().preset, None);
+    }
+
+    #[test]
+    fn toggle_module_flips_disableable_modules_and_rejects_others() {
+        let mut service = AudioService::new();
+        assert_eq!(
+            service.param_values().values["gate.enabled"],
+            ParamValue::Bool(false)
+        );
+        let after = service.toggle_module("gate").unwrap();
+        assert_eq!(after.values["gate.enabled"], ParamValue::Bool(true));
+        let after = service.toggle_module("gate").unwrap();
+        assert_eq!(after.values["gate.enabled"], ParamValue::Bool(false));
+
+        assert_eq!(
+            service.param_values().values["fx_autotune.enabled"],
+            ParamValue::Bool(false)
+        );
+        let after_fx = service.toggle_module("fx_autotune").unwrap();
+        assert_eq!(
+            after_fx.values["fx_autotune.enabled"],
+            ParamValue::Bool(true)
+        );
+
+        for invalid in ["input_gain", "output_gain", "eq.band1", "nonexistent"] {
+            let err = service.toggle_module(invalid).unwrap_err();
+            assert_eq!(err.code(), "audio.unknown_param", "{invalid}");
+        }
+    }
+
+    #[test]
+    fn toggle_character_switches_on_and_returns_to_none_when_active() {
+        let mut service = AudioService::new();
+        assert_eq!(service.param_values().character.as_deref(), Some("none"));
+
+        let robot = service.toggle_character("robot").unwrap();
+        assert_eq!(robot.character.as_deref(), Some("robot"));
+        assert_eq!(robot.values["fx_ringmod.enabled"], ParamValue::Bool(true));
+
+        // Toggling another character switches directly to it.
+        let alien = service.toggle_character("alien").unwrap();
+        assert_eq!(alien.character.as_deref(), Some("alien"));
+
+        // Toggling the already active character returns to "none".
+        let cleared = service.toggle_character("alien").unwrap();
+        assert_eq!(cleared.character.as_deref(), Some("none"));
+        assert_eq!(
+            cleared.values["fx_ringmod.enabled"],
+            ParamValue::Bool(false)
+        );
+
+        // Toggling "none" keeps "none".
+        let still_none = service.toggle_character("none").unwrap();
+        assert_eq!(still_none.character.as_deref(), Some("none"));
+
+        assert_eq!(
+            service.toggle_character("wizard").unwrap_err().code(),
+            "audio.unknown_character"
+        );
+    }
+
+    #[test]
+    fn dynamic_shortcut_maps_persist_and_detect_soundboard_conflicts() {
+        let dir = TempDir::new();
+        let wav = crate::soundboard::test_support::write_wav(dir.path(), "ping.wav", 480);
+        let mut service = open(&dir);
+        let sound_id = service.soundboard_add(vec![wav]).added[0].id.clone();
+
+        let mut custom = ShortcutBindings {
+            toggle_engine: Some("Ctrl+Alt+E".to_owned()),
+            ..ShortcutBindings::default()
+        };
+        custom
+            .modules
+            .insert("gate".to_owned(), "Ctrl+Alt+G".to_owned());
+        custom
+            .presets
+            .insert("podcast".to_owned(), "Ctrl+Alt+P".to_owned());
+        custom
+            .characters
+            .insert("robot".to_owned(), "Ctrl+Alt+R".to_owned());
+        service.set_shortcuts(custom.clone()).unwrap();
+        save_now(&mut service);
+
+        // Soundboard cannot take an accelerator held by a dynamic map entry.
+        for accel in ["Ctrl+Alt+G", "Ctrl+Alt+P", "Ctrl+Alt+R", "Ctrl+Alt+E"] {
+            let err = service
+                .soundboard_set_shortcut(&sound_id, Some(accel.to_owned()))
+                .unwrap_err();
+            assert_eq!(err.code(), "audio.shortcut_conflict", "{accel}");
+        }
+
+        // Dynamic map entry cannot take an accelerator held by a soundboard sound.
+        service
+            .soundboard_set_shortcut(&sound_id, Some("Ctrl+Alt+9".to_owned()))
+            .unwrap();
+        let mut conflicting = custom.clone();
+        conflicting
+            .modules
+            .insert("eq".to_owned(), "Alt+Ctrl+9".to_owned());
+        let err = service.set_shortcuts(conflicting).unwrap_err();
+        assert_eq!(err.code(), "audio.shortcut_conflict");
+
+        let reopened = open(&dir);
+        assert_eq!(reopened.shortcuts(), &custom);
     }
 }
 
