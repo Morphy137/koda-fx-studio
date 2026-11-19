@@ -218,6 +218,20 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_saved_before_the_denoise_engine_existed_gets_the_standard_engine() {
+        let preset = parse(json!({})).unwrap();
+        assert_eq!(
+            preset.values["denoise.engine"],
+            ParamValue::Choice("standard".into())
+        );
+        let chosen = parse(json!({ "values": { "denoise.engine": "high_quality" } })).unwrap();
+        assert_eq!(
+            chosen.values["denoise.engine"],
+            ParamValue::Choice("high_quality".into())
+        );
+    }
+
+    #[test]
     fn a_valid_file_is_parsed_and_completed() {
         let preset = parse(json!({})).unwrap();
         assert_eq!(preset.name, "Test");

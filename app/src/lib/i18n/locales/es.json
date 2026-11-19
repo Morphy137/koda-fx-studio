@@ -278,6 +278,7 @@
         "gain_db": "Ganancia de entrada"
       },
       "denoise": {
+        "engine": "Motor",
         "mix": "Mezcla",
         "attenuation_limit_db": "Reducción máxima de ruido"
       },
@@ -395,6 +396,12 @@
           "high_shelf": "Estante agudo"
         }
       },
+      "denoise": {
+        "engine": {
+          "standard": "Estándar",
+          "high_quality": "Alta calidad"
+        }
+      },
       "saturation": {
         "character": {
           "symmetric": "Simétrico",
@@ -447,7 +454,13 @@
       "gate_open": "Abierta",
       "gate_closed": "Cerrada",
       "voice": "Actividad de voz",
-      "denoise_inactive": "Inactiva (requiere 48 kHz)"
+      "denoise_inactive": "Inactiva (requiere 48 kHz)",
+      "denoise_loading": "Cargando el modelo de alta calidad…",
+      "denoise_failed": "Modelo de alta calidad no disponible"
+    },
+    "denoise_engine_hint": {
+      "standard": "Menor retardo (unos 10 ms) y casi nada de CPU.",
+      "high_quality": "Limpia mejor el siseo y el ruido de la sala. Añade unos 50 ms de retardo y usa un pequeño porcentaje de un núcleo de CPU."
     },
     "loudness": {
       "title": "Sonoridad de salida",
@@ -864,6 +877,10 @@
         "what": "Separa tu voz de ruidos de fondo constantes como ventiladores del PC, aire acondicionado o zumbidos de la sala.",
         "when": "Mantenlo activado siempre que haya un ruido ambiental continuo que recoja el micrófono.",
         "controls": {
+          "engine": {
+            "label": "Motor",
+            "desc": "Estándar es el más rápido y ligero. Alta calidad usa un modelo mayor que elimina más siseo y ruido de la sala, a cambio de unos 50 ms de retardo extra y un pequeño porcentaje de un núcleo de CPU. El cambio es imperceptible."
+          },
           "mix": {
             "label": "Mezcla",
             "desc": "Combina tu voz sin procesar (0 %) con la señal limpia (100 %). Bájalo un poco si notas la voz algo robótica."

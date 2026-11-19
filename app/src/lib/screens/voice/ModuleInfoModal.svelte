@@ -28,7 +28,7 @@
 
   const CONTROL_KEYS: Record<string, readonly string[]> = {
     input_gain: ["gain", "meter"],
-    denoise: ["mix", "reduction", "voice_ring"],
+    denoise: ["engine", "mix", "reduction", "voice_ring"],
     gate: ["threshold", "learn", "range", "hold"],
     eq: ["graph", "type_freq", "gain_q", "flatten"],
     compressor: ["threshold", "ratio", "makeup", "advanced"],

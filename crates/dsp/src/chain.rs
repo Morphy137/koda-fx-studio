@@ -266,13 +266,12 @@ impl ProcessorChain {
     }
 
     fn apply_pending_commands(&mut self) {
-        let mut changed = false;
         while let Ok(command) = self.commands.pop() {
-            changed |= self.apply(command);
+            self.apply(command);
         }
-        if changed {
-            self.publish_latency();
-        }
+        // Polled every block rather than only after a command: a processor's latency can
+        // change on its own (the denoiser when its engine is switched).
+        self.publish_latency();
     }
 
     /// Applies one command; returns true if it can change the latency.

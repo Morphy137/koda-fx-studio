@@ -69,6 +69,8 @@ const GATE_THRESHOLD_ID = "gate.threshold_db";
 const MAX_PREFS_BYTES = 64 * 1024;
 const SAMPLE_RATE = 48_000;
 const DENOISER_LATENCY_FRAMES = 480;
+/** DeepFilterNet 3 ("high quality" engine): 50 ms at 48 kHz. */
+const HQ_DENOISER_LATENCY_FRAMES = 2400;
 const PSOLA_LATENCY_FRAMES = 1920;
 const BAND_COUNT = 48;
 const BAND_MIN_HZ = 40;
@@ -668,7 +670,8 @@ export class MockBackend {
   #processorLatencyFrames(): number {
     const fxActive = this.#state.fxEnabled;
     const psola = ["fx_autotune.enabled", "fx_pitch.enabled"].filter((id) => fxActive && this.#flag(id)).length;
-    return (this.#flag("denoise.enabled") ? DENOISER_LATENCY_FRAMES : 0) + psola * PSOLA_LATENCY_FRAMES;
+    const denoise = this.#state.values["denoise.engine"] === "high_quality" ? HQ_DENOISER_LATENCY_FRAMES : DENOISER_LATENCY_FRAMES;
+    return (this.#flag("denoise.enabled") ? denoise : 0) + psola * PSOLA_LATENCY_FRAMES;
   }
 
   #flag(id: string): boolean {

@@ -1,6 +1,7 @@
 // The parameters each module editor lays out as large controls. Everything else a module has
 // is offered in its Advanced fold, so the two lists together cover every parameter.
 export const DENOISE = {
+  engine: "denoise.engine",
   mix: "denoise.mix",
   reduction: "denoise.attenuation_limit_db",
 } as const;

@@ -463,6 +463,39 @@ mod tests {
         );
     }
 
+    /// Runs the chain until its latency reaches `target`, giving the model time to load.
+    fn run_until_latency(chain: &mut ProcessorChain, handles: &ChainHandles, target: usize) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while handles.controller.latency_frames() != target {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "latency stuck at {}, wanted {target}",
+                handles.controller.latency_frames()
+            );
+            run_sine(chain, 0.1);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn switching_the_denoise_engine_changes_the_chain_latency_and_back() {
+        let (mut chain, mut handles) = build(&AudioSettings::default());
+        let standard = handles.controller.latency_frames();
+        let engine = position("denoise.engine");
+        let high_quality =
+            standard - fs_dsp::denoise::ALIGNED_LATENCY_FRAMES + fs_denoise_hq::LATENCY_FRAMES;
+
+        handles
+            .apply(engine, &ParamValue::Choice("high_quality".into()))
+            .unwrap();
+        run_until_latency(&mut chain, &handles, high_quality);
+
+        handles
+            .apply(engine, &ParamValue::Choice("standard".into()))
+            .unwrap();
+        run_until_latency(&mut chain, &handles, standard);
+    }
+
     #[test]
     fn latency_is_the_sum_of_the_enabled_modules() {
         for changes in [
