@@ -156,6 +156,28 @@ impl DenoiserParams {
     pub fn is_active(&self) -> bool {
         self.active.get()
     }
+
+    /// Lets an alternative engine sharing these parameters (the high-quality
+    /// denoiser) drive the same voice-activity meter. Real-time safe.
+    pub fn report_voice_probability(&self, probability: f32) {
+        self.voice_probability.store(probability.clamp(0.0, 1.0));
+    }
+
+    /// Marks the parameter set as backed by a running engine.
+    pub fn report_active(&self, active: bool) {
+        self.active.set(active);
+    }
+
+    /// The dry share the output must keep for `mix` and the attenuation limit,
+    /// shared by every engine so they respond identically to the controls.
+    pub fn target_dry_weight(&self) -> f32 {
+        let requested = 1.0 - self.mix.get();
+        let limit_db = self.attenuation_limit_db.get();
+        if limit_db >= ATTENUATION_UNLIMITED_DB {
+            return requested;
+        }
+        requested.max(db_to_linear(-limit_db))
+    }
 }
 
 /// Fixed delay (at most [`LATENCY_FRAMES`] samples) for the dry path.
@@ -428,12 +450,7 @@ impl Denoiser {
     }
 
     fn target_dry_weight(params: &DenoiserParams) -> f32 {
-        let requested = 1.0 - params.mix.get();
-        let limit_db = params.attenuation_limit_db.get();
-        if limit_db >= ATTENUATION_UNLIMITED_DB {
-            return requested;
-        }
-        requested.max(db_to_linear(-limit_db))
+        params.target_dry_weight()
     }
 }
 

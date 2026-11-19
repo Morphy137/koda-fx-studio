@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 fs-dsp = { path = "crates/dsp" }
 fs-audio-engine = { path = "crates/audio-engine" }
+fs-denoise-hq = { path = "crates/denoise-hq" }
 fs-voice-fx = { path = "crates/voice-fx" }
 fs-routing = { path = "crates/routing" }
 fs-soundboard = { path = "crates/soundboard" }
