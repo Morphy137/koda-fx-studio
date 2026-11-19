@@ -138,6 +138,8 @@ export interface GateMeter extends GainReductionMeter {
 export interface DenoiseMeter {
   voice_probability: number;
   active: boolean;
+  /** State of the high-quality engine's model; a requested switch completes once it is ready. */
+  hq_status: "idle" | "loading" | "ready" | "failed";
 }
 
 /** Voice chain meters; sent only while the engine runs. */

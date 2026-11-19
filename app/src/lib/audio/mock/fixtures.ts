@@ -102,6 +102,7 @@ export function buildDescriptors(): ParamDescriptor[] {
     float("input_gain", "gain_db", "db", -GAIN_LIMIT_DB, GAIN_LIMIT_DB, 0),
 
     enabledSwitch("denoise"),
+    descriptor("denoise", null, "engine", "choice", "none", 0, 0, "standard", ["standard", "high_quality"]),
     float("denoise", "mix", "percent", 0, 1, 1),
     float("denoise", "attenuation_limit_db", "db", 0, 100, 100),
 

@@ -4,6 +4,12 @@
 import type { ChainMeters, VisualFrame } from "../types";
 import { bandsFrom, responseDb, type ValueReader } from "./eq";
 
+/** Latency of the chain without the denoiser, of RNNoise, and of DeepFilterNet 3 (frames at 48 kHz). */
+const BASE_LATENCY_FRAMES = 960;
+const DENOISER_LATENCY_FRAMES = 480;
+const HQ_DENOISER_LATENCY_FRAMES = 2400;
+const FRAMES_PER_MS = 48;
+
 const BAND_COUNT = 48;
 const BAND_MIN_HZ = 40;
 const BAND_MAX_HZ = 20_000;
@@ -122,6 +128,9 @@ export class SignalSimulator {
 
     this.#updateLoudness(dtMs, silenced ? LUFS_FLOOR : outputRmsDb - LOUDNESS_OFFSET_DB);
 
+    const highQuality = controls.choice("denoise.engine") === "high_quality";
+    const denoiseFrames = !controls.flag("denoise.enabled") ? 0 : highQuality ? HQ_DENOISER_LATENCY_FRAMES : DENOISER_LATENCY_FRAMES;
+    const latencyFrames = BASE_LATENCY_FRAMES + denoiseFrames;
     const meters: ChainMeters = {
       gate: {
         gain_reduction_db: this.#gateReductionDb,
@@ -133,11 +142,15 @@ export class SignalSimulator {
       compressor: { gain_reduction_db: this.#compressorReductionDb },
       deesser: { gain_reduction_db: this.#deesserReductionDb },
       limiter: { gain_reduction_db: this.#limiterReductionDb },
-      denoise: { voice_probability: this.#voiceProbability, active: controls.flag("denoise.enabled") },
+      denoise: {
+        voice_probability: this.#voiceProbability,
+        active: controls.flag("denoise.enabled"),
+        hq_status: controls.choice("denoise.engine") === "high_quality" ? "ready" : "idle",
+      },
       momentary_lufs: this.#momentary,
       short_term_lufs: this.#shortTerm,
-      latency_frames: controls.flag("denoise.enabled") ? 1440 : 960,
-      latency_ms: controls.flag("denoise.enabled") ? 30 : 20,
+      latency_frames: latencyFrames,
+      latency_ms: latencyFrames / FRAMES_PER_MS,
     };
 
     return {

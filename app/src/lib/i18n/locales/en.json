@@ -278,6 +278,7 @@
         "gain_db": "Input gain"
       },
       "denoise": {
+        "engine": "Engine",
         "mix": "Mix",
         "attenuation_limit_db": "Max noise reduction"
       },
@@ -395,6 +396,12 @@
           "high_shelf": "High shelf"
         }
       },
+      "denoise": {
+        "engine": {
+          "standard": "Standard",
+          "high_quality": "High quality"
+        }
+      },
       "saturation": {
         "character": {
           "symmetric": "Symmetric",
@@ -447,7 +454,13 @@
       "gate_open": "Open",
       "gate_closed": "Closed",
       "voice": "Voice activity",
-      "denoise_inactive": "Inactive (needs 48 kHz)"
+      "denoise_inactive": "Inactive (needs 48 kHz)",
+      "denoise_loading": "Loading the high-quality model…",
+      "denoise_failed": "High-quality model unavailable"
+    },
+    "denoise_engine_hint": {
+      "standard": "Lowest delay (about 10 ms) and almost no CPU.",
+      "high_quality": "Cleaner on hiss and room noise. Adds about 50 ms of delay and uses a few percent of one CPU core."
     },
     "loudness": {
       "title": "Output loudness",
@@ -864,6 +877,10 @@
         "what": "Separates your voice from steady background sounds like PC fans, air conditioning, or room hum.",
         "when": "Keep it on whenever your room has constant background noise that your mic picks up.",
         "controls": {
+          "engine": {
+            "label": "Engine",
+            "desc": "Standard is the fastest and lightest. High quality uses a larger model that removes more hiss and room noise, at the cost of about 50 ms of extra delay and a few percent of one CPU core. Switching is seamless."
+          },
           "mix": {
             "label": "Mix",
             "desc": "Blends between your untouched voice (0 %) and the cleaned signal (100 %). Lower it slightly if your voice starts sounding robotic."
