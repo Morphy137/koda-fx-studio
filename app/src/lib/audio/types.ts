@@ -316,6 +316,7 @@ export type ShortcutAction =
   | "next_character"
   | "prev_character"
   | "radio_ptt"
+  | "bleep"
   | "stop_all_sounds";
 
 export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
@@ -331,6 +332,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   "next_character",
   "prev_character",
   "radio_ptt",
+  "bleep",
   "stop_all_sounds",
 ];
 
@@ -347,6 +349,7 @@ export interface ShortcutBindings {
   next_character: string | null;
   prev_character: string | null;
   radio_ptt: string | null;
+  bleep: string | null;
   stop_all_sounds: string | null;
   modules: Record<string, string>;
   presets: Record<string, string>;
@@ -372,6 +375,7 @@ export const DEFAULT_SHORTCUT_BINDINGS: ShortcutBindings = {
   next_character: "Ctrl+Shift+F10",
   prev_character: "Ctrl+Shift+F9",
   radio_ptt: null,
+  bleep: null,
   stop_all_sounds: null,
   modules: {},
   presets: {},

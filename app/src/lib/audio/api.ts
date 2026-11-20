@@ -93,6 +93,8 @@ export const audioApi = {
   setFxEnabled: (enabled: boolean) => invoke<ParamValues>("audio_set_fx_enabled", { enabled }),
   radioPttStart: () => invoke<void>("audio_radio_ptt_start"),
   radioPttEnd: () => invoke<void>("audio_radio_ptt_end"),
+  bleepStart: () => invoke<void>("audio_bleep_start"),
+  bleepEnd: () => invoke<void>("audio_bleep_end"),
 
   getShortcuts: () => invoke<ShortcutsState>("shortcuts_get"),
   setShortcuts: (shortcuts: ShortcutBindings) => invoke<ShortcutsState>("shortcuts_set", { shortcuts }),

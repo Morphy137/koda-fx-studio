@@ -74,6 +74,7 @@
     "next_character",
     "prev_character",
     "radio_ptt",
+    "bleep",
   ];
   const SOUNDBOARD_ACTIONS: readonly ShortcutAction[] = ["stop_all_sounds"];
 
