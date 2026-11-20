@@ -14,15 +14,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use thiserror::Error;
 
 /// Maximum number of processors in a chain.
-pub const MAX_CHAIN_SLOTS: usize = 32;
+pub const MAX_CHAIN_SLOTS: usize = 64;
 
 /// Capacity of the controller-to-audio command queue.
-pub const COMMAND_QUEUE_CAPACITY: usize = 64;
+pub const COMMAND_QUEUE_CAPACITY: usize = 128;
 
 /// Capacity of the audio-to-controller garbage queue. It exceeds the command
 /// queue capacity plus the slot count, so it cannot overflow while the
 /// controller collects on every call.
-pub const GARBAGE_QUEUE_CAPACITY: usize = 128;
+pub const GARBAGE_QUEUE_CAPACITY: usize = 256;
 
 const _: () = assert!(GARBAGE_QUEUE_CAPACITY > COMMAND_QUEUE_CAPACITY + MAX_CHAIN_SLOTS);
 
@@ -1018,8 +1018,8 @@ mod tests {
     }
 
     #[test]
-    fn chain_supports_32_slots_and_queue_invariants() {
-        assert_eq!(MAX_CHAIN_SLOTS, 32);
+    fn chain_supports_64_slots_and_queue_invariants() {
+        assert_eq!(MAX_CHAIN_SLOTS, 64);
         const { assert!(GARBAGE_QUEUE_CAPACITY > COMMAND_QUEUE_CAPACITY + MAX_CHAIN_SLOTS) };
         let counters = Counters::new();
         let (mut chain, mut controller) = ProcessorChain::new(SPEC);
@@ -1033,13 +1033,13 @@ mod tests {
                 .insert(id(slot + 1), slot as usize, processor)
                 .unwrap();
         }
-        assert_eq!(controller.ids().len(), 32);
+        assert_eq!(controller.ids().len(), 64);
         let mut buffer = AudioBuffer::for_spec(&SPEC);
         buffer.channel_mut(0).fill(2.0);
         chain.process(&mut buffer);
         assert_eq!(chain.latency_frames(), 24);
         assert_eq!(controller.latency_frames(), 24);
-        assert_eq!(buffer.channel(0)[SPEC.max_block_frames - 1], 33.0);
+        assert_eq!(buffer.channel(0)[SPEC.max_block_frames - 1], 65.0);
     }
 
     #[test]

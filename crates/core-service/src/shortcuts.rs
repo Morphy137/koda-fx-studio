@@ -35,6 +35,7 @@ pub struct ShortcutBindings {
     pub next_character: Option<String>,
     pub prev_character: Option<String>,
     pub radio_ptt: Option<String>,
+    pub bleep: Option<String>,
     pub stop_all_sounds: Option<String>,
     pub modules: BTreeMap<String, String>,
     pub presets: BTreeMap<String, String>,
@@ -56,6 +57,7 @@ impl Default for ShortcutBindings {
             next_character: Some(DEFAULT_NEXT_CHARACTER_SHORTCUT.to_owned()),
             prev_character: Some(DEFAULT_PREV_CHARACTER_SHORTCUT.to_owned()),
             radio_ptt: None,
+            bleep: None,
             stop_all_sounds: None,
             modules: BTreeMap::new(),
             presets: BTreeMap::new(),
@@ -67,7 +69,7 @@ impl Default for ShortcutBindings {
 impl ShortcutBindings {
     /// Core action slots in deduplication priority order (defaulted actions first so legacy
     /// bindings win when an older file gains a colliding manual entry).
-    fn core_slots_mut(&mut self) -> [(&'static str, &mut Option<String>); 13] {
+    fn core_slots_mut(&mut self) -> [(&'static str, &mut Option<String>); 14] {
         [
             ("next_character", &mut self.next_character),
             ("prev_character", &mut self.prev_character),
@@ -81,11 +83,12 @@ impl ShortcutBindings {
             ("next_preset", &mut self.next_preset),
             ("prev_preset", &mut self.prev_preset),
             ("radio_ptt", &mut self.radio_ptt),
+            ("bleep", &mut self.bleep),
             ("stop_all_sounds", &mut self.stop_all_sounds),
         ]
     }
 
-    fn core_bindings(&self) -> [Option<&str>; 13] {
+    fn core_bindings(&self) -> [Option<&str>; 14] {
         [
             self.toggle_engine.as_deref(),
             self.toggle_mute.as_deref(),
@@ -99,6 +102,7 @@ impl ShortcutBindings {
             self.next_character.as_deref(),
             self.prev_character.as_deref(),
             self.radio_ptt.as_deref(),
+            self.bleep.as_deref(),
             self.stop_all_sounds.as_deref(),
         ]
     }
@@ -337,6 +341,7 @@ mod tests {
         assert_eq!(defaults.next_preset, None);
         assert_eq!(defaults.prev_preset, None);
         assert_eq!(defaults.radio_ptt, None);
+        assert_eq!(defaults.bleep, None);
         assert_eq!(defaults.stop_all_sounds, None);
         assert!(defaults.modules.is_empty());
         assert!(defaults.presets.is_empty());

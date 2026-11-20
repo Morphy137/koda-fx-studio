@@ -439,6 +439,20 @@ pub async fn audio_radio_ptt_end(service: ServiceState<'_>) -> Result<(), Servic
     Ok(())
 }
 
+/// Presses the censor bleep hold when the audio engine is running.
+#[tauri::command]
+pub async fn audio_bleep_start(service: ServiceState<'_>) -> Result<(), ServiceError> {
+    lock(&service).trigger_bleep_start();
+    Ok(())
+}
+
+/// Releases the censor bleep hold when the audio engine is running.
+#[tauri::command]
+pub async fn audio_bleep_end(service: ServiceState<'_>) -> Result<(), ServiceError> {
+    lock(&service).trigger_bleep_end();
+    Ok(())
+}
+
 /// Returns the persisted global shortcut bindings together with any OS registration warnings.
 #[tauri::command]
 pub async fn shortcuts_get(

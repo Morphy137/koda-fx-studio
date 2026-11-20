@@ -11,7 +11,7 @@
 use fs_audio_engine::ENGINE_SAMPLE_RATE;
 use fs_dsp::chain::{ChainController, ChainError, ProcessorChain, ProcessorId};
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
-use fs_voice_fx::effects::{IrKernel, IrReverbControl, RadioParams};
+use fs_voice_fx::effects::{BleepParams, IrKernel, IrReverbControl, RadioParams};
 
 use crate::chain_order::{ChainOrder, slot_ids};
 use crate::error::ServiceError;
@@ -39,6 +39,7 @@ pub struct ChainHandles {
     meters: MeterSources,
     mute: MuteHandle,
     radio: RadioParams,
+    bleep: BleepParams,
     ir_reverb: IrReverbControl,
     /// The impulse response the audio thread has not accepted yet (`Some(None)` = clear it).
     pending_ir: Option<Option<Box<IrKernel>>>,
@@ -105,6 +106,16 @@ impl ChainHandles {
     /// Triggers the radio PTT release chime on the live audio thread (wait-free).
     pub(crate) fn trigger_radio_ptt_end(&self) {
         self.radio.trigger_ptt_end();
+    }
+
+    /// Presses the censor bleep hold on the live audio thread (wait-free).
+    pub(crate) fn trigger_bleep_start(&self) {
+        self.bleep.set_held(true);
+    }
+
+    /// Releases the censor bleep hold on the live audio thread (wait-free).
+    pub(crate) fn trigger_bleep_end(&self) {
+        self.bleep.set_held(false);
     }
 
     /// Sets the convolution reverb's impulse response (`None` clears it). The newest request
@@ -208,6 +219,7 @@ pub fn build_default_chain(
         meters: assembly.meters,
         mute: controls.mute,
         radio: controls.radio,
+        bleep: controls.bleep,
         ir_reverb: controls.ir_reverb,
         pending_ir: None,
         fx_enabled: settings.fx_enabled,

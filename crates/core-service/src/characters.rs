@@ -333,9 +333,9 @@ fn reset_fx(current: &ParamMap) -> ParamMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::FX_MODULES;
+    use crate::modules::{FX_COUNT, FX_MODULES};
 
-    fn fx_module_ids() -> [&'static str; 9] {
+    fn fx_module_ids() -> [&'static str; FX_COUNT] {
         FX_MODULES.map(|module| module.id)
     }
 
