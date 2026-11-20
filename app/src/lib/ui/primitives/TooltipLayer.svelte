@@ -44,6 +44,12 @@
   .tooltip :global(.shortcut) {
     margin-inline-start: var(--s-2);
     vertical-align: middle;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 var(--s-1);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--on-sunken) 20%, transparent),
+      0 var(--lift-1) 0 var(--sunken-deep);
   }
 
   .tooltip:global([data-side="top"]) {

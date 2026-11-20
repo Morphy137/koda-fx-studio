@@ -300,17 +300,33 @@
     --lift: var(--lift-3);
   }
 
-  .selected .card {
-    box-shadow:
-      inset 0 0 0 2px color-mix(in srgb, currentColor 58%, transparent),
-      0 calc((1 - var(--push)) * var(--lift)) 0 var(--shade);
+  .card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 2px solid color-mix(in oklab, var(--on-c) 62%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--dur-2) var(--ease-out);
   }
 
-  .selected .card:focus-visible {
-    box-shadow:
-      var(--focus-ring),
-      inset 0 0 0 2px color-mix(in srgb, currentColor 58%, transparent),
-      0 calc((1 - var(--push)) * var(--lift)) 0 var(--shade);
+  .selected .card::after {
+    opacity: 1;
+  }
+
+  .muted .card::after {
+    border-color: color-mix(in oklab, var(--ink) 50%, transparent);
+  }
+
+  .quiet .card::after {
+    border-color: color-mix(in oklab, var(--ink) 45%, transparent);
+  }
+
+  @media (forced-colors: active) {
+    .selected .card::after {
+      border-color: Highlight;
+    }
   }
 
   .icon {
@@ -378,6 +394,7 @@
     position: absolute;
     top: calc(var(--s-1) * -1);
     left: calc(var(--s-1) * -1);
+    z-index: 1;
     display: grid;
     place-items: center;
     width: 20px;
