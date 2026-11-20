@@ -223,7 +223,23 @@
       "fx_radio": "Radio / Walkie",
       "fx_delay": "Retardo / Eco",
       "fx_reverb": "Reverberación",
-      "fx_ir_reverb": "Reverb de convolución"
+      "fx_ir_reverb": "Reverb de convolución",
+      "fx_harmonizer": "Armonizador",
+      "fx_chorus": "Doblador",
+      "fx_whisper": "Susurro",
+      "fx_distortion": "Distorsión",
+      "fx_spatial_8d": "Audio 8D",
+      "fx_underwater": "Bajo el agua",
+      "fx_shimmer": "Reverb mágica",
+      "fx_reverse_echo": "Eco inverso",
+      "fx_vintage_tape": "Cinta Vintage",
+      "fx_packet_loss": "Mala señal",
+      "fx_cyber_sweep": "Barrido Cyber",
+      "fx_tremolo": "Ventilador",
+      "fx_bleep": "Censura",
+      "fx_stutter": "Tartamudeo",
+      "fx_wobble": "Mareado",
+      "fx_voice_synth": "Sinte 8-bit"
     },
     "preset": {
       "natural": "Natural",
@@ -382,6 +398,97 @@
         "ir": "Respuesta al impulso",
         "pre_delay_ms": "Pre-retardo",
         "mix": "Mezcla"
+      },
+      "fx_harmonizer": {
+        "interval": "Armonía",
+        "stereo_width": "Amplitud estéreo",
+        "mix": "Mezcla"
+      },
+      "fx_chorus": {
+        "voices": "Voces",
+        "depth_ms": "Profundidad",
+        "rate_hz": "Velocidad",
+        "mix": "Mezcla"
+      },
+      "fx_whisper": {
+        "breathiness": "Aire",
+        "tone_hz": "Tono",
+        "mix": "Mezcla"
+      },
+      "fx_distortion": {
+        "mode": "Estilo",
+        "drive_db": "Empuje",
+        "tone_hz": "Tono",
+        "mix": "Mezcla"
+      },
+      "fx_spatial_8d": {
+        "speed_hz": "Velocidad de giro",
+        "depth": "Amplitud",
+        "room_feel": "Espacio",
+        "mix": "Mezcla"
+      },
+      "fx_underwater": {
+        "depth": "Profundidad",
+        "bubbles": "Burbujas",
+        "mix": "Mezcla"
+      },
+      "fx_shimmer": {
+        "shimmer": "Destello",
+        "decay_s": "Caída",
+        "tone_hz": "Brillo",
+        "mix": "Mezcla"
+      },
+      "fx_reverse_echo": {
+        "time_ms": "Tiempo inverso",
+        "feedback": "Repeticiones",
+        "mix": "Mezcla"
+      },
+      "fx_vintage_tape": {
+        "mode": "Soporte",
+        "wear": "Desgaste",
+        "noise": "Siseo y crujido",
+        "mix": "Mezcla"
+      },
+      "fx_packet_loss": {
+        "drop_rate": "Cortes",
+        "chunk_ms": "Tamaño del corte",
+        "freeze_chance": "Congelado robótico",
+        "mix": "Mezcla"
+      },
+      "fx_cyber_sweep": {
+        "mode": "Estilo",
+        "rate_hz": "Velocidad",
+        "depth": "Profundidad",
+        "feedback": "Intensidad",
+        "mix": "Mezcla"
+      },
+      "fx_tremolo": {
+        "shape": "Tipo de corte",
+        "rate_hz": "Velocidad",
+        "depth": "Profundidad",
+        "mix": "Mezcla"
+      },
+      "fx_bleep": {
+        "mode": "Activación",
+        "frequency_hz": "Tono del pitido",
+        "level_db": "Volumen del pitido"
+      },
+      "fx_stutter": {
+        "chance": "Probabilidad",
+        "slice_ms": "Tamaño del trozo",
+        "repeats": "Repeticiones",
+        "mix": "Mezcla"
+      },
+      "fx_wobble": {
+        "mode": "Estilo",
+        "speed_hz": "Velocidad",
+        "intensity": "Intensidad",
+        "mix": "Mezcla"
+      },
+      "fx_voice_synth": {
+        "waveform": "Onda sinte",
+        "octave": "Octava",
+        "mix": "Mezcla"
       }
     },
     "option": {
@@ -434,6 +541,61 @@
       "fx_ir_reverb": {
         "ir": {
           "none": "Ninguna"
+        }
+      },
+      "fx_harmonizer": {
+        "interval": {
+          "octave_up": "Octava aguda (+12)",
+          "octave_down": "Octava grave (−12)",
+          "fifth_up": "Quinta brillante (+7)",
+          "third_up": "Tercera dulce (+4)",
+          "power_chord": "Acorde potente",
+          "angel_choir": "Coro celestial",
+          "demon_choir": "Coro demoníaco"
+        }
+      },
+      "fx_distortion": {
+        "mode": {
+          "overdrive": "Overdrive cálido",
+          "fuzz": "Fuzz pesado",
+          "blown_mic": "Micro reventado"
+        }
+      },
+      "fx_vintage_tape": {
+        "mode": {
+          "vhs_cassette": "VHS / Casete",
+          "vinyl": "Disco de vinilo"
+        }
+      },
+      "fx_cyber_sweep": {
+        "mode": {
+          "flanger": "Flanger reactor",
+          "phaser": "Phaser espacial"
+        }
+      },
+      "fx_tremolo": {
+        "shape": {
+          "fan": "Aspas de ventilador",
+          "sine": "Onda suave"
+        }
+      },
+      "fx_bleep": {
+        "mode": {
+          "hold": "Mantener botón / atajo",
+          "always": "Pitido continuo"
+        }
+      },
+      "fx_wobble": {
+        "mode": {
+          "drunk": "Mareado / Ebrio",
+          "vibrato": "Vibrato de canto"
+        }
+      },
+      "fx_voice_synth": {
+        "waveform": {
+          "square": "Cuadrada retro",
+          "saw": "Sierra brillante",
+          "triangle": "Triangular suave"
         }
       }
     },
@@ -1169,12 +1331,29 @@
         "fx_radio": "Clásico sonido de walkie-talkie con estática y pitido al soltar.",
         "fx_delay": "Devuelve tu voz en forma de ecos que se apagan poco a poco.",
         "fx_reverb": "Mete tu voz en un espacio, desde una sala pequeña hasta una cueva enorme.",
-        "fx_ir_reverb": "Coloca tu voz en espacios reales usando tus propios archivos de impulso."
+        "fx_ir_reverb": "Coloca tu voz en espacios reales usando tus propios archivos de impulso.",
+        "fx_harmonizer": "Suma voces armónicas o coros completos encima de tu propia voz.",
+        "fx_chorus": "Superpone copias de tu voz para que suene más ancha, gruesa y con más cuerpo.",
+        "fx_whisper": "Convierte tu voz normal en un susurro suave y aireado sin forzar la garganta.",
+        "fx_distortion": "Añade saturación cañera, fuzz crujiente o el clásico micro reventado de meme.",
+        "fx_spatial_8d": "Hace girar tu voz suavemente alrededor de la cabeza en auriculares.",
+        "fx_underwater": "Ahoga tu voz como si hablaras debajo del agua, con burbujas incluidas.",
+        "fx_shimmer": "Envuelve tu voz en una estela mágica y brillante de reverberación aguda.",
+        "fx_reverse_echo": "Devuelve ecos al revés de lo que acabas de decir.",
+        "fx_vintage_tape": "Añade el calor, temblor y crujido de una cinta VHS vieja o un disco de vinilo.",
+        "fx_packet_loss": "Corta y congela tu voz como una llamada con mal Wi-Fi y mucho lag.",
+        "fx_cyber_sweep": "Cruza tu voz con un barrido espacial de flanger o phaser futurista.",
+        "fx_tremolo": "Corta el volumen rápido como cuando hablas frente a las aspas de un ventilador.",
+        "fx_bleep": "Tapa tu voz con el clásico pitido de censura de televisión cuando lo activas.",
+        "fx_stutter": "Atrapa y repite pedacitos de tus palabras como un juego trabado.",
+        "fx_wobble": "Ondula el tono arriba y abajo con un bamboleo mareado o un vibrato marcado.",
+        "fx_voice_synth": "Sigue tu voz y la transforma en una melodía retro de consola de 8 bits."
       },
       "master_bypassed_hint": "FX maestro está omitido. Aún puedes inspeccionar y editar los parámetros.",
       "reset": "Restablecer {module}",
       "close": "Cerrar {module}",
       "radio_ptt": "Probar pitido Roger",
+      "bleep_hold": "Mantén para censurar",
       "latency_warning": "Auto-Tune y Tono y formante añaden 40 ms de retardo cada uno. Con ambos activos, tu voz llega unos 80 ms tarde."
     },
     "market": {
@@ -1232,7 +1411,23 @@
         "fx_radio": "Walkie-talkie",
         "fx_delay": "Ecos",
         "fx_reverb": "Espacio y sala",
-        "fx_ir_reverb": "Espacios reales"
+        "fx_ir_reverb": "Espacios reales",
+        "fx_harmonizer": "Coros y acordes",
+        "fx_chorus": "Voz doble",
+        "fx_whisper": "Voz susurrada",
+        "fx_distortion": "Micro saturado",
+        "fx_spatial_8d": "Giro envolvente",
+        "fx_underwater": "Sumergido",
+        "fx_shimmer": "Halo celestial",
+        "fx_reverse_echo": "Eco al revés",
+        "fx_vintage_tape": "VHS y vinilo",
+        "fx_packet_loss": "Llamada con lag",
+        "fx_cyber_sweep": "Barrido espacial",
+        "fx_tremolo": "Efecto ventilador",
+        "fx_bleep": "Pitido TV",
+        "fx_stutter": "Repetición glitch",
+        "fx_wobble": "Tono mareado",
+        "fx_voice_synth": "Melodía 8 bits"
       },
       "details": {
         "fx_autotune": "Lleva tu voz a las notas de una escala musical. Elige Tonalidad y Escala, y baja la Velocidad para un efecto marcado o súbela para una corrección suave. Añade ~40 ms de retardo.",
@@ -1243,7 +1438,23 @@
         "fx_radio": "Recorta tu voz como un walkie-talkie clásico con saturación, estática opcional y el típico pitido Roger al soltar.",
         "fx_delay": "Repite tu voz con tiempo y caída ajustables. Activa Ping-pong para que los ecos reboten entre izquierda y derecha.",
         "fx_reverb": "Rodea tu voz con reflejos naturales. Tamaños pequeños simulan un cuarto; tamaños grandes y decaimiento largo suenan como un cañón o una cueva.",
-        "fx_ir_reverb": "Carga tus propios archivos de respuesta al impulso (WAV, FLAC, OGG o MP3) para que tu voz suene dentro de salas reales, auditorios o altavoces antiguos."
+        "fx_ir_reverb": "Carga tus propios archivos de respuesta al impulso (WAV, FLAC, OGG o MP3) para que tu voz suene dentro de salas reales, auditorios o altavoces antiguos.",
+        "fx_harmonizer": "Crea voces armónicas en tiempo real que siguen tu voz. Elige intervalos sueltos como octavas o quintas, o abre el campo estéreo con un coro celestial o demoníaco.",
+        "fx_chorus": "Duplica tu voz con pequeñas variaciones de tono y tiempo para que una sola voz suene amplia y con cuerpo, como varias personas al unísono.",
+        "fx_whisper": "Suaviza el zumbido de las cuerdas vocales y realza el aire para que suenes como si susurraras un secreto pegado al micrófono.",
+        "fx_distortion": "Empuja tu voz desde una saturación cálida tipo amplificador o fuzz potente hasta el clásico micrófono gamer reventado al gritar.",
+        "fx_spatial_8d": "Mueve tu voz en un círculo continuo de izquierda a derecha con sensación de espacio. Se disfruta al máximo con auriculares.",
+        "fx_underwater": "Filtra los agudos dejando un sonido profundo y amortiguado, y añade un burbujeo de agua alrededor de tus palabras.",
+        "fx_shimmer": "Alimenta la reverberación con reflejos una octava más arriba, creando una atmósfera luminosa, mágica y de película detrás de cada frase.",
+        "fx_reverse_echo": "Graba pequeños fragmentos de lo que dices y los reproduce hacia atrás como ecos fantasmales y envolventes.",
+        "fx_vintage_tape": "Recrea la oscilación suave de una cinta gastada, recorta el brillo digital y suma el siseo del casete o el crujido del vinilo.",
+        "fx_packet_loss": "Imita una llamada con mala conexión soltando cortes aleatorios y congelando trocitos metálicos de tu voz.",
+        "fx_cyber_sweep": "Pasa tu voz por un flanger o phaser con barrido continuo para lograr un efecto de turbina o voz cibernética.",
+        "fx_tremolo": "Sube y baja el volumen rítmicamente: usa el modo Aspas de ventilador para sonar como si hablaras frente a un ventilador, u Onda suave para un pulso musical.",
+        "fx_bleep": "Silencia tu voz y lanza el clásico pitido de censura de 1 kHz, ya sea mientras mantienes pulsado el botón/atajo o de forma continua.",
+        "fx_stutter": "Atrapa al azar una fracción de segundo de tu voz y la ametralla varias veces seguidas como un fallo digital.",
+        "fx_wobble": "Mueve la afinación arriba y abajo con suavidad para lograr desde un vibrato de cantante hasta el bamboleo cómico de una voz mareada.",
+        "fx_voice_synth": "Detecta la melodía de tu voz y genera una onda pura de sintetizador de 8 bits (cuadrada, sierra o triangular) que canta contigo."
       },
       "keywords": {
         "fx_autotune": "autotune auto tune afinacion afinar cantante escala tono vocal robotico melodia",
@@ -1254,7 +1465,23 @@
         "fx_radio": "radio walkie talkie megafono policia estatica pitido roger ptt retro",
         "fx_delay": "delay retardo eco repeticion cañón cueva rebote ping pong",
         "fx_reverb": "reverb reverberacion espacio sala cuarto catedral cueva cañón tunel ambiente",
-        "fx_ir_reverb": "convolucion ir respuesta impulso espacio real sala iglesia estadio wav"
+        "fx_ir_reverb": "convolucion ir respuesta impulso espacio real sala iglesia estadio wav",
+        "fx_harmonizer": "armonizador armonia coro acorde octava quinta tercera angel demonio cantar",
+        "fx_chorus": "doblador chorus coro doble voz gruesa ancha unisono estereo capas",
+        "fx_whisper": "susurro susurrar aire aliento silencio secreto asmr fantasma suave",
+        "fx_distortion": "distorsion overdrive fuzz saturacion micro reventado saturado grito meme",
+        "fx_spatial_8d": "8d audio espacial envolvente girar cabeza circulo auriculares 3d paneo",
+        "fx_underwater": "bajo el agua sumergido piscina mar ahogado burbujas buceo",
+        "fx_shimmer": "reverb magica shimmer brillo angelical celestial ensueño halo ambiente",
+        "fx_reverse_echo": "eco inverso al reves rebobinar fantasma terror sueño extraño",
+        "fx_vintage_tape": "cinta vintage vhs casete cassette vinilo retro lofi analogico crujido",
+        "fx_packet_loss": "mala señal perdida paquetes lag discord wifi internet corte congelado",
+        "fx_cyber_sweep": "barrido cyber flanger phaser turbina jet espacial robot futurista",
+        "fx_tremolo": "ventilador tremolo aspas helicoptero vibracion corte pulso",
+        "fx_bleep": "censura pitido bleep beep insulto silenciar boton tv",
+        "fx_stutter": "tartamudeo glitch repeticion trabado corte bucle meme error",
+        "fx_wobble": "mareado vibrato wobble borracho ebrio temblor desafinado caricatura",
+        "fx_voice_synth": "sinte 8-bit chiptune consola arcade cuadrada sierra triangular retro juego"
       }
     },
     "shortcuts": {
@@ -1307,6 +1534,7 @@
         "next_character": "Siguiente personaje de voz",
         "prev_character": "Personaje de voz anterior",
         "radio_ptt": "Pulsar para hablar (Radio walkie)",
+        "bleep": "Mantener para pitido de censura",
         "stop_all_sounds": "Detener todos los sonidos"
       },
       "action_hints": {
@@ -1322,6 +1550,7 @@
         "next_character": "Avanza al siguiente personaje de voz.",
         "prev_character": "Retrocede al personaje de voz anterior.",
         "radio_ptt": "Mantiene activa la transmisión de Radio / Walkie mientras se pulsa y emite el pitido Roger al soltar.",
+        "bleep": "Silencia tu voz y emite el pitido de censura mientras mantienes pulsado el atajo.",
         "stop_all_sounds": "Detiene al instante todos los sonidos que están sonando."
       }
     }

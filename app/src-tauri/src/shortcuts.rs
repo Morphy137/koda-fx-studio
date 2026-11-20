@@ -45,6 +45,7 @@ enum ShortcutTarget {
     NextCharacter,
     PrevCharacter,
     RadioPtt,
+    Bleep,
     StopAllSounds,
     Module(String),
     Preset(String),
@@ -67,6 +68,7 @@ impl ShortcutTarget {
             Self::NextCharacter => "next_character".to_owned(),
             Self::PrevCharacter => "prev_character".to_owned(),
             Self::RadioPtt => "radio_ptt".to_owned(),
+            Self::Bleep => "bleep".to_owned(),
             Self::StopAllSounds => "stop_all_sounds".to_owned(),
             Self::Module(id) => format!("{MODULE_WARNING_PREFIX}{id}"),
             Self::Preset(id) => format!("{PRESET_WARNING_PREFIX}{id}"),
@@ -162,6 +164,7 @@ fn binding_entries(bindings: &ShortcutBindings) -> Vec<(ShortcutTarget, Option<&
             bindings.prev_character.as_deref(),
         ),
         (ShortcutTarget::RadioPtt, bindings.radio_ptt.as_deref()),
+        (ShortcutTarget::Bleep, bindings.bleep.as_deref()),
         (
             ShortcutTarget::StopAllSounds,
             bindings.stop_all_sounds.as_deref(),
@@ -309,15 +312,21 @@ fn release_held_actions(
     runtime: &ShortcutsRuntime,
     service: &Mutex<AudioService>,
 ) -> Option<ParamValues> {
-    release_held_actions_with(runtime, service, &mut |svc| svc.trigger_radio_ptt_end())
+    release_held_actions_with(
+        runtime,
+        service,
+        &mut |svc| svc.trigger_radio_ptt_end(),
+        &mut |svc| svc.trigger_bleep_end(),
+    )
 }
 
 fn release_held_actions_with(
     runtime: &ShortcutsRuntime,
     service: &Mutex<AudioService>,
     on_radio_ptt_end: &mut dyn FnMut(&AudioService),
+    on_bleep_end: &mut dyn FnMut(&AudioService),
 ) -> Option<ParamValues> {
-    let radio_ptt_held = {
+    let (radio_ptt_held, bleep_held) = {
         let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let ptt_ids: Vec<u32> = inner
             .held_hotkeys
@@ -328,11 +337,23 @@ fn release_held_actions_with(
         for id in &ptt_ids {
             inner.held_hotkeys.remove(id);
         }
-        !ptt_ids.is_empty()
+        let bleep_ids: Vec<u32> = inner
+            .held_hotkeys
+            .iter()
+            .copied()
+            .filter(|id| matches!(inner.registered.get(id), Some(ShortcutTarget::Bleep)))
+            .collect();
+        for id in &bleep_ids {
+            inner.held_hotkeys.remove(id);
+        }
+        (!ptt_ids.is_empty(), !bleep_ids.is_empty())
     };
     let mut guard = audio::lock(service);
     if radio_ptt_held {
         on_radio_ptt_end(&guard);
+    }
+    if bleep_held {
+        on_bleep_end(&guard);
     }
     end_hold_fx(runtime, &mut guard)
 }
@@ -380,6 +401,8 @@ trait DispatchEffects {
     fn toggle_engine(&mut self, service: &mut AudioService);
     fn radio_ptt_start(&mut self, service: &AudioService);
     fn radio_ptt_end(&mut self, service: &AudioService);
+    fn bleep_start(&mut self, service: &AudioService);
+    fn bleep_end(&mut self, service: &AudioService);
 }
 
 struct LiveDispatchEffects;
@@ -403,6 +426,14 @@ impl DispatchEffects for LiveDispatchEffects {
 
     fn radio_ptt_end(&mut self, service: &AudioService) {
         service.trigger_radio_ptt_end();
+    }
+
+    fn bleep_start(&mut self, service: &AudioService) {
+        service.trigger_bleep_start();
+    }
+
+    fn bleep_end(&mut self, service: &AudioService) {
+        service.trigger_bleep_end();
     }
 }
 
@@ -554,6 +585,14 @@ fn dispatch_hotkey_with(
             effects.radio_ptt_end(&audio::lock(service));
             DispatchOutcome::None
         }
+        (ShortcutTarget::Bleep, ShortcutState::Pressed) => {
+            effects.bleep_start(&audio::lock(service));
+            DispatchOutcome::None
+        }
+        (ShortcutTarget::Bleep, ShortcutState::Released) => {
+            effects.bleep_end(&audio::lock(service));
+            DispatchOutcome::None
+        }
         (ShortcutTarget::StopAllSounds, ShortcutState::Pressed) => {
             if let Err(err) = audio::lock(service).soundboard_stop_all()
                 && err.code() != NOT_RUNNING_CODE
@@ -649,6 +688,8 @@ mod tests {
         stop_calls: usize,
         ptt_starts: usize,
         ptt_ends: usize,
+        bleep_starts: usize,
+        bleep_ends: usize,
     }
 
     impl DispatchEffects for FakeEffects {
@@ -668,6 +709,14 @@ mod tests {
 
         fn radio_ptt_end(&mut self, _service: &AudioService) {
             self.ptt_ends += 1;
+        }
+
+        fn bleep_start(&mut self, _service: &AudioService) {
+            self.bleep_starts += 1;
+        }
+
+        fn bleep_end(&mut self, _service: &AudioService) {
+            self.bleep_ends += 1;
         }
     }
 
@@ -1112,7 +1161,7 @@ mod tests {
         assert_eq!((effects.ptt_starts, effects.ptt_ends), (2, 1));
 
         let mut cleanup_ends = 0;
-        release_held_actions_with(&runtime, &service, &mut |_| cleanup_ends += 1);
+        release_held_actions_with(&runtime, &service, &mut |_| cleanup_ends += 1, &mut |_| {});
         assert_eq!(cleanup_ends, 1);
         assert!(runtime.inner.lock().unwrap().held_hotkeys.is_empty());
 
@@ -1126,6 +1175,84 @@ mod tests {
             &mut effects,
         );
         assert_eq!(effects.ptt_ends, 1);
+    }
+
+    #[test]
+    fn bleep_fires_once_per_press_and_release_and_cleans_up_when_reapplied() {
+        let runtime = ShortcutsRuntime::default();
+        let backend = FakeHotkeyBackend::new(None);
+        let bindings = ShortcutBindings {
+            bleep: Some("Ctrl+Alt+B".to_owned()),
+            ..ShortcutBindings::default()
+        };
+        let sc: Shortcut = "Ctrl+Alt+B".parse().unwrap();
+        apply_with(&runtime, &backend, bindings);
+
+        let service = Mutex::new(AudioService::new());
+        let mut effects = FakeEffects::default();
+
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::Bleep,
+            ShortcutState::Released,
+            &mut effects,
+        );
+        assert_eq!((effects.bleep_starts, effects.bleep_ends), (0, 0));
+
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::Bleep,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::Bleep,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert_eq!((effects.bleep_starts, effects.bleep_ends), (1, 0));
+
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::Bleep,
+            ShortcutState::Released,
+            &mut effects,
+        );
+        assert_eq!((effects.bleep_starts, effects.bleep_ends), (1, 1));
+
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::Bleep,
+            ShortcutState::Pressed,
+            &mut effects,
+        );
+        assert_eq!((effects.bleep_starts, effects.bleep_ends), (2, 1));
+
+        let mut cleanup_ends = 0;
+        release_held_actions_with(&runtime, &service, &mut |_| {}, &mut |_| cleanup_ends += 1);
+        assert_eq!(cleanup_ends, 1);
+        assert!(runtime.inner.lock().unwrap().held_hotkeys.is_empty());
+
+        dispatch_hotkey_with(
+            &runtime,
+            &service,
+            sc.id(),
+            &ShortcutTarget::Bleep,
+            ShortcutState::Released,
+            &mut effects,
+        );
+        assert_eq!(effects.bleep_ends, 1);
     }
 
     #[test]

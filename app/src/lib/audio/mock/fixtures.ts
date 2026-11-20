@@ -150,6 +150,30 @@ export function buildDescriptors(): ParamDescriptor[] {
     float("fx_pitch", "pitch_semitones", "none", -12, 12, 0),
     float("fx_pitch", "formant_semitones", "none", -12, 12, 0),
 
+    disabledSwitch("fx_harmonizer"),
+    descriptor("fx_harmonizer", null, "interval", "choice", "none", 0, 0, "fifth_up", [
+      "octave_up",
+      "octave_down",
+      "fifth_up",
+      "third_up",
+      "power_chord",
+      "angel_choir",
+      "demon_choir",
+    ]),
+    float("fx_harmonizer", "stereo_width", "percent", 0, 1, 0.6),
+    float("fx_harmonizer", "mix", "percent", 0, 1, 0.5),
+
+    disabledSwitch("fx_chorus"),
+    descriptor("fx_chorus", null, "voices", "float", "none", 2, 4, 3, [], 1),
+    float("fx_chorus", "depth_ms", "ms", 0.5, 12, 4),
+    float("fx_chorus", "rate_hz", "hz", 0.1, 5, 0.8),
+    float("fx_chorus", "mix", "percent", 0, 1, 0.5),
+
+    disabledSwitch("fx_whisper"),
+    float("fx_whisper", "breathiness", "percent", 0, 1, 0.75),
+    float("fx_whisper", "tone_hz", "hz", 1200, 6000, 3200),
+    float("fx_whisper", "mix", "percent", 0, 1, 1.0),
+
     disabledSwitch("fx_vocoder"),
     descriptor("fx_vocoder", null, "bands", "float", "none", 16, 32, 24, [], 1),
     float("fx_vocoder", "carrier_hz", "hz", 50, 500, 110),
@@ -157,14 +181,42 @@ export function buildDescriptors(): ParamDescriptor[] {
     float("fx_vocoder", "release_ms", "ms", 5, 200, 30),
     float("fx_vocoder", "mix", "percent", 0, 1, 1),
 
+    disabledSwitch("fx_voice_synth"),
+    descriptor("fx_voice_synth", null, "waveform", "choice", "none", 0, 0, "square", [
+      "square",
+      "saw",
+      "triangle",
+    ]),
+    descriptor("fx_voice_synth", null, "octave", "float", "none", -1, 1, 0, [], 1),
+    float("fx_voice_synth", "mix", "percent", 0, 1, 0.9),
+
     disabledSwitch("fx_ringmod"),
     float("fx_ringmod", "carrier_hz", "hz", 10, 2000, 50),
     float("fx_ringmod", "mix", "percent", 0, 1, 1),
+
+    disabledSwitch("fx_distortion"),
+    descriptor("fx_distortion", null, "mode", "choice", "none", 0, 0, "overdrive", [
+      "overdrive",
+      "fuzz",
+      "blown_mic",
+    ]),
+    float("fx_distortion", "drive_db", "db", 0, 36, 18),
+    float("fx_distortion", "tone_hz", "hz", 1200, 12_000, 5000),
+    float("fx_distortion", "mix", "percent", 0, 1, 0.85),
 
     disabledSwitch("fx_bitcrusher"),
     float("fx_bitcrusher", "bit_depth", "none", 1, 24, 8),
     float("fx_bitcrusher", "sample_rate_hz", "hz", 500, 192_000, 8000),
     float("fx_bitcrusher", "mix", "percent", 0, 1, 1),
+
+    disabledSwitch("fx_vintage_tape"),
+    descriptor("fx_vintage_tape", null, "mode", "choice", "none", 0, 0, "vhs_cassette", [
+      "vhs_cassette",
+      "vinyl",
+    ]),
+    float("fx_vintage_tape", "wear", "percent", 0, 1, 0.55),
+    float("fx_vintage_tape", "noise", "percent", 0, 1, 0.25),
+    float("fx_vintage_tape", "mix", "percent", 0, 1, 1.0),
 
     disabledSwitch("fx_radio"),
     float("fx_radio", "low_cut_hz", "hz", 100, 1500, 300),
@@ -174,6 +226,56 @@ export function buildDescriptors(): ParamDescriptor[] {
     float("fx_radio", "beep_level", "percent", 0, 1, 0.5),
     float("fx_radio", "mix", "percent", 0, 1, 1),
 
+    disabledSwitch("fx_packet_loss"),
+    float("fx_packet_loss", "drop_rate", "percent", 0, 1, 0.45),
+    float("fx_packet_loss", "chunk_ms", "ms", 20, 120, 50),
+    float("fx_packet_loss", "freeze_chance", "percent", 0, 1, 0.6),
+    float("fx_packet_loss", "mix", "percent", 0, 1, 1.0),
+
+    disabledSwitch("fx_cyber_sweep"),
+    descriptor("fx_cyber_sweep", null, "mode", "choice", "none", 0, 0, "flanger", [
+      "flanger",
+      "phaser",
+    ]),
+    float("fx_cyber_sweep", "rate_hz", "hz", 0.05, 6, 0.6),
+    float("fx_cyber_sweep", "depth", "percent", 0, 1, 0.75),
+    float("fx_cyber_sweep", "feedback", "percent", 0, 0.85, 0.55),
+    float("fx_cyber_sweep", "mix", "percent", 0, 1, 0.7),
+
+    disabledSwitch("fx_tremolo"),
+    descriptor("fx_tremolo", null, "shape", "choice", "none", 0, 0, "fan", ["fan", "sine"]),
+    float("fx_tremolo", "rate_hz", "hz", 2, 25, 11),
+    float("fx_tremolo", "depth", "percent", 0, 1, 0.85),
+    float("fx_tremolo", "mix", "percent", 0, 1, 1.0),
+
+    disabledSwitch("fx_wobble"),
+    descriptor("fx_wobble", null, "mode", "choice", "none", 0, 0, "drunk", ["drunk", "vibrato"]),
+    float("fx_wobble", "speed_hz", "hz", 0.3, 10, 1.8),
+    float("fx_wobble", "intensity", "percent", 0, 1, 0.65),
+    float("fx_wobble", "mix", "percent", 0, 1, 1.0),
+
+    disabledSwitch("fx_stutter"),
+    float("fx_stutter", "chance", "percent", 0, 1, 0.55),
+    float("fx_stutter", "slice_ms", "ms", 30, 180, 75),
+    descriptor("fx_stutter", null, "repeats", "float", "none", 2, 6, 3, [], 1),
+    float("fx_stutter", "mix", "percent", 0, 1, 1.0),
+
+    disabledSwitch("fx_bleep"),
+    descriptor("fx_bleep", null, "mode", "choice", "none", 0, 0, "hold", ["hold", "always"]),
+    float("fx_bleep", "frequency_hz", "hz", 400, 2500, 1000),
+    float("fx_bleep", "level_db", "db", -24, -3, -12),
+
+    disabledSwitch("fx_underwater"),
+    float("fx_underwater", "depth", "percent", 0, 1, 0.65),
+    float("fx_underwater", "bubbles", "percent", 0, 1, 0.45),
+    float("fx_underwater", "mix", "percent", 0, 1, 1.0),
+
+    disabledSwitch("fx_spatial_8d"),
+    float("fx_spatial_8d", "speed_hz", "hz", 0.05, 2, 0.2),
+    float("fx_spatial_8d", "depth", "percent", 0, 1, 0.9),
+    float("fx_spatial_8d", "room_feel", "percent", 0, 1, 0.35),
+    float("fx_spatial_8d", "mix", "percent", 0, 1, 1.0),
+
     disabledSwitch("fx_delay"),
     float("fx_delay", "time_ms", "ms", 1, 2000, 250),
     float("fx_delay", "feedback", "percent", 0, 0.95, 0.4),
@@ -181,12 +283,23 @@ export function buildDescriptors(): ParamDescriptor[] {
     bool("fx_delay", "ping_pong", false),
     float("fx_delay", "mix", "percent", 0, 1, 0.3),
 
+    disabledSwitch("fx_reverse_echo"),
+    float("fx_reverse_echo", "time_ms", "ms", 120, 800, 320),
+    float("fx_reverse_echo", "feedback", "percent", 0, 0.75, 0.35),
+    float("fx_reverse_echo", "mix", "percent", 0, 1, 0.55),
+
     disabledSwitch("fx_reverb"),
     float("fx_reverb", "size", "percent", 0, 1, 0.45),
     float("fx_reverb", "decay_time_s", "none", 0.1, 10, 0.9),
     float("fx_reverb", "damping", "percent", 0, 1, 0.45),
     float("fx_reverb", "pre_delay_ms", "ms", 0, 200, 12),
     float("fx_reverb", "mix", "percent", 0, 1, 0.25),
+
+    disabledSwitch("fx_shimmer"),
+    float("fx_shimmer", "shimmer", "percent", 0, 1, 0.6),
+    float("fx_shimmer", "decay_s", "none", 0.8, 8, 3.5),
+    float("fx_shimmer", "tone_hz", "hz", 1500, 10_000, 5500),
+    float("fx_shimmer", "mix", "percent", 0, 1, 0.45),
 
     disabledSwitch("fx_ir_reverb"),
     descriptor("fx_ir_reverb", null, "ir", "choice", "none", 0, 0, "none", []),

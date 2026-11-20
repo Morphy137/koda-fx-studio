@@ -24,8 +24,10 @@ use fs_dsp::param::FloatParam;
 use fs_dsp::processor::Processor;
 use fs_dsp::saturation::{Character, Saturator};
 use fs_voice_fx::effects::{
-    Bitcrusher, Delay, IrReverb, IrReverbControl, Radio, RadioParams, Reverb, RingModulator,
-    Vocoder,
+    Bitcrusher, Bleep, BleepParams, Chorus, CyberSweep, Delay, Distortion, Harmonizer, IrReverb,
+    IrReverbControl, PacketLoss, Radio, RadioParams, Reverb, ReverseEcho, RingModulator,
+    ShimmerReverb, Spatial8d, Stutter, Tremolo, Underwater, VintageTape, Vocoder, VoiceSynth,
+    Whisper, Wobble,
 };
 use fs_voice_fx::pitch::{AutoTune, PitchFormantShifter};
 
@@ -86,22 +88,54 @@ pub const FX_REVERB: ModuleInfo = module("fx_reverb", 19, true, false);
 /// The convolution reverb arrived after the vocoder and got the next free id; its chain position
 /// (right after the algorithmic reverb) comes from [`FX_MODULES`].
 pub const FX_IR_REVERB: ModuleInfo = module("fx_ir_reverb", 22, true, false);
+pub const FX_HARMONIZER: ModuleInfo = module("fx_harmonizer", 23, true, false);
+pub const FX_CHORUS: ModuleInfo = module("fx_chorus", 24, true, false);
+pub const FX_WHISPER: ModuleInfo = module("fx_whisper", 25, true, false);
+pub const FX_DISTORTION: ModuleInfo = module("fx_distortion", 26, true, false);
+pub const FX_SPATIAL_8D: ModuleInfo = module("fx_spatial_8d", 27, true, false);
+pub const FX_UNDERWATER: ModuleInfo = module("fx_underwater", 28, true, false);
+pub const FX_SHIMMER: ModuleInfo = module("fx_shimmer", 29, true, false);
+pub const FX_REVERSE_ECHO: ModuleInfo = module("fx_reverse_echo", 30, true, false);
+pub const FX_VINTAGE_TAPE: ModuleInfo = module("fx_vintage_tape", 31, true, false);
+pub const FX_PACKET_LOSS: ModuleInfo = module("fx_packet_loss", 32, true, false);
+pub const FX_CYBER_SWEEP: ModuleInfo = module("fx_cyber_sweep", 33, true, false);
+pub const FX_TREMOLO: ModuleInfo = module("fx_tremolo", 34, true, false);
+pub const FX_BLEEP: ModuleInfo = module("fx_bleep", 35, true, false);
+pub const FX_STUTTER: ModuleInfo = module("fx_stutter", 36, true, false);
+pub const FX_WOBBLE: ModuleInfo = module("fx_wobble", 37, true, false);
+pub const FX_VOICE_SYNTH: ModuleInfo = module("fx_voice_synth", 38, true, false);
 pub const LIMITER: ModuleInfo = module("limiter", 7, true, true);
 pub const OUTPUT_GAIN: ModuleInfo = module("output_gain", 8, false, false);
 
 /// Number of fixed voice-FX modules kept directly before [`LIMITER`].
-pub const FX_COUNT: usize = 9;
+pub const FX_COUNT: usize = 25;
 
 /// Fixed voice-FX modules in exact processing order, always placed immediately before [`LIMITER`].
 pub const FX_MODULES: [ModuleInfo; FX_COUNT] = [
     FX_AUTOTUNE,
     FX_PITCH,
+    FX_HARMONIZER,
+    FX_CHORUS,
+    FX_WHISPER,
     FX_VOCODER,
+    FX_VOICE_SYNTH,
     FX_RINGMOD,
+    FX_DISTORTION,
     FX_BITCRUSHER,
+    FX_VINTAGE_TAPE,
     FX_RADIO,
+    FX_PACKET_LOSS,
+    FX_CYBER_SWEEP,
+    FX_TREMOLO,
+    FX_WOBBLE,
+    FX_STUTTER,
+    FX_BLEEP,
+    FX_UNDERWATER,
+    FX_SPATIAL_8D,
     FX_DELAY,
+    FX_REVERSE_ECHO,
     FX_REVERB,
+    FX_SHIMMER,
     FX_IR_REVERB,
 ];
 
@@ -118,7 +152,7 @@ pub fn is_fx_param(param_id: &str) -> bool {
 /// The modules in default chain order. The mute stage, the loudness tap and the visualiser taps
 /// also sit in the chain (see [`crate::chain_order::slot_ids`]); they are not modules: no
 /// parameters, no switch.
-pub const MODULES: [ModuleInfo; 18] = [
+pub const MODULES: [ModuleInfo; 34] = [
     INPUT_GAIN,
     DENOISE,
     GATE,
@@ -128,12 +162,28 @@ pub const MODULES: [ModuleInfo; 18] = [
     SATURATION,
     FX_AUTOTUNE,
     FX_PITCH,
+    FX_HARMONIZER,
+    FX_CHORUS,
+    FX_WHISPER,
     FX_VOCODER,
+    FX_VOICE_SYNTH,
     FX_RINGMOD,
+    FX_DISTORTION,
     FX_BITCRUSHER,
+    FX_VINTAGE_TAPE,
     FX_RADIO,
+    FX_PACKET_LOSS,
+    FX_CYBER_SWEEP,
+    FX_TREMOLO,
+    FX_WOBBLE,
+    FX_STUTTER,
+    FX_BLEEP,
+    FX_UNDERWATER,
+    FX_SPATIAL_8D,
     FX_DELAY,
+    FX_REVERSE_ECHO,
     FX_REVERB,
+    FX_SHIMMER,
     FX_IR_REVERB,
     LIMITER,
     OUTPUT_GAIN,
@@ -182,6 +232,40 @@ pub const AUTOTUNE_SCALE_IDS: [&str; 5] = [
 
 /// Whole steps of the vocoder band count.
 const VOCODER_BANDS_STEP: f32 = 1.0;
+/// Whole steps for integer-valued float controls (chorus voices, stutter repeats, synth octave).
+const INTEGER_STEP: f32 = 1.0;
+
+/// Option ids of the harmonizer interval presets (`0..=6`).
+pub const HARMONIZER_INTERVAL_IDS: [&str; 7] = [
+    "octave_up",
+    "octave_down",
+    "fifth_up",
+    "third_up",
+    "power_chord",
+    "angel_choir",
+    "demon_choir",
+];
+
+/// Option ids of the distortion waveshaping modes (`0..=2`).
+pub const DISTORTION_MODE_IDS: [&str; 3] = ["overdrive", "fuzz", "blown_mic"];
+
+/// Option ids of the vintage tape media modes (`0..=1`).
+pub const VINTAGE_TAPE_MODE_IDS: [&str; 2] = ["vhs_cassette", "vinyl"];
+
+/// Option ids of the cyber sweep architectures (`0..=1`).
+pub const CYBER_SWEEP_MODE_IDS: [&str; 2] = ["flanger", "phaser"];
+
+/// Option ids of the tremolo LFO shapes (`0..=1`).
+pub const TREMOLO_SHAPE_IDS: [&str; 2] = ["fan", "sine"];
+
+/// Option ids of the censor bleep activation modes (`0..=1`).
+pub const BLEEP_MODE_IDS: [&str; 2] = ["hold", "always"];
+
+/// Option ids of the wobble modulation modes (`0..=1`).
+pub const WOBBLE_MODE_IDS: [&str; 2] = ["drunk", "vibrato"];
+
+/// Option ids of the chiptune voice synthesizer waveforms (`0..=2`).
+pub const VOICE_SYNTH_WAVEFORM_IDS: [&str; 3] = ["square", "saw", "triangle"];
 
 /// Everything [`assemble`] produces, index-aligned: `descriptors[i]` describes `targets[i]`.
 pub(crate) struct Assembly {
@@ -197,6 +281,7 @@ pub(crate) struct Assembly {
 pub(crate) struct ChainControls {
     pub(crate) mute: MuteHandle,
     pub(crate) radio: RadioParams,
+    pub(crate) bleep: BleepParams,
     pub(crate) ir_reverb: IrReverbControl,
     pub(crate) input_tap: TapReader,
     pub(crate) output_tap: TapReader,
@@ -216,12 +301,28 @@ pub(crate) fn assemble() -> Assembly {
     assembler.saturation();
     assembler.fx_autotune();
     assembler.fx_pitch();
+    assembler.fx_harmonizer();
+    assembler.fx_chorus();
+    assembler.fx_whisper();
     assembler.fx_vocoder();
+    assembler.fx_voice_synth();
     assembler.fx_ringmod();
+    assembler.fx_distortion();
     assembler.fx_bitcrusher();
+    assembler.fx_vintage_tape();
     let radio = assembler.fx_radio();
+    assembler.fx_packet_loss();
+    assembler.fx_cyber_sweep();
+    assembler.fx_tremolo();
+    assembler.fx_wobble();
+    assembler.fx_stutter();
+    let bleep = assembler.fx_bleep();
+    assembler.fx_underwater();
+    assembler.fx_spatial_8d();
     assembler.fx_delay();
+    assembler.fx_reverse_echo();
     assembler.fx_reverb();
+    assembler.fx_shimmer();
     let ir_reverb = assembler.fx_ir_reverb();
     let limiter = assembler.limiter();
     assembler.output_gain();
@@ -245,6 +346,7 @@ pub(crate) fn assemble() -> Assembly {
         controls: ChainControls {
             mute,
             radio,
+            bleep,
             ir_reverb,
             input_tap,
             output_tap,
@@ -622,6 +724,205 @@ impl Assembler {
         self.push(processor);
         control
     }
+
+    fn fx_harmonizer(&mut self) {
+        self.begin(&FX_HARMONIZER);
+        let processor = Harmonizer::new();
+        let params = processor.params();
+        self.index_choice("interval", &HARMONIZER_INTERVAL_IDS, &params.interval);
+        self.table
+            .float("stereo_width", ParamUnit::Percent, &params.stereo_width);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_chorus(&mut self) {
+        self.begin(&FX_CHORUS);
+        let processor = Chorus::new();
+        let params = processor.params();
+        self.table
+            .float_stepped("voices", ParamUnit::Unitless, &params.voices, INTEGER_STEP);
+        self.table
+            .float("depth_ms", ParamUnit::Ms, &params.depth_ms);
+        self.table.float("rate_hz", ParamUnit::Hz, &params.rate_hz);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_whisper(&mut self) {
+        self.begin(&FX_WHISPER);
+        let processor = Whisper::new();
+        let params = processor.params();
+        self.table
+            .float("breathiness", ParamUnit::Percent, &params.breathiness);
+        self.table.float("tone_hz", ParamUnit::Hz, &params.tone_hz);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_distortion(&mut self) {
+        self.begin(&FX_DISTORTION);
+        let processor = Distortion::new();
+        let params = processor.params();
+        self.index_choice("mode", &DISTORTION_MODE_IDS, &params.mode);
+        self.table
+            .float("drive_db", ParamUnit::Db, &params.drive_db);
+        self.table.float("tone_hz", ParamUnit::Hz, &params.tone_hz);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_spatial_8d(&mut self) {
+        self.begin(&FX_SPATIAL_8D);
+        let processor = Spatial8d::new();
+        let params = processor.params();
+        self.table
+            .float("speed_hz", ParamUnit::Hz, &params.speed_hz);
+        self.table.float("depth", ParamUnit::Percent, &params.depth);
+        self.table
+            .float("room_feel", ParamUnit::Percent, &params.room_feel);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_underwater(&mut self) {
+        self.begin(&FX_UNDERWATER);
+        let processor = Underwater::new();
+        let params = processor.params();
+        self.table.float("depth", ParamUnit::Percent, &params.depth);
+        self.table
+            .float("bubbles", ParamUnit::Percent, &params.bubbles);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_shimmer(&mut self) {
+        self.begin(&FX_SHIMMER);
+        let processor = ShimmerReverb::new();
+        let params = processor.params();
+        self.table
+            .float("shimmer", ParamUnit::Percent, &params.shimmer);
+        self.table
+            .float("decay_s", ParamUnit::Unitless, &params.decay_s);
+        self.table.float("tone_hz", ParamUnit::Hz, &params.tone_hz);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_reverse_echo(&mut self) {
+        self.begin(&FX_REVERSE_ECHO);
+        let processor = ReverseEcho::new();
+        let params = processor.params();
+        self.table.float("time_ms", ParamUnit::Ms, &params.time_ms);
+        self.table
+            .float("feedback", ParamUnit::Percent, &params.feedback);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_vintage_tape(&mut self) {
+        self.begin(&FX_VINTAGE_TAPE);
+        let processor = VintageTape::new();
+        let params = processor.params();
+        self.index_choice("mode", &VINTAGE_TAPE_MODE_IDS, &params.mode);
+        self.table.float("wear", ParamUnit::Percent, &params.wear);
+        self.table.float("noise", ParamUnit::Percent, &params.noise);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_packet_loss(&mut self) {
+        self.begin(&FX_PACKET_LOSS);
+        let processor = PacketLoss::new();
+        let params = processor.params();
+        self.table
+            .float("drop_rate", ParamUnit::Percent, &params.drop_rate);
+        self.table
+            .float("chunk_ms", ParamUnit::Ms, &params.chunk_ms);
+        self.table
+            .float("freeze_chance", ParamUnit::Percent, &params.freeze_chance);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_cyber_sweep(&mut self) {
+        self.begin(&FX_CYBER_SWEEP);
+        let processor = CyberSweep::new();
+        let params = processor.params();
+        self.index_choice("mode", &CYBER_SWEEP_MODE_IDS, &params.mode);
+        self.table.float("rate_hz", ParamUnit::Hz, &params.rate_hz);
+        self.table.float("depth", ParamUnit::Percent, &params.depth);
+        self.table
+            .float("feedback", ParamUnit::Percent, &params.feedback);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_tremolo(&mut self) {
+        self.begin(&FX_TREMOLO);
+        let processor = Tremolo::new();
+        let params = processor.params();
+        self.index_choice("shape", &TREMOLO_SHAPE_IDS, &params.shape);
+        self.table.float("rate_hz", ParamUnit::Hz, &params.rate_hz);
+        self.table.float("depth", ParamUnit::Percent, &params.depth);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_bleep(&mut self) -> BleepParams {
+        self.begin(&FX_BLEEP);
+        let processor = Bleep::new();
+        let params = processor.params();
+        self.index_choice("mode", &BLEEP_MODE_IDS, &params.mode);
+        self.table
+            .float("frequency_hz", ParamUnit::Hz, &params.frequency_hz);
+        self.table
+            .float("level_db", ParamUnit::Db, &params.level_db);
+        self.push(processor);
+        params
+    }
+
+    fn fx_stutter(&mut self) {
+        self.begin(&FX_STUTTER);
+        let processor = Stutter::new();
+        let params = processor.params();
+        self.table
+            .float("chance", ParamUnit::Percent, &params.chance);
+        self.table
+            .float("slice_ms", ParamUnit::Ms, &params.slice_ms);
+        self.table.float_stepped(
+            "repeats",
+            ParamUnit::Unitless,
+            &params.repeats,
+            INTEGER_STEP,
+        );
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_wobble(&mut self) {
+        self.begin(&FX_WOBBLE);
+        let processor = Wobble::new();
+        let params = processor.params();
+        self.index_choice("mode", &WOBBLE_MODE_IDS, &params.mode);
+        self.table
+            .float("speed_hz", ParamUnit::Hz, &params.speed_hz);
+        self.table
+            .float("intensity", ParamUnit::Percent, &params.intensity);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
+
+    fn fx_voice_synth(&mut self) {
+        self.begin(&FX_VOICE_SYNTH);
+        let processor = VoiceSynth::new();
+        let params = processor.params();
+        self.index_choice("waveform", &VOICE_SYNTH_WAVEFORM_IDS, &params.waveform);
+        self.table
+            .float_stepped("octave", ParamUnit::Unitless, &params.octave, INTEGER_STEP);
+        self.table.float("mix", ParamUnit::Percent, &params.mix);
+        self.push(processor);
+    }
 }
 
 fn kind_index(kind: BiquadFilterKind) -> usize {
@@ -728,7 +1029,13 @@ mod tests {
         assert_eq!(OUTPUT_TAP_ID, ProcessorId(12));
         assert_eq!(MUTE_STAGE_ID, ProcessorId(13));
         let fx_ids: Vec<u32> = FX_MODULES.iter().map(|info| info.processor_id.0).collect();
-        assert_eq!(fx_ids, [20, 14, 21, 15, 16, 17, 18, 19, 22]);
+        assert_eq!(
+            fx_ids,
+            [
+                20, 14, 23, 24, 25, 21, 38, 15, 26, 16, 31, 17, 32, 33, 34, 37, 36, 35, 28, 27, 18,
+                30, 19, 29, 22
+            ]
+        );
         assert!(
             FX_MODULES
                 .iter()
@@ -796,17 +1103,34 @@ mod tests {
             [
                 "fx_autotune",
                 "fx_pitch",
+                "fx_harmonizer",
+                "fx_chorus",
+                "fx_whisper",
                 "fx_vocoder",
+                "fx_voice_synth",
                 "fx_ringmod",
+                "fx_distortion",
                 "fx_bitcrusher",
+                "fx_vintage_tape",
                 "fx_radio",
+                "fx_packet_loss",
+                "fx_cyber_sweep",
+                "fx_tremolo",
+                "fx_wobble",
+                "fx_stutter",
+                "fx_bleep",
+                "fx_underwater",
+                "fx_spatial_8d",
                 "fx_delay",
+                "fx_reverse_echo",
                 "fx_reverb",
+                "fx_shimmer",
                 "fx_ir_reverb"
             ]
         );
         let assembly = assemble();
-        for id in ["fx_autotune.enabled", "fx_vocoder.enabled"] {
+        for info in FX_MODULES {
+            let id = format!("{}.enabled", info.id);
             let descriptor = assembly.descriptors.iter().find(|d| d.id == id).unwrap();
             assert_eq!(descriptor.default, ParamValue::Bool(false), "{id}");
         }

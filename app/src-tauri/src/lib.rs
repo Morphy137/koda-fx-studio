@@ -202,6 +202,8 @@ pub fn run() {
             audio::audio_set_fx_enabled,
             audio::audio_radio_ptt_start,
             audio::audio_radio_ptt_end,
+            audio::audio_bleep_start,
+            audio::audio_bleep_end,
             audio::shortcuts_get,
             audio::shortcuts_set,
             audio::shortcuts_reset,

@@ -223,7 +223,23 @@
       "fx_radio": "Radio / Walkie",
       "fx_delay": "Delay / Echo",
       "fx_reverb": "Reverb",
-      "fx_ir_reverb": "Convolution reverb"
+      "fx_ir_reverb": "Convolution reverb",
+      "fx_harmonizer": "Harmonizer",
+      "fx_chorus": "Voice Doubler",
+      "fx_whisper": "Whisper",
+      "fx_distortion": "Distortion",
+      "fx_spatial_8d": "8D Audio",
+      "fx_underwater": "Underwater",
+      "fx_shimmer": "Shimmer Reverb",
+      "fx_reverse_echo": "Reverse Echo",
+      "fx_vintage_tape": "Vintage Tape",
+      "fx_packet_loss": "Bad Signal",
+      "fx_cyber_sweep": "Cyber Sweep",
+      "fx_tremolo": "Fan / Tremolo",
+      "fx_bleep": "Censor Bleep",
+      "fx_stutter": "Glitch Stutter",
+      "fx_wobble": "Wobble / Vibrato",
+      "fx_voice_synth": "8-Bit Synth"
     },
     "preset": {
       "natural": "Natural",
@@ -382,6 +398,97 @@
         "ir": "Impulse response",
         "pre_delay_ms": "Pre-delay",
         "mix": "Mix"
+      },
+      "fx_harmonizer": {
+        "interval": "Harmony",
+        "stereo_width": "Stereo spread",
+        "mix": "Mix"
+      },
+      "fx_chorus": {
+        "voices": "Voices",
+        "depth_ms": "Depth",
+        "rate_hz": "Speed",
+        "mix": "Mix"
+      },
+      "fx_whisper": {
+        "breathiness": "Breathiness",
+        "tone_hz": "Tone",
+        "mix": "Mix"
+      },
+      "fx_distortion": {
+        "mode": "Style",
+        "drive_db": "Drive",
+        "tone_hz": "Tone",
+        "mix": "Mix"
+      },
+      "fx_spatial_8d": {
+        "speed_hz": "Orbit speed",
+        "depth": "Width",
+        "room_feel": "Room feel",
+        "mix": "Mix"
+      },
+      "fx_underwater": {
+        "depth": "Depth",
+        "bubbles": "Bubbles",
+        "mix": "Mix"
+      },
+      "fx_shimmer": {
+        "shimmer": "Sparkle",
+        "decay_s": "Decay",
+        "tone_hz": "Brightness",
+        "mix": "Mix"
+      },
+      "fx_reverse_echo": {
+        "time_ms": "Reverse time",
+        "feedback": "Repeats",
+        "mix": "Mix"
+      },
+      "fx_vintage_tape": {
+        "mode": "Medium",
+        "wear": "Wobble & wear",
+        "noise": "Hiss & crackle",
+        "mix": "Mix"
+      },
+      "fx_packet_loss": {
+        "drop_rate": "Dropouts",
+        "chunk_ms": "Glitch size",
+        "freeze_chance": "Robotic freeze",
+        "mix": "Mix"
+      },
+      "fx_cyber_sweep": {
+        "mode": "Style",
+        "rate_hz": "Sweep speed",
+        "depth": "Depth",
+        "feedback": "Intensity",
+        "mix": "Mix"
+      },
+      "fx_tremolo": {
+        "shape": "Chop style",
+        "rate_hz": "Speed",
+        "depth": "Depth",
+        "mix": "Mix"
+      },
+      "fx_bleep": {
+        "mode": "Trigger",
+        "frequency_hz": "Beep pitch",
+        "level_db": "Beep volume"
+      },
+      "fx_stutter": {
+        "chance": "Glitch chance",
+        "slice_ms": "Slice size",
+        "repeats": "Repeats",
+        "mix": "Mix"
+      },
+      "fx_wobble": {
+        "mode": "Style",
+        "speed_hz": "Speed",
+        "intensity": "Intensity",
+        "mix": "Mix"
+      },
+      "fx_voice_synth": {
+        "waveform": "Synth wave",
+        "octave": "Octave",
+        "mix": "Mix"
       }
     },
     "option": {
@@ -434,6 +541,61 @@
       "fx_ir_reverb": {
         "ir": {
           "none": "None"
+        }
+      },
+      "fx_harmonizer": {
+        "interval": {
+          "octave_up": "High octave (+12)",
+          "octave_down": "Deep octave (−12)",
+          "fifth_up": "Bright fifth (+7)",
+          "third_up": "Sweet third (+4)",
+          "power_chord": "Power chord",
+          "angel_choir": "Angel choir",
+          "demon_choir": "Demon choir"
+        }
+      },
+      "fx_distortion": {
+        "mode": {
+          "overdrive": "Warm overdrive",
+          "fuzz": "Heavy fuzz",
+          "blown_mic": "Blown-out mic"
+        }
+      },
+      "fx_vintage_tape": {
+        "mode": {
+          "vhs_cassette": "VHS / Cassette",
+          "vinyl": "Vinyl record"
+        }
+      },
+      "fx_cyber_sweep": {
+        "mode": {
+          "flanger": "Jet flanger",
+          "phaser": "Space phaser"
+        }
+      },
+      "fx_tremolo": {
+        "shape": {
+          "fan": "Fan blades",
+          "sine": "Smooth wave"
+        }
+      },
+      "fx_bleep": {
+        "mode": {
+          "hold": "Hold button / shortcut",
+          "always": "Always bleeping"
+        }
+      },
+      "fx_wobble": {
+        "mode": {
+          "drunk": "Dizzy / Drunk",
+          "vibrato": "Singing vibrato"
+        }
+      },
+      "fx_voice_synth": {
+        "waveform": {
+          "square": "Retro square",
+          "saw": "Buzzing saw",
+          "triangle": "Soft arcade"
         }
       }
     },
@@ -1169,12 +1331,29 @@
         "fx_radio": "Classic walkie-talkie crunch with static and a roger beep.",
         "fx_delay": "Bounces your voice back as echoes that gently fade out.",
         "fx_reverb": "Puts your voice inside a space, from a cozy room to a huge hall.",
-        "fx_ir_reverb": "Drops your voice into real recorded spaces using your own audio files."
+        "fx_ir_reverb": "Drops your voice into real recorded spaces using your own audio files.",
+        "fx_harmonizer": "Stacks musical harmony voices or full choirs right on top of your voice.",
+        "fx_chorus": "Layer extra copies of your voice so it sounds wider, thicker, and bigger.",
+        "fx_whisper": "Turns normal speech into a soft, breathy whisper without straining your throat.",
+        "fx_distortion": "Cranks up gritty overdrive, fuzzy crunch, or that loud blown-out mic meme sound.",
+        "fx_spatial_8d": "Spins your voice slowly around the listener's head in headphones.",
+        "fx_underwater": "Muffles your voice like you're talking from the bottom of a pool, bubbles included.",
+        "fx_shimmer": "Trails your voice with a dreamy, glowing halo of high-pitched reverb.",
+        "fx_reverse_echo": "Plays eerie backwards echoes of what you just said.",
+        "fx_vintage_tape": "Warms and warps your voice like a worn VHS tape or dusty vinyl record.",
+        "fx_packet_loss": "Chops and freezes your voice like a lagging call on awful Wi-Fi.",
+        "fx_cyber_sweep": "Sweeps a whooshing jet flanger or sci-fi phaser across your voice.",
+        "fx_tremolo": "Chops your volume rapidly like talking through spinning desk fan blades.",
+        "fx_bleep": "Replaces your voice with a classic TV censor beep whenever you trigger it.",
+        "fx_stutter": "Catches and machine-gun repeats tiny slices of your words like a glitching game.",
+        "fx_wobble": "Bends your pitch up and down for a dizzy, seasick wobble or dramatic vibrato.",
+        "fx_voice_synth": "Tracks your pitch and turns your voice into a playable 8-bit arcade lead."
       },
       "master_bypassed_hint": "Master FX is bypassed. You can still inspect and edit parameters.",
       "reset": "Reset {module}",
       "close": "Close {module}",
       "radio_ptt": "Test roger beep",
+      "bleep_hold": "Hold to bleep",
       "latency_warning": "Auto-tune and Pitch & Formant each add 40 ms of delay. With both on, your voice arrives about 80 ms late."
     },
     "market": {
@@ -1232,7 +1411,23 @@
         "fx_radio": "Walkie-talkie",
         "fx_delay": "Echo repeats",
         "fx_reverb": "Room space",
-        "fx_ir_reverb": "Real spaces"
+        "fx_ir_reverb": "Real spaces",
+        "fx_harmonizer": "Choir & chords",
+        "fx_chorus": "Thicker voice",
+        "fx_whisper": "Hushed air",
+        "fx_distortion": "Loud grit",
+        "fx_spatial_8d": "Head orbit",
+        "fx_underwater": "Submerged",
+        "fx_shimmer": "Angel halo",
+        "fx_reverse_echo": "Backwards tail",
+        "fx_vintage_tape": "VHS & vinyl",
+        "fx_packet_loss": "Laggy call",
+        "fx_cyber_sweep": "Jet whoosh",
+        "fx_tremolo": "Fan chop",
+        "fx_bleep": "TV censor",
+        "fx_stutter": "Glitch repeat",
+        "fx_wobble": "Dizzy pitch",
+        "fx_voice_synth": "Chiptune lead"
       },
       "details": {
         "fx_autotune": "Pulls your voice onto the notes of a musical scale. Pick a Key and Scale, then lower Speed for a crisp synth-pop snap or raise it for gentle correction. Adds ~40 ms of delay.",
@@ -1243,7 +1438,23 @@
         "fx_radio": "Squeezes your voice into a tight walkie-talkie band with grit, optional static, and a classic roger beep when you release PTT.",
         "fx_delay": "Repeats your voice with adjustable timing and fade. Flip on Ping-pong to bounce echoes between left and right ears.",
         "fx_reverb": "Surrounds your voice with natural reflections. Small sizes feel like a cozy booth; large sizes and long decay sound like a canyon or cathedral.",
-        "fx_ir_reverb": "Loads your own WAV, FLAC, OGG, or MP3 impulse response files so your voice sounds like it was recorded inside real rooms, halls, or vintage speakers."
+        "fx_ir_reverb": "Loads your own WAV, FLAC, OGG, or MP3 impulse response files so your voice sounds like it was recorded inside real rooms, halls, or vintage speakers.",
+        "fx_harmonizer": "Generates live pitch-shifted harmony voices that follow you in real time. Pick single intervals like an octave or fifth, or stack full Angel and Demon choirs across the stereo field.",
+        "fx_chorus": "Duplicates your voice with tiny pitch and timing variations, making a single voice sound like a rich unison group.",
+        "fx_whisper": "Strips away heavy vocal cord buzz and shapes airy turbulence so you sound like you're whispering secrets right into the mic.",
+        "fx_distortion": "Drives your voice into warm tube overdrive, gnarly fuzz, or an intentionally clipped, blown-out gamer mic.",
+        "fx_spatial_8d": "Pans your voice in a smooth 360-degree circle between the left and right channels with subtle room depth—best experienced on headphones.",
+        "fx_underwater": "Dampens high frequencies into a deep, muffled rumble and mixes in gurgling water bubbles.",
+        "fx_shimmer": "Feeds pitch-shifted octave reflections back into a lush reverb tail, turning every word into an ethereal, cinematic pad.",
+        "fx_reverse_echo": "Records short chunks of your speech and plays them backwards as ghostly, dreamlike echoes.",
+        "fx_vintage_tape": "Adds gentle tape wobble, warm high-end roll-off, and nostalgic VHS hiss or vinyl crackle.",
+        "fx_packet_loss": "Simulates a terrible internet connection by randomly dropping packets or freezing short metallic slices of your voice.",
+        "fx_cyber_sweep": "Runs your voice through a sweeping flanger or phaser for jet-engine whooshes and futuristic cybernetic movement.",
+        "fx_tremolo": "Modulates your volume up and down—use the sharp Fan shape to sound like you're talking into a desk fan, or Sine for a smooth pulse.",
+        "fx_bleep": "Mutes your voice and blasts a classic 1 kHz broadcast censor tone—either while holding the bleep button/shortcut or continuously.",
+        "fx_stutter": "Randomly grabs a tiny slice of your audio and repeats it in rapid-fire bursts for chaotic glitch and meme effects.",
+        "fx_wobble": "Wavers your pitch smoothly for a classic singing vibrato or an off-balance, dizzy cartoon slur.",
+        "fx_voice_synth": "Follows the melody of your voice and replaces or layers it with a raw 8-bit square, saw, or triangle synthesizer wave."
       },
       "keywords": {
         "fx_autotune": "autotune auto tune pitch tune singer vocal scale key robotic melody",
@@ -1254,7 +1465,23 @@
         "fx_radio": "radio walkie talkie megaphone police static beep ptt comms vintage",
         "fx_delay": "delay echo repeat canyon cave slapback ping pong bounce",
         "fx_reverb": "reverb space room hall cathedral cave canyon tunnel ambient",
-        "fx_ir_reverb": "convolution ir impulse response real space hall room church stadium wav"
+        "fx_ir_reverb": "convolution ir impulse response real space hall room church stadium wav",
+        "fx_harmonizer": "harmonizer harmony choir chord octave fifth third angel demon chorus sing",
+        "fx_chorus": "chorus doubler double thick wide unison stereo layer group",
+        "fx_whisper": "whisper breath air quiet secret asmr ghost soft hush",
+        "fx_distortion": "distortion overdrive fuzz earrape blown mic loud clip rage meme",
+        "fx_spatial_8d": "8d spatial surround binaural pan orbit spin circle headphones 3d",
+        "fx_underwater": "underwater water submerged pool ocean muffled bubbles dive drown",
+        "fx_shimmer": "shimmer reverb magic angel heaven ethereal dreamy glow ambient pad",
+        "fx_reverse_echo": "reverse echo backwards delay ghost creepy dream rewind spooky",
+        "fx_vintage_tape": "vintage tape vhs cassette vinyl lo-fi retro analog wobble crackle hiss",
+        "fx_packet_loss": "packet loss bad signal lag discord wifi connection dropout freeze chop",
+        "fx_cyber_sweep": "cyber sweep flanger phaser jet whoosh sci-fi robot laser mod",
+        "fx_tremolo": "tremolo fan blades chopper stutter pulse wave helicopter",
+        "fx_bleep": "censor bleep beep swear mute ptt button tv broadcast",
+        "fx_stutter": "stutter glitch repeat slice buffer lag cd skip meme",
+        "fx_wobble": "wobble vibrato drunk dizzy seasick cartoon pitch bend shaky",
+        "fx_voice_synth": "8-bit synth chiptune arcade square saw triangle retro melody game"
       }
     },
     "shortcuts": {
@@ -1307,6 +1534,7 @@
         "next_character": "Next voice character",
         "prev_character": "Previous voice character",
         "radio_ptt": "Radio walkie-talkie PTT",
+        "bleep": "Hold to censor bleep",
         "stop_all_sounds": "Stop all sounds"
       },
       "action_hints": {
@@ -1322,6 +1550,7 @@
         "next_character": "Cycles forward through your voice characters.",
         "prev_character": "Cycles backward through your voice characters.",
         "radio_ptt": "Holds Radio / Walkie-talkie transmission active while pressed and plays the roger beep on release.",
+        "bleep": "Mutes your voice and plays the censor bleep tone while held down.",
         "stop_all_sounds": "Immediately stops every soundboard pad that is currently playing."
       }
     }

@@ -236,6 +236,14 @@ export class ChainStore {
     await guarded(() => audioApi.radioPttEnd());
   }
 
+  async bleepStart(): Promise<void> {
+    await guarded(() => audioApi.bleepStart());
+  }
+
+  async bleepEnd(): Promise<void> {
+    await guarded(() => audioApi.bleepEnd());
+  }
+
   /** Validates, saves and registers global shortcuts; returns the error without losing bindings on failure. */
   async updateShortcuts(shortcuts: ShortcutBindings): Promise<Result<ShortcutsState>> {
     const result = await attempt(() => audioApi.setShortcuts(shortcuts));
