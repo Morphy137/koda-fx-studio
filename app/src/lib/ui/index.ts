@@ -68,7 +68,6 @@ export { default as ScrollArea } from "./primitives/ScrollArea.svelte";
 export { default as SidebarItem } from "./primitives/SidebarItem.svelte";
 export { default as ColorSwatchPicker, type Swatch } from "./primitives/ColorSwatchPicker.svelte";
 export { default as CardTile } from "./primitives/CardTile.svelte";
-export { default as CatalogCard } from "./primitives/CatalogCard.svelte";
 export { default as CardGrid, type CardGridItem } from "./primitives/CardGrid.svelte";
 export { default as IconPicker, type IconChoice } from "./primitives/IconPicker.svelte";
 export { default as ShortcutRow } from "./primitives/ShortcutRow.svelte";

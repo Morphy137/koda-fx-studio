@@ -41,7 +41,11 @@ function ensureLayer() {
   mount(TooltipLayer, { target: layerRoot() });
 }
 
-function hide(anchor?: HTMLElement) {
+/** Hides any active tooltip (optionally scoped to `anchor`). Safe before DOM moves. */
+export function hideTooltip(anchor?: HTMLElement): void {
+  if (anchor?.getAttribute("aria-describedby") === TOOLTIP_ID) {
+    anchor.removeAttribute("aria-describedby");
+  }
   if (!activeTooltip.current || (anchor && activeTooltip.current.anchor !== anchor)) return;
   activeTooltip.current = null;
   hiddenAt = performance.now();
@@ -71,7 +75,7 @@ export const tooltip: Action<HTMLElement, TooltipOptions | string> = (node, init
 
   const cancel = () => {
     clearTimeout(timer);
-    hide(node);
+    hideTooltip(node);
     node.removeAttribute("aria-describedby");
   };
 
@@ -103,7 +107,7 @@ export const tooltip: Action<HTMLElement, TooltipOptions | string> = (node, init
         const active = activeTooltip.current;
         if (active?.anchor !== node) return;
         if (options.disabled || !options.text) {
-          hide(node);
+          hideTooltip(node);
           return;
         }
         const placement = options.placement ?? active.placement;

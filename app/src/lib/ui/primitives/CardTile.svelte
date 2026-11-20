@@ -14,7 +14,7 @@
   import Icon from "../icons/Icon.svelte";
   import type { IconName } from "../icons/shapes";
   import { press, tokenMs } from "../motion";
-  import { tooltip } from "./tooltip-state.svelte";
+  import { hideTooltip, tooltip } from "./tooltip-state.svelte";
 
   interface Props extends Omit<HTMLButtonAttributes, "children" | "name"> {
     name: string;
@@ -28,7 +28,7 @@
     playing?: boolean;
     /** Raised with a crisp selection highlight (e.g. expanding an editor panel below). */
     selected?: boolean;
-    /** Softens and hatches the card face when an effect is bypassed. */
+    /** Softens and hatches the card face when an effect is bypassed or already in use. */
     muted?: boolean;
     /** The quiet "add" look: a neutral block instead of a coloured one. */
     quiet?: boolean;
@@ -212,7 +212,7 @@
         event.stopPropagation();
         // Toggling reorders the grid, and moving this focused button fires `blur` mid-reconcile: hide
         // the tooltip first so that blur finds nothing to hide (Svelte forbids that state write).
-        event.currentTarget.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        hideTooltip(event.currentTarget);
         onToggleFavorite?.();
       }}
       use:press
@@ -553,6 +553,11 @@
 
   .muted .action:hover .face {
     background: color-mix(in srgb, var(--ink) 22%, var(--c-soft));
+  }
+
+  .muted .star.favorited .face {
+    background: var(--ink);
+    color: var(--c-soft);
   }
 
   /* The quiet "add" tile: a neutral block with a plain chip. */
