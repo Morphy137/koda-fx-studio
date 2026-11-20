@@ -203,8 +203,8 @@
       <IconButton
         icon="trash"
         size="sm"
-        variant="ghost"
-        hue="neutral"
+        variant="solid"
+        hue="ink"
         disabled={binding === null || busy}
         label={clearAriaLabel}
         onclick={handleClear}
@@ -342,7 +342,7 @@
   .row-actions {
     display: flex;
     align-items: center;
-    gap: var(--s-1);
+    gap: var(--s-2);
   }
 
   .record-hint {
