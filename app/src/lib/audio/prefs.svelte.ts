@@ -20,6 +20,7 @@ const LOCALE_KEY = "locale";
 const FAVORITE_CHARACTERS_KEY = "favorite_characters";
 const FAVORITE_PRESETS_KEY = "favorite_presets";
 const FAVORITE_SOUNDS_KEY = "favorite_sounds";
+const FAVORITE_EFFECTS_KEY = "favorite_effects";
 const CARD_OVERRIDES_KEY = "card_overrides";
 const DEVICE_SECTIONS_OPEN_KEY = "device_sections_open";
 
@@ -68,6 +69,10 @@ function parseStringList(value: unknown): string[] {
   return list;
 }
 
+function toggleListEntry(list: readonly string[], id: string): string[] {
+  return list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id];
+}
+
 function appearanceFrom(prefs: UiPrefsObject): Partial<Appearance> {
   return {
     theme: prefs.theme as Appearance["theme"],
@@ -83,6 +88,7 @@ export class PreferencesStore {
   favoriteCharacters = $state.raw<string[]>([]);
   favoritePresets = $state.raw<string[]>([]);
   favoriteSounds = $state.raw<string[]>([]);
+  favoriteEffects = $state.raw<string[]>([]);
   /** Customised names, colours and icons of cards, by `<kind>:<id>`; see `cardOverride`. */
   cardOverrides = $state.raw<Record<string, CardOverride>>({});
 
@@ -159,9 +165,7 @@ export class PreferencesStore {
   }
 
   toggleFavoriteCharacter(id: string): void {
-    const next = this.isFavoriteCharacter(id)
-      ? this.favoriteCharacters.filter((entry) => entry !== id)
-      : [...this.favoriteCharacters, id];
+    const next = toggleListEntry(this.favoriteCharacters, id);
     this.favoriteCharacters = next;
     this.#patch({ [FAVORITE_CHARACTERS_KEY]: next });
   }
@@ -171,9 +175,7 @@ export class PreferencesStore {
   }
 
   toggleFavoritePreset(id: string): void {
-    const next = this.isFavoritePreset(id)
-      ? this.favoritePresets.filter((entry) => entry !== id)
-      : [...this.favoritePresets, id];
+    const next = toggleListEntry(this.favoritePresets, id);
     this.favoritePresets = next;
     this.#patch({ [FAVORITE_PRESETS_KEY]: next });
   }
@@ -183,11 +185,19 @@ export class PreferencesStore {
   }
 
   toggleFavoriteSound(id: string): void {
-    const next = this.isFavoriteSound(id)
-      ? this.favoriteSounds.filter((entry) => entry !== id)
-      : [...this.favoriteSounds, id];
+    const next = toggleListEntry(this.favoriteSounds, id);
     this.favoriteSounds = next;
     this.#patch({ [FAVORITE_SOUNDS_KEY]: next });
+  }
+
+  isFavoriteEffect(id: string): boolean {
+    return this.favoriteEffects.includes(id);
+  }
+
+  toggleFavoriteEffect(id: string): void {
+    const next = toggleListEntry(this.favoriteEffects, id);
+    this.favoriteEffects = next;
+    this.#patch({ [FAVORITE_EFFECTS_KEY]: next });
   }
 
   /** The customised look of a card, or undefined while it has the default one. */
@@ -295,6 +305,7 @@ export class PreferencesStore {
       this.favoriteCharacters = parseStringList(prefs[FAVORITE_CHARACTERS_KEY]);
       this.favoritePresets = parseStringList(prefs[FAVORITE_PRESETS_KEY]);
       this.favoriteSounds = parseStringList(prefs[FAVORITE_SOUNDS_KEY]);
+      this.favoriteEffects = parseStringList(prefs[FAVORITE_EFFECTS_KEY]);
       this.cardOverrides = parseCardOverrides(prefs[CARD_OVERRIDES_KEY]);
       this.deviceSectionsOpen = parseStringList(prefs[DEVICE_SECTIONS_OPEN_KEY]);
     } finally {
