@@ -16,7 +16,8 @@
   import {
     Badge,
     Button,
-    CatalogCard,
+    CardGrid,
+    CardTile,
     Checkbox,
     Chip,
     Collapsible,
@@ -438,27 +439,24 @@
               <Badge hue="neutral" variant="soft" size="sm">{shelf.items.length}</Badge>
             </header>
 
-            <div class="catalog-grid">
-              {#each shelf.items as item (item.id)}
-                <CatalogCard
-                  name={item.name}
-                  icon={item.visual.icon}
-                  hue={item.visual.hue}
-                  subtitle={!item.used ? (item.shortTag ?? undefined) : undefined}
-                  statusLabel={item.used ? t("effects.modules.in_use") : undefined}
-                  selected={selectedId === item.id}
-                  used={item.used}
-                  favorite={item.favorite}
-                  favoriteLabel={item.favorite
-                    ? t("effects.market.favorite_remove", { name: item.name })
-                    : t("effects.market.favorite_add", { name: item.name })}
-                  onToggleFavorite={() => preferences.toggleFavoriteEffect(item.id)}
-                  quickAddLabel={t("effects.market.quick_add", { name: item.name })}
-                  onQuickAdd={() => fxChainView.add(item.module, { keepParams: true })}
-                  onclick={() => (selectedId = item.id)}
+            <CardGrid items={shelf.items} label={shelf.title}>
+              {#snippet item(entry)}
+                <CardTile
+                  name={entry.name}
+                  icon={entry.visual.icon}
+                  hue={entry.visual.hue}
+                  hint={entry.summary}
+                  selected={selectedId === entry.id}
+                  muted={entry.used}
+                  favorite={entry.favorite}
+                  favoriteLabel={entry.favorite
+                    ? t("effects.market.favorite_remove", { name: entry.name })
+                    : t("effects.market.favorite_add", { name: entry.name })}
+                  onToggleFavorite={() => preferences.toggleFavoriteEffect(entry.id)}
+                  onclick={() => (selectedId = entry.id)}
                 />
-              {/each}
-            </div>
+              {/snippet}
+            </CardGrid>
           </section>
         {/each}
       </div>
@@ -787,13 +785,6 @@
     height: 2px;
     border-radius: var(--r-pill);
     background: var(--line);
-  }
-
-  .catalog-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
-    gap: var(--s-3);
-    padding-bottom: var(--lift-3);
   }
 
   .inspector-pane {
