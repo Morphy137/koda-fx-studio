@@ -3,7 +3,7 @@
   import type { Snippet } from "svelte";
   import { hueStyle, type Hue } from "../hue";
   import { focusTrap } from "../layer/focus";
-  import { layer, portal, type DismissReason } from "../layer/layers";
+  import { dismissedOnPointerDown, layer, portal, type DismissReason } from "../layer/layers";
   import { fade, popIn, slideIn } from "../motion";
   import IconButton from "./IconButton.svelte";
 
@@ -57,6 +57,17 @@
 
   const id = $props.id();
   const titleId = `${id}-title`;
+  let scrimArmed = false;
+
+  function onScrimPointerDown() {
+    scrimArmed = !dismissedOnPointerDown();
+  }
+
+  function onScrimClick() {
+    if (!scrimArmed) return;
+    scrimArmed = false;
+    close("outside");
+  }
 
   function close(reason: DismissReason | "button") {
     if (!dismissible && reason !== "button") return;
@@ -72,7 +83,12 @@
     use:layer={{ kind: "modal", dismissOnOutside: false, onDismiss: close }}
     transition:fade
   >
-    <div class="scrim" role="presentation" onclick={() => close("outside")}></div>
+    <div
+      class="scrim"
+      role="presentation"
+      onpointerdown={onScrimPointerDown}
+      onclick={onScrimClick}
+    ></div>
     <div
       class={["sheet", hue && "banded", height && "sized-height"]}
       {role}
@@ -93,7 +109,7 @@
               class="close"
               icon="close"
               label={closeLabel}
-              variant="ghost"
+              variant={hue ? "solid" : "ghost"}
               size="sm"
               hue={hue ? "ink" : "accent"}
               onclick={() => close("button")}

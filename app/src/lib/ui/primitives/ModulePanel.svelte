@@ -141,16 +141,13 @@
   .subtitle {
     flex: 0 1 auto;
     min-inline-size: 0;
-    padding-top: 0.3em;
-    margin-top: -0.3em;
     overflow: hidden;
     font-size: var(--fs-sm);
     font-weight: 600;
-    line-height: 1;
-    text-box: trim-both cap alphabetic;
+    line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
-    opacity: 0.86;
+    opacity: 0.88;
   }
 
   .actions {

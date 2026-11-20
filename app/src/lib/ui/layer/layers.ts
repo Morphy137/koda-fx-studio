@@ -26,6 +26,13 @@ const Z_BASE: Record<LayerKind, number> = { modal: 1000, popover: 2000, toast: 3
 
 const stack: Entry[] = [];
 let listening = false;
+let outsideDismissPending = false;
+let resetDismissTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** True right after an outside pointerdown dismissed a floating layer (prevents backdrop click-through). */
+export function dismissedOnPointerDown(): boolean {
+  return outsideDismissPending;
+}
 
 /** The single element every floating layer is rendered into. */
 export function layerRoot(): HTMLElement {
@@ -54,9 +61,20 @@ function isInside(entry: Entry, target: Node): boolean {
 function onPointerDown(event: PointerEvent) {
   const target = event.target;
   if (!(target instanceof Node)) return;
+  let dismissedAny = false;
   for (const entry of [...stack].reverse()) {
-    if (isInside(entry, target)) return;
-    if (entry.options.dismissOnOutside !== false) entry.options.onDismiss?.("outside");
+    if (isInside(entry, target)) break;
+    if (entry.options.dismissOnOutside !== false) {
+      entry.options.onDismiss?.("outside");
+      dismissedAny = true;
+    }
+  }
+  if (dismissedAny) {
+    outsideDismissPending = true;
+    clearTimeout(resetDismissTimer);
+    resetDismissTimer = setTimeout(() => {
+      outsideDismissPending = false;
+    }, 0);
   }
 }
 

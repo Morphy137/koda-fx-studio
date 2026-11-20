@@ -271,17 +271,20 @@
     clearFilters();
   }
 
-  function handleClose() {
+  function resetTransientPopovers() {
     filtersOpen = false;
     infoOpen = false;
+  }
+
+  function handleClose() {
+    resetTransientPopovers();
     fxChainView.stopAudition();
   }
 
   $effect(() => {
     if (!open) {
       wasOpen = false;
-      filtersOpen = false;
-      infoOpen = false;
+      resetTransientPopovers();
       return;
     }
     const items = filteredItems;
@@ -340,7 +343,7 @@
       </Badge>
       <IconButton
         icon={expanded ? "window-restore" : "window-maximize"}
-        variant="ghost"
+        variant="solid"
         hue="ink"
         size="sm"
         label={expanded ? t("effects.market.restore") : t("effects.market.expand")}
@@ -485,7 +488,7 @@
           <ModulePanel
             fill
             title={selectedItem.name}
-            subtitle={selectedItem.categoryLabel ?? categoryName(selectedItem.category)}
+            subtitle={selectedItem.categoryLabel ?? undefined}
             icon={selectedItem.visual.icon}
             hue={selectedItem.visual.hue}
           >
@@ -594,15 +597,17 @@
   <div class="filters-panel">
     <div class="filters-head">
       <span class="display-sm filters-title">{t("effects.market.filters")}</span>
-      <Button
-        size="sm"
-        variant="ghost"
-        hue="purple"
-        disabled={!hasPopoverResettable}
-        onclick={resetPopoverFilters}
-      >
-        {t("effects.market.filters_reset")}
-      </Button>
+      <span class="filters-reset-slot" style:visibility={hasPopoverResettable ? "visible" : "hidden"}>
+        <Button
+          size="sm"
+          variant="ghost"
+          hue="purple"
+          disabled={!hasPopoverResettable}
+          onclick={resetPopoverFilters}
+        >
+          {t("effects.market.filters_reset")}
+        </Button>
+      </span>
     </div>
 
     <div class="filters-sections">
@@ -813,7 +818,7 @@
 
   .catalog-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
     gap: var(--s-3);
     padding-bottom: var(--lift-3);
   }

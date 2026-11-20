@@ -19,14 +19,20 @@ export function focusableIn(root: HTMLElement): HTMLElement[] {
 export interface FocusTrapOptions {
   /** Element (or resolver) to focus first; defaults to the first focusable, then the root. */
   initialFocus?: HTMLElement | (() => HTMLElement | null | undefined) | null;
+  /** Whether destroying the trap restores focus to the previously focused element (defaults to true). */
+  restoreFocus?: boolean | (() => boolean);
 }
 
-/** Traps Tab inside the node, focuses into it on mount and restores focus on destroy. */
+/** Traps Tab inside the node, focuses into it on mount and optionally restores focus on destroy. */
 export const focusTrap: Action<HTMLElement, FocusTrapOptions | undefined> = (node, options) => {
+  let currentOptions = options;
   const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   // Deferred one frame: a parent action (e.g. `portal`) may still be moving the node into the document.
   const frame = requestAnimationFrame(() => {
-    const target = typeof options?.initialFocus === "function" ? options.initialFocus() : options?.initialFocus;
+    const target =
+      typeof currentOptions?.initialFocus === "function"
+        ? currentOptions.initialFocus()
+        : currentOptions?.initialFocus;
     (target ?? focusableIn(node)[0] ?? node).focus({ preventScroll: true });
   });
 
@@ -52,10 +58,17 @@ export const focusTrap: Action<HTMLElement, FocusTrapOptions | undefined> = (nod
   node.addEventListener("keydown", onKeyDown);
 
   return {
+    update(next) {
+      currentOptions = next;
+    },
     destroy() {
       cancelAnimationFrame(frame);
       node.removeEventListener("keydown", onKeyDown);
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
+      const shouldRestore =
+        typeof currentOptions?.restoreFocus === "function"
+          ? currentOptions.restoreFocus()
+          : (currentOptions?.restoreFocus ?? true);
+      if (shouldRestore && previous?.isConnected) previous.focus({ preventScroll: true });
     },
   };
 };

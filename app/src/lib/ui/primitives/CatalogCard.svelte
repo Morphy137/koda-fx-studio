@@ -98,18 +98,16 @@
           <Icon name={icon} size={ICON_SIZE} />
         </span>
       {/if}
-      <span class="text">
-        <span class="name display">{name}</span>
-        {#if subtitle}
-          <span class="subtitle">{subtitle}</span>
-        {/if}
-      </span>
-    </span>
-    {#if statusLabel}
-      <span class="foot">
+      {#if statusLabel}
         <span class="status"><span class="status-text">{statusLabel}</span></span>
-      </span>
-    {/if}
+      {/if}
+    </span>
+    <span class="text">
+      <span class="name display">{name}</span>
+      {#if subtitle}
+        <span class="subtitle">{subtitle}</span>
+      {/if}
+    </span>
   </button>
 
   {#if onToggleFavorite}
@@ -183,7 +181,7 @@
     gap: var(--s-2);
     width: 100%;
     height: 100%;
-    padding: var(--s-3);
+    padding: var(--s-3) var(--s-3) calc(var(--s-3) - 2px);
     border-radius: var(--r-lg);
     background: var(--c);
     color: var(--on-c);
@@ -217,8 +215,8 @@
 
   .top {
     display: flex;
-    align-items: flex-start;
-    gap: var(--s-3);
+    align-items: center;
+    gap: var(--s-2);
     width: 100%;
     min-width: 0;
   }
@@ -232,8 +230,8 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: var(--ctl-md);
-    height: var(--ctl-md);
+    width: calc(var(--ctl-md) - var(--s-1));
+    height: calc(var(--ctl-md) - var(--s-1));
     border-radius: var(--r-md);
     background: color-mix(in srgb, var(--on-c) 16%, transparent);
     transition: transform var(--dur-3) var(--ease-spring);
@@ -246,49 +244,40 @@
 
   .text {
     display: grid;
-    flex: 1;
     gap: 2px;
+    width: 100%;
     min-width: 0;
+  }
+
+  .has-quick-add .subtitle {
+    padding-inline-end: calc(var(--ctl-md) - var(--s-2));
   }
 
   .name {
     min-width: 0;
-    padding-top: 0.25em;
-    margin-top: -0.25em;
+    padding-top: 0.2em;
+    margin-top: -0.2em;
     font-size: var(--fs-md);
-    line-height: 1.25;
+    line-height: 1.2;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .subtitle {
-    display: -webkit-box;
     min-width: 0;
     overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--fs-xs);
     line-height: 1.3;
     opacity: 0.9;
   }
 
-  .foot {
-    display: flex;
-    align-items: center;
-    gap: var(--s-2);
-    width: 100%;
-    min-width: 0;
-  }
-
-  .has-quick-add .foot {
-    padding-inline-end: calc(var(--ctl-md) - var(--s-2));
-  }
-
   .status {
     display: inline-flex;
     align-items: center;
+    min-width: 0;
     max-width: 100%;
     height: 20px;
     padding: 0 var(--s-2);
