@@ -25,6 +25,8 @@
     /** Escape and scrim click close the sheet. */
     dismissible?: boolean;
     width?: string;
+    height?: string;
+    bodyPadding?: "md" | "none";
     initialFocus?: HTMLElement | (() => HTMLElement | null | undefined) | null;
     onclose?: (reason: DismissReason | "button") => void;
     header?: Snippet;
@@ -44,6 +46,8 @@
     role = "dialog",
     dismissible = true,
     width,
+    height,
+    bodyPadding = "md",
     initialFocus,
     onclose,
     header,
@@ -70,13 +74,13 @@
   >
     <div class="scrim" role="presentation" onclick={() => close("outside")}></div>
     <div
-      class={["sheet", hue && "banded"]}
+      class={["sheet", hue && "banded", height && "sized-height"]}
       {role}
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}
       aria-label={title ? undefined : label}
       tabindex="-1"
-      style="{hue ? hueStyle(hue) : ''}{width ? `--sheet-width: ${width};` : ''}"
+      style="{hue ? hueStyle(hue) : ''}{width ? `--sheet-width: ${width};` : ''}{height ? `--sheet-height: ${height};` : ''}"
       use:focusTrap={{ initialFocus }}
       transition:popIn|global={{ scale: CENTER_ENTER_SCALE, spring: true }}
     >
@@ -97,7 +101,7 @@
           {/if}
         </header>
       {/if}
-      <div class="body">{@render children()}</div>
+      <div class={["body", bodyPadding === "none" && "pad-none"]}>{@render children()}</div>
       {#if footer}<footer class="footer">{@render footer()}</footer>{/if}
     </div>
   </div>
@@ -144,6 +148,7 @@
     color: var(--ink);
     box-shadow: var(--shadow-pop);
     overflow: hidden;
+    overscroll-behavior: contain;
     user-select: text;
   }
 
@@ -152,8 +157,13 @@
     height: 100%;
   }
 
+  .sheet.sized-height {
+    height: min(var(--sheet-height), 100%);
+  }
+
   .header {
     display: flex;
+    flex: none;
     align-items: center;
     gap: var(--s-3);
     padding: var(--s-4) var(--s-5);
@@ -168,6 +178,8 @@
     flex: 1;
     min-width: 0;
     font-size: var(--fs-xl);
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
   }
 
   .body {
@@ -175,10 +187,19 @@
     min-height: 0;
     padding: var(--s-4) var(--s-5) var(--s-5);
     overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .body.pad-none {
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
 
   .footer {
     display: flex;
+    flex: none;
     justify-content: flex-end;
     gap: var(--s-3);
     padding: var(--s-4) var(--s-5);

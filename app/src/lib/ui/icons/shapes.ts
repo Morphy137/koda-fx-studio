@@ -147,6 +147,7 @@ export const ICONS = {
   },
   refresh: { stroke: "M20 11a8 8 0 0 0-14.3-4M4 4v4h4M4 13a8 8 0 0 0 14.3 4M20 20v-4h-4" },
   search: { stroke: `${circle(10.5, 10.5, 6.5)}M15.5 15.5l5 5` },
+  filter: { stroke: "M3.5 5h17l-6.5 7.5V19l-4-2v-4.5z" },
   pin: { stroke: "M9 4h6l-1 5 3.5 3.5h-11L10 9zM12 12.5V20" },
   "window-minimize": { stroke: "M6 17h12" },
   "window-maximize": { stroke: rect(5.5, 5.5, 13, 13, 2.5) },

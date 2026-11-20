@@ -5,6 +5,7 @@
   import Callout from "$lib/ui/primitives/Callout.svelte";
   import CardGrid from "$lib/ui/primitives/CardGrid.svelte";
   import CardTile from "$lib/ui/primitives/CardTile.svelte";
+  import CatalogCard from "$lib/ui/primitives/CatalogCard.svelte";
   import Collapsible from "$lib/ui/primitives/Collapsible.svelte";
   import Divider from "$lib/ui/primitives/Divider.svelte";
   import EmptyState from "$lib/ui/primitives/EmptyState.svelte";
@@ -61,6 +62,72 @@
   let selectedFx = $state<string[]>(["pitch", "delay"]);
   let panelActiveOn = $state(true);
   let panelMutedOn = $state(false);
+
+  let catalogItems = $state<
+    {
+      id: string;
+      name: string;
+      icon: IconName;
+      hue: Hue;
+      subtitle: string;
+      status?: string;
+      used: boolean;
+      favorite: boolean;
+    }[]
+  >([
+    {
+      id: "pitch",
+      name: "Pitch & Formant",
+      icon: "fx-pitch",
+      hue: "purple",
+      subtitle: "Shift voice pitch and vocal character",
+      status: "40 ms",
+      used: false,
+      favorite: true,
+    },
+    {
+      id: "delay",
+      name: "Echo Delay",
+      icon: "fx-delay",
+      hue: "blue",
+      subtitle: "Rhythmic repeats with feedback control",
+      used: true,
+      favorite: false,
+    },
+    {
+      id: "reverb",
+      name: "Convolution Reverb",
+      icon: "fx-reverb",
+      hue: "green",
+      subtitle: "Realistic room acoustics from impulse files",
+      status: "Instant",
+      used: false,
+      favorite: false,
+    },
+    {
+      id: "bitcrusher",
+      name: "Bitcrusher",
+      icon: "fx-bitcrusher",
+      hue: "orange",
+      subtitle: "Lo-fi 8-bit crunch and sample reduction",
+      used: false,
+      favorite: false,
+    },
+  ]);
+  let catalogSelected = $state("pitch");
+
+  function toggleCatalogFavorite(id: string) {
+    catalogItems = catalogItems.map((entry) =>
+      entry.id === id ? { ...entry, favorite: !entry.favorite } : entry,
+    );
+  }
+
+  function quickAddCatalog(id: string) {
+    catalogItems = catalogItems.map((entry) =>
+      entry.id === id ? { ...entry, used: true } : entry,
+    );
+    catalogSelected = id;
+  }
 
   function toggleFxSelected(id: string) {
     selectedFx = selectedFx.includes(id) ? selectedFx.filter((entry) => entry !== id) : [...selectedFx, id];
@@ -223,9 +290,30 @@
     </CardGrid>
   </div>
 
-  <p class="g-label" style="margin-top: var(--s-5)">ModulePanel (active &amp; muted)</p>
+  <p class="g-label" style="margin-top: var(--s-5)">CatalogCard (selection ring, used soft face, favourite &amp; quick-add)</p>
+  <div class="catalog-row">
+    {#each catalogItems as entry (entry.id)}
+      <CatalogCard
+        name={entry.name}
+        icon={entry.icon}
+        hue={entry.hue}
+        subtitle={entry.subtitle}
+        statusLabel={entry.used ? "In chain" : entry.status}
+        selected={catalogSelected === entry.id}
+        used={entry.used}
+        favorite={entry.favorite}
+        favoriteLabel={entry.favorite ? "Remove from favorites" : "Add to favorites"}
+        onToggleFavorite={() => toggleCatalogFavorite(entry.id)}
+        quickAddLabel="Quick add {entry.name}"
+        onQuickAdd={() => quickAddCatalog(entry.id)}
+        onclick={() => (catalogSelected = entry.id)}
+      />
+    {/each}
+  </div>
+
+  <p class="g-label" style="margin-top: var(--s-5)">ModulePanel (active, muted, subtitle &amp; footer)</p>
   <div class="panels-row">
-    <ModulePanel title="Pitch & Formant" icon="fx-pitch" hue="purple" muted={!panelActiveOn}>
+    <ModulePanel title="Pitch & Formant" subtitle="Voice FX" icon="fx-pitch" hue="purple" muted={!panelActiveOn}>
       {#snippet badge()}
         {#if !panelActiveOn}<Badge hue="ink" size="sm">Bypassed</Badge>{/if}
       {/snippet}
@@ -235,6 +323,10 @@
         <Toggle size="sm" hue="ink" bind:checked={panelActiveOn} aria-label="Enable Pitch & Formant" />
       {/snippet}
       <p class="text-soft">Shared banded module editor surface. Controls remain inspectable when muted.</p>
+      {#snippet footer()}
+        <Button size="sm" hue="purple">Add to chain</Button>
+        <Button size="sm" variant="soft" hue="neutral">Reset</Button>
+      {/snippet}
     </ModulePanel>
 
     <ModulePanel
@@ -271,6 +363,12 @@
 
   .rail.narrow {
     width: var(--sidebar-width);
+  }
+
+  .catalog-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--s-3);
   }
 
   .panels-row {
