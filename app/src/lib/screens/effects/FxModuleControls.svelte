@@ -16,6 +16,7 @@
   }
 
   const RADIO_MODULE = "fx_radio";
+  const BLEEP_MODULE = "fx_bleep";
   const IR_REVERB_MODULE = "fx_ir_reverb";
   const IR_PARAM_ID = "fx_ir_reverb.ir";
 
@@ -30,6 +31,22 @@
     fx_delay: ["fx_delay.time_ms", "fx_delay.feedback", "fx_delay.mix"],
     fx_reverb: ["fx_reverb.size", "fx_reverb.decay_time_s", "fx_reverb.mix"],
     fx_ir_reverb: ["fx_ir_reverb.pre_delay_ms", "fx_ir_reverb.mix"],
+    fx_harmonizer: ["fx_harmonizer.interval", "fx_harmonizer.stereo_width", "fx_harmonizer.mix"],
+    fx_chorus: ["fx_chorus.depth_ms", "fx_chorus.rate_hz", "fx_chorus.mix"],
+    fx_whisper: ["fx_whisper.breathiness", "fx_whisper.tone_hz", "fx_whisper.mix"],
+    fx_distortion: ["fx_distortion.mode", "fx_distortion.drive_db", "fx_distortion.mix"],
+    fx_spatial_8d: ["fx_spatial_8d.speed_hz", "fx_spatial_8d.depth", "fx_spatial_8d.mix"],
+    fx_underwater: ["fx_underwater.depth", "fx_underwater.bubbles", "fx_underwater.mix"],
+    fx_shimmer: ["fx_shimmer.shimmer", "fx_shimmer.decay_s", "fx_shimmer.mix"],
+    fx_reverse_echo: ["fx_reverse_echo.time_ms", "fx_reverse_echo.feedback", "fx_reverse_echo.mix"],
+    fx_vintage_tape: ["fx_vintage_tape.mode", "fx_vintage_tape.wear", "fx_vintage_tape.mix"],
+    fx_packet_loss: ["fx_packet_loss.drop_rate", "fx_packet_loss.freeze_chance", "fx_packet_loss.mix"],
+    fx_cyber_sweep: ["fx_cyber_sweep.mode", "fx_cyber_sweep.rate_hz", "fx_cyber_sweep.depth", "fx_cyber_sweep.mix"],
+    fx_tremolo: ["fx_tremolo.shape", "fx_tremolo.rate_hz", "fx_tremolo.depth", "fx_tremolo.mix"],
+    fx_bleep: ["fx_bleep.mode", "fx_bleep.frequency_hz", "fx_bleep.level_db"],
+    fx_stutter: ["fx_stutter.chance", "fx_stutter.slice_ms", "fx_stutter.mix"],
+    fx_wobble: ["fx_wobble.mode", "fx_wobble.speed_hz", "fx_wobble.intensity", "fx_wobble.mix"],
+    fx_voice_synth: ["fx_voice_synth.waveform", "fx_voice_synth.octave", "fx_voice_synth.mix"],
   };
 
   let { module }: Props = $props();
@@ -59,6 +76,7 @@
   );
 
   let pttPressed = $state(false);
+  let bleepPressed = $state(false);
 
   function startPtt() {
     if (pttPressed) return;
@@ -81,12 +99,37 @@
     if (event.key === " " || event.key === "Enter") endPtt();
   }
 
+  function startBleep() {
+    if (bleepPressed) return;
+    bleepPressed = true;
+    void chain.bleepStart();
+  }
+
+  function endBleep() {
+    if (!bleepPressed) return;
+    bleepPressed = false;
+    void chain.bleepEnd();
+  }
+
+  function onBleepKeyDown(event: KeyboardEvent) {
+    if (event.repeat || (event.key !== " " && event.key !== "Enter")) return;
+    startBleep();
+  }
+
+  function onBleepKeyUp(event: KeyboardEvent) {
+    if (event.key === " " || event.key === "Enter") endBleep();
+  }
+
   $effect(() => {
     const id = module.id;
     return () => {
       if (id === RADIO_MODULE && pttPressed) {
         pttPressed = false;
         void chain.radioPttEnd();
+      }
+      if (id === BLEEP_MODULE && bleepPressed) {
+        bleepPressed = false;
+        void chain.bleepEnd();
       }
     };
   });
@@ -98,11 +141,30 @@
 
 {#if primaryParams.length > 0}
   <div class="knobs">
-    {#if primaryChoices.length > 0}
+    {#if primaryChoices.length > 0 || module.id === BLEEP_MODULE}
       <div class="choices">
         {#each primaryChoices as descriptor (descriptor.id)}
           <ParamField {descriptor} hue={knobHue} uiHue={visual.hue} />
         {/each}
+        {#if module.id === BLEEP_MODULE}
+          <Button
+            class="bleep-button"
+            size="md"
+            variant="soft"
+            hue={visual.hue}
+            icon="fx-bleep"
+            aria-pressed={bleepPressed}
+            onpointerdown={startBleep}
+            onpointerup={endBleep}
+            onpointercancel={endBleep}
+            onpointerleave={endBleep}
+            onblur={endBleep}
+            onkeydown={onBleepKeyDown}
+            onkeyup={onBleepKeyUp}
+          >
+            {t("effects.modules.bleep_hold")}
+          </Button>
+        {/if}
       </div>
     {/if}
     {#each primaryKnobs as descriptor (descriptor.id)}

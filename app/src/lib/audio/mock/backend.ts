@@ -564,6 +564,8 @@ export class MockBackend {
       audio_set_fx_enabled: (args) => this.#setFxEnabled(Boolean(args.enabled)),
       audio_radio_ptt_start: () => undefined,
       audio_radio_ptt_end: () => undefined,
+      audio_bleep_start: () => undefined,
+      audio_bleep_end: () => undefined,
 
       shortcuts_get: () => this.#shortcutsState(),
       shortcuts_set: (args) => this.#setShortcuts(args.shortcuts),

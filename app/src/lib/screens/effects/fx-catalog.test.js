@@ -80,19 +80,35 @@ function sampleCatalog() {
   ];
 }
 
-test("FX_CATALOG_META maps all 9 built-in FX modules and falls back to fun", () => {
+test("FX_CATALOG_META maps all 25 built-in FX modules and falls back to fun", () => {
   assert.deepEqual(FX_CATEGORIES, ["voice", "spaces", "retro", "fun"]);
-  assert.equal(Object.keys(FX_CATALOG_META).length, 9);
+  assert.equal(Object.keys(FX_CATALOG_META).length, 25);
 
   assert.deepEqual(fxCatalogMeta("fx_pitch"), { category: "voice", latencyMs: 40 });
   assert.deepEqual(fxCatalogMeta("fx_autotune"), { category: "voice", latencyMs: 40 });
+  assert.deepEqual(fxCatalogMeta("fx_harmonizer"), { category: "voice", latencyMs: 40 });
+  assert.deepEqual(fxCatalogMeta("fx_chorus"), { category: "voice", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_whisper"), { category: "voice", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_distortion"), { category: "voice", latencyMs: 0 });
   assert.deepEqual(fxCatalogMeta("fx_reverb"), { category: "spaces", latencyMs: 0 });
   assert.deepEqual(fxCatalogMeta("fx_ir_reverb"), { category: "spaces", latencyMs: 0 });
   assert.deepEqual(fxCatalogMeta("fx_delay"), { category: "spaces", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_spatial_8d"), { category: "spaces", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_underwater"), { category: "spaces", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_shimmer"), { category: "spaces", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_reverse_echo"), { category: "spaces", latencyMs: 0 });
   assert.deepEqual(fxCatalogMeta("fx_radio"), { category: "retro", latencyMs: 0 });
   assert.deepEqual(fxCatalogMeta("fx_vocoder"), { category: "retro", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_vintage_tape"), { category: "retro", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_packet_loss"), { category: "retro", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_cyber_sweep"), { category: "retro", latencyMs: 0 });
   assert.deepEqual(fxCatalogMeta("fx_bitcrusher"), { category: "fun", latencyMs: 0 });
   assert.deepEqual(fxCatalogMeta("fx_ringmod"), { category: "fun", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_tremolo"), { category: "fun", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_bleep"), { category: "fun", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_stutter"), { category: "fun", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_wobble"), { category: "fun", latencyMs: 0 });
+  assert.deepEqual(fxCatalogMeta("fx_voice_synth"), { category: "fun", latencyMs: 25 });
 
   assert.deepEqual(fxCatalogMeta("fx_unknown"), { category: "fun", latencyMs: 0 });
   assert.deepEqual(fxCatalogMeta("toString"), { category: "fun", latencyMs: 0 });
