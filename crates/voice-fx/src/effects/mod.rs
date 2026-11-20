@@ -3,8 +3,11 @@
 
 pub mod bitcrusher;
 pub mod bleep;
+pub mod chorus;
 pub mod cyber_sweep;
 pub mod delay;
+pub mod distortion;
+pub mod harmonizer;
 pub mod ir_reverb;
 pub mod packet_loss;
 pub mod radio;
@@ -19,12 +22,16 @@ pub mod underwater;
 pub mod vintage_tape;
 pub mod vocoder;
 pub mod voice_synth;
+pub mod whisper;
 pub mod wobble;
 
 pub use bitcrusher::{Bitcrusher, BitcrusherParams};
 pub use bleep::{Bleep, BleepParams};
+pub use chorus::{Chorus, ChorusParams};
 pub use cyber_sweep::{CyberSweep, CyberSweepParams};
 pub use delay::{Delay, DelayParams};
+pub use distortion::{Distortion, DistortionParams};
+pub use harmonizer::{Harmonizer, HarmonizerParams};
 pub use ir_reverb::{IrKernel, IrReverb, IrReverbControl, IrReverbParams};
 pub use packet_loss::{PacketLoss, PacketLossParams};
 pub use radio::{Radio, RadioParams};
@@ -39,4 +46,5 @@ pub use underwater::{Underwater, UnderwaterParams};
 pub use vintage_tape::{VintageTape, VintageTapeParams};
 pub use vocoder::{Vocoder, VocoderParams};
 pub use voice_synth::{VoiceSynth, VoiceSynthParams};
+pub use whisper::{Whisper, WhisperParams};
 pub use wobble::{Wobble, WobbleParams};
