@@ -1179,10 +1179,7 @@
       "latency_warning": "Auto-tune and Pitch & Formant each add 40 ms of delay. With both on, your voice arrives about 80 ms late."
     },
     "market": {
-      "title": "Effects Market",
-      "counter": "{total} effects · {active} in use",
-      "expand": "Expand",
-      "restore": "Restore",
+      "title": "Effects Catalog",
       "search_placeholder": "Search effects…",
       "search_label": "Search effects",
       "search_clear": "Clear search",
