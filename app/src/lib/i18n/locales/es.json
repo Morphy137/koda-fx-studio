@@ -1179,10 +1179,7 @@
       "latency_warning": "Auto-Tune y Tono y formante añaden 40 ms de retardo cada uno. Con ambos activos, tu voz llega unos 80 ms tarde."
     },
     "market": {
-      "title": "Mercado de efectos",
-      "counter": "{total} efectos · {active} en uso",
-      "expand": "Expandir",
-      "restore": "Restaurar",
+      "title": "Catálogo de efectos",
       "search_placeholder": "Buscar efectos…",
       "search_label": "Buscar efectos",
       "search_clear": "Limpiar búsqueda",

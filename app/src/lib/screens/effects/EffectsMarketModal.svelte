@@ -71,7 +71,6 @@
 
   let { open = $bindable(false) }: Props = $props();
 
-  let expanded = $state(false);
   let query = $state("");
   let selectedCategories = $state.raw<ReadonlySet<FxCategory>>(new Set());
   let onlyFavorites = $state(false);
@@ -144,8 +143,6 @@
       };
     }),
   );
-
-  const activeCount = $derived(catalogItems.filter((item) => item.used).length);
 
   const filteredItems = $derived(
     filterAndSortCatalog(catalogItems, {
@@ -327,30 +324,13 @@
   bind:open
   size="xl"
   hue="purple"
-  width={expanded ? "min(1320px, calc(100vw - var(--s-5) * 2))" : undefined}
-  height={expanded
-    ? "calc(100vh - var(--s-5) * 2)"
-    : "min(700px, calc(100vh - var(--s-6) * 2))"}
+  width="92vw"
+  height="min(88vh, calc(100vh - var(--titlebar-height) * 2))"
   bodyPadding="none"
   title={t("effects.market.title")}
   closeLabel={t("common.close")}
   onclose={handleClose}
 >
-  {#snippet header()}
-    <div class="header-tools">
-      <Badge hue="ink" size="sm">
-        {t("effects.market.counter", { total: catalogItems.length, active: activeCount })}
-      </Badge>
-      <IconButton
-        icon={expanded ? "window-restore" : "window-maximize"}
-        variant="solid"
-        hue="ink"
-        size="sm"
-        label={expanded ? t("effects.market.restore") : t("effects.market.expand")}
-        onclick={() => (expanded = !expanded)}
-      />
-    </div>
-  {/snippet}
 
   <div class="toolbar">
     <div class="search-row">
@@ -694,13 +674,6 @@
 </Popover>
 
 <style>
-  .header-tools {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--s-2);
-  }
-
   .toolbar {
     display: grid;
     flex: none;
@@ -743,7 +716,7 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 32%, 500px);
     gap: var(--s-5);
     padding: var(--s-4) var(--s-5);
   }
@@ -818,7 +791,7 @@
 
   .catalog-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
     gap: var(--s-3);
     padding-bottom: var(--lift-3);
   }
