@@ -19,7 +19,7 @@
     tokenMs,
     tooltip,
   } from "$lib/ui";
-  import AddEffectSheet from "./AddEffectSheet.svelte";
+  import EffectsMarketModal from "./EffectsMarketModal.svelte";
   import { characterDialog } from "./character-dialog.svelte";
   import { revertActiveCharacter, saveActiveCharacter } from "./character-actions";
   import { fxChainView } from "./fx-chain.svelte";
@@ -38,7 +38,11 @@
     chain.fxModules.filter((module) => chain.moduleEnabled(module.id) === true).map((module) => module.id),
   );
   const visibleModules = $derived(
-    chain.fxModules.filter((module) => fxChainView.isShown(module.id) || enabledIds.includes(module.id)),
+    chain.fxModules.filter(
+      (module) =>
+        fxChainView.isShown(module.id) ||
+        (module.id !== fxChainView.auditionId && enabledIds.includes(module.id)),
+    ),
   );
   const selectedModule = $derived(
     fxChainView.selectedId ? visibleModules.find((module) => module.id === fxChainView.selectedId) ?? null : null,
@@ -163,7 +167,7 @@
   {/if}
 </section>
 
-<AddEffectSheet bind:open={addOpen} />
+<EffectsMarketModal bind:open={addOpen} />
 
 <style>
   .section {

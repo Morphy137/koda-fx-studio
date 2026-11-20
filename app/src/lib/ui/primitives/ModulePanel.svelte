@@ -10,12 +10,15 @@
 
   interface Props extends Omit<HTMLAttributes<HTMLElement>, "children"> {
     title: string;
+    subtitle?: string;
     icon?: IconName;
     hue?: Hue;
     muted?: boolean;
+    fill?: boolean;
     headingLevel?: 2 | 3;
     badge?: Snippet;
     actions?: Snippet;
+    footer?: Snippet;
     children: Snippet;
   }
 
@@ -23,12 +26,15 @@
 
   let {
     title,
+    subtitle,
     icon,
     hue = "accent",
     muted = false,
+    fill = false,
     headingLevel = 3,
     badge,
     actions,
+    footer,
     children,
     class: className,
     style,
@@ -40,7 +46,7 @@
 </script>
 
 <section
-  class={["module-panel", className]}
+  class={["module-panel", fill && "fill", className]}
   style="{hueStyle(hue)}{style ?? ''}"
   aria-labelledby={rest["aria-labelledby"] ?? titleId}
   {...rest}
@@ -54,6 +60,9 @@
     <svelte:element this={headingLevel === 2 ? "h2" : "h3"} id={titleId} class="title display">
       {title}
     </svelte:element>
+    {#if subtitle}
+      <span class="subtitle">{subtitle}</span>
+    {/if}
     {@render badge?.()}
     {#if actions}
       <div class="actions">
@@ -65,6 +74,12 @@
   <div class={["body", muted && "muted"]}>
     {@render children()}
   </div>
+
+  {#if footer}
+    <footer class="footer">
+      {@render footer()}
+    </footer>
+  {/if}
 </section>
 
 <style>
@@ -77,8 +92,16 @@
     overflow: hidden;
   }
 
+  .module-panel.fill {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
   .band {
     display: flex;
+    flex: none;
     align-items: center;
     gap: var(--s-3);
     min-height: 56px;
@@ -87,7 +110,7 @@
     color: var(--on-c);
   }
 
-  .band > :global(:not(.title)) {
+  .band > :global(:not(.title, .subtitle)) {
     flex-shrink: 0;
   }
 
@@ -100,15 +123,31 @@
   .title {
     flex: 0 1 auto;
     min-inline-size: 0;
-    padding-top: 0.15em;
+    /* Leave headroom for uppercase accents so overflow: hidden does not clip them. */
+    padding-top: 0.3em;
+    margin-top: -0.3em;
     overflow: hidden;
     font-size: var(--fs-lg);
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   h2.title {
     font-size: var(--fs-xl);
+  }
+
+  .subtitle {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.88;
   }
 
   .actions {
@@ -122,6 +161,7 @@
   .body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    align-content: start;
     gap: var(--s-4);
     padding: var(--s-4) var(--s-5);
     transition:
@@ -129,9 +169,25 @@
       filter var(--dur-3) var(--ease-out);
   }
 
+  .fill .body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   /* Reflects a bypassed module or master FX without blocking parameter inspection/editing. */
   .body.muted {
     opacity: 0.58;
     filter: saturate(0.45);
+  }
+
+  .footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-3) var(--s-4);
+    border-top: 1px solid var(--line);
   }
 </style>

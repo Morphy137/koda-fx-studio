@@ -40,12 +40,19 @@
 
   const anchorElement = $derived(anchor instanceof HTMLElement ? anchor : null);
   let panel: HTMLDivElement | undefined = $state();
+  let restoreFocusOnDestroy = false;
+
+  $effect(() => {
+    if (open) restoreFocusOnDestroy = false;
+  });
 
   function dismiss(reason: DismissReason) {
     const hadFocus = panel?.contains(document.activeElement) ?? false;
+    // Outside clicks intentionally move focus elsewhere; only Escape or internal dismissal returns to anchor.
+    restoreFocusOnDestroy = reason === "escape";
     open = false;
     onclose?.(reason);
-    if (reason === "escape" || hadFocus) anchorElement?.focus({ preventScroll: true });
+    if (reason === "escape" && hadFocus) anchorElement?.focus({ preventScroll: true });
   }
 </script>
 
@@ -59,7 +66,7 @@
     use:portal
     use:floating={{ anchor, placement, offset, matchWidth }}
     use:layer={{ kind: "popover", anchor: anchorElement, onDismiss: dismiss }}
-    use:focusTrap
+    use:focusTrap={{ restoreFocus: () => restoreFocusOnDestroy }}
     transition:popIn
     {...rest}
   >

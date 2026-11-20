@@ -1162,20 +1162,105 @@
       "empty_title": "No effects in this voice",
       "empty_description": "This voice sounds clean. Add an effect to start shaping it.",
       "catalog": {
-        "fx_autotune": "Snaps your pitch to a musical key for a tuned-singer sound.",
-        "fx_pitch": "Raises or lowers your voice, and reshapes its character on its own.",
-        "fx_vocoder": "Turns your voice into a synthetic, talking-instrument sound.",
-        "fx_ringmod": "Adds a metallic, robotic ringing to your voice.",
-        "fx_bitcrusher": "Degrades the audio quality for a gritty, retro digital sound.",
-        "fx_radio": "A band-limited walkie-talkie sound with drive and a roger beep.",
-        "fx_delay": "Repeats your voice as echoes that fade away.",
-        "fx_reverb": "Places your voice in a room, from small to cavernous."
+        "fx_autotune": "Locks your voice onto a musical scale for that smooth, tuned sound.",
+        "fx_pitch": "Makes your voice higher, deeper, or gives it a whole new character.",
+        "fx_vocoder": "Blends your voice with a synth so you sound like a talking instrument.",
+        "fx_ringmod": "Gives your voice a sci-fi, metallic, or robotic shimmer.",
+        "fx_bitcrusher": "Crunches up your audio for a chunky, retro 8-bit vibe.",
+        "fx_radio": "Classic walkie-talkie crunch with static and a roger beep.",
+        "fx_delay": "Bounces your voice back as echoes that gently fade out.",
+        "fx_reverb": "Puts your voice inside a space, from a cozy room to a huge hall.",
+        "fx_ir_reverb": "Drops your voice into real recorded spaces using your own audio files."
       },
       "master_bypassed_hint": "Master FX is bypassed. You can still inspect and edit parameters.",
       "reset": "Reset {module}",
       "close": "Close {module}",
       "radio_ptt": "Test roger beep",
       "latency_warning": "Auto-tune and Pitch & Formant each add 40 ms of delay. With both on, your voice arrives about 80 ms late."
+    },
+    "market": {
+      "title": "Effects Market",
+      "counter": "{total} effects · {active} in use",
+      "expand": "Expand",
+      "restore": "Restore",
+      "search_placeholder": "Search effects…",
+      "search_label": "Search effects",
+      "search_clear": "Clear search",
+      "filters": "Filters",
+      "filters_label": "Filter effects",
+      "filters_reset": "Reset",
+      "filters_clear_all": "Clear all",
+      "fold_categories": "Categories",
+      "fold_status": "Status",
+      "fold_sort": "Sort",
+      "filter_favorites": "Favorites",
+      "filter_no_delay": "No delay",
+      "filter_available": "Available",
+      "filter_in_chain": "In chain",
+      "sort_category": "Category",
+      "sort_az": "A–Z",
+      "sort_favorites": "Favorites",
+      "add": "Add",
+      "remove": "Remove",
+      "quick_add": "Add {name}",
+      "favorite_add": "Favorite {name}",
+      "favorite_remove": "Unfavorite {name}",
+      "info_title": "How it works",
+      "info_label": "About {name}",
+      "empty_title": "No matching effects",
+      "empty_hint": "Try another search or clear some filters.",
+      "show_all": "Show all",
+      "categories": {
+        "voice": {
+          "name": "Voice",
+          "tagline": "Shape the pitch and style of your voice"
+        },
+        "spaces": {
+          "name": "Spaces",
+          "tagline": "Simulate different rooms, spaces, and echoes"
+        },
+        "retro": {
+          "name": "Retro & Radio",
+          "tagline": "Classic radio, walkie, and synth tones"
+        },
+        "fun": {
+          "name": "Fun",
+          "tagline": "Playful effects to experiment and have fun"
+        }
+      },
+      "short": {
+        "fx_autotune": "Pitch snap",
+        "fx_pitch": "Pitch & throat",
+        "fx_vocoder": "Talking synth",
+        "fx_ringmod": "Metallic ring",
+        "fx_bitcrusher": "8-bit crunch",
+        "fx_radio": "Walkie-talkie",
+        "fx_delay": "Echo repeats",
+        "fx_reverb": "Room space",
+        "fx_ir_reverb": "Real spaces"
+      },
+      "details": {
+        "fx_autotune": "Pulls your voice onto the notes of a musical scale. Pick a Key and Scale, then lower Speed for a crisp synth-pop snap or raise it for gentle correction. Adds ~40 ms of delay.",
+        "fx_pitch": "Shifts your voice pitch up or down independently from Formant (throat size), so you can sound tiny, huge, or naturally deeper. Adds ~40 ms of delay.",
+        "fx_vocoder": "Uses your voice to shape a built-in synthesizer carrier, creating classic talking-robot and synth voices. Adjust Carrier for tone and Bands for clarity.",
+        "fx_ringmod": "Multiplies your voice with a carrier tone to add eerie, alien, or metallic overtones. Lower frequencies growl; higher ones shimmer.",
+        "fx_bitcrusher": "Lowers bit depth and sample rate for crunchy chiptune, retro console, and lo-fi digital grit. Dial down Mix to keep speech clear.",
+        "fx_radio": "Squeezes your voice into a tight walkie-talkie band with grit, optional static, and a classic roger beep when you release PTT.",
+        "fx_delay": "Repeats your voice with adjustable timing and fade. Flip on Ping-pong to bounce echoes between left and right ears.",
+        "fx_reverb": "Surrounds your voice with natural reflections. Small sizes feel like a cozy booth; large sizes and long decay sound like a canyon or cathedral.",
+        "fx_ir_reverb": "Loads your own WAV, FLAC, OGG, or MP3 impulse response files so your voice sounds like it was recorded inside real rooms, halls, or vintage speakers."
+      },
+      "keywords": {
+        "fx_autotune": "autotune auto tune pitch tune singer vocal scale key robotic melody",
+        "fx_pitch": "pitch formant shift high deep chipmunk giant demon child voice",
+        "fx_vocoder": "vocoder synth synthesizer robot robotic cyber talking instrument carrier",
+        "fx_ringmod": "ring modulator alien metallic robot dalek sci-fi monster frequency",
+        "fx_bitcrusher": "bitcrusher bit crusher 8-bit chiptune retro lo-fi gameboy pixel crunch",
+        "fx_radio": "radio walkie talkie megaphone police static beep ptt comms vintage",
+        "fx_delay": "delay echo repeat canyon cave slapback ping pong bounce",
+        "fx_reverb": "reverb space room hall cathedral cave canyon tunnel ambient",
+        "fx_ir_reverb": "convolution ir impulse response real space hall room church stadium wav"
+      }
     },
     "shortcuts": {
       "title": "Global shortcuts",
