@@ -780,6 +780,20 @@ impl AudioService {
         }
     }
 
+    /// Presses the censor bleep hold on the running audio chain (no-op when stopped).
+    pub fn trigger_bleep_start(&self) {
+        if let Some(session) = &self.session {
+            session.handles.trigger_bleep_start();
+        }
+    }
+
+    /// Releases the censor bleep hold on the running audio chain (no-op when stopped).
+    pub fn trigger_bleep_end(&self) {
+        if let Some(session) = &self.session {
+            session.handles.trigger_bleep_end();
+        }
+    }
+
     /// True if the active voice chain parameters (ignoring input gain and `fx_*`) and order
     /// still match preset `id`.
     pub fn preset_matches(&self, id: &str) -> Result<bool, ServiceError> {
