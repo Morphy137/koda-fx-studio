@@ -170,8 +170,7 @@
   }
 
   const resultsLabel = $derived(resultsText(resultCount, totalCount, isFiltered));
-  // The widest the counter can get: it reserves this width so nothing around it moves.
-  const resultsSizer = $derived(resultsText(totalCount, totalCount, true));
+  const resultsShort = $derived(isFiltered ? `${resultCount} / ${totalCount}` : `${totalCount}`);
 
   const trimmedQuery = $derived(query.trim());
   const activeCategoriesList = $derived(
@@ -344,11 +343,19 @@
   width="92vw"
   height="min(88vh, calc(100vh - var(--titlebar-height) * 2))"
   bodyPadding="none"
-  title={t("effects.market.title")}
+  label={t("effects.market.title")}
   closeLabel={t("common.close")}
   initialFocus={() => searchWrap?.querySelector("input")}
   onclose={handleClose}
 >
+  {#snippet header()}
+    <div class="market-heading">
+      <h2 class="display market-title">{t("effects.market.title")}</h2>
+      <span class="market-dot" aria-hidden="true"></span>
+      <span class="market-count" aria-hidden="true">{resultsShort}</span>
+      <span class="sr-only" role="status" aria-live="polite">{resultsLabel}</span>
+    </div>
+  {/snippet}
   <div class="market">
     <div class="toolbar">
       <div class="search-row">
@@ -362,11 +369,6 @@
             clearLabel={t("effects.market.search_clear")}
           />
         </div>
-
-        <span class="results">
-          <span class="results-sizer" aria-hidden="true">{resultsSizer}</span>
-          <span class="results-text" role="status" aria-live="polite">{resultsLabel}</span>
-        </span>
 
         <Button
           bind:ref={filterAnchor}
@@ -727,24 +729,40 @@
     min-width: 0;
   }
 
-  /* Stacks the live text over an invisible copy of its widest form, so the counter keeps one
-     width while the numbers change and the search field never resizes. */
-  .results {
-    display: grid;
+  .market-heading {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--s-3);
+    min-width: 0;
+  }
+
+  .market-title {
+    min-width: 0;
+    font-size: var(--fs-xl);
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .market-dot {
     flex: none;
-    justify-items: end;
-    color: var(--ink-soft);
-    font-size: var(--fs-sm);
+    width: 6px;
+    height: 6px;
+    border-radius: var(--r-pill);
+    background: currentColor;
+    opacity: 0.7;
+  }
+
+  .market-count {
+    flex: none;
+    font-family: var(--font-display);
+    font-stretch: var(--display-stretch);
+    font-size: var(--fs-lg);
+    letter-spacing: var(--display-tracking);
+    line-height: 1;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .results > * {
-    grid-area: 1 / 1;
-  }
-
-  .results-sizer {
-    visibility: hidden;
+    text-box: trim-both cap alphabetic;
+    opacity: 0.85;
   }
 
   .filter-btn-content {
