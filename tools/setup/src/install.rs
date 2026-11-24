@@ -281,10 +281,7 @@ fn roll_back(folder: &Path, folder_existed: bool) {
     if !folder_existed {
         let _ = std::fs::remove_dir(folder);
     }
-    log::info(format!(
-        "rollback done; folder left: {}",
-        folder.exists()
-    ));
+    log::info(format!("rollback done; folder left: {}", folder.exists()));
 }
 
 /// Deletes the files the setup knows about and the folder if that leaves it empty. Never
@@ -357,9 +354,7 @@ pub fn uninstall(
             if dir.exists() {
                 match std::fs::remove_dir_all(&dir) {
                     Ok(()) => log::info(format!("deleted {}", dir.display())),
-                    Err(error) => {
-                        log::warn(format!("could not delete {}: {error}", dir.display()))
-                    }
+                    Err(error) => log::warn(format!("could not delete {}: {error}", dir.display())),
                 }
             }
         }
@@ -404,6 +399,91 @@ mod tests {
         assert!(!keep_desktop_shortcut(true, false, true));
         assert!(keep_desktop_shortcut(false, false, true));
         assert!(!keep_desktop_shortcut(false, true, false));
+    }
+
+    /// Runs the real jobs against the embedded installer on this machine: fresh install, launch
+    /// and graceful quit, repair, uninstall keeping the data, and a cancelled fresh install.
+    /// Needs a payload: `KODA_SETUP_PAYLOAD=<nsis.exe> cargo test -p koda-fx-setup --release
+    /// -- --ignored real_install_cycle`. Requires Koda FX not to be installed.
+    #[test]
+    #[ignore = "installs and removes Koda FX for the current user"]
+    fn real_install_cycle() {
+        let no_progress = |_: Step, _: f64| {};
+        let cancel = Arc::new(AtomicBool::new(false));
+        assert!(payload::available(), "build with KODA_SETUP_PAYLOAD");
+        assert!(install_state::detect().is_none(), "uninstall Koda FX first");
+        let data_existed = data_dir().is_some_and(|dir| dir.exists());
+        let folder = install_state::default_location();
+        let request = InstallRequest {
+            folder: folder.clone(),
+            desktop_shortcut: false,
+            launch_at_login: None,
+        };
+
+        // Fresh install without a desktop shortcut.
+        install(&request, None, &cancel, &no_progress).expect("fresh install");
+        let installed = install_state::detect().expect("listed after install");
+        assert_eq!(installed.version.as_deref(), Some(payload::APP_VERSION));
+        assert!(installed.main_binary().is_file());
+        assert!(
+            !desktop_shortcut().unwrap().exists(),
+            "desktop shortcut removed"
+        );
+        let start_menu = dirs::data_dir()
+            .unwrap()
+            .join(r"Microsoft\Windows\Start Menu\Programs\Koda FX.lnk");
+        assert!(start_menu.exists(), "start menu shortcut kept");
+
+        // Running app: the install refuses, `--quit` closes it gracefully.
+        let exe = installed.main_binary();
+        processes::launch(&exe).expect("launch");
+        let started = Instant::now();
+        while processes::running(&exe).is_empty() && started.elapsed() < Duration::from_secs(15) {
+            std::thread::sleep(POLL_INTERVAL);
+        }
+        assert!(!processes::running(&exe).is_empty(), "app started");
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(matches!(
+            install(&request, Some(&installed), &cancel, &no_progress),
+            Err(SetupError::AppRunning)
+        ));
+        assert!(processes::quit_gracefully(&exe), "app quit on --quit");
+
+        // Repair over the same version.
+        install(&request, Some(&installed), &cancel, &no_progress).expect("repair");
+
+        // Uninstall keeping the data.
+        uninstall(&installed, false, &no_progress).expect("uninstall");
+        assert!(install_state::detect().is_none());
+        assert!(!folder.exists(), "install folder removed");
+        assert!(!start_menu.exists(), "start menu shortcut removed");
+        assert_eq!(
+            data_dir().is_some_and(|dir| dir.exists()),
+            data_existed,
+            "data kept"
+        );
+
+        // A fresh install cancelled midway leaves nothing behind.
+        let flag = Arc::clone(&cancel);
+        let canceller = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            flag.store(true, Ordering::SeqCst);
+        });
+        let result = install(&request, None, &cancel, &no_progress);
+        canceller.join().unwrap();
+        match result {
+            Err(SetupError::Cancelled) => {
+                assert!(install_state::detect().is_none(), "rolled back");
+                assert!(!folder.join(MAIN_BINARY).exists(), "files removed");
+            }
+            // The installer can finish before the cancel lands on a fast disk.
+            Ok(()) => {
+                let installed = install_state::detect().unwrap();
+                uninstall(&installed, false, &no_progress).expect("cleanup uninstall");
+            }
+            Err(error) => panic!("unexpected error {error}"),
+        }
+        assert!(install_state::detect().is_none());
     }
 
     #[test]

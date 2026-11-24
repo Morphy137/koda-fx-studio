@@ -19,9 +19,15 @@ fn main() {
     println!("cargo:rerun-if-env-changed={PAYLOAD_ENV}");
     match env::var_os(PAYLOAD_ENV) {
         Some(source) => {
-            println!("cargo:rerun-if-changed={}", PathBuf::from(&source).display());
+            println!(
+                "cargo:rerun-if-changed={}",
+                PathBuf::from(&source).display()
+            );
             fs::copy(&source, &payload).unwrap_or_else(|error| {
-                panic!("cannot read the payload {}: {error}", source.to_string_lossy())
+                panic!(
+                    "cannot read the payload {}: {error}",
+                    source.to_string_lossy()
+                )
             });
         }
         None => fs::write(&payload, []).expect("cannot write the empty payload"),

@@ -86,7 +86,10 @@ pub fn default_location() -> PathBuf {
 pub fn remove_product_key() {
     let _ = CURRENT_USER.remove_tree(product_key());
     if let Ok(key) = CURRENT_USER.open(format!(r"Software\{MANUFACTURER}"))
-        && key.keys().map(|mut keys| keys.next().is_none()).unwrap_or(false)
+        && key
+            .keys()
+            .map(|mut keys| keys.next().is_none())
+            .unwrap_or(false)
     {
         let _ = CURRENT_USER.remove_tree(format!(r"Software\{MANUFACTURER}"));
     }

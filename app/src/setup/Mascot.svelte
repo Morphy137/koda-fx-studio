@@ -27,8 +27,8 @@
           <path d="M110 84 q7 -9 14 0" class="eye-arc" />
           <path d="M132 84 q7 -9 14 0" class="eye-arc" />
         {:else if mood === "sad"}
-          <path d="M108 74 l14 5" class="eye-arc" />
-          <path d="M148 74 l-14 5" class="eye-arc" />
+          <path d="M108 79 l14 -5" class="eye-arc" />
+          <path d="M148 79 l-14 -5" class="eye-arc" />
           <circle cx="117" cy="86" r="5" class="eye" />
           <circle cx="139" cy="86" r="5" class="eye" />
         {:else}

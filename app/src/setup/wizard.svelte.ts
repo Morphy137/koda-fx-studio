@@ -177,7 +177,8 @@ class Wizard {
 
   private async runInstall(): Promise<void> {
     this.beginJob();
-    const launchAtLogin = this.fresh ? this.launchAtLogin : null;
+    // Only "on" is handed off: "off" must not override the setting kept from an earlier install.
+    const launchAtLogin = this.fresh && this.launchAtLogin ? true : null;
     try {
       await api.install({
         folder: this.targetFolder,

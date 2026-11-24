@@ -69,7 +69,13 @@ fn free_bytes(path: &Path) -> Option<u64> {
     let mut free = 0u64;
     // SAFETY: the out pointer refers to a live u64.
     unsafe {
-        GetDiskFreeSpaceExW(&HSTRING::from(path.as_os_str()), Some(&mut free), None, None).ok()?;
+        GetDiskFreeSpaceExW(
+            &HSTRING::from(path.as_os_str()),
+            Some(&mut free),
+            None,
+            None,
+        )
+        .ok()?;
     }
     Some(free)
 }

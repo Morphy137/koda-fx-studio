@@ -66,7 +66,10 @@ fn same_path(a: &Path, b: &Path) -> bool {
 
 /// Process ids running exactly `exe`. Other copies (a development build) are left alone.
 pub fn running(exe: &Path) -> Vec<u32> {
-    let Some(file_name) = exe.file_name().map(|name| name.to_string_lossy().to_string()) else {
+    let Some(file_name) = exe
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+    else {
         return Vec::new();
     };
     let mut found = Vec::new();
