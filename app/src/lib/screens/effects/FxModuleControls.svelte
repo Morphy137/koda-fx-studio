@@ -139,34 +139,38 @@
   <IrPicker paramId={IR_PARAM_ID} uiHue={visual.hue} />
 {/if}
 
-{#if primaryParams.length > 0}
+{#if primaryChoices.length > 0}
+  <div class="choices">
+    {#each primaryChoices as descriptor (descriptor.id)}
+      <ParamField {descriptor} hue={knobHue} uiHue={visual.hue} fit />
+    {/each}
+  </div>
+{/if}
+
+{#if module.id === BLEEP_MODULE}
+  <div class="bleep">
+    <Button
+      class="bleep-button"
+      size="md"
+      variant="soft"
+      hue={visual.hue}
+      icon="fx-bleep"
+      aria-pressed={bleepPressed}
+      onpointerdown={startBleep}
+      onpointerup={endBleep}
+      onpointercancel={endBleep}
+      onpointerleave={endBleep}
+      onblur={endBleep}
+      onkeydown={onBleepKeyDown}
+      onkeyup={onBleepKeyUp}
+    >
+      {t("effects.modules.bleep_hold")}
+    </Button>
+  </div>
+{/if}
+
+{#if primaryKnobs.length > 0}
   <div class="knobs">
-    {#if primaryChoices.length > 0 || module.id === BLEEP_MODULE}
-      <div class="choices">
-        {#each primaryChoices as descriptor (descriptor.id)}
-          <ParamField {descriptor} hue={knobHue} uiHue={visual.hue} />
-        {/each}
-        {#if module.id === BLEEP_MODULE}
-          <Button
-            class="bleep-button"
-            size="md"
-            variant="soft"
-            hue={visual.hue}
-            icon="fx-bleep"
-            aria-pressed={bleepPressed}
-            onpointerdown={startBleep}
-            onpointerup={endBleep}
-            onpointercancel={endBleep}
-            onpointerleave={endBleep}
-            onblur={endBleep}
-            onkeydown={onBleepKeyDown}
-            onkeyup={onBleepKeyUp}
-          >
-            {t("effects.modules.bleep_hold")}
-          </Button>
-        {/if}
-      </div>
-    {/if}
     {#each primaryKnobs as descriptor (descriptor.id)}
       <ParamKnob id={descriptor.id} size="md" hue={knobHue} />
     {/each}
@@ -203,24 +207,28 @@
 {/if}
 
 <style>
-  .knobs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    min-inline-size: 0;
-    gap: var(--s-4) var(--s-5);
-  }
-
+  /* Choice fields get whole rows of their own (side by side only when each still has room), so a
+     segmented control never spills over the dials below. */
   .choices {
     display: grid;
-    flex: none;
-    align-content: start;
-    gap: var(--s-2);
-    width: 9.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    align-items: end;
+    gap: var(--s-3);
+    min-inline-size: 0;
   }
 
-  .choices :global(button) {
+  .bleep :global(.bleep-button) {
     width: 100%;
+  }
+
+  /* A regular dial grid: three per row in the catalog inspector, so no dial is stranded alone. */
+  .knobs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+    justify-items: center;
+    align-items: start;
+    gap: var(--s-4) var(--s-3);
+    min-inline-size: 0;
   }
 
   :global(.module-panel .ptt-button) {
