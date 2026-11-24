@@ -750,7 +750,6 @@
     height: 6px;
     border-radius: var(--r-pill);
     background: currentColor;
-    opacity: 0.7;
   }
 
   .market-count {
@@ -762,7 +761,6 @@
     line-height: 1;
     font-variant-numeric: tabular-nums;
     text-box: trim-both cap alphabetic;
-    opacity: 0.85;
   }
 
   .filter-btn-content {
