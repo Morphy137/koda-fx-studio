@@ -1,6 +1,8 @@
 mod audio;
 mod device_info;
+mod diagnostics;
 mod impulse_response;
+mod logging;
 mod mic_hardware;
 mod notices;
 mod preferences;
@@ -71,7 +73,9 @@ fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     app.manage(mic_hardware::MicHardwareRuntime::default());
     app.manage(tray::TrayCache::default());
     if !storage_available {
-        eprintln!("the roaming configuration directory is unknown: settings will not be saved");
+        tracing::warn!(
+            "the roaming configuration directory is unknown: settings will not be saved"
+        );
     }
     storage_notices
 }
@@ -93,7 +97,7 @@ fn start_application(app: &AppHandle, startup: &Startup) {
     let tray_created = match tray::create(app) {
         Ok(()) => true,
         Err(error) => {
-            eprintln!("could not create the tray icon: {error}");
+            tracing::error!(%error, "could not create the tray icon");
             false
         }
     };
@@ -116,6 +120,7 @@ fn start_engine_in_background(app: AppHandle) {
     thread::spawn(move || {
         let result = audio::lock(&app.state::<Mutex<AudioService>>()).start();
         if let Err(error) = result {
+            tracing::warn!(%error, "the engine could not be started at launch");
             notices::raise_failure(&app, NOTICE_ENGINE_AUTOSTART_FAILED, &error);
         }
         tray::sync(&app);
@@ -124,6 +129,7 @@ fn start_engine_in_background(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let logging = logging::init();
     let startup: StartupSlot = Arc::default();
     let setup_slot = Arc::clone(&startup);
     let app = tauri::Builder::default()
@@ -151,6 +157,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            diagnostics::diagnostics_open_logs,
+            diagnostics::diagnostics_report,
             device_info::device_mic_info,
             stream_safe::stream_safe_set_visible,
             stream_safe::stream_safe_snapshot,
@@ -248,6 +256,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
+    app.manage(logging);
     let storage_available = data_dir(&app).is_some();
     let storage_notices = manage_state(&app);
     *startup.lock().unwrap_or_else(PoisonError::into_inner) = Some(Startup {
@@ -261,6 +270,7 @@ pub fn run() {
             mic_hardware::shutdown(handle);
             shortcuts::shutdown(handle);
             audio::shutdown(&handle.state::<Mutex<AudioService>>());
+            tracing::info!("Koda FX exited");
         }
     });
 }

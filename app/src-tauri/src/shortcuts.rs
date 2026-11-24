@@ -200,7 +200,7 @@ fn apply_with_sounds(
     let mut inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
     runtime.hold_fx.store(HOLD_IDLE, Ordering::Release);
     if let Err(err) = backend.unregister_all() {
-        eprintln!("could not unregister existing global shortcuts: {err}");
+        tracing::warn!("could not unregister existing global shortcuts: {err}");
     }
     inner.registered.clear();
     inner.held_hotkeys.clear();
@@ -416,7 +416,7 @@ impl DispatchEffects for LiveDispatchEffects {
             service.start()
         };
         if let Err(err) = result {
-            eprintln!("global shortcut `toggle_engine` failed: {err}");
+            tracing::warn!("global shortcut `toggle_engine` failed: {err}");
         }
     }
 
@@ -597,7 +597,7 @@ fn dispatch_hotkey_with(
             if let Err(err) = audio::lock(service).soundboard_stop_all()
                 && err.code() != NOT_RUNNING_CODE
             {
-                eprintln!("global shortcut `{}` failed: {err}", target.warning_key());
+                tracing::warn!("global shortcut `{}` failed: {err}", target.warning_key());
             }
             DispatchOutcome::None
         }
@@ -605,7 +605,7 @@ fn dispatch_hotkey_with(
             if let Err(err) = audio::lock(service).soundboard_trigger(id)
                 && err.code() != NOT_RUNNING_CODE
             {
-                eprintln!("global shortcut for sound `{id}` failed: {err}");
+                tracing::warn!("global shortcut for sound `{id}` failed: {err}");
             }
             DispatchOutcome::None
         }
@@ -634,7 +634,7 @@ fn report_if_err(
     match result {
         Ok(values) => Some(values),
         Err(err) => {
-            eprintln!("global shortcut `{}` failed: {err}", target.warning_key());
+            tracing::warn!("global shortcut `{}` failed: {err}", target.warning_key());
             None
         }
     }
