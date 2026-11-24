@@ -1383,6 +1383,10 @@
       "info_label": "Sobre {name}",
       "empty_title": "No hay efectos que coincidan",
       "empty_hint": "Prueba otra búsqueda o limpia algunos filtros.",
+      "results_all_one": "{total} efecto",
+      "results_all_other": "{total} efectos",
+      "results_filtered_one": "{count} de {total} efecto",
+      "results_filtered_other": "{count} de {total} efectos",
       "show_all": "Mostrar todos",
       "categories": {
         "voice": {
