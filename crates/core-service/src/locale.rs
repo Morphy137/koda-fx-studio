@@ -33,6 +33,8 @@ pub const BACKEND_KEYS: [&str; 12] = [
 pub const PRESET_FILTER_KEY: &str = "audio.preset_file_filter";
 /// Key of the label of the audio file type in the soundboard file dialog.
 pub const SOUND_FILTER_KEY: &str = "audio.sound_file_filter";
+/// Key of the label of the VB-Cable driver pack in the first-run file dialog.
+pub const PACK_FILTER_KEY: &str = "setup.cable.pack_filter";
 
 struct Dictionaries {
     english: Value,

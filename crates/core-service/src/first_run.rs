@@ -18,7 +18,8 @@
 //!   setup is run again or the endpoints show up by themselves.
 
 use fs_audio_engine::{DeviceFlow, DeviceInfo, DeviceKind, MicProfile, is_virtual_cable_capture};
-use fs_system_setup::{ElevatedOutcome, rebooted_since};
+use fs_system_setup::rebooted_since;
+pub use fs_system_setup::{self as system, ElevatedOutcome, PackCandidate};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

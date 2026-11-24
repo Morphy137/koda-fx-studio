@@ -3,6 +3,7 @@ mod audio;
 mod autostart;
 mod device_info;
 mod diagnostics;
+mod first_run;
 mod impulse_response;
 mod logging;
 mod mic_hardware;
@@ -186,6 +187,14 @@ pub fn run() {
             diagnostics::diagnostics_open_logs,
             diagnostics::diagnostics_report,
             device_info::device_mic_info,
+            first_run::first_run_status,
+            first_run::first_run_update,
+            first_run::first_run_restart_setup,
+            first_run::first_run_open_download_page,
+            first_run::first_run_find_pack,
+            first_run::first_run_pick_pack,
+            first_run::first_run_install,
+            first_run::first_run_restart_windows,
             stream_safe::stream_safe_set_visible,
             stream_safe::stream_safe_snapshot,
             stream_safe::stream_safe_communications_get,
