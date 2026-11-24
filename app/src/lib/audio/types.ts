@@ -254,6 +254,10 @@ export interface CharacterEntry {
 
 export interface BehaviorSettings {
   start_engine_on_launch: boolean;
+  /** With `start_engine_on_launch`: keep the engine off at launch if it was stopped when the app closed. */
+  resume_engine_state: boolean;
+  /** Start with Windows, hidden in the tray. */
+  launch_at_login: boolean;
   close_to_tray: boolean;
   start_minimized: boolean;
   /** Silence the soundboard on the virtual mic while the mic is muted (app or device). */
@@ -274,6 +278,7 @@ export interface AppNotice {
     | "settings_newer_version"
     | "settings_unavailable"
     | "engine_autostart_failed"
+    | "launch_at_login_failed"
     | "action_failed"
   >;
   backup_path: string | null;
@@ -296,6 +301,8 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
 
 export const DEFAULT_BEHAVIOR: BehaviorSettings = {
   start_engine_on_launch: true,
+  resume_engine_state: true,
+  launch_at_login: false,
   close_to_tray: true,
   start_minimized: false,
   silence_soundboard_when_muted: false,

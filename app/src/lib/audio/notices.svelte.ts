@@ -18,6 +18,7 @@ const VARIANTS: Record<string, ToastVariant> = {
   settings_newer_version: "warn",
   settings_unavailable: "danger",
   engine_autostart_failed: "danger",
+  launch_at_login_failed: "warn",
   action_failed: "danger",
 };
 const PERSISTENT_CODES = new Set(["settings_recovered", "settings_newer_version", "settings_unavailable"]);

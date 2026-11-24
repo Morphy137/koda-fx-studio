@@ -187,6 +187,7 @@
       "settings_newer_version": "Your settings were saved by a newer version of Koda FX. A backup was kept and what could be read was loaded.",
       "settings_unavailable": "The settings folder is not available, so changes will not be saved.",
       "engine_autostart_failed": "The audio engine could not start automatically.",
+      "launch_at_login_failed": "Koda FX could not update its Start with Windows entry.",
       "action_failed": "The action from the tray menu could not be completed.",
       "soundboard_recovered": "Your soundboard library was unreadable. It was set aside as a backup and an empty library was loaded.",
       "unknown": "Something needs your attention."
@@ -923,9 +924,14 @@
       }
     },
     "behavior": {
+      "launch_at_login": "Start with Windows",
+      "launch_at_login_hint": "Opens hidden in the tray when you sign in.",
       "start_engine": "Start engine on launch",
+      "resume_engine_state": "Remember if the engine was off",
+      "resume_engine_state_hint": "If you stopped the engine before closing, it stays off next time.",
       "close_to_tray": "Close to tray",
-      "start_minimized": "Start minimized"
+      "close_to_tray_hint": "Closing the window keeps Koda FX running in the tray. Quit from the tray menu.",
+      "start_minimized": "Start minimized to tray"
     },
     "presets": {
       "empty_title": "No saved presets",
