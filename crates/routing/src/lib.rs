@@ -179,6 +179,9 @@ impl Worker {
                         } else {
                             Ok(None)
                         };
+                        if let Err(error) = &result {
+                            tracing::debug!(%error, "routing snapshot failed");
+                        }
                         let _ = reply.send(result);
                     }
                     Command::Identity(reply) => {

@@ -7,6 +7,7 @@ mod chain;
 mod chain_order;
 mod characters;
 pub mod communications;
+pub mod diagnostics;
 mod error;
 mod impulse_response;
 mod listen;
@@ -19,6 +20,7 @@ mod modules;
 mod mute_stage;
 mod params;
 mod presets;
+pub mod recovery;
 mod registry;
 pub mod routing_service;
 mod service;
@@ -50,6 +52,7 @@ pub use modules::{
 pub use mute_stage::{MUTE_RAMP_SECONDS, MuteHandle, MuteStage};
 pub use params::{ParamDescriptor, ParamKind, ParamUnit, ParamValue, ParamValues};
 pub use presets::{DEFAULT_PRESET_ID, PresetEntry, PresetKind, list_presets, preset_matches};
+pub use recovery::RecoveryStatus;
 pub use registry::ParamMap;
 pub use service::{AudioService, TraySummary};
 pub use settings::{
