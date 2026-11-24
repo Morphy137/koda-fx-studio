@@ -1,20 +1,124 @@
-//! The main window: showing, hiding, closing to the tray and quitting.
+//! The main window: showing, hiding, closing to the tray, quitting, and keeping its bounds
+//! across launches.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use fs_core_service::AudioService;
-use tauri::{AppHandle, Manager, Window, WindowEvent};
+use fs_core_service::{AudioService, WindowGeometry};
+use tauri::{
+    AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow, Window, WindowEvent,
+};
 
 use crate::{audio, tray};
 
 /// Label of the one window of the application.
 pub const MAIN_WINDOW: &str = "main";
 
+/// Part of the restored window that must lie on a monitor; otherwise it opens centred.
+const MIN_VISIBLE_EDGE: i64 = 120;
+
+/// Window state that only lives for the run.
+#[derive(Default)]
+pub struct WindowRuntime {
+    /// The window was maximised last time but starts hidden: maximising a hidden window would
+    /// show it, so it is maximised on its first show.
+    maximize_on_show: AtomicBool,
+}
+
+/// Puts the hidden main window back where it was when the application last ran, if that place
+/// is still on a connected monitor.
+pub fn restore_geometry(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
+    let saved = audio::lock(&app.state::<Mutex<AudioService>>()).last_window_geometry();
+    let Some(geometry) = saved else {
+        return;
+    };
+    let monitors = window.available_monitors().unwrap_or_default();
+    if !is_on_a_monitor(&geometry, &monitors) {
+        return;
+    }
+    let _ = window.set_size(PhysicalSize::new(geometry.width, geometry.height));
+    let _ = window.set_position(PhysicalPosition::new(geometry.x, geometry.y));
+    if geometry.maximized {
+        app.state::<WindowRuntime>()
+            .maximize_on_show
+            .store(true, Ordering::Relaxed);
+    }
+}
+
+fn is_on_a_monitor(geometry: &WindowGeometry, monitors: &[Monitor]) -> bool {
+    monitors.iter().any(|monitor| {
+        let area = monitor.work_area();
+        let overlap = |start: i64, len: u32, area_start: i64, area_len: u32| {
+            let end = (start + i64::from(len)).min(area_start + i64::from(area_len));
+            end - start.max(area_start)
+        };
+        overlap(
+            geometry.x.into(),
+            geometry.width,
+            area.position.x.into(),
+            area.size.width,
+        ) >= MIN_VISIBLE_EDGE
+            && overlap(
+                geometry.y.into(),
+                geometry.height,
+                area.position.y.into(),
+                area.size.height,
+            ) >= MIN_VISIBLE_EDGE
+    })
+}
+
+/// Records the main window's bounds so the next launch opens it in the same place. A maximised
+/// window keeps the restored bounds it had; a minimised one records nothing.
+fn record_geometry(window: &Window) {
+    // A hidden window only moves when its bounds are being restored.
+    if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(true) {
+        return;
+    }
+    let app = window.app_handle();
+    let service = app.state::<Mutex<AudioService>>();
+    let mut guard = audio::lock(&service);
+    let geometry = if window.is_maximized().unwrap_or(false) {
+        match guard.last_window_geometry() {
+            Some(previous) => WindowGeometry {
+                maximized: true,
+                ..previous
+            },
+            None => return,
+        }
+    } else {
+        let (Ok(position), Ok(size)) = (window.outer_position(), window.inner_size()) else {
+            return;
+        };
+        WindowGeometry {
+            x: position.x,
+            y: position.y,
+            width: size.width,
+            height: size.height,
+            maximized: false,
+        }
+    };
+    guard.record_window_geometry(geometry);
+}
+
+fn maximize_if_pending(app: &AppHandle, window: &WebviewWindow) {
+    if app
+        .state::<WindowRuntime>()
+        .maximize_on_show
+        .swap(false, Ordering::Relaxed)
+    {
+        let _ = window.maximize();
+    }
+}
+
 /// Shows the main window, restores it if minimised and focuses it.
 pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();
+        maximize_if_pending(app, &window);
         let _ = window.set_focus();
     }
     tray::sync(app);
@@ -44,7 +148,7 @@ pub fn toggle_main(app: &AppHandle) {
     }
 }
 
-/// Stops the engine, saves the settings and exits.
+/// Stops the engine (keeping its state for the next launch), saves the settings and exits.
 pub fn quit(app: &AppHandle) {
     audio::shutdown(&app.state::<Mutex<AudioService>>());
     app.exit(0);
@@ -54,12 +158,17 @@ pub fn quit(app: &AppHandle) {
 /// exists (without one, hiding would strand the application); otherwise the window closes and the
 /// application exits.
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
-    let WindowEvent::CloseRequested { api, .. } = event else {
-        return;
-    };
     if window.label() != MAIN_WINDOW {
         return;
     }
+    let api = match event {
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+            record_geometry(window);
+            return;
+        }
+        WindowEvent::CloseRequested { api, .. } => api,
+        _ => return,
+    };
     let app = window.app_handle();
     let close_to_tray = audio::lock(&app.state::<Mutex<AudioService>>())
         .behavior()

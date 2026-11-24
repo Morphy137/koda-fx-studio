@@ -5,21 +5,26 @@ use serde_json::Value;
 use tauri::AppHandle;
 
 use crate::audio::{ServiceState, lock};
-use crate::{tray, window};
+use crate::{autostart, tray, window};
 
-/// The launch and window behaviour: `start_engine_on_launch`, `close_to_tray`,
-/// `start_minimized`.
+/// The launch and window behaviour: `start_engine_on_launch`, `resume_engine_state`,
+/// `launch_at_login`, `close_to_tray`, `start_minimized`, `silence_soundboard_when_muted`.
 #[tauri::command]
 pub async fn behavior_get(service: ServiceState<'_>) -> Result<BehaviorSettings, ServiceError> {
     Ok(lock(&service).behavior())
 }
 
-/// Updates the fields present in `patch` and returns the full behaviour.
+/// Updates the fields present in `patch` and returns the full behaviour. `launch_at_login` is
+/// applied to Windows first; if that fails nothing is changed.
 #[tauri::command]
 pub async fn behavior_update(
+    app: AppHandle,
     service: ServiceState<'_>,
     patch: BehaviorPatch,
 ) -> Result<BehaviorSettings, ServiceError> {
+    if let Some(enabled) = patch.launch_at_login {
+        autostart::apply(&app, enabled)?;
+    }
     Ok(lock(&service).update_behavior(patch))
 }
 
