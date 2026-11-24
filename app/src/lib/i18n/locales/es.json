@@ -187,6 +187,7 @@
       "settings_newer_version": "Tu configuración fue guardada por una versión más reciente de Koda FX. Se conservó una copia de seguridad y se cargó lo que se pudo leer.",
       "settings_unavailable": "La carpeta de configuración no está disponible, así que los cambios no se guardarán.",
       "engine_autostart_failed": "El motor de audio no se pudo iniciar automáticamente.",
+      "launch_at_login_failed": "Koda FX no pudo actualizar su entrada de inicio con Windows.",
       "action_failed": "No se pudo completar la acción del menú de la bandeja.",
       "soundboard_recovered": "Tu biblioteca de sonidos no se pudo leer. Se guardó como copia de seguridad y se cargó una biblioteca vacía.",
       "unknown": "Algo requiere tu atención."
@@ -924,9 +925,14 @@
       }
     },
     "behavior": {
+      "launch_at_login": "Iniciar con Windows",
+      "launch_at_login_hint": "Se abre oculto en la bandeja al iniciar sesión.",
       "start_engine": "Iniciar el motor al abrir",
+      "resume_engine_state": "Recordar si el motor estaba apagado",
+      "resume_engine_state_hint": "Si detuviste el motor antes de cerrar, seguirá apagado la próxima vez.",
       "close_to_tray": "Cerrar a la bandeja",
-      "start_minimized": "Iniciar minimizado"
+      "close_to_tray_hint": "Al cerrar la ventana, Koda FX sigue activo en la bandeja. Sal desde el menú de la bandeja.",
+      "start_minimized": "Iniciar minimizado en la bandeja"
     },
     "presets": {
       "empty_title": "Sin preajustes guardados",

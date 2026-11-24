@@ -26,6 +26,7 @@ fs-core-service.workspace = true
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"
 
 [lints]
 workspace = true

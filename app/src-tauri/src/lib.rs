@@ -1,5 +1,6 @@
 mod app_profiles;
 mod audio;
+mod autostart;
 mod device_info;
 mod impulse_response;
 mod mic_hardware;
@@ -27,6 +28,8 @@ const LEGACY_DATA_DIR_NAME: &str = "FifineStudio";
 const NOTICE_SETTINGS_UNAVAILABLE: &str = "settings_unavailable";
 /// Notice code: the engine could not be started automatically at launch.
 const NOTICE_ENGINE_AUTOSTART_FAILED: &str = "engine_autostart_failed";
+/// Notice code: the start with Windows entry could not be brought in line with the settings.
+const NOTICE_LAUNCH_AT_LOGIN_FAILED: &str = "launch_at_login_failed";
 
 /// What the load of the settings produced, handed to the setup hook (which runs once the event
 /// loop is up and is the first place where windows and the tray can be touched).
@@ -72,14 +75,16 @@ fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     app.manage(mic_hardware::MicHardwareRuntime::default());
     app.manage(tray::TrayCache::default());
     app.manage(app_profiles::AppProfilesState::default());
+    app.manage(window::WindowRuntime::default());
     if !storage_available {
         eprintln!("the roaming configuration directory is unknown: settings will not be saved");
     }
     storage_notices
 }
 
-/// Creates the tray, shows the window unless the application starts minimised, starts the
-/// engine if asked to and begins publishing.
+/// Creates the tray, restores the window's bounds and shows it unless the application starts
+/// minimised or was launched by Windows at sign-in, starts the engine if asked to (or as the last
+/// session left it) and begins publishing.
 fn start_application(app: &AppHandle, startup: &Startup) {
     let Startup {
         storage_notices,
@@ -91,7 +96,15 @@ fn start_application(app: &AppHandle, startup: &Startup) {
     if !storage_available {
         notices::raise(app, NOTICE_SETTINGS_UNAVAILABLE);
     }
-    let behavior = audio::lock(&app.state::<Mutex<AudioService>>()).behavior();
+    let (behavior, start_engine) = {
+        let service = app.state::<Mutex<AudioService>>();
+        let guard = audio::lock(&service);
+        (guard.behavior(), guard.should_start_engine_on_launch())
+    };
+    if let Err(error) = autostart::apply(app, behavior.launch_at_login) {
+        notices::raise_failure(app, NOTICE_LAUNCH_AT_LOGIN_FAILED, &error);
+    }
+    let launched_at_login = autostart::is_autostart_launch(std::env::args());
     let tray_created = match tray::create(app) {
         Ok(()) => true,
         Err(error) => {
@@ -99,8 +112,10 @@ fn start_application(app: &AppHandle, startup: &Startup) {
             false
         }
     };
+    window::restore_geometry(app);
+    let start_hidden = behavior.start_minimized || launched_at_login;
     // Without a tray icon a hidden window could never be brought back.
-    if !behavior.start_minimized || !tray_created {
+    if !start_hidden || !tray_created {
         window::show_main(app);
     }
     audio::spawn_publisher(app.clone());
@@ -109,7 +124,7 @@ fn start_application(app: &AppHandle, startup: &Startup) {
     app_profiles::spawn_watcher(app.clone());
     shortcuts::init_from_service(app);
     soundboard::init(app);
-    if behavior.start_engine_on_launch {
+    if start_engine {
         start_engine_in_background(app.clone());
     }
 }
@@ -131,9 +146,13 @@ pub fn run() {
     let setup_slot = Arc::clone(&startup);
     let app = tauri::Builder::default()
         // Must be first: a second launch must reach the running instance before anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            window::show_main(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // A sign-in launch while the application already runs must not pop the window up.
+            if !autostart::is_autostart_launch(&args) {
+                window::show_main(app);
+            }
         }))
+        .plugin(autostart::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(

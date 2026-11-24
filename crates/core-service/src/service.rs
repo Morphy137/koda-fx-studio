@@ -15,6 +15,7 @@ use crate::chain_order::ChainOrder;
 use crate::characters::{self, CharacterEntry, NONE_ID};
 use crate::error::ServiceError;
 use crate::impulse_response::{IR_DIR_NAME, IR_PARAM_ID, ImpulseResponses};
+use crate::last_session::{LastSession, WindowGeometry};
 use crate::locale;
 use crate::modules::{
     GATE, GATE_THRESHOLD_PARAM_ID, INPUT_GAIN_PARAM_ID, eq_band_settings, is_fx_param,
@@ -96,6 +97,7 @@ pub struct AudioService {
     behavior: BehaviorSettings,
     shortcuts: ShortcutBindings,
     ui_prefs: Map<String, Value>,
+    last_session: LastSession,
     /// The software mute. Deliberately not persisted: a mute that survives a restart is the
     /// classic "why can nobody hear me" trap, so the application always starts unmuted.
     muted: bool,
@@ -143,6 +145,7 @@ impl AudioService {
             behavior,
             shortcuts,
             ui,
+            last_session,
         } = loaded.file;
         let mut service = Self::default();
         service.settings = audio;
@@ -150,6 +153,7 @@ impl AudioService {
         service.behavior = behavior;
         service.shortcuts = shortcuts;
         service.ui_prefs = ui;
+        service.last_session = last_session;
         service.storage = Some(Storage {
             settings: settings_store,
             presets: UserPresetStore::new(data_dir),
@@ -187,8 +191,54 @@ impl AudioService {
     }
 
     /// Starts the engine with the current settings and chain order. Does nothing when already
-    /// running.
+    /// running. Remembered as the engine state to resume at the next launch.
     pub fn start(&mut self) -> Result<(), ServiceError> {
+        self.start_session()?;
+        self.record_engine_running(true);
+        Ok(())
+    }
+
+    /// Stops the engine. Does nothing when not running. Remembered as the engine state to resume
+    /// at the next launch.
+    pub fn stop(&mut self) {
+        self.stop_session();
+        self.record_engine_running(false);
+    }
+
+    /// Stops the engine because the application is closing: the engine state of the session is
+    /// kept for the next launch.
+    pub fn shut_down(&mut self) {
+        self.stop_session();
+    }
+
+    /// Whether the engine should start now that the application launched, from the behaviour
+    /// settings and the engine state the last session ended with.
+    pub fn should_start_engine_on_launch(&self) -> bool {
+        self.behavior
+            .should_start_engine(self.last_session.engine_running)
+    }
+
+    /// The main window's bounds when the application last ran, if known and plausible.
+    pub fn last_window_geometry(&self) -> Option<WindowGeometry> {
+        self.last_session.window
+    }
+
+    /// Records the main window's bounds; implausible values (a minimised window) are ignored.
+    pub fn record_window_geometry(&mut self, geometry: WindowGeometry) {
+        if geometry.is_plausible() && self.last_session.window != Some(geometry) {
+            self.last_session.window = Some(geometry);
+            self.touch();
+        }
+    }
+
+    fn record_engine_running(&mut self, running: bool) {
+        if self.last_session.engine_running != Some(running) {
+            self.last_session.engine_running = Some(running);
+            self.touch();
+        }
+    }
+
+    fn start_session(&mut self) -> Result<(), ServiceError> {
         if self.session.is_some() {
             return Ok(());
         }
@@ -209,8 +259,7 @@ impl AudioService {
         Ok(())
     }
 
-    /// Stops the engine. Does nothing when not running.
-    pub fn stop(&mut self) {
+    fn stop_session(&mut self) {
         self.gate_learn_finished_at = None;
         if let Some(session) = self.session.take() {
             session.engine.stop();
@@ -246,8 +295,8 @@ impl AudioService {
         self.sync_stream_intent();
         self.touch();
         if restart {
-            self.stop();
-            self.start()?;
+            self.stop_session();
+            self.start_session()?;
         } else {
             self.push_live_settings();
         }
@@ -1181,6 +1230,7 @@ impl AudioService {
             behavior: self.behavior,
             shortcuts: self.shortcuts.clone(),
             ui: self.ui_prefs.clone(),
+            last_session: self.last_session,
         }))
     }
 
@@ -1505,7 +1555,7 @@ fn user_character_entry(info: UserCharacterInfo) -> CharacterEntry {
 
 impl Drop for AudioService {
     fn drop(&mut self) {
-        self.stop();
+        self.stop_session();
     }
 }
 
@@ -2266,6 +2316,50 @@ mod tests {
             "audio.settings_io"
         );
         assert_eq!(service.presets().len(), presets::list_presets().len());
+    }
+
+    #[test]
+    fn the_window_bounds_are_saved_and_restored_but_a_minimised_window_is_ignored() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        assert_eq!(service.last_window_geometry(), None);
+        let bounds = WindowGeometry {
+            x: 100,
+            y: 50,
+            width: 1300,
+            height: 820,
+            maximized: true,
+        };
+        service.record_window_geometry(bounds);
+        service.record_window_geometry(WindowGeometry {
+            x: -32000,
+            y: -32000,
+            ..bounds
+        });
+        service.flush().unwrap();
+        assert_eq!(open(&dir).last_window_geometry(), Some(bounds));
+    }
+
+    #[test]
+    fn the_engine_state_resumes_from_user_actions_not_from_shutting_down() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        assert!(service.should_start_engine_on_launch(), "first run");
+        // Without devices the engine may fail to start; only the user's stop is recorded then.
+        service.stop();
+        service.flush().unwrap();
+        let mut restored = open(&dir);
+        assert!(!restored.should_start_engine_on_launch());
+        restored.update_behavior(BehaviorPatch {
+            resume_engine_state: Some(false),
+            ..BehaviorPatch::default()
+        });
+        assert!(restored.should_start_engine_on_launch());
+        restored.record_engine_running(true);
+        restored.shut_down();
+        restored.flush().unwrap();
+        let reopened = open(&dir);
+        assert_eq!(reopened.last_session.engine_running, Some(true));
     }
 
     #[test]

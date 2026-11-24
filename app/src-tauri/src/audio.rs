@@ -47,7 +47,7 @@ pub(crate) fn emit_snapshot(app: &AppHandle, snapshot: &AudioSnapshot) {
 /// Stops the engine and writes any unsaved settings; used when the application exits.
 pub fn shutdown(service: &Mutex<AudioService>) {
     let mut guard = lock(service);
-    guard.stop();
+    guard.shut_down();
     if let Err(error) = guard.flush() {
         eprintln!("could not save the settings on exit: {error}");
     }
