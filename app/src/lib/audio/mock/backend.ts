@@ -480,6 +480,11 @@ export class MockBackend {
     return {
       app_info: () => ({ version: APP_VERSION }),
       app_quit: () => console.info("[mock] app_quit"),
+      diagnostics_report: () => `Koda FX diagnostic report
+Version:   ${APP_VERSION}
+System:    mock backend
+`,
+      diagnostics_open_logs: () => console.info("[mock] diagnostics_open_logs"),
 
       ...this.#micHardware,
 
@@ -769,6 +774,7 @@ export class MockBackend {
       muted: this.#muted,
       chain_order: this.#state.chainOrder,
       visualizer: this.#visualizer,
+      recovery: null,
     };
   }
 

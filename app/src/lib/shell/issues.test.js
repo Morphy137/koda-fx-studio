@@ -19,6 +19,14 @@ test('engine states other than running are issues; failed is danger', () => {
   assert.equal(collectIssues({ engineState: 'something_new' })[0].titleKey, 'titlebar.issues.engine_unknown');
 });
 
+test('a crashed engine being rebuilt is a danger issue, whatever the state', () => {
+  const [issue] = collectIssues({ engineState: null, engineRecovering: true });
+  assert.equal(issue.id, 'engine');
+  assert.equal(issue.severity, 'danger');
+  assert.equal(issue.titleKey, 'titlebar.issues.engine_recovering');
+  assert.equal(issue.href, '/device');
+});
+
 test('engine is silent until its first snapshot', () => {
   assert.deepEqual(collectIssues({ engineLoaded: false, engineState: null }), []);
 });
