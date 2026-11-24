@@ -90,6 +90,7 @@
   let infoAnchor = $state<HTMLButtonElement | undefined>(undefined);
 
   let selectedId = $state<string | null>(null);
+  let searchWrap = $state<HTMLElement | undefined>(undefined);
   let wasOpen = false;
 
   function optionalText(key: string): string | null {
@@ -156,6 +157,21 @@
       sortBy,
     }),
   );
+
+  const resultCount = $derived(filteredItems.length);
+  const totalCount = $derived(catalogItems.length);
+  const isFiltered = $derived(resultCount !== totalCount);
+
+  function resultsText(count: number, total: number, filtered: boolean): string {
+    const plural = total === 1 ? "one" : "other";
+    return filtered
+      ? t(`effects.market.results_filtered_${plural}`, { count, total })
+      : t(`effects.market.results_all_${plural}`, { total });
+  }
+
+  const resultsLabel = $derived(resultsText(resultCount, totalCount, isFiltered));
+  // The widest the counter can get: it reserves this width so nothing around it moves.
+  const resultsSizer = $derived(resultsText(totalCount, totalCount, true));
 
   const trimmedQuery = $derived(query.trim());
   const activeCategoriesList = $derived(
@@ -330,237 +346,247 @@
   bodyPadding="none"
   title={t("effects.market.title")}
   closeLabel={t("common.close")}
+  initialFocus={() => searchWrap?.querySelector("input")}
   onclose={handleClose}
 >
+  <div class="market">
+    <div class="toolbar">
+      <div class="search-row">
+        <div class="search-wrap" bind:this={searchWrap}>
+          <SearchField
+            bind:value={query}
+            size="md"
+            iconHue="purple"
+            placeholder={t("effects.market.search_placeholder")}
+            label={t("effects.market.search_label")}
+            clearLabel={t("effects.market.search_clear")}
+          />
+        </div>
 
-  <div class="toolbar">
-    <div class="search-row">
-      <div class="search-wrap">
-        <SearchField
-          bind:value={query}
-          size="md"
-          iconHue="purple"
-          placeholder={t("effects.market.search_placeholder")}
-          label={t("effects.market.search_label")}
-          clearLabel={t("effects.market.search_clear")}
-        />
-      </div>
-
-      <Button
-        bind:ref={filterAnchor}
-        size="md"
-        variant="soft"
-        hue="neutral"
-        icon="filter"
-        aria-expanded={filtersOpen}
-        aria-haspopup="dialog"
-        onclick={() => (filtersOpen = !filtersOpen)}
-      >
-        <span class="filter-btn-content">
-          <span class="filter-btn-text">{t("effects.market.filters")}</span>
-          {#if activeFilterCount > 0}
-            <Badge hue="purple" variant="solid" size="sm">{activeFilterCount}</Badge>
-          {/if}
+        <span class="results">
+          <span class="results-sizer" aria-hidden="true">{resultsSizer}</span>
+          <span class="results-text" role="status" aria-live="polite">{resultsLabel}</span>
         </span>
-      </Button>
-    </div>
 
-    {#if hasActiveChips}
-      <div class="active-chips">
-        {#if trimmedQuery}
-          <Chip
-            removable
-            hue="purple"
-            icon="search"
-            removeLabel={t("effects.market.search_clear")}
-            onremove={() => (query = "")}
-          >
-            {trimmedQuery}
-          </Chip>
-        {/if}
-
-        {#each activeCategoriesList as category (category)}
-          <Chip
-            removable
-            hue="purple"
-            removeLabel={t("effects.modules.remove", { module: categoryName(category) })}
-            onremove={() => setCategory(category, false)}
-          >
-            {categoryName(category)}
-          </Chip>
-        {/each}
-
-        {#each activeStatusChips as chip (chip.key)}
-          <Chip
-            removable
-            hue={chip.hue}
-            icon={chip.icon}
-            removeLabel={t("effects.modules.remove", { module: chip.label })}
-            onremove={chip.clear}
-          >
-            {chip.label}
-          </Chip>
-        {/each}
-
-        <Button size="sm" variant="ghost" hue="neutral" onclick={clearAllFilters}>
-          {t("effects.market.filters_clear_all")}
+        <Button
+          bind:ref={filterAnchor}
+          size="md"
+          variant="soft"
+          hue="neutral"
+          icon="filter"
+          aria-expanded={filtersOpen}
+          aria-haspopup="dialog"
+          onclick={() => (filtersOpen = !filtersOpen)}
+        >
+          <span class="filter-btn-content">
+            <span class="filter-btn-text">{t("effects.market.filters")}</span>
+            {#if activeFilterCount > 0}
+              <Badge hue="purple" variant="solid" size="sm">{activeFilterCount}</Badge>
+            {/if}
+          </span>
         </Button>
       </div>
-    {/if}
-  </div>
 
-  <div class={["main", filteredItems.length === 0 && "empty"]}>
-    {#if filteredItems.length === 0}
-      <div class="empty-wrap">
-        <EmptyState
-          icon="search"
-          hue="purple"
-          title={t("effects.market.empty_title")}
-          description={t("effects.market.empty_hint")}
-        >
-          {#snippet action()}
-            <Button size="md" variant="soft" hue="purple" onclick={clearAllFilters}>
-              {t("effects.market.show_all")}
-            </Button>
-          {/snippet}
-        </EmptyState>
-      </div>
-    {:else}
-      <div class="catalog-pane">
-        {#each shelves as shelf (shelf.key)}
-          <section class="shelf" aria-label={shelf.title}>
-            <header class="shelf-head">
-              <h3 class="eyebrow shelf-title">{shelf.title}</h3>
-              {#if shelf.tagline}
-                <span class="shelf-dot" aria-hidden="true"></span>
-                <span class="shelf-tagline">{shelf.tagline}</span>
-              {/if}
-              <span class="shelf-rule" aria-hidden="true"></span>
-              <Badge hue="neutral" variant="soft" size="sm">{shelf.items.length}</Badge>
-            </header>
+      {#if hasActiveChips}
+        <div class="active-chips">
+          {#if trimmedQuery}
+            <Chip
+              removable
+              hue="purple"
+              icon="search"
+              removeLabel={t("effects.market.search_clear")}
+              onremove={() => (query = "")}
+            >
+              {trimmedQuery}
+            </Chip>
+          {/if}
 
-            <CardGrid items={shelf.items} label={shelf.title}>
-              {#snippet item(entry)}
-                <CardTile
-                  name={entry.name}
-                  icon={entry.visual.icon}
-                  hue={entry.visual.hue}
-                  hint={entry.summary}
-                  selected={selectedId === entry.id}
-                  muted={entry.used}
-                  favorite={entry.favorite}
-                  favoriteLabel={entry.favorite
-                    ? t("effects.market.favorite_remove", { name: entry.name })
-                    : t("effects.market.favorite_add", { name: entry.name })}
-                  onToggleFavorite={() => preferences.toggleFavoriteEffect(entry.id)}
-                  onclick={() => (selectedId = entry.id)}
-                />
-              {/snippet}
-            </CardGrid>
-          </section>
-        {/each}
-      </div>
+          {#each activeCategoriesList as category (category)}
+            <Chip
+              removable
+              hue="purple"
+              removeLabel={t("effects.modules.remove", { module: categoryName(category) })}
+              onremove={() => setCategory(category, false)}
+            >
+              {categoryName(category)}
+            </Chip>
+          {/each}
 
-      {#if selectedItem}
-        <div class="inspector-pane">
-          <ModulePanel
-            fill
-            title={selectedItem.name}
-            subtitle={selectedItem.categoryLabel ?? undefined}
-            icon={selectedItem.visual.icon}
-            hue={selectedItem.visual.hue}
+          {#each activeStatusChips as chip (chip.key)}
+            <Chip
+              removable
+              hue={chip.hue}
+              icon={chip.icon}
+              removeLabel={t("effects.modules.remove", { module: chip.label })}
+              onremove={chip.clear}
+            >
+              {chip.label}
+            </Chip>
+          {/each}
+
+          <Button size="sm" variant="ghost" hue="neutral" onclick={clearAllFilters}>
+            {t("effects.market.filters_clear_all")}
+          </Button>
+        </div>
+      {/if}
+    </div>
+
+    <div class={["main", filteredItems.length === 0 && "empty"]}>
+      {#if filteredItems.length === 0}
+        <div class="empty-wrap">
+          <EmptyState
+            icon="search"
+            hue="purple"
+            title={t("effects.market.empty_title")}
+            description={t("effects.market.empty_hint")}
           >
-            {#snippet actions()}
-              {#if selectedDetail}
+            {#snippet action()}
+              <Button size="md" variant="soft" hue="purple" onclick={clearAllFilters}>
+                {t("effects.market.show_all")}
+              </Button>
+            {/snippet}
+          </EmptyState>
+        </div>
+      {:else}
+        <div class="catalog-pane">
+          {#each shelves as shelf (shelf.key)}
+            <section class="shelf" aria-label={shelf.title}>
+              <header class="shelf-head">
+                <h3 class="eyebrow shelf-title">{shelf.title}</h3>
+                {#if shelf.tagline}
+                  <span class="shelf-dot" aria-hidden="true"></span>
+                  <span class="shelf-tagline">{shelf.tagline}</span>
+                {/if}
+                <span class="shelf-rule" aria-hidden="true"></span>
+                <Badge hue="neutral" variant="soft" size="sm">{shelf.items.length}</Badge>
+              </header>
+
+              <CardGrid items={shelf.items} label={shelf.title} roving currentId={selectedId}>
+                {#snippet item(entry)}
+                  <!-- A selection, not a toggle: the shown tile is announced with aria-current. -->
+                  <CardTile
+                    name={entry.name}
+                    icon={entry.visual.icon}
+                    hue={entry.visual.hue}
+                    hint={entry.summary}
+                    selected={selectedId === entry.id}
+                  aria-pressed={undefined}
+                    muted={entry.used}
+                    favorite={entry.favorite}
+                    favoriteLabel={entry.favorite
+                      ? t("effects.market.favorite_remove", { name: entry.name })
+                      : t("effects.market.favorite_add", { name: entry.name })}
+                    onToggleFavorite={() => preferences.toggleFavoriteEffect(entry.id)}
+                    onclick={() => (selectedId = entry.id)}
+                  />
+                {/snippet}
+              </CardGrid>
+            </section>
+          {/each}
+        </div>
+
+        {#if selectedItem}
+          <div class="inspector-pane">
+            <ModulePanel
+              fill
+              title={selectedItem.name}
+              subtitle={selectedItem.categoryLabel ?? undefined}
+              icon={selectedItem.visual.icon}
+              hue={selectedItem.visual.hue}
+            >
+              {#snippet actions()}
+                {#if selectedDetail}
+                  <IconButton
+                    bind:ref={infoAnchor}
+                    icon="info"
+                    variant="solid"
+                    hue="ink"
+                    size="sm"
+                    aria-expanded={infoOpen}
+                    aria-haspopup="dialog"
+                    label={t("effects.market.info_label", { name: selectedItem.name })}
+                    onclick={() => (infoOpen = !infoOpen)}
+                  />
+                {/if}
                 <IconButton
-                  bind:ref={infoAnchor}
-                  icon="info"
+                  class="market-reset"
+                  icon="refresh"
                   variant="solid"
                   hue="ink"
                   size="sm"
-                  aria-expanded={infoOpen}
-                  aria-haspopup="dialog"
-                  label={t("effects.market.info_label", { name: selectedItem.name })}
-                  onclick={() => (infoOpen = !infoOpen)}
+                  disabled={!selectedModified}
+                  label={t("effects.modules.reset", { module: selectedItem.name })}
+                  onclick={() => fxChainView.resetModule(selectedItem.module)}
                 />
-              {/if}
-              <IconButton
-                icon="refresh"
-                variant="solid"
-                hue="ink"
-                size="sm"
-                disabled={!selectedModified}
-                label={t("effects.modules.reset", { module: selectedItem.name })}
-                onclick={() => fxChainView.resetModule(selectedItem.module)}
-              />
-              <IconButton
-                icon={selectedItem.favorite ? "star-filled" : "star"}
-                variant="solid"
-                hue="ink"
-                size="sm"
-                pressed={selectedItem.favorite}
-                label={selectedItem.favorite
-                  ? t("effects.market.favorite_remove", { name: selectedItem.name })
-                  : t("effects.market.favorite_add", { name: selectedItem.name })}
-                onclick={() => preferences.toggleFavoriteEffect(selectedItem.id)}
-              />
-            {/snippet}
-
-            {#if selectedItem.summary}
-              <p class="summary">{selectedItem.summary}</p>
-            {/if}
-
-            <FxModuleControls module={selectedItem.module} />
-
-            {#snippet footer()}
-              {#if !selectedItem.used}
-                <Button
-                  class="market-footer-cta"
-                  size="md"
-                  block
-                  icon="plus"
-                  hue={selectedItem.visual.hue}
-                  onclick={() => fxChainView.add(selectedItem.module, { keepParams: true })}
-                >
-                  {t("effects.market.add")}
-                </Button>
-              {:else}
-                <Button
-                  class="market-footer-cta"
-                  size="md"
-                  block
-                  icon="trash"
+                <IconButton
+                  icon={selectedItem.favorite ? "star-filled" : "star"}
+                  variant="solid"
                   hue="ink"
-                  onclick={() => fxChainView.remove(selectedItem.id)}
-                >
-                  {t("effects.market.remove")}
-                </Button>
-              {/if}
-              <IconButton
-                icon="headphones"
-                size="md"
-                variant="soft"
-                hue="blue"
-                pressed={engine.settings.monitor_enabled}
-                label={t("audio.monitor.enabled")}
-                onclick={() => void engine.setMonitorEnabled(!engine.settings.monitor_enabled)}
-              />
-            {/snippet}
-          </ModulePanel>
+                  size="sm"
+                  pressed={selectedItem.favorite}
+                  label={selectedItem.favorite
+                    ? t("effects.market.favorite_remove", { name: selectedItem.name })
+                    : t("effects.market.favorite_add", { name: selectedItem.name })}
+                  onclick={() => preferences.toggleFavoriteEffect(selectedItem.id)}
+                />
+              {/snippet}
 
-          {#if selectedDetail}
-            <InfoPopover
-              bind:open={infoOpen}
-              anchor={infoAnchor ?? null}
-              label={t("effects.market.info_label", { name: selectedItem.name })}
-              title={t("effects.market.info_title")}
-            >
-              {selectedDetail}
-            </InfoPopover>
-          {/if}
-        </div>
+              {#if selectedItem.summary}
+                <p class="summary">{selectedItem.summary}</p>
+              {/if}
+
+              <FxModuleControls module={selectedItem.module} />
+
+              {#snippet footer()}
+                {#if !selectedItem.used}
+                  <Button
+                    class="market-footer-cta"
+                    size="md"
+                    block
+                    icon="plus"
+                    hue={selectedItem.visual.hue}
+                    onclick={() => fxChainView.add(selectedItem.module, { keepParams: true })}
+                  >
+                    {t("effects.market.add")}
+                  </Button>
+                {:else}
+                  <Button
+                    class="market-footer-cta"
+                    size="md"
+                    block
+                    icon="trash"
+                    hue="ink"
+                    onclick={() => fxChainView.remove(selectedItem.id)}
+                  >
+                    {t("effects.market.remove")}
+                  </Button>
+                {/if}
+                <IconButton
+                  icon="headphones"
+                  size="md"
+                  variant="soft"
+                  hue="blue"
+                  pressed={engine.settings.monitor_enabled}
+                  label={t("audio.monitor.enabled")}
+                  onclick={() => void engine.setMonitorEnabled(!engine.settings.monitor_enabled)}
+                />
+              {/snippet}
+            </ModulePanel>
+
+            {#if selectedDetail}
+              <InfoPopover
+                bind:open={infoOpen}
+                anchor={infoAnchor ?? null}
+                label={t("effects.market.info_label", { name: selectedItem.name })}
+                title={t("effects.market.info_title")}
+              >
+                {selectedDetail}
+              </InfoPopover>
+            {/if}
+          </div>
+        {/if}
       {/if}
-    {/if}
+    </div>
   </div>
 </Modal>
 
@@ -672,6 +698,15 @@
 </Popover>
 
 <style>
+  /* The modal body as a size container: the layout follows the room the catalog really has. */
+  .market {
+    container: market / inline-size;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .toolbar {
     display: grid;
     flex: none;
@@ -690,6 +725,26 @@
   .search-wrap {
     flex: 1;
     min-width: 0;
+  }
+
+  /* Stacks the live text over an invisible copy of its widest form, so the counter keeps one
+     width while the numbers change and the search field never resizes. */
+  .results {
+    display: grid;
+    flex: none;
+    justify-items: end;
+    color: var(--ink-soft);
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .results > * {
+    grid-area: 1 / 1;
+  }
+
+  .results-sizer {
+    visibility: hidden;
   }
 
   .filter-btn-content {
@@ -801,6 +856,13 @@
     line-height: 1.4;
   }
 
+  /* Disabled reset in the inspector: a plain dimmed icon instead of the hatched disabled fill,
+     which reads as a glitch on a chip this small. */
+  :global(.icon-btn.market-reset.hatched) {
+    background-image: none !important;
+    opacity: 0.45;
+  }
+
   :global(.market-footer-cta) {
     flex: 1 1 0%;
     min-width: 0;
@@ -863,7 +925,7 @@
     gap: var(--s-1);
   }
 
-  @media (max-width: 859px) {
+  @container market (max-width: 959px) {
     .main {
       grid-template-columns: minmax(0, 1fr);
       grid-auto-rows: max-content;
