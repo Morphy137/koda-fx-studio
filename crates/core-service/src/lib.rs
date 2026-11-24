@@ -9,6 +9,7 @@ mod characters;
 pub mod communications;
 mod error;
 mod impulse_response;
+mod last_session;
 mod listen;
 pub mod locale;
 mod loudness_tap;
@@ -42,6 +43,7 @@ pub use characters::{CharacterEntry, list_characters};
 pub use error::ServiceError;
 pub use fs_audio_engine::PostChainConfig;
 pub use impulse_response::{IR_PARAM_ID, ImpulseResponseInfo, ImpulseResponseStatus, NO_IR_ID};
+pub use last_session::{LastSession, WindowGeometry};
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
 pub use modules::{
     FX_COUNT, FX_MODULES, INPUT_GAIN_ID, INPUT_GAIN_PARAM_ID, MODULES, ModuleInfo, eq_param_id,
