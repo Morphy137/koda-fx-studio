@@ -43,6 +43,8 @@ export type UiPrefsObject = Record<string, unknown>;
 export const audioApi = {
   appInfo: () => invoke<AppInfo>("app_info"),
   appQuit: () => invoke<void>("app_quit"),
+  diagnosticsReport: () => invoke<string>("diagnostics_report"),
+  diagnosticsOpenLogs: () => invoke<void>("diagnostics_open_logs"),
 
   listDevices: () => invoke<AudioDevice[]>("audio_list_devices"),
   start: () => invoke<AudioSnapshot>("audio_start"),

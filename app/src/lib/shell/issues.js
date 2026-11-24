@@ -62,8 +62,17 @@ function feedbackIssues(feedback) {
 
 const KNOWN_ENGINE_STATES = new Set(['starting', 'reconnecting', 'stopped', 'failed']);
 
-/** @param {string | null | undefined} state @returns {Issue | null} */
-function engineIssue(state) {
+/** @param {string | null | undefined} state @param {boolean} recovering @returns {Issue | null} */
+function engineIssue(state, recovering) {
+  if (recovering) {
+    return {
+      id: 'engine',
+      severity: 'danger',
+      titleKey: 'titlebar.issues.engine_recovering',
+      reasonKey: 'titlebar.issues.engine_recovering_reason',
+      href: '/device',
+    };
+  }
   if (!state || state === 'running') return null;
   const key = KNOWN_ENGINE_STATES.has(state) ? state : 'unknown';
   return {
@@ -91,14 +100,15 @@ function findingIssue(finding) {
 
 /**
  * Active problems, most severe first (order is otherwise kept). Nothing is reported until the
- * engine has reported once, so a cold start does not flash "stopped".
- * @param {{engineLoaded?: boolean, engineState?: string | null, findings?: import('$lib/audio/stream-safe.svelte').StreamSafeFinding[] | null, soundboardError?: string | null, feedback?: {risk?: string | null, detected?: boolean, ducked?: boolean} | null}} sources
+ * engine has reported once, so a cold start does not flash "stopped". `engineRecovering` (a crashed
+ * engine being rebuilt automatically) overrides the engine state.
+ * @param {{engineLoaded?: boolean, engineState?: string | null, engineRecovering?: boolean, findings?: import('$lib/audio/stream-safe.svelte').StreamSafeFinding[] | null, soundboardError?: string | null, feedback?: {risk?: string | null, detected?: boolean, ducked?: boolean} | null}} sources
  * @returns {Issue[]}
  */
-export function collectIssues({ engineLoaded = true, engineState = null, findings = null, soundboardError = null, feedback = null }) {
+export function collectIssues({ engineLoaded = true, engineState = null, engineRecovering = false, findings = null, soundboardError = null, feedback = null }) {
   /** @type {(Issue | null)[]} */
   const all = [];
-  if (engineLoaded) all.push(engineIssue(engineState ?? 'stopped'));
+  if (engineLoaded) all.push(engineIssue(engineState ?? 'stopped', engineRecovering));
   for (const finding of findings ?? []) all.push(findingIssue(finding));
   if (soundboardError) {
     all.push({ id: 'soundboard_load', severity: 'danger', titleKey: 'soundboard.load_failed', detail: soundboardError, href: '/soundboard' });

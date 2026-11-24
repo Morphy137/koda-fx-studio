@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
-use fs_audio_engine::{ENGINE_SAMPLE_RATE, Engine, PostChainConfig, list_devices};
+use fs_audio_engine::{
+    ENGINE_SAMPLE_RATE, Engine, EngineEvent, EngineState, PostChainConfig, list_devices,
+};
 use fs_dsp::eq::ParametricEq;
 use serde_json::{Map, Value};
 
@@ -13,6 +15,7 @@ use crate::behavior::{BehaviorPatch, BehaviorSettings};
 use crate::chain::{ChainHandles, build_default_chain};
 use crate::chain_order::ChainOrder;
 use crate::characters::{self, CharacterEntry, NONE_ID};
+use crate::diagnostics::{GlitchWatch, ReportData, ReportDevice, glitch_total, render_report};
 use crate::error::ServiceError;
 use crate::impulse_response::{IR_DIR_NAME, IR_PARAM_ID, ImpulseResponses};
 use crate::last_session::{LastSession, WindowGeometry};
@@ -22,6 +25,7 @@ use crate::modules::{
 };
 use crate::params::{ENABLED_PARAM_NAME, ParamDescriptor, ParamValue, ParamValues};
 use crate::presets::{self, PresetEntry, PresetKind};
+use crate::recovery::{EngineRecovery, RecoveryStatus};
 use crate::registry::{ParamMap, registry};
 use crate::settings::{AudioSettings, clamp_input_gain_db, clamp_monitor_gain_db};
 use crate::shortcuts::ShortcutBindings;
@@ -125,6 +129,10 @@ pub struct AudioService {
     soundboard: Soundboard,
     /// The user's impulse responses for the convolution reverb.
     impulse_responses: ImpulseResponses,
+    /// Rebuilds the engine when it dies beyond what its own supervisor can recover from.
+    recovery: EngineRecovery,
+    /// Turns the engine's glitch counters into occasional log lines.
+    glitch_watch: GlitchWatch,
 }
 
 impl AudioService {
@@ -198,9 +206,10 @@ impl AudioService {
         Ok(())
     }
 
-    /// Stops the engine. Does nothing when not running. Remembered as the engine state to resume
-    /// at the next launch.
+    /// Stops the engine and cancels any pending rebuild. Does nothing when not running.
+    /// Remembered as the engine state to resume at the next launch.
     pub fn stop(&mut self) {
+        self.recovery.cancel();
         self.stop_session();
         self.record_engine_running(false);
     }
@@ -208,6 +217,7 @@ impl AudioService {
     /// Stops the engine because the application is closing: the engine state of the session is
     /// kept for the next launch.
     pub fn shut_down(&mut self) {
+        self.recovery.cancel();
         self.stop_session();
     }
 
@@ -242,6 +252,16 @@ impl AudioService {
         if self.session.is_some() {
             return Ok(());
         }
+        if let Err(error) = self.open_session() {
+            tracing::warn!(%error, "cannot start the audio engine");
+            return Err(error);
+        }
+        tracing::info!("audio engine started");
+        self.recovery.engine_started(Instant::now());
+        Ok(())
+    }
+
+    fn open_session(&mut self) -> Result<(), ServiceError> {
         let (chain, mut handles) = build_default_chain(&self.settings, &self.chain_order)?;
         handles.set_muted(self.muted);
         handles.set_visualizer_enabled(self.visualizer_enabled);
@@ -261,9 +281,135 @@ impl AudioService {
 
     fn stop_session(&mut self) {
         self.gate_learn_finished_at = None;
+        self.glitch_watch.reset();
         if let Some(session) = self.session.take() {
             session.engine.stop();
+            tracing::info!("audio engine stopped");
         }
+    }
+
+    /// Watches for an engine that died beyond what its own supervisor recovers from (its
+    /// supervisor thread ended, or the processor was lost) and rebuilds it with backoff. Call it
+    /// periodically from a control thread.
+    pub fn supervise_engine(&mut self) {
+        self.supervise_engine_at(Instant::now());
+    }
+
+    fn supervise_engine_at(&mut self, now: Instant) {
+        if let Some(session) = &self.session {
+            let lost = if !session.engine.is_alive() {
+                Some("the engine supervisor thread ended")
+            } else if session.engine.state() == EngineState::Failed {
+                Some("the audio processor was lost")
+            } else {
+                None
+            };
+            match lost {
+                Some(reason) => {
+                    self.stop_session();
+                    self.recovery.engine_lost(reason, now);
+                    let next = self.recovery.status(now);
+                    tracing::error!(
+                        reason,
+                        retry_in_ms = next.map(|status| status.retry_in_ms),
+                        "audio engine died; scheduling a rebuild"
+                    );
+                }
+                None => {
+                    self.recovery.observe_healthy(now);
+                    self.watch_glitches(now);
+                }
+            }
+            return;
+        }
+        if !self.recovery.is_due(now) {
+            return;
+        }
+        let attempt = self.recovery.status(now).map(|status| status.attempt);
+        match self.open_session() {
+            Ok(()) => {
+                self.recovery.engine_started(now);
+                tracing::info!(attempt, "audio engine rebuilt");
+            }
+            Err(error) => {
+                self.recovery.attempt_failed(now);
+                tracing::warn!(
+                    attempt,
+                    %error,
+                    retry_in_ms = self.recovery.status(now).map(|status| status.retry_in_ms),
+                    "audio engine rebuild failed"
+                );
+            }
+        }
+    }
+
+    fn watch_glitches(&mut self, now: Instant) {
+        let Some(session) = &self.session else {
+            return;
+        };
+        if !self.glitch_watch.should_sample(now) {
+            return;
+        }
+        let status = session.engine.observe_status();
+        if let Some(count) = self.glitch_watch.observe(glitch_total(&status), now) {
+            tracing::warn!(
+                count,
+                cable_underruns = status.cable_path.underruns,
+                monitor_underruns = status.monitor_path.underruns,
+                capture_discontinuities = status.capture_discontinuities,
+                "audio glitches since the last report"
+            );
+        }
+    }
+
+    /// A plain-text report for troubleshooting: version, system, devices (names only), engine
+    /// state and the `recent_errors` given (already redacted by the caller). Never sent anywhere.
+    pub fn diagnostic_report(&self, recent_errors: Vec<String>) -> String {
+        let devices = list_devices().unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot list the devices for the diagnostic report");
+            Vec::new()
+        });
+        let name_of = |id: &Option<String>| {
+            id.as_ref().map(|id| {
+                devices.iter().find(|device| &device.id == id).map_or_else(
+                    || "(not connected)".to_owned(),
+                    |device| device.name.clone(),
+                )
+            })
+        };
+        let data = ReportData {
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            os: os_description(),
+            generated_at: iso8601_utc(SystemTime::now()),
+            chosen_input: name_of(&self.settings.capture_device_id),
+            chosen_monitor: name_of(&self.settings.monitor_device_id),
+            devices: devices
+                .iter()
+                .map(|device| ReportDevice {
+                    name: device.name.clone(),
+                    flow: device.flow,
+                    is_default: device.is_default,
+                })
+                .collect(),
+            engine: self
+                .session
+                .as_ref()
+                .map(|session| session.engine.observe_status()),
+            recovery: self.recovery.status(Instant::now()),
+            recoveries: self.recovery.recoveries(),
+            recent_errors,
+        };
+        render_report(&data)
+    }
+
+    /// The pending engine rebuild, if the engine died and is about to be rebuilt.
+    pub fn recovery_status(&self) -> Option<RecoveryStatus> {
+        self.recovery.status(Instant::now())
+    }
+
+    /// Engines rebuilt since the application started.
+    pub fn recoveries(&self) -> u32 {
+        self.recovery.recoveries()
     }
 
     /// Replaces the device and monitor settings. Device changes restart a running engine;
@@ -295,6 +441,7 @@ impl AudioService {
         self.sync_stream_intent();
         self.touch();
         if restart {
+            self.recovery.cancel();
             self.stop_session();
             self.start_session()?;
         } else {
@@ -1145,6 +1292,7 @@ impl AudioService {
             stream_mode_active: self.stream_mode.as_ref().is_some_and(StreamMode::is_active),
             chain_order: self.chain_order.ids(),
             visualizer: self.visualizer_enabled,
+            recovery: self.recovery.status(Instant::now()),
         }
     }
 
@@ -1167,10 +1315,12 @@ impl AudioService {
 
     /// Takes every pending engine event without blocking.
     pub fn drain_events(&mut self) -> Vec<AudioEvent> {
-        match &self.session {
+        let events: Vec<AudioEvent> = match &self.session {
             Some(session) => session.engine.events().try_iter().collect(),
             None => Vec::new(),
-        }
+        };
+        events.iter().for_each(log_engine_event);
+        events
     }
 
     /// The settings write that is due now (changes have been quiet for a second, or unsaved for
@@ -1550,6 +1700,39 @@ fn user_character_entry(info: UserCharacterInfo) -> CharacterEntry {
         kind: PresetKind::User,
         name: Some(info.name),
         overridden: false,
+    }
+}
+
+/// The Windows build and the architecture, for the diagnostic report.
+fn os_description() -> String {
+    let arch = std::env::consts::ARCH;
+    #[cfg(windows)]
+    {
+        match fs_routing::current_windows_build() {
+            Ok(build) => format!("Windows build {build} ({arch})"),
+            Err(error) => format!("Windows, build unknown: {error} ({arch})"),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        format!("{} ({arch})", std::env::consts::OS)
+    }
+}
+
+/// Records an engine event in the log; problems as warnings, recoveries as information.
+fn log_engine_event(event: &EngineEvent) {
+    match event {
+        EngineEvent::StreamError { .. }
+        | EngineEvent::DeviceLost { .. }
+        | EngineEvent::CableFellBackToShared { .. }
+        | EngineEvent::Reconnecting { .. }
+        | EngineEvent::MonitorUnavailable { .. } => tracing::warn!(?event, "engine event"),
+        EngineEvent::DevicesChanged | EngineEvent::HardwareMuteChanged { .. } => {
+            tracing::debug!(?event, "engine event");
+        }
+        EngineEvent::Reconnected
+        | EngineEvent::MonitorRestored
+        | EngineEvent::CableRestoredToExclusive => tracing::info!(?event, "engine event"),
     }
 }
 

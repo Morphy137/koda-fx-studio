@@ -25,7 +25,7 @@ cambia el icono.
 | Idiomas | Inglés y español, con selector de idioma al iniciar (instalador y desinstalador) |
 | Accesos directos | Menú Inicio siempre; escritorio opcional (casilla en la página final; en modo silencioso se crea salvo con `/NS`) |
 | WebView2 | Si falta, descarga el bootstrapper oficial de Microsoft y lo instala en silencio (necesita internet). Windows 11 ya lo trae |
-| Inicio con Windows | El desinstalador de Tauri borra el valor `HKCU\...\Run\Koda FX` (salvo en actualizaciones); la tarea 9.3 debe usar ese nombre para que no quede huérfano |
+| Inicio con Windows | El desinstalador de Tauri borra el valor `HKCU\...\Run\Koda FX` (salvo en actualizaciones); `autostart.rs` fija ese nombre (`RUN_ENTRY_NAME`) y un test lo compara con `productName` |
 | Desinstalación | Quita la app, los accesos directos y la entrada de «Aplicaciones instaladas». Los datos del usuario se conservan salvo que se marque «Eliminar los datos de la aplicación» |
 | Datos del usuario | `%APPDATA%\KodaFX` (ajustes, presets, voces, sonidos, respuestas al impulso) y, de versiones antiguas, `%APPDATA%\FifineStudio`. La casilla de Tauri solo borra las carpetas del identificador (`%APPDATA%\com.morphy.kodafx`, `%LOCALAPPDATA%\com.morphy.kodafx`, caché de WebView2); el hook `installer/hooks.nsh` borra además las dos anteriores. Una actualización nunca las borra |
 | Metadatos | Editor `Morphy137`, copyright, descripciones corta y larga, categoría `Music` |

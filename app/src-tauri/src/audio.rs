@@ -49,7 +49,7 @@ pub fn shutdown(service: &Mutex<AudioService>) {
     let mut guard = lock(service);
     guard.shut_down();
     if let Err(error) = guard.flush() {
-        eprintln!("could not save the settings on exit: {error}");
+        tracing::error!(%error, "could not save the settings on exit");
     }
 }
 
@@ -65,6 +65,7 @@ fn publish_forever(app: &AppHandle) {
     loop {
         let (snapshot, events, changed_params, visual, save) = {
             let mut guard = lock(&service);
+            guard.supervise_engine();
             let snapshot = guard.snapshot();
             let events = guard.drain_events();
             let changed_params = guard.take_params_changed().then(|| guard.param_values());
@@ -86,7 +87,7 @@ fn publish_forever(app: &AppHandle) {
         if let Some(save) = save
             && let Err(error) = save.write()
         {
-            eprintln!("could not save the settings: {error}");
+            tracing::warn!(%error, "could not save the settings; retrying");
             lock(&service).mark_dirty();
         }
         if last_tray_sync.elapsed() >= TRAY_SYNC_INTERVAL {

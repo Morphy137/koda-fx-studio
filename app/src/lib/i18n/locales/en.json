@@ -702,6 +702,8 @@
       "engine_stopped_reason": "Nothing is processed until you start it.",
       "engine_failed": "Engine failed",
       "engine_failed_reason": "Check the devices, then start it again.",
+      "engine_recovering": "Engine crashed and is restarting",
+      "engine_recovering_reason": "Koda FX is rebuilding the audio engine automatically. Details are in the logs (Settings › About).",
       "engine_unknown": "Engine state unknown",
       "engine_unknown_reason": "The engine reported a state this version does not know."
     },
@@ -983,7 +985,16 @@
       "quit": "Quit",
       "dev": "Developer galleries",
       "gallery_primitives": "Primitives",
-      "gallery_audio": "Audio controls"
+      "gallery_audio": "Audio controls",
+      "diagnostics": {
+        "title": "Diagnostics",
+        "hint": "Logs stay on this computer. The report lists the version, Windows build, audio device names and recent errors; nothing is sent anywhere.",
+        "open_logs": "Open logs folder",
+        "open_logs_failed": "Couldn't open the logs folder",
+        "copy_report": "Copy diagnostic report",
+        "copied": "Diagnostic report copied",
+        "copy_failed": "Couldn't copy the diagnostic report"
+      }
     }
   },
   "soon": {

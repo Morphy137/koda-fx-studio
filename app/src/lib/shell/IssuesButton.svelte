@@ -16,6 +16,7 @@
     collectIssues({
       engineLoaded: engine.loaded,
       engineState: engine.engineState,
+      engineRecovering: engine.recovery !== null,
       findings: streamSafe.snapshot?.findings,
       soundboardError: soundboard.loadError ? errorLabel(soundboard.loadError) : null,
       feedback: {

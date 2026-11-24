@@ -170,6 +170,18 @@ export interface AudioSnapshot {
   chain_order: string[];
   /** Whether the backend currently produces visualiser frames. */
   visualizer: boolean;
+  /** Set while a crashed engine waits to be rebuilt automatically (`running` is then false). */
+  recovery?: RecoveryStatus | null;
+}
+
+/** A pending automatic rebuild of an engine that died. */
+export interface RecoveryStatus {
+  /** The attempt that comes next (1 for the first). */
+  attempt: number;
+  /** Why the engine had to be rebuilt (technical, English). */
+  reason: string;
+  /** Milliseconds until the next attempt. */
+  retry_in_ms: number;
 }
 
 /** An engine event: tagged by `type`, with variant-specific extra fields. */

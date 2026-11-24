@@ -1,10 +1,13 @@
 <script lang="ts">
-  // About: the app mark, its version, the quit button and, in development builds only, the
+  // About: the app mark, its version, the quit button, the local diagnostics (logs folder and
+  // a copyable report; nothing is sent anywhere) and, in development builds only, the
   // component galleries.
   import { goto } from "$app/navigation";
   import { app } from "$lib/audio";
+  import { audioApi } from "$lib/audio/api";
+  import { attempt } from "$lib/audio/errors";
   import { t } from "$lib/i18n/index.svelte";
-  import { Button, Icon, Panel } from "$lib/ui";
+  import { Button, Icon, Panel, toast } from "$lib/ui";
 
   const MARK_SIZE = 40;
   const GALLERIES = [
@@ -12,6 +15,25 @@
     { href: "/dev/audio", labelKey: "settings.about.gallery_audio" },
   ];
   const showGalleries = import.meta.env.DEV;
+
+  async function openLogs() {
+    const result = await attempt(() => audioApi.diagnosticsOpenLogs());
+    if (!result.ok) toast.danger(t("settings.about.diagnostics.open_logs_failed"));
+  }
+
+  async function copyReport() {
+    const report = await attempt(() => audioApi.diagnosticsReport());
+    if (!report.ok) {
+      toast.danger(t("settings.about.diagnostics.copy_failed"));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(report.value);
+      toast.ok(t("settings.about.diagnostics.copied"));
+    } catch {
+      toast.danger(t("settings.about.diagnostics.copy_failed"));
+    }
+  }
 </script>
 
 <div class="tab">
@@ -26,6 +48,15 @@
     </div>
     <div class="actions">
       <Button hue="danger" icon="power" onclick={() => void app.quit()}>{t("settings.about.quit")}</Button>
+    </div>
+  </Panel>
+
+  <Panel padding="lg" tone="surface-2">
+    <h3 class="display heading">{t("settings.about.diagnostics.title")}</h3>
+    <p class="hint text-soft">{t("settings.about.diagnostics.hint")}</p>
+    <div class="links">
+      <Button variant="soft" icon="folder-open" onclick={() => void openLogs()}>{t("settings.about.diagnostics.open_logs")}</Button>
+      <Button variant="soft" icon="copy" onclick={() => void copyReport()}>{t("settings.about.diagnostics.copy_report")}</Button>
     </div>
   </Panel>
 
@@ -79,6 +110,11 @@
 
   .heading {
     margin-bottom: var(--s-3);
+  }
+
+  .hint {
+    margin-bottom: var(--s-3);
+    font-size: var(--fs-sm);
   }
 
   .links {

@@ -6,14 +6,21 @@
 use fs_core_service::ServiceError;
 use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Runtime};
-use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_autostart::ManagerExt;
 
 /// Argument the registry entry passes: the launch came from signing in to Windows.
 pub const AUTOSTART_ARG: &str = "--autostart";
 
-/// The plugin, configured to pass [`AUTOSTART_ARG`].
+/// Name of the `HKCU\...\Run` value. The NSIS uninstaller deletes the value named after the
+/// product name, so both must match or the entry is left behind after uninstalling.
+pub const RUN_ENTRY_NAME: &str = "Koda FX";
+
+/// The plugin, configured to pass [`AUTOSTART_ARG`] under [`RUN_ENTRY_NAME`].
 pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
-    tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG]))
+    tauri_plugin_autostart::Builder::new()
+        .arg(AUTOSTART_ARG)
+        .app_name(RUN_ENTRY_NAME)
+        .build()
 }
 
 /// True when `args` (a process command line) is a launch from signing in to Windows.
@@ -45,6 +52,13 @@ pub fn apply(app: &AppHandle, enabled: bool) -> Result<(), ServiceError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn run_entry_name_matches_the_product_name_the_uninstaller_removes() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(config["productName"], RUN_ENTRY_NAME);
+    }
 
     #[test]
     fn only_the_autostart_argument_marks_an_autostart_launch() {

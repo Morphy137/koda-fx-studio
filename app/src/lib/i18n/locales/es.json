@@ -702,6 +702,8 @@
       "engine_stopped_reason": "No se procesa nada hasta que lo inicies.",
       "engine_failed": "El motor falló",
       "engine_failed_reason": "Revisa los dispositivos y vuelve a iniciarlo.",
+      "engine_recovering": "El motor falló y se está reiniciando",
+      "engine_recovering_reason": "Koda FX está reconstruyendo el motor de audio automáticamente. Los detalles están en los registros (Ajustes › Acerca de).",
       "engine_unknown": "Estado del motor desconocido",
       "engine_unknown_reason": "El motor informó un estado que esta versión no conoce."
     },
@@ -983,7 +985,16 @@
       "quit": "Salir",
       "dev": "Galerías de desarrollo",
       "gallery_primitives": "Primitivas",
-      "gallery_audio": "Controles de audio"
+      "gallery_audio": "Controles de audio",
+      "diagnostics": {
+        "title": "Diagnóstico",
+        "hint": "Los registros se quedan en este equipo. El informe incluye la versión, la compilación de Windows, los nombres de los dispositivos de audio y los errores recientes; no se envía nada.",
+        "open_logs": "Abrir carpeta de registros",
+        "open_logs_failed": "No se pudo abrir la carpeta de registros",
+        "copy_report": "Copiar informe de diagnóstico",
+        "copied": "Informe de diagnóstico copiado",
+        "copy_failed": "No se pudo copiar el informe de diagnóstico"
+      }
     }
   },
   "soon": {

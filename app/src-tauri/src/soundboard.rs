@@ -64,7 +64,7 @@ fn publish_forever(app: &AppHandle, monitor: &PlaybackMonitor) {
         if let Some(save) = save
             && let Err(error) = save.write()
         {
-            eprintln!("could not save the soundboard library: {error}");
+            tracing::warn!("could not save the soundboard library: {error}");
             lock(&service).mark_soundboard_dirty();
         }
         let playing = monitor.read();

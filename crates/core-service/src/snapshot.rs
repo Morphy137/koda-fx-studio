@@ -4,6 +4,7 @@ use fs_audio_engine::{DeviceInfo, EngineEvent, EngineStatus};
 use serde::Serialize;
 
 use crate::meters::ChainMeters;
+use crate::recovery::RecoveryStatus;
 use crate::settings::AudioSettings;
 
 /// An audio endpoint, as listed to the UI.
@@ -31,4 +32,6 @@ pub struct AudioSnapshot {
     pub chain_order: Vec<String>,
     /// Whether the UI has the visualiser switched on (see `AudioService::set_visualizer_enabled`).
     pub visualizer: bool,
+    /// Set while a dead engine waits to be rebuilt (then `running` is false).
+    pub recovery: Option<RecoveryStatus>,
 }

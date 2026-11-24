@@ -82,6 +82,8 @@ export class EngineStore {
   running = $derived(this.#snapshot?.running ?? false);
   muted = $derived(this.#snapshot?.muted ?? false);
   engineState = $derived(this.#snapshot?.engine?.state ?? null);
+  /** The engine crashed and is being rebuilt automatically; null otherwise. */
+  recovery = $derived(this.#snapshot?.recovery ?? null);
   /** The microphone's own mute is on; only reported for models known to expose it. */
   hardwareMuted = $derived(this.#snapshot?.engine?.hardware_muted ?? false);
   /** The device mute as the UI shows it: appears at once, disappears after a short hold. */
