@@ -1,5 +1,6 @@
 //! Orchestration, presets, settings and the API consumed by the UI.
 
+pub mod app_profiles;
 pub mod app_routing;
 mod autosave;
 mod behavior;
