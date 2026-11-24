@@ -4,10 +4,22 @@ Instalador NSIS generado por el bundler de Tauri 2 (tarea 9.6). Solo Windows 10 
 
 ## Compilar
 
+Un solo comando compila los dos instaladores (la primera vez: `npm ci` en `app/`):
+
 ```powershell
-# Desde app/ (la primera vez: npm ci)
-npm run tauri build
+# Desde la raíz del repo
+./scripts/build-setup.ps1           # app + instalador NSIS + Koda FX Setup (~30 min desde cero)
+./scripts/build-setup.ps1 -SkipApp  # reutiliza el NSIS ya compilado (solo la UI y el setup)
 ```
+
+Salidas:
+
+- `target/release/bundle/nsis/Koda FX_<versión>_x64-setup.exe`: instalador NSIS clásico
+  (artefacto propio y carga útil del setup).
+- `target/release/bundle/setup/Koda FX Setup <versión>.exe`: el instalador con la marca de
+  Koda FX (ver «Koda FX Setup» más abajo). Es el que se reparte.
+
+Solo el NSIS (sin el asistente con marca), desde `app/`: `npm run tauri build`.
 
 Salida: `target/release/bundle/nsis/Koda FX_<versión>_x64-setup.exe` (el directorio `target/` es
 el de la raíz del workspace). Es el único destino: `bundle.targets` es `["nsis"]`, sin MSI.
@@ -76,4 +88,67 @@ Un certificado autofirmado no sirve: SmartScreen lo trata igual que un binario s
 ```powershell
 & ".\Koda FX_0.1.0_x64-setup.exe" /S          # instala para el usuario actual
 & "$env:LOCALAPPDATA\Koda FX\uninstall.exe" /S # desinstala (conserva los datos)
+```
+
+## Koda FX Setup (instalador con la marca)
+
+`tools/setup` es una app Tauri 2 pequeña («Koda FX Setup») que lleva dentro el instalador NSIS
+anterior y lo maneja en silencio mientras muestra su propia interfaz, con el sistema de diseño de
+Koda FX (tokens, primitivas e iconos de `app/src/lib/ui`, traducciones de `app/src/lib/i18n`
+bajo `setup.*`). La UI vive en `app/src/setup` y se compila con `vite.setup.config.js` a
+`app/build-setup`; no es una copia del sistema de diseño, lo importa por el alias `$lib`.
+
+**Por qué así:** el NSIS de Tauri ya resuelve bien copiar archivos, accesos directos, la entrada
+de «Aplicaciones instaladas», el desinstalador y las actualizaciones; rehacerlo sería más
+riesgo. Una interfaz propia sobre NSIS (plantilla personalizada o nsDialogs) no puede parecerse
+a la app. La app Tauri sí, y WebView2 ya es requisito de Koda FX.
+
+### Pantallas
+
+- **Bienvenida:** Koda (el icono con cara, animado), frase de presentación, tres funciones.
+  «¡Vamos!» instala con los valores predeterminados; «Opciones» abre la siguiente.
+- **Opciones:** carpeta (`%LOCALAPPDATA%\Koda FX` por defecto; «Cambiar…» añade `\Koda FX`
+  a la carpeta elegida), acceso directo en el escritorio (activado) e «Iniciar con Windows»
+  (apagado, igual que en la app).
+- **Progreso:** pasos con nombre y barra (el avance de la copia se estima por el tamaño del
+  `koda-fx.exe` que escribe NSIS frente al tamaño esperado, guardado al compilar).
+- **Listo:** «Abrir Koda FX» (se lanza sin elevación; si el setup se ejecutó como
+  administrador, lo lanza el Explorador) y la nota de que la app revisará lo que necesita
+  (VB-Cable, micrófono) en su primer arranque.
+- **Mantenimiento** (si ya está instalado): actualizar (versión más nueva), reparar (la misma),
+  instalar una anterior (con aviso), abrir Koda FX o desinstalar (conservar o borrar datos).
+
+Idioma: el de la interfaz de Windows (`GetUserDefaultUILanguage`: español → `es`, si no `en`),
+con selector EN/ES en la barra de título.
+
+### Cómo maneja NSIS
+
+| Caso | Qué hace |
+|---|---|
+| Instalar, actualizar, reparar | `"<NSIS>" /S /D=<carpeta>` (`/D=` va sin comillas y al final, por eso se pasa en bruto). En actualizaciones y reparaciones la carpeta es la de la instalación existente |
+| Accesos directos | No se usa `/NS` porque también omite el del menú Inicio. NSIS en modo silencioso crea los dos; después el setup borra el del escritorio si no se quiere (en instalaciones nuevas, según la casilla; en actualizaciones o reparaciones se respeta si existía) |
+| Iniciar con Windows | Se deja a la app: el setup escribe `%APPDATA%\KodaFX\setup-handoff.json` (`{"launch_at_login": true}`) y la app lo aplica y lo borra al arrancar (`installer_handoff.rs`). Solo se entrega el «sí»: un «no» no pisa el ajuste guardado de una instalación anterior |
+| Koda FX abierto | NSIS silencioso lo cerraría a la fuerza. El setup lo detecta antes (proceso con la ruta exacta de la instalación) y ofrece cerrarlo: lanza `koda-fx.exe --quit`, que la instancia única reenvía a la abierta y esta sale guardando (`window::quit`). Si en 10 s no cerró: reintentar o forzar cierre (con aviso) |
+| Cancelar o cerrar durante la instalación | Solo en instalaciones nuevas, con confirmación: se detiene NSIS y se deshace (desinstalador en el sitio si ya se había escrito; si no, se borran los archivos conocidos y la carpeta si queda vacía). Una actualización o reparación no se puede detener a medias: dura segundos y el botón de cerrar queda desactivado |
+| Versión anterior | Aviso antes de instalar (`allowDowngrades` de Tauri es `true`, NSIS no lo impediría) |
+| Desinstalar | `uninstall.exe /S _?=<carpeta>` (en el sitio, para poder esperarlo); luego el setup borra `uninstall.exe` y la carpeta vacía. «Borrar mis datos» borra lo mismo que el hook del NSIS con la casilla marcada (`%APPDATA%\KodaFX`, `%APPDATA%\FifineStudio`, las carpetas `com.morphy.kodafx` y la clave `HKCU\Software\Morphy137\Koda FX`), porque la desinstalación silenciosa ignora esa casilla |
+| Errores | Carpeta no válida, sin espacio o sin permiso de escritura (se comprueban antes de empezar, con un archivo de prueba), código de salida de NSIS distinto de 0, tiempo agotado o instalación que no se verifica (versión en el registro): pantalla de error con Reintentar, Abrir el registro y Cerrar |
+| Sin WebView2 | `main()` lo comprueba en el registro antes de crear ninguna ventana; si falta, ejecuta el NSIS clásico con su interfaz (que instala WebView2 con el bootstrapper) y espera. `"Koda FX Setup x.y.z.exe" --classic` fuerza ese camino |
+
+Sin red (salvo el bootstrapper de WebView2 del NSIS clásico) y sin elevación: todo es por
+usuario. El perfil de WebView2 del setup va a `%TEMP%\KodaFXSetup-webview` y el NSIS extraído a
+`%TEMP%\KodaFXSetup-<pid>` (se borra al terminar).
+
+**Registro:** `%LOCALAPPDATA%\KodaFX\logs\setup.log` (se añade a cada ejecución; una
+desinstalación no lo borra). Si esa carpeta no se puede crear, `%TEMP%\KodaFX-setup.log`.
+
+### Desarrollo
+
+```powershell
+# Desde app/: UI del setup con datos simulados en el navegador (http://127.0.0.1:1431,
+# ?mock=maintenance o ?mock=fail)
+npm run dev:setup
+# Desde la raíz, con el servidor anterior abierto: la ventana real (sin carga útil, muestra el
+# error «sin instalador» salvo que se defina KODA_SETUP_PAYLOAD)
+cargo run -p koda-fx-setup
 ```

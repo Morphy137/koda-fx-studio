@@ -148,6 +148,19 @@ pub fn toggle_main(app: &AppHandle) {
     }
 }
 
+/// Argument that asks the running instance to quit (sent by Koda FX Setup before it replaces
+/// the files). Keep in sync with `tools/setup` (`QUIT_ARG`).
+pub const QUIT_ARG: &str = "--quit";
+
+/// True when `args` (a process command line) asks the running instance to quit.
+pub fn is_quit_launch<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter().any(|arg| arg.as_ref() == QUIT_ARG)
+}
+
 /// Stops the engine (keeping its state for the next launch), saves the settings and exits.
 pub fn quit(app: &AppHandle) {
     audio::shutdown(&app.state::<Mutex<AudioService>>());
@@ -176,5 +189,17 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     if close_to_tray && tray::is_available(app) {
         api.prevent_close();
         hide_main(app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_quit_argument_asks_to_quit() {
+        assert!(is_quit_launch(["koda-fx.exe", QUIT_ARG]));
+        assert!(!is_quit_launch(["koda-fx.exe"]));
+        assert!(!is_quit_launch(["koda-fx.exe", "--autostart"]));
     }
 }

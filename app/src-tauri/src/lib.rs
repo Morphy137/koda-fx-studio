@@ -4,6 +4,7 @@ mod autostart;
 mod device_info;
 mod diagnostics;
 mod impulse_response;
+mod installer_handoff;
 mod logging;
 mod mic_hardware;
 mod notices;
@@ -65,7 +66,8 @@ fn data_dir(app: &App) -> Option<PathBuf> {
 fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     let (service, storage_notices, storage_available) = match data_dir(app) {
         Some(dir) => {
-            let (service, notices) = AudioService::open(&dir);
+            let (mut service, notices) = AudioService::open(&dir);
+            installer_handoff::consume(&dir, &mut service);
             (service, notices, true)
         }
         None => (AudioService::new(), Vec::new(), false),
@@ -153,6 +155,11 @@ pub fn run() {
     let app = tauri::Builder::default()
         // Must be first: a second launch must reach the running instance before anything else.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // Koda FX Setup asks the running instance to quit before it replaces the files.
+            if window::is_quit_launch(&args) {
+                window::quit(app);
+                return;
+            }
             // A sign-in launch while the application already runs must not pop the window up.
             if !autostart::is_autostart_launch(&args) {
                 window::show_main(app);
@@ -168,6 +175,11 @@ pub fn run() {
         )
         .on_window_event(window::on_window_event)
         .setup(move |app| {
+            // `--quit` with no instance running: there is nothing to quit.
+            if window::is_quit_launch(std::env::args()) {
+                app.handle().exit(0);
+                return Ok(());
+            }
             let taken = setup_slot
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
