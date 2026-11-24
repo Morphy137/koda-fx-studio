@@ -1,5 +1,5 @@
 <script lang="ts">
-  // About: the app mark, its version, the quit button, the local diagnostics (logs folder and
+  // About: the app mark, its version, the quit button, "run setup again" / "replay tour", the local diagnostics (logs folder and
   // a copyable report; nothing is sent anywhere) and, in development builds only, the
   // component galleries.
   import { goto } from "$app/navigation";
@@ -7,6 +7,7 @@
   import { audioApi } from "$lib/audio/api";
   import { attempt } from "$lib/audio/errors";
   import { t } from "$lib/i18n/index.svelte";
+  import { firstRun } from "$lib/setup/first-run.svelte";
   import { Button, Icon, Panel, toast } from "$lib/ui";
 
   const MARK_SIZE = 40;
@@ -48,6 +49,15 @@
     </div>
     <div class="actions">
       <Button hue="danger" icon="power" onclick={() => void app.quit()}>{t("settings.about.quit")}</Button>
+    </div>
+  </Panel>
+
+  <Panel padding="lg" tone="surface-2">
+    <h3 class="display heading">{t("setup.settings.title")}</h3>
+    <p class="hint text-soft">{t("setup.settings.hint")}</p>
+    <div class="links">
+      <Button variant="soft" icon="refresh" onclick={() => void firstRun.restartSetup()}>{t("setup.settings.run_setup")}</Button>
+      <Button variant="soft" icon="play" onclick={() => void firstRun.replayTour()}>{t("setup.settings.replay_tour")}</Button>
     </div>
   </Panel>
 

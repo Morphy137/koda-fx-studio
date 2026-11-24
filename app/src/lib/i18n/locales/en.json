@@ -2111,6 +2111,240 @@
       "uninstall_failed": "The uninstaller stopped with code {exit_code}.",
       "launch": "Koda FX could not be started.",
       "unknown": "Something unexpected happened."
+    },
+    "title": "Welcome to Koda FX",
+    "later": "Later",
+    "skip_all": "Skip setup",
+    "skip_all_title": "Skip the setup?",
+    "skip_all_body": "You can run it again any time from Settings › About.",
+    "skip_all_confirm": "Skip setup",
+    "cancel": "Cancel",
+    "back": "Back",
+    "next": "Next",
+    "continue": "Continue",
+    "checking": "Checking your audio devices…",
+    "progress_label": "Setup progress",
+    "stages": {
+      "components": "Check",
+      "quick_setup": "Quick setup",
+      "tour": "Tour"
+    },
+    "components": {
+      "ready_title": "All set to sound great",
+      "ready_body": "Here is what Koda FX found on this PC.",
+      "cable_ok": "Virtual microphone (VB-Cable) is ready",
+      "cable_skipped": "VB-Cable skipped: other apps won't hear Koda FX",
+      "mic_ok": "{count} microphone(s) found",
+      "k688": "Fifine K688 recognised: its profile is on",
+      "output_ok": "Output for monitoring found",
+      "output_missing": "No headphones or speakers found: monitoring is unavailable until you connect some",
+      "no_mic_title": "Plug in a microphone",
+      "no_mic_body": "Koda FX works with any microphone. Connect one and we'll notice right away, no need to click anything.",
+      "no_mic_waiting": "Waiting for a microphone…",
+      "check_again": "Check again"
+    },
+    "cable": {
+      "pack_filter": "VB-Cable driver pack",
+      "intro_title": "Let's give you a virtual microphone",
+      "intro_body": "Koda FX sends your processed voice to a virtual microphone called VB-Cable, so Discord, OBS and games can use it. It's a small signed driver by VB-Audio (free, donationware). It isn't bundled: you download it from their official site and we take it from there.",
+      "why_apps": "Discord, OBS and games hear your voice with every effect",
+      "why_safe": "Signed driver: fine with anti-cheats",
+      "why_admin": "Windows will ask for permission once, and maybe for a restart",
+      "open_page": "Open the official download page",
+      "have_it": "I already downloaded it",
+      "skip": "Skip: I don't want a virtual mic",
+      "skip_title": "Continue without VB-Cable?",
+      "skip_body": "Other apps won't receive your processed voice. The audio engine needs a voice output to run, so pick another output on the Device screen to hear yourself with effects. You can install VB-Cable any time from Settings › About › Run setup again.",
+      "skip_confirm": "Continue without it",
+      "waiting_title": "Download the driver pack",
+      "waiting_step_1": "On VB-Audio's page, download the Windows driver pack (VBCABLE_Driver_Pack…zip).",
+      "waiting_step_2": "Leave it in Downloads: we'll spot it by ourselves.",
+      "waiting_status": "Watching your Downloads folder…",
+      "pick_file": "Choose the file…",
+      "pick_folder": "Choose an extracted folder…",
+      "open_again": "Open the page again",
+      "found_title": "Driver pack found",
+      "found_body": "Windows will ask for permission. Then click “Install Driver” in VB-Audio's window and close it when it's done.",
+      "install": "Install VB-Cable",
+      "choose_other": "Choose another file",
+      "installing_title": "VB-Audio's installer is open",
+      "installing_body": "Click “Install Driver”, wait for the confirmation and close the installer. We'll check the result right after.",
+      "installed_title": "VB-Cable is ready!",
+      "installed_body": "CABLE Input and CABLE Output are active.",
+      "reboot_title": "Almost there: Windows needs a restart",
+      "reboot_body": "The driver is installed, and Windows activates it after a restart. Koda FX picks up right here when it opens again.",
+      "restart_now": "Restart now",
+      "restart_later": "Later",
+      "restart_confirm_title": "Restart Windows now?",
+      "restart_confirm_body": "Save your work in other apps first: Windows restarts right away.",
+      "restart_confirm": "Restart",
+      "stale_title": "VB-Cable still isn't active",
+      "stale_body": "Windows restarted, but CABLE Input and CABLE Output didn't show up. Check that they are enabled in Windows sound settings, or install the driver again.",
+      "reinstall": "Install again",
+      "notice": {
+        "attempt_declined": "Windows permission was declined, so nothing was installed. Try again when you're ready.",
+        "attempt_not_installed": "The installer closed without installing. Next time click “Install Driver” in VB-Audio's window.",
+        "attempt_interrupted": "The last installation didn't finish. Let's try again.",
+        "pack_not_found": "That file isn't there any more. Choose it again.",
+        "extract_failed": "The zip couldn't be extracted. Download it again or choose the extracted folder.",
+        "setup_missing": "That doesn't contain VBCABLE_Setup_x64.exe. Choose the VB-Cable driver pack.",
+        "untrusted_installer": "That installer isn't signed by VB-Audio, so it wasn't run. Download it again from the official page.",
+        "launch_failed": "The installer couldn't be started.",
+        "generic": "Something went wrong. Try again."
+      }
+    },
+    "quick": {
+      "steps": {
+        "mic": "Microphone",
+        "noise": "Room",
+        "preset": "Sound",
+        "discord": "Discord"
+      },
+      "finish": "Finish setup",
+      "step_of": "Step {current} of {total}"
+    },
+    "mic": {
+      "title": "Pick your microphone",
+      "body": "We picked your default microphone. Say something and watch the meter.",
+      "k688": "K688 profile",
+      "default": "Windows default",
+      "start_engine": "Start the engine",
+      "engine_hint": "Start the engine to see your level.",
+      "meter_label": "Input level",
+      "none": "No microphone found."
+    },
+    "noise": {
+      "title": "Let's listen to your room",
+      "body": "Stay quiet for {seconds} seconds while we measure the background noise. Then we tune the noise gate and the denoiser to match.",
+      "start": "Measure the room",
+      "measuring": "Shh… measuring",
+      "again": "Measure again",
+      "floor": "Noise floor: {value} dB",
+      "needs_engine": "The engine must run to measure. Start it first.",
+      "apply": "Use these settings",
+      "applied": "Applied! The preset you pick next keeps them.",
+      "result": {
+        "quiet": {
+          "title": "Nice and quiet",
+          "body": "A gentle gate and light noise removal are enough."
+        },
+        "moderate": {
+          "title": "A bit of background noise",
+          "body": "The gate closes between phrases and the denoiser cleans up the rest."
+        },
+        "noisy": {
+          "title": "Quite a noisy room",
+          "body": "Full noise removal plus a gate. Keep the mic close to your mouth."
+        }
+      }
+    },
+    "preset": {
+      "title": "Pick a starting sound",
+      "body": "A preset is a full voice chain. You can switch any time from Home.",
+      "tuned": "Room settings kept"
+    },
+    "discord": {
+      "title": "Set up Discord",
+      "body": "Tell Discord to listen to Koda FX instead of your raw microphone.",
+      "step_1": "Open User Settings › Voice & Video.",
+      "step_2": "Set Input Device to “CABLE Output (VB-Audio Virtual Cable)”.",
+      "step_3": "Turn off Noise Suppression, Echo Cancellation and Automatic Gain Control: Koda FX already takes care of them.",
+      "step_4": "Set Input Sensitivity by hand and low: Koda's noise gate does the rest.",
+      "no_cable": "Without VB-Cable Discord can't hear Koda FX yet. Install it from Settings › About › Run setup again.",
+      "mock_label": "Illustration of Discord's voice settings",
+      "mock_title": "Voice settings",
+      "mock_input": "Input device",
+      "mock_cable": "CABLE Output (VB-Audio Virtual Cable)",
+      "mock_sensitivity": "Automatically determine input sensitivity",
+      "mock_noise": "Noise suppression",
+      "mock_echo": "Echo cancellation",
+      "mock_agc": "Automatic gain control",
+      "mock_off": "Off"
+    },
+    "issues": {
+      "reboot": {
+        "title": "Restart pending to finish VB-Cable",
+        "body": "Restart Windows to activate the virtual microphone.",
+        "restart": "Restart now"
+      },
+      "skipped": {
+        "title": "Virtual microphone not installed",
+        "body": "Other apps can't hear Koda FX. Open the setup to install VB-Cable.",
+        "dismiss": "Don't remind me"
+      },
+      "unfinished": {
+        "title": "Setup not finished",
+        "body": "Pick up where you left off."
+      }
+    },
+    "tour": {
+      "label": "Tour",
+      "progress": "{current} of {total}",
+      "next": "Next",
+      "prev": "Back",
+      "finish": "Done",
+      "skip": "Skip tour",
+      "try": {
+        "start_engine": "Start the engine",
+        "speak": "Say something!",
+        "monitor_fx": "Hear yourself",
+        "play_clip": "Play a sound"
+      },
+      "try_done": {
+        "start_engine": "Engine running",
+        "speak": "Watch the meter move",
+        "monitor_fx": "Monitoring on: switch a voice and listen",
+        "play_clip": "Playing"
+      },
+      "no_clip": "Add a sound first with “Add sounds”.",
+      "steps": {
+        "transport": {
+          "title": "Your power button",
+          "body": "Start and stop the audio engine here. Koda FX remembers how you left it."
+        },
+        "meter": {
+          "title": "Your live level",
+          "body": "Speak and watch it move: aim for the green zone."
+        },
+        "presets": {
+          "title": "Presets",
+          "body": "One click swaps your whole voice chain."
+        },
+        "voice": {
+          "title": "Voice chain",
+          "body": "Gate, denoise, EQ, compressor and more, in order. Click a module to fine-tune it."
+        },
+        "effects": {
+          "title": "Voices and effects",
+          "body": "Pick a character voice. Turn monitoring on to hear it in your headphones."
+        },
+        "catalog": {
+          "title": "Effects catalog",
+          "body": "Add, reorder and tweak the effects behind each voice."
+        },
+        "soundboard": {
+          "title": "Soundboard",
+          "body": "Drop in clips and fire them with a click or a hotkey."
+        },
+        "stream_safe": {
+          "title": "Stream Safe",
+          "body": "Checks that your stream and calls hear exactly what you want, nothing doubled."
+        },
+        "device": {
+          "title": "Devices",
+          "body": "Microphone, virtual cable and monitoring output live here."
+        },
+        "settings": {
+          "title": "Settings",
+          "body": "Themes, language, shortcuts and more. Replay this tour from About."
+        }
+      }
+    },
+    "settings": {
+      "title": "Setup and tour",
+      "hint": "Run the first-run setup again (devices, VB-Cable, room, preset, Discord) or replay the guided tour.",
+      "run_setup": "Run setup again",
+      "replay_tour": "Replay tour"
     }
   }
 }

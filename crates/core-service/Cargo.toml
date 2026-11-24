@@ -14,6 +14,7 @@ fs-dsp.workspace = true
 fs-mic-device.workspace = true
 fs-routing.workspace = true
 fs-soundboard.workspace = true
+fs-system-setup.workspace = true
 fs-voice-fx.workspace = true
 realfft = "3.5.1"
 rtrb = "0.4.1"

@@ -1,0 +1,201 @@
+//! Pure decisions about the VB-Cable driver pack, its installer and the restart that follows.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+/// Official download page; opened in the user's browser, never fetched by the app.
+pub const DOWNLOAD_PAGE_URL: &str = "https://vb-audio.com/Cable/";
+/// The 64-bit installer inside the driver pack.
+pub const SETUP_EXE_NAME: &str = "VBCABLE_Setup_x64.exe";
+/// Lower-case start of the pack's file name (`VBCABLE_Driver_Pack45.zip`, `..._Pack43 (1).zip`).
+const PACK_NAME_PREFIX: &str = "vbcable_driver_pack";
+const ZIP_EXTENSION: &str = ".zip";
+/// Lower-case start of the installer's entry under `...\CurrentVersion\Uninstall`.
+const UNINSTALL_KEY_PREFIX: &str = "vb:vbcable";
+/// Lower-case markers of the certificate subject that signs VB-Audio's installers.
+const TRUSTED_SIGNER_MARKERS: [&str; 3] = ["burel vincent", "vincent burel", "vb-audio"];
+/// Packs are a few megabytes; anything empty or this large is not one.
+pub const MAX_PACK_BYTES: u64 = 64 * 1024 * 1024;
+/// Two boot-time estimates closer than this belong to the same Windows session. The estimate
+/// (now minus uptime) drifts by seconds, a restart moves it by minutes at least.
+const SAME_BOOT_TOLERANCE_SECS: u64 = 90;
+
+/// A file that looks like a downloaded driver pack.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PackCandidate {
+    pub path: PathBuf,
+    /// Last modification, seconds since the Unix epoch.
+    pub modified_unix: u64,
+    pub size: u64,
+}
+
+fn lower_file_name(path: &Path) -> Option<String> {
+    path.file_name()
+        .map(|name| name.to_string_lossy().to_lowercase())
+}
+
+/// Whether a file name is a VB-Cable driver pack (any version, browser-renamed copies included).
+pub fn is_driver_pack_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.starts_with(PACK_NAME_PREFIX) && lower.ends_with(ZIP_EXTENSION)
+}
+
+/// The most recently downloaded pack of a plausible size.
+pub fn newest_pack(candidates: Vec<PackCandidate>) -> Option<PackCandidate> {
+    candidates
+        .into_iter()
+        .filter(|candidate| candidate.size > 0 && candidate.size <= MAX_PACK_BYTES)
+        .filter(|candidate| {
+            lower_file_name(&candidate.path).is_some_and(|name| is_driver_pack_name(&name))
+        })
+        .max_by_key(|candidate| candidate.modified_unix)
+}
+
+/// Whether a key under `...\CurrentVersion\Uninstall` is VB-Cable's (`VB:VBCABLE {...}`).
+pub fn is_cable_uninstall_key(name: &str) -> bool {
+    name.to_lowercase().starts_with(UNINSTALL_KEY_PREFIX)
+}
+
+/// Whether the certificate subject of a signed installer is VB-Audio's.
+pub fn is_trusted_signer(subject: &str) -> bool {
+    let lower = subject.to_lowercase();
+    TRUSTED_SIGNER_MARKERS
+        .iter()
+        .any(|marker| lower.contains(marker))
+}
+
+/// Whether Windows has restarted between two boot-time estimates.
+pub fn rebooted_since(recorded_boot_unix: u64, current_boot_unix: u64) -> bool {
+    current_boot_unix.abs_diff(recorded_boot_unix) > SAME_BOOT_TOLERANCE_SECS
+}
+
+/// What the user pointed at: the zip, an already extracted folder, or the installer itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PackSource {
+    Zip(PathBuf),
+    Folder(PathBuf),
+    Setup(PathBuf),
+}
+
+/// Classifies a picked path; `None` when it is none of the three.
+pub fn classify_source(path: &Path, is_dir: bool) -> Option<PackSource> {
+    if is_dir {
+        return Some(PackSource::Folder(path.to_path_buf()));
+    }
+    let name = lower_file_name(path)?;
+    if name == SETUP_EXE_NAME.to_lowercase() {
+        Some(PackSource::Setup(path.to_path_buf()))
+    } else if name.ends_with(ZIP_EXTENSION) {
+        Some(PackSource::Zip(path.to_path_buf()))
+    } else {
+        None
+    }
+}
+
+/// The installer among the files of an extracted pack: the shallowest match wins.
+pub fn find_setup_in(files: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    let wanted = SETUP_EXE_NAME.to_lowercase();
+    files
+        .into_iter()
+        .filter(|path| lower_file_name(path).as_deref() == Some(wanted.as_str()))
+        .min_by_key(|path| path.components().count())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn candidate(name: &str, modified_unix: u64, size: u64) -> PackCandidate {
+        PackCandidate {
+            path: PathBuf::from(format!(r"C:\Users\me\Downloads\{name}")),
+            modified_unix,
+            size,
+        }
+    }
+
+    #[test]
+    fn pack_names_match_any_version_and_browser_copies() {
+        assert!(is_driver_pack_name("VBCABLE_Driver_Pack45.zip"));
+        assert!(is_driver_pack_name("VBCABLE_Driver_Pack43 (1).zip"));
+        assert!(is_driver_pack_name("vbcable_driver_pack.ZIP"));
+        assert!(!is_driver_pack_name("VBCABLE_Driver_Pack45.zip.crdownload"));
+        assert!(!is_driver_pack_name("VoicemeeterSetup.zip"));
+        assert!(!is_driver_pack_name("my VBCABLE_Driver_Pack45.zip"));
+    }
+
+    #[test]
+    fn the_newest_plausible_pack_wins() {
+        let picked = newest_pack(vec![
+            candidate("VBCABLE_Driver_Pack43.zip", 100, 1_000_000),
+            candidate("VBCABLE_Driver_Pack45.zip", 300, 1_000_000),
+            candidate("VBCABLE_Driver_Pack46.zip", 400, 0),
+            candidate("VBCABLE_Driver_Pack47.zip", 500, MAX_PACK_BYTES + 1),
+            candidate("other.zip", 900, 1_000_000),
+        ])
+        .unwrap();
+        assert!(picked.path.ends_with("VBCABLE_Driver_Pack45.zip"));
+        assert_eq!(newest_pack(Vec::new()), None);
+    }
+
+    #[test]
+    fn uninstall_key_and_signer_are_recognised() {
+        assert!(is_cable_uninstall_key("VB:VBCABLE {87459874-1236-4469}"));
+        assert!(!is_cable_uninstall_key(
+            "VB:VoiceMeeter {17359A74-1236-5467}"
+        ));
+        assert!(is_trusted_signer(
+            "CN=BUREL VINCENT Entrepreneur individuel, O=BUREL VINCENT Entrepreneur individuel, C=FR"
+        ));
+        assert!(is_trusted_signer("CN=VB-Audio Software"));
+        assert!(!is_trusted_signer("CN=Someone Else"));
+        assert!(!is_trusted_signer(""));
+    }
+
+    #[test]
+    fn a_restart_moves_the_boot_time_beyond_the_drift() {
+        assert!(!rebooted_since(1_000_000, 1_000_000));
+        assert!(!rebooted_since(1_000_000, 1_000_030));
+        assert!(!rebooted_since(1_000_030, 1_000_000));
+        assert!(rebooted_since(1_000_000, 1_003_600));
+    }
+
+    #[test]
+    fn picked_paths_are_classified() {
+        let dir = Path::new(r"C:\Downloads\VBCABLE_Driver_Pack45");
+        assert_eq!(
+            classify_source(dir, true),
+            Some(PackSource::Folder(dir.into()))
+        );
+        let setup = Path::new(r"C:\x\vbcable_setup_x64.EXE");
+        assert_eq!(
+            classify_source(setup, false),
+            Some(PackSource::Setup(setup.into()))
+        );
+        let zip = Path::new(r"C:\x\pack.zip");
+        assert_eq!(
+            classify_source(zip, false),
+            Some(PackSource::Zip(zip.into()))
+        );
+        assert_eq!(classify_source(Path::new(r"C:\x\notes.txt"), false), None);
+        assert_eq!(
+            classify_source(Path::new(r"C:\x\VBCABLE_Setup.exe"), false),
+            None
+        );
+    }
+
+    #[test]
+    fn the_shallowest_installer_is_found() {
+        let found = find_setup_in([
+            PathBuf::from(r"T:\x\readme.txt"),
+            PathBuf::from(r"T:\x\nested\deeper\VBCABLE_Setup_x64.exe"),
+            PathBuf::from(r"T:\x\VBCABLE_Setup_x64.exe"),
+            PathBuf::from(r"T:\x\VBCABLE_Setup.exe"),
+        ]);
+        assert_eq!(found, Some(PathBuf::from(r"T:\x\VBCABLE_Setup_x64.exe")));
+        assert_eq!(
+            find_setup_in([PathBuf::from(r"T:\x\VBCABLE_Setup.exe")]),
+            None
+        );
+    }
+}

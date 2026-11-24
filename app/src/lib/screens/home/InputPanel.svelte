@@ -15,7 +15,7 @@
   let outputClipped = $state(false);
 </script>
 
-<Panel padding="md" class="input-panel" aria-label={t("home.input.title")}>
+<Panel padding="md" class="input-panel" data-tour="input-meter" aria-label={t("home.input.title")}>
   <h2 class="display section">{t("home.input.title")}</h2>
   <div class="dials">
     <MicGauge size={GAUGE_SIZE} />

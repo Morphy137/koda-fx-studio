@@ -29,11 +29,11 @@
       </div>
     {/if}
 
-    <div use:staggerIn={{ index: 1 }}>
+    <div data-tour="characters" use:staggerIn={{ index: 1 }}>
       <CharacterGrid />
     </div>
 
-    <div use:staggerIn={{ index: 2 }}>
+    <div data-tour="effects-catalog" use:staggerIn={{ index: 2 }}>
       <FxModulesSection />
     </div>
   {:else}

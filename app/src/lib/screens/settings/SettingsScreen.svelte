@@ -27,6 +27,7 @@
 
 <div class="settings">
   <PageHeader title={t("nav.settings")} icon="gear" hue="ink" />
+  <div data-tour="settings">
   <Tabs bind:value={tab} {tabs} aria-label={t("nav.settings")}>
     {#snippet panel(current)}
       <div class="panel">
@@ -48,6 +49,7 @@
       </div>
     {/snippet}
   </Tabs>
+  </div>
 </div>
 
 <style>

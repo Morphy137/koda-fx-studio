@@ -2,7 +2,11 @@
 
 const EXECUTABLES_KEY: &str = "communications_executables";
 /// Preference keys owned by the backend: the frontend's own preferences never overwrite them.
-const BACKEND_KEYS: [&str; 2] = [EXECUTABLES_KEY, crate::app_profiles::APP_PROFILES_KEY];
+const BACKEND_KEYS: [&str; 3] = [
+    EXECUTABLES_KEY,
+    crate::app_profiles::APP_PROFILES_KEY,
+    crate::first_run::FIRST_RUN_KEY,
+];
 
 impl crate::AudioService {
     /// Returns the user-marked executable basenames; Discord is always detected separately.

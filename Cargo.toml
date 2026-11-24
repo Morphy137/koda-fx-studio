@@ -18,6 +18,7 @@ fs-routing = { path = "crates/routing" }
 fs-soundboard = { path = "crates/soundboard" }
 fs-mic-device = { path = "crates/mic-device" }
 fs-core-service = { path = "crates/core-service" }
+fs-system-setup = { path = "crates/system-setup" }
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 rtrb = "0.4.1"
 serde = { version = "1", features = ["derive"] }

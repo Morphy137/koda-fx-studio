@@ -27,7 +27,7 @@
   }
 </script>
 
-<section class="shelf" aria-labelledby="preset-shelf-title">
+<section class="shelf" data-tour="presets" aria-labelledby="preset-shelf-title">
   <header class="head">
     <h2 id="preset-shelf-title" class="display">{t("home.presets.title")}</h2>
     {#if chain.preset === null && chain.loaded}

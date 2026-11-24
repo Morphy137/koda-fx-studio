@@ -21,7 +21,7 @@
   const monitoring = $derived(engine.settings.monitor_enabled);
 </script>
 
-<Panel padding="md" class="hero-block" aria-label={t("home.transport.label")}>
+<Panel padding="md" class="hero-block" data-tour="transport" aria-label={t("home.transport.label")}>
   <div class="row">
     <TransportButton
       icon={engine.running ? "stop" : "play"}

@@ -37,7 +37,7 @@
     {/snippet}
   </PageHeader>
 
-  <div use:staggerIn={{ index: 0 }}>
+  <div data-tour="pads" use:staggerIn={{ index: 0 }}>
     <MixBar />
   </div>
 

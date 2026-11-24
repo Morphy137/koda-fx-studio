@@ -7,6 +7,8 @@ export const isDesktop = backendMode === "tauri";
 
 /** Window event emitted by Tauri whenever the window is resized (maximised included). */
 const RESIZE_EVENT = "tauri://resize";
+/** Window event emitted when the window gains focus; showing it from the tray focuses it. */
+const FOCUS_EVENT = "tauri://focus";
 
 async function currentWindow() {
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -33,4 +35,26 @@ export async function watchMaximized(onChange: (maximized: boolean) => void): Pr
   const report = () => void window.isMaximized().then(onChange);
   report();
   return listen<unknown>(RESIZE_EVENT, report);
+}
+
+/**
+ * Reports whether the window is shown, now and whenever that may have changed. A launch at
+ * sign-in keeps the window hidden in the tray; flows that should greet the user wait for this.
+ */
+export async function watchVisible(onChange: (visible: boolean) => void): Promise<UnlistenFn> {
+  const fromDocument = () => onChange(document.visibilityState === "visible");
+  if (!isDesktop) {
+    fromDocument();
+    document.addEventListener("visibilitychange", fromDocument);
+    return () => document.removeEventListener("visibilitychange", fromDocument);
+  }
+  const window = await currentWindow();
+  const report = () => void window.isVisible().then(onChange, () => undefined);
+  report();
+  document.addEventListener("visibilitychange", report);
+  const unlisten = await listen<unknown>(FOCUS_EVENT, report);
+  return () => {
+    unlisten();
+    document.removeEventListener("visibilitychange", report);
+  };
 }
