@@ -31,6 +31,8 @@
 
   const place = $derived(placeCard(rect, cardSize, viewport));
   const sounds = $derived(soundboard.sounds.filter((sound) => sound.state === "ready"));
+  /** The "try it" already happened, or there is nothing left to do (the engine already runs). */
+  const tryDone = $derived(tried || (step?.tryIt === "start_engine" && engine.running));
 
   function measure() {
     viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -177,13 +179,13 @@
         <div class="try">
           {#if step.tryIt === "play_clip" && sounds.length === 0}
             <span class="text-soft">{t("setup.tour.no_clip")}</span>
-          {:else if tried}
+          {:else if tryDone}
             <span class="done">{t(`setup.tour.try_done.${step.tryIt}`)}</span>
           {:else}
             <Button size="sm" variant="soft" icon="bolt" onclick={() => void tryIt()}>{t(`setup.tour.try.${step.tryIt}`)}</Button>
           {/if}
           {#if step.tryIt === "speak"}
-            <LevelMeter orientation="horizontal" rmsDb={engine.inputRmsDb} peakDb={engine.inputPeakDb} active={engine.running} />
+            <LevelMeter orientation="horizontal" style="--length: 100%" rmsDb={engine.inputRmsDb} peakDb={engine.inputPeakDb} active={engine.running} />
           {/if}
         </div>
       {/if}

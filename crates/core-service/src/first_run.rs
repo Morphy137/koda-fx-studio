@@ -782,6 +782,20 @@ mod tests {
         assert_eq!(partial.reboot_boot_unix, None);
     }
 
+    /// The real devices and driver of this machine (VB-Cable installed, a microphone and
+    /// headphones connected).
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "depends on the machine: run where VB-Cable and a microphone are present"]
+    fn the_real_system_is_ready() {
+        let report = probe_components().unwrap();
+        println!("{report:?}");
+        assert_eq!(report.cable, CableAvailability::Ready);
+        assert!(report.driver_installed);
+        assert!(report.microphones > 0);
+        assert!(report.outputs > 0);
+    }
+
     #[test]
     fn the_service_keeps_the_progress_out_of_reach_of_frontend_saves() {
         let mut service = AudioService::new();

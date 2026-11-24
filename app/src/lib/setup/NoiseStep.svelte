@@ -88,7 +88,7 @@
     <div class="measuring" aria-live="polite">
       <span class="display">{t("setup.noise.measuring")}</span>
       <ProgressBar value={progress} max={1} hue="purple" label={t("setup.noise.measuring")} />
-      <LevelMeter orientation="horizontal" rmsDb={engine.inputRmsDb} peakDb={engine.inputPeakDb} active />
+      <LevelMeter orientation="horizontal" style="--length: 100%" rmsDb={engine.inputRmsDb} peakDb={engine.inputPeakDb} active />
     </div>
   {:else if suggestion && floor !== null}
     <div class={["result", suggestion.level]} aria-live="polite">

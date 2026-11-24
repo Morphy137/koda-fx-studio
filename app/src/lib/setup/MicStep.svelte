@@ -42,7 +42,7 @@
 
   <div class="meter">
     <span class="label">{t("setup.mic.meter_label")}</span>
-    <LevelMeter orientation="horizontal" rmsDb={engine.inputRmsDb} peakDb={engine.inputPeakDb} active={engine.running} aria-label={t("setup.mic.meter_label")} />
+    <LevelMeter orientation="horizontal" style="--length: 100%" rmsDb={engine.inputRmsDb} peakDb={engine.inputPeakDb} active={engine.running} aria-label={t("setup.mic.meter_label")} />
     {#if !engine.running}
       <div class="hint">
         <span class="text-soft">{t("setup.mic.engine_hint")}</span>

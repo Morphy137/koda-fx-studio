@@ -165,6 +165,7 @@
   .select,
   .switchrow {
     position: relative;
+    padding-right: 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -172,7 +173,7 @@
   }
 
   .select {
-    padding: 6px 8px;
+    padding: 6px 16px 6px 8px;
     border: 2px solid #7a8cff;
     border-radius: 6px;
     background: #1e1f22;
