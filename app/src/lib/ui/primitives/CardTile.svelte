@@ -26,7 +26,10 @@
     active?: boolean;
     /** Raised without a check: a sound that is playing. */
     playing?: boolean;
-    /** Raised with a crisp selection highlight (e.g. expanding an editor panel below). */
+    /**
+     * Raised with a crisp selection highlight (e.g. expanding an editor panel below). Announced as
+     * the current item unless the caller describes it with `aria-expanded`.
+     */
     selected?: boolean;
     /** Softens and hatches the card face when an effect is bypassed or already in use. */
     muted?: boolean;
@@ -142,7 +145,8 @@
     bind:this={ref}
     type="button"
     class="card slab"
-    aria-pressed={quiet || status || hasExpanded ? undefined : active || playing || selected}
+    aria-pressed={quiet || status || hasExpanded ? undefined : active || playing}
+    aria-current={selected && !quiet && !hasExpanded ? "true" : undefined}
     aria-busy={status === "loading" || undefined}
     disabled={status === "loading"}
     onclick={(event) => {

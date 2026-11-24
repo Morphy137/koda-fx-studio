@@ -16,6 +16,8 @@
   //   - Escape (or losing the window's focus) puts everything back.
   // Controls of a card that must not start a drag carry `data-no-drag`. The keyboard way to move a
   // card is the caller's (a context-menu entry or a shortcut); `onreorder` gets the whole new order.
+  // With `roving`, the grid is one tab stop: arrow keys (and Home/End) move between the cards'
+  // main buttons, and Tab from there still reaches that card's own on-card buttons.
   import { onDestroy, tick, type Snippet } from "svelte";
   import { playFlip, snapshotRects } from "../audio/flip";
   import { staggerIn } from "../motion";
@@ -32,14 +34,30 @@
     onreorder?: (order: string[]) => void;
     /** Sentence for screen readers after a drop. */
     dropMessage?: (id: string, position: number, total: number) => string;
+    /** One tab stop for the whole grid, arrow keys between cards. */
+    roving?: boolean;
+    /** With `roving`: the card that holds the tab stop until focus moves (e.g. the selected one). */
+    currentId?: string | null;
   }
 
-  let { items, item, tail, label, sortable = false, onreorder, dropMessage }: Props = $props();
+  let {
+    items,
+    item,
+    tail,
+    label,
+    sortable = false,
+    onreorder,
+    dropMessage,
+    roving = false,
+    currentId = null,
+  }: Props = $props();
 
   const DRAG_THRESHOLD_PX = 5;
   const LIFT_SCALE = 1.03;
   const STAGGER_STEP_MS = 20;
   const NO_DRAG_SELECTOR = "[data-no-drag]";
+  /** A card's main control: the first button of its cell. */
+  const MAIN_SELECTOR = "button";
 
   // The local order follows `items` but survives until the caller catches up after a drop.
   let order = $derived(items.map((entry) => entry.id));
@@ -224,14 +242,97 @@
     playFlip(elements, before);
   }
 
+  // ---- Roving focus ----
+  let focusedId = $state<string | null>(null);
+  const rovingId = $derived.by(() => {
+    if (focusedId !== null && byId.has(focusedId)) return focusedId;
+    if (currentId !== null && byId.has(currentId)) return currentId;
+    return order[0] ?? null;
+  });
+
+  // Only the roving card's buttons are tabbable; the rest stay reachable with the arrow keys.
+  $effect(() => {
+    if (!roving) return;
+    const keep = rovingId;
+    void ordered;
+    // After the cells (and their `register` actions) of this update are in place.
+    void tick().then(() => {
+      for (const [id, element] of elements) {
+        for (const button of element.querySelectorAll("button")) {
+          if (id === keep) button.removeAttribute("tabindex");
+          else button.setAttribute("tabindex", "-1");
+        }
+      }
+    });
+  });
+
+  function cellIdOf(node: EventTarget | null): string | null {
+    if (!(node instanceof Element)) return null;
+    for (const [id, element] of elements) if (element.contains(node)) return id;
+    return null;
+  }
+
+  function onFocusIn(event: FocusEvent) {
+    if (!roving) return;
+    const id = cellIdOf(event.target);
+    if (id !== null) focusedId = id;
+  }
+
+  /** Cards per row, read from the layout (cards of one row share their top edge). */
+  function columnCount(): number {
+    const tops = order.map((id) => elements.get(id)?.offsetTop ?? 0);
+    const count = tops.findIndex((top) => top !== tops[0]);
+    return count <= 0 ? Math.max(tops.length, 1) : count;
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (!roving || dragId !== null || event.altKey || event.ctrlKey || event.metaKey) return;
+    const id = cellIdOf(event.target);
+    if (id === null) return;
+    const from = order.indexOf(id);
+    const last = order.length - 1;
+    const columns = columnCount();
+    let to: number;
+    switch (event.key) {
+      case "ArrowRight":
+        to = Math.min(from + 1, last);
+        break;
+      case "ArrowLeft":
+        to = Math.max(from - 1, 0);
+        break;
+      case "ArrowDown":
+        to = from + columns <= last ? from + columns : from;
+        break;
+      case "ArrowUp":
+        to = from - columns >= 0 ? from - columns : from;
+        break;
+      case "Home":
+        to = 0;
+        break;
+      case "End":
+        to = last;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const target = order[to];
+    focusedId = target;
+    elements.get(target)?.querySelector<HTMLElement>(MAIN_SELECTOR)?.focus();
+  }
+
   onDestroy(unwatchWindow);
 </script>
 
+<!-- Focus and arrow keys bubble up from the cards' buttons; the list itself is never focused. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <ul
   bind:this={container}
   class={["card-grid", sortable && "sortable", dragId !== null && "dragging"]}
   role="list"
   aria-label={label}
+  onfocusin={onFocusIn}
+  onkeydown={onKeyDown}
 >
   {#if indicator}
     <li
