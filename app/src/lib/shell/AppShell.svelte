@@ -9,6 +9,8 @@
   import { t } from "$lib/i18n/index.svelte";
   import AppearanceDialog from "$lib/screens/cards/AppearanceDialog.svelte";
   import PresetNameModal from "$lib/screens/presets/PresetNameModal.svelte";
+  import SetupWizard from "$lib/setup/SetupWizard.svelte";
+  import TourOverlay from "$lib/setup/TourOverlay.svelte";
   import { ScrollArea, fade, flyIn, tokenMs } from "$lib/ui";
   import LoadingScreen from "./LoadingScreen.svelte";
   import Sidebar from "./Sidebar.svelte";
@@ -82,6 +84,10 @@
 
 <PresetNameModal />
 <AppearanceDialog />
+{#if app.phase === "ready"}
+  <SetupWizard />
+  <TourOverlay />
+{/if}
 
 <style>
   .app {

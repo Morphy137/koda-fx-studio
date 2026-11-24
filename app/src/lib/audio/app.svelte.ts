@@ -19,6 +19,7 @@ import { preferences } from "./prefs.svelte";
 import { presets } from "./presets.svelte";
 import { soundboard } from "./soundboard.svelte";
 import { visual } from "./visual.svelte";
+import { firstRun } from "$lib/setup/first-run.svelte";
 
 export type AppPhase = "loading" | "ready" | "unreachable";
 
@@ -54,6 +55,8 @@ export class AppStore {
       this.#loadVersion(),
     ]);
     this.phase = engine.loaded && chain.loaded ? "ready" : "unreachable";
+    // After the other stores: the first run reads devices, presets and the engine.
+    if (this.phase === "ready") await firstRun.init();
   }
 
   stop(): void {
@@ -69,6 +72,7 @@ export class AppStore {
     notices.dispose();
     micHardware.dispose();
     appProfiles.dispose();
+    firstRun.dispose();
     preferences.dispose();
   }
 

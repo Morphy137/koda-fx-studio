@@ -48,6 +48,7 @@ import { ImpulseResponseMock } from "./impulse-response";
 import { SoundboardMock } from "./soundboard";
 import { createMicHardwareMock } from "./mic-hardware";
 import { createAppProfilesMock } from "./app-profiles";
+import { FirstRunMock } from "./first-run";
 
 type Handler = (payload: never) => void;
 type Args = Record<string, unknown>;
@@ -426,6 +427,7 @@ export class MockBackend {
 
   #micHardware = createMicHardwareMock((event, payload) => this.#emit(event, payload));
   #appProfiles = createAppProfilesMock((event, payload) => this.#emit(event, payload));
+  #firstRun = new FirstRunMock();
   #running: boolean;
   #engineState: EngineState;
   #muted = false;
@@ -462,7 +464,7 @@ export class MockBackend {
   async invoke<T>(command: string, args: Args = {}): Promise<T> {
     const handler = this.#commands()[command];
     if (!handler) throw fail("audio.unknown_command", `Unknown command ${command}`);
-    return structuredClone(handler(args)) as T;
+    return structuredClone(await handler(args)) as T;
   }
 
   async listen<T>(event: string, handler: (payload: T) => void): Promise<() => void> {
@@ -490,8 +492,9 @@ System:    mock backend
 
       ...this.#micHardware,
       ...this.#appProfiles,
+      ...this.#firstRun.commands(),
 
-      audio_list_devices: () => MOCK_DEVICES,
+      audio_list_devices: () => this.#firstRun.devices(MOCK_DEVICES),
       device_mic_info: (args) => {
         const device = MOCK_DEVICES.find((entry) => entry.id === args.endpointId);
         if (!device) throw fail("audio.device_not_found");
@@ -1504,7 +1507,8 @@ System:    mock backend
         location.reload();
       },
     };
-    (window as unknown as { __fsMock: typeof tools }).__fsMock = tools;
+    const all = { ...tools, ...this.#firstRun.devTools() };
+    (window as unknown as { __fsMock: typeof all }).__fsMock = all;
   }
 }
 

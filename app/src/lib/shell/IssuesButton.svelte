@@ -8,6 +8,8 @@
   import { errorLabel } from "$lib/audio/labels";
   import { streamSafe } from "$lib/audio/stream-safe.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import { firstRun } from "$lib/setup/first-run.svelte";
+  import { confirmDialog } from "$lib/ui";
   import { Button, Menu, type MenuItem } from "$lib/ui";
   import { collectIssues, worstSeverity, type Issue, type IssueFix } from "./issues.js";
   import { tip } from "./tip";
@@ -24,6 +26,7 @@
         detected: engine.feedback?.detected ?? false,
         ducked: engine.feedback?.ducked ?? false,
       },
+      setup: firstRun.issueSource,
     }),
   );
   const severity = $derived(worstSeverity(issues));
@@ -42,8 +45,22 @@
   // The fix that runs for an issue's one-click action, then clears any live warning.
   function runFix(fix: IssueFix): void {
     if (fix.id === "monitor_off") void engine.fixFeedbackByTurningMonitorOff();
-    else void engine.fixFeedbackByLoweringMonitor();
+    else if (fix.id === "monitor_lower") void engine.fixFeedbackByLoweringMonitor();
+    else if (fix.id === "restart_now") void restartWindows();
+    else void firstRun.dismissCableReminder();
   }
+
+  async function restartWindows(): Promise<void> {
+    const confirmed = await confirmDialog({
+      title: t("setup.cable.restart_confirm_title"),
+      message: t("setup.cable.restart_confirm_body"),
+      confirmLabel: t("setup.cable.restart_confirm"),
+      cancelLabel: t("setup.cancel"),
+    });
+    if (confirmed) await firstRun.restartWindows();
+  }
+
+  const FIX_ICONS = { monitor_off: "headphones", monitor_lower: "volume", restart_now: "refresh", dismiss_cable_reminder: "close" } as const;
 
   const items = $derived<MenuItem[]>(
     issues.flatMap((issue) => [
@@ -51,16 +68,16 @@
         id: issue.id,
         label: t(issue.titleKey),
         description: reasonOf(issue),
-        icon: issue.severity === "danger" ? "error" : "warning",
+        icon: issue.severity === "danger" ? "error" : issue.severity === "info" ? "info" : "warning",
         danger: issue.severity === "danger",
-        onselect: () => void goto(issue.href),
+        onselect: () => (issue.run === "open_setup" ? firstRun.openWizard() : void goto(issue.href)),
       } satisfies MenuItem,
       ...(issue.fixes ?? []).map(
         (fix) =>
           ({
             id: `${issue.id}:${fix.id}`,
             label: t(fix.labelKey),
-            icon: fix.id === "monitor_off" ? "headphones" : "volume",
+            icon: FIX_ICONS[fix.id],
             onselect: () => runFix(fix),
           }) satisfies MenuItem,
       ),
@@ -82,7 +99,7 @@
       class="issues-btn"
       size="sm"
       hue={severity}
-      icon={severity === "danger" ? "error" : "warning"}
+      icon={severity === "danger" ? "error" : severity === "info" ? "info" : "warning"}
       aria-haspopup="menu"
       aria-expanded={open}
       aria-label={`${label}. ${hint}`}

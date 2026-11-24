@@ -1,6 +1,13 @@
 // Typed layer over every command and event of the backend. Argument names are camelCase here
 // (Tauri converts `gainDb` to `gain_db`); payload fields stay snake_case, as the backend sends.
 import { invoke, listen, type UnlistenFn } from "./backend";
+import type {
+  FirstRunPatch,
+  FirstRunState,
+  FirstRunStatus,
+  InstallResult,
+  PackCandidate,
+} from "$lib/setup/types";
 import type { ParamDescriptor, ParamValue, ParamValues } from "./params";
 import type {
   AppInfo,
@@ -107,6 +114,21 @@ export const audioApi = {
   uiPrefsGet: () => invoke<UiPrefsObject>("ui_prefs_get"),
   uiPrefsSet: (value: UiPrefsObject) => invoke<void>("ui_prefs_set", { value }),
   notices: () => invoke<AppNotice[]>("app_notices"),
+};
+
+export const firstRunApi = {
+  /** The progress reconciled with the devices and the VB-Cable driver found now. */
+  status: () => invoke<FirstRunStatus>("first_run_status"),
+  update: (patch: FirstRunPatch) => invoke<FirstRunState>("first_run_update", { patch }),
+  restartSetup: () => invoke<FirstRunState>("first_run_restart_setup"),
+  openDownloadPage: () => invoke<void>("first_run_open_download_page"),
+  /** The newest `VBCABLE_Driver_Pack*.zip` in the Downloads folder, if any. */
+  findPack: () => invoke<PackCandidate | null>("first_run_find_pack"),
+  /** Native picker for the zip or installer (`folder`: an extracted folder); null when cancelled. */
+  pickPack: (folder: boolean) => invoke<string | null>("first_run_pick_pack", { folder }),
+  /** Extracts, verifies and runs VB-Audio's installer elevated; resolves when it exits. */
+  install: (path: string) => invoke<InstallResult>("first_run_install", { path }),
+  restartWindows: () => invoke<void>("first_run_restart_windows"),
 };
 
 export const impulseResponseApi = {

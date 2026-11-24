@@ -250,7 +250,7 @@
 {/snippet}
 
 <div class="mixer">
-  <div class="intro">
+  <div class="intro" data-tour="stream-safe">
     <PageHeader title={t("nav.mixer")} icon="sliders">
       {#snippet actions()}
         <IconButton
