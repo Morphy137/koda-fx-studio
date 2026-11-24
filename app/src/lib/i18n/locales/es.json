@@ -1975,5 +1975,142 @@
       "status_missing_note": "Falta el archivo seleccionado, así que este efecto está omitido.",
       "status_unreadable_note": "No se puede leer el archivo seleccionado, así que este efecto está omitido."
     }
+  },
+  "setup": {
+    "window": {
+      "title": "Instalador de Koda FX",
+      "minimize": "Minimizar",
+      "close": "Cerrar",
+      "language": "Idioma"
+    },
+    "welcome": {
+      "hello": "¡Hola! Soy Koda FX",
+      "pitch": "Tu voz, con superpoderes: limpia el ruido, ponle efectos y mándala a Discord, OBS o la app que quieras.",
+      "feature_clean": "Voz limpia de estudio",
+      "feature_fx": "Efectos de voz divertidos",
+      "feature_pads": "Tu propia botonera de sonidos",
+      "version": "Versión {version} · unos {size} MB · sin permisos de administrador",
+      "start": "¡Vamos!",
+      "options": "Opciones"
+    },
+    "options": {
+      "title": "Un par de decisiones",
+      "subtitle": "Lo predeterminado está bien. Puedes cambiar todo esto después en Koda FX.",
+      "folder": "Carpeta de instalación",
+      "change": "Cambiar…",
+      "reset": "Predeterminada",
+      "desktop": "Acceso directo en el escritorio",
+      "desktop_hint": "El acceso directo del menú Inicio se crea siempre.",
+      "autostart": "Iniciar con Windows",
+      "autostart_hint": "Koda FX espera en la bandeja, listo para usar. Se aplica la primera vez que se abre Koda FX.",
+      "back": "Atrás",
+      "install": "Instalar"
+    },
+    "progress": {
+      "install_title": "Instalando Koda FX…",
+      "update_title": "Actualizando Koda FX…",
+      "repair_title": "Reparando Koda FX…",
+      "uninstall_title": "Desinstalando Koda FX…",
+      "hint": "Solo tarda unos segundos.",
+      "cancel": "Cancelar",
+      "cancelling": "Cancelando y limpiando…",
+      "update_no_cancel": "Una actualización no se puede detener a medias; terminará en un momento.",
+      "step": {
+        "prepare": "Revisando la carpeta",
+        "unpack": "Desempaquetando",
+        "copy": "Copiando Koda FX",
+        "shortcuts": "Creando accesos directos",
+        "finish": "Últimos retoques",
+        "remove": "Quitando Koda FX",
+        "cleanup": "Ordenando"
+      }
+    },
+    "done": {
+      "title": "¡Todo listo!",
+      "installed": "Koda FX {version} está instalado.",
+      "updated": "Koda FX ya está en la versión {version}.",
+      "repaired": "Koda FX {version} quedó reparado y como nuevo.",
+      "first_run": "Al abrirse, Koda FX revisa lo que necesita (VB-Cable y tu micrófono) y te guía paso a paso.",
+      "open": "Abrir Koda FX",
+      "close": "Cerrar"
+    },
+    "maintenance": {
+      "title": "Koda FX ya está aquí",
+      "subtitle": "La versión {installed} está instalada en {folder}.",
+      "update": "Actualizar a {version}",
+      "update_hint": "Conserva tus ajustes, presets y sonidos.",
+      "repair": "Reparar",
+      "repair_hint": "Vuelve a instalar la versión {version} sobre los archivos actuales.",
+      "downgrade": "Instalar {version} (anterior)",
+      "downgrade_hint": "Vuelve a una versión anterior. Tus ajustes se conservan.",
+      "open": "Abrir Koda FX",
+      "open_hint": "¿Nada que cambiar? Solo ábrelo.",
+      "uninstall": "Desinstalar",
+      "uninstall_hint": "Quita Koda FX de este equipo."
+    },
+    "downgrade": {
+      "title": "¿Instalar una versión anterior?",
+      "body": "Está instalada la versión {installed} y este instalador trae la {version}. Puede que una versión anterior no entienda todos los ajustes guardados por una más nueva.",
+      "confirm": "Instalar {version}",
+      "cancel": "Quedarme con {installed}"
+    },
+    "uninstall": {
+      "title": "¿Desinstalar Koda FX?",
+      "subtitle": "¿Qué hacemos con tus ajustes, presets, voces y sonidos?",
+      "keep": "Conservar mis datos",
+      "keep_hint": "Recomendado. Si vuelves a instalar, todo seguirá ahí.",
+      "delete": "Borrar mis datos",
+      "delete_hint": "Elimina %APPDATA%\\KodaFX para siempre. No se puede deshacer.",
+      "back": "Atrás",
+      "confirm": "Desinstalar"
+    },
+    "removed": {
+      "title": "Koda FX se fue",
+      "kept": "Tus ajustes se quedaron guardados, por si vuelves. ¡Hasta pronto!",
+      "deleted": "Koda FX y sus datos se quitaron de este equipo.",
+      "close": "Cerrar"
+    },
+    "cancelled": {
+      "title": "Instalación cancelada",
+      "body": "No quedó nada a medio instalar. Ejecuta este instalador de nuevo cuando quieras.",
+      "close": "Cerrar"
+    },
+    "running": {
+      "title": "Koda FX está abierto",
+      "body": "Hay que cerrar Koda FX antes de reemplazar sus archivos. Guarda tus ajustes al salir.",
+      "close_app": "Cerrar Koda FX",
+      "retry": "Reintentar",
+      "stubborn": "Koda FX no se cerró solo. Fuerza el cierre (se pierden los cambios sin guardar) o ciérralo desde la bandeja y reintenta.",
+      "force": "Forzar cierre",
+      "cancel": "Atrás"
+    },
+    "confirm_quit": {
+      "title": "¿Detener la instalación?",
+      "body": "Koda FX se quitará de nuevo y no quedará nada a medias.",
+      "stop": "Detener",
+      "continue": "Seguir instalando"
+    },
+    "error": {
+      "title": "Ups, algo salió mal",
+      "retry": "Reintentar",
+      "open_log": "Abrir el registro",
+      "close": "Cerrar",
+      "log_hint": "Los detalles están en {path}",
+      "no_payload": "Este instalador se compiló sin Koda FX dentro. Compílalo con scripts/build-setup.ps1.",
+      "busy": "Todavía hay otra tarea en curso. Espera un momento y reintenta.",
+      "invalid_folder": "Esa carpeta no se puede usar. Elige una carpeta dentro de una unidad (no la raíz) y sin caracteres especiales.",
+      "not_enough_space": "No hay espacio suficiente: se necesitan {needed_mb} MB y quedan {free_mb} MB en esa unidad.",
+      "not_writable": "El instalador no puede escribir en esa carpeta. Elige otra o revisa sus permisos.",
+      "app_running": "Koda FX sigue abierto. Ciérralo y reintenta.",
+      "extract": "No se pudo desempaquetar el instalador en la carpeta temporal. Revisa el espacio libre en la unidad del sistema.",
+      "installer_failed": "El instalador se detuvo con el código {exit_code}. El registro tiene los detalles.",
+      "timeout": "El instalador tardó demasiado y se detuvo.",
+      "cancelled": "Se canceló la instalación.",
+      "verify_failed": "El instalador terminó, pero Koda FX no está donde debería. Reintenta o repáralo.",
+      "not_installed": "Koda FX no está instalado (ya no).",
+      "uninstall_failed": "El desinstalador se detuvo con el código {exit_code}.",
+      "launch": "No se pudo abrir Koda FX.",
+      "unknown": "Pasó algo inesperado."
+    }
   }
 }
