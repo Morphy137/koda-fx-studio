@@ -1,10 +1,12 @@
 <script lang="ts">
-  // Settings, grouped in tabs: Appearance, Language, Behaviour, Presets, Shortcuts and About.
+  // Settings, grouped in tabs: Appearance, Language, Behaviour, Presets, App profiles, Shortcuts
+  // and About.
   import { t } from "$lib/i18n/index.svelte";
   import PageHeader from "$lib/shell/PageHeader.svelte";
   import { Tabs, type TabItem } from "$lib/ui";
   import AboutTab from "./AboutTab.svelte";
   import AppearanceTab from "./AppearanceTab.svelte";
+  import AppProfilesTab from "./AppProfilesTab.svelte";
   import BehaviorTab from "./BehaviorTab.svelte";
   import LanguageTab from "./LanguageTab.svelte";
   import PresetsTab from "./PresetsTab.svelte";
@@ -17,6 +19,7 @@
     { value: "language", label: t("settings.tabs.language"), icon: "globe" },
     { value: "behavior", label: t("settings.tabs.behavior"), icon: "sliders" },
     { value: "presets", label: t("settings.tabs.presets"), icon: "save" },
+    { value: "app_profiles", label: t("settings.tabs.app_profiles"), icon: "bolt" },
     { value: "shortcuts", label: t("settings.tabs.shortcuts"), icon: "keyboard" },
     { value: "about", label: t("settings.tabs.about"), icon: "info" },
   ]);
@@ -35,6 +38,8 @@
           <BehaviorTab />
         {:else if current === "presets"}
           <PresetsTab />
+        {:else if current === "app_profiles"}
+          <AppProfilesTab />
         {:else if current === "shortcuts"}
           <ShortcutsTab />
         {:else}
