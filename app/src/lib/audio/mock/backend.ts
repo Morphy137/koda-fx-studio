@@ -47,6 +47,7 @@ import { mockMicInfo } from "./device-info";
 import { ImpulseResponseMock } from "./impulse-response";
 import { SoundboardMock } from "./soundboard";
 import { createMicHardwareMock } from "./mic-hardware";
+import { createAppProfilesMock } from "./app-profiles";
 
 type Handler = (payload: never) => void;
 type Args = Record<string, unknown>;
@@ -424,6 +425,7 @@ export class MockBackend {
   });
 
   #micHardware = createMicHardwareMock((event, payload) => this.#emit(event, payload));
+  #appProfiles = createAppProfilesMock((event, payload) => this.#emit(event, payload));
   #running: boolean;
   #engineState: EngineState;
   #muted = false;
@@ -482,6 +484,7 @@ export class MockBackend {
       app_quit: () => console.info("[mock] app_quit"),
 
       ...this.#micHardware,
+      ...this.#appProfiles,
 
       audio_list_devices: () => MOCK_DEVICES,
       device_mic_info: (args) => {

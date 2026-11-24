@@ -1,3 +1,4 @@
+mod app_profiles;
 mod audio;
 mod device_info;
 mod impulse_response;
@@ -70,6 +71,7 @@ fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     app.manage(stream_safe::StreamSafeRuntime::default());
     app.manage(mic_hardware::MicHardwareRuntime::default());
     app.manage(tray::TrayCache::default());
+    app.manage(app_profiles::AppProfilesState::default());
     if !storage_available {
         eprintln!("the roaming configuration directory is unknown: settings will not be saved");
     }
@@ -104,6 +106,7 @@ fn start_application(app: &AppHandle, startup: &Startup) {
     audio::spawn_publisher(app.clone());
     stream_safe::spawn_publisher(app.clone());
     mic_hardware::spawn_publisher(app.clone());
+    app_profiles::spawn_watcher(app.clone());
     shortcuts::init_from_service(app);
     soundboard::init(app);
     if behavior.start_engine_on_launch {
@@ -151,6 +154,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            app_profiles::app_profiles_get,
+            app_profiles::app_profiles_set,
+            app_profiles::app_profiles_status,
+            app_profiles::app_profiles_running_apps,
             device_info::device_mic_info,
             stream_safe::stream_safe_set_visible,
             stream_safe::stream_safe_snapshot,
