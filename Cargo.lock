@@ -1426,6 +1426,7 @@ dependencies = [
  "fs-mic-device",
  "fs-routing",
  "fs-soundboard",
+ "fs-system-setup",
  "fs-voice-fx",
  "realfft",
  "rtrb",
@@ -1504,6 +1505,15 @@ version = "0.1.0"
 dependencies = [
  "rtrb",
  "symphonia",
+]
+
+[[package]]
+name = "fs-system-setup"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+ "windows",
 ]
 
 [[package]]

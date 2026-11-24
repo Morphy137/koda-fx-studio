@@ -10,6 +10,7 @@ mod characters;
 pub mod communications;
 pub mod diagnostics;
 mod error;
+pub mod first_run;
 mod impulse_response;
 mod last_session;
 mod listen;

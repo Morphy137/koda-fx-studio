@@ -134,6 +134,8 @@ pub enum ServiceError {
     RouteUnknownDevice(String),
     #[error("the application has no audio stream in Windows: {0}")]
     RouteProcessUnavailable(String),
+    #[error(transparent)]
+    Setup(#[from] fs_system_setup::SetupError),
 }
 
 impl ServiceError {
@@ -184,6 +186,7 @@ impl ServiceError {
             Self::RouteNotRoutable => "audio.route_not_routable",
             Self::RouteUnknownDevice(_) => "audio.route_unknown_device",
             Self::RouteProcessUnavailable(_) => "audio.route_process_unavailable",
+            Self::Setup(error) => error.code(),
         }
     }
 }
