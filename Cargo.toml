@@ -13,6 +13,7 @@ publish = false
 fs-dsp = { path = "crates/dsp" }
 fs-audio-engine = { path = "crates/audio-engine" }
 fs-denoise-hq = { path = "crates/denoise-hq" }
+fs-echo-cancel = { path = "crates/echo-cancel" }
 fs-voice-fx = { path = "crates/voice-fx" }
 fs-routing = { path = "crates/routing" }
 fs-soundboard = { path = "crates/soundboard" }
@@ -49,6 +50,9 @@ opt-level = 2 # DSP dependencies must be fast enough for real-time even in debug
 opt-level = 3
 
 [profile.dev.package.fs-voice-fx]
+opt-level = 3
+
+[profile.dev.package.fs-echo-cancel]
 opt-level = 3
 
 [profile.dev.package.fs-audio-engine]
