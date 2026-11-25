@@ -218,6 +218,11 @@ export class FirstRunStore {
     if (await this.#patch({ cable_skipped: false })) await this.refresh();
   }
 
+  /** The endpoints are listed: go on without the restart VB-Audio asked for. */
+  async continueWithoutRestart(): Promise<void> {
+    if (await this.#patch({ continue_without_restart: true })) await this.refresh();
+  }
+
   async dismissCableReminder(): Promise<void> {
     await this.#patch({ reminder_dismissed: true });
   }

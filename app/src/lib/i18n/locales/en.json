@@ -2146,10 +2146,10 @@
     "cable": {
       "pack_filter": "VB-Cable driver pack",
       "intro_title": "Let's give you a virtual microphone",
-      "intro_body": "Koda FX sends your processed voice to a virtual microphone called VB-Cable, so Discord, OBS and games can use it. It's a small signed driver by VB-Audio (free, donationware). It isn't bundled: you download it from their official site and we take it from there.",
-      "why_apps": "Discord, OBS and games hear your voice with every effect",
-      "why_safe": "Signed driver: fine with anti-cheats",
-      "why_admin": "Windows will ask for permission once, and maybe for a restart",
+      "intro_body": "VB-Cable is a free virtual microphone that lets your apps hear your processed voice. Download it from VB-Audio's site and we'll do the rest.",
+      "why_apps": "Works in any app",
+      "why_safe": "Signed, anti-cheat safe",
+      "why_admin": "Asks for admin, maybe a restart",
       "open_page": "Open the official download page",
       "have_it": "I already downloaded it",
       "skip": "Skip: I don't want a virtual mic",
@@ -2191,14 +2191,15 @@
         "untrusted_installer": "That installer isn't signed by VB-Audio, so it wasn't run. Download it again from the official page.",
         "launch_failed": "The installer couldn't be started.",
         "generic": "Something went wrong. Try again."
-      }
+      },
+      "continue_anyway": "Continue without restarting"
     },
     "quick": {
       "steps": {
         "mic": "Microphone",
         "noise": "Room",
         "preset": "Sound",
-        "discord": "Discord"
+        "apps": "Apps"
       },
       "finish": "Finish setup",
       "step_of": "Step {current} of {total}"
@@ -2211,7 +2212,10 @@
       "start_engine": "Start the engine",
       "engine_hint": "Start the engine to see your level.",
       "meter_label": "Input level",
-      "none": "No microphone found."
+      "none": "No microphone found yet.",
+      "none_body": "Plug one in, or give Windows a moment if it is still setting up your devices.",
+      "retry": "Look again",
+      "restart_pending": "Windows still needs a restart for VB-Cable: some devices may not work until then."
     },
     "noise": {
       "title": "Let's listen to your room",
@@ -2243,15 +2247,15 @@
       "body": "A preset is a full voice chain. You can switch any time from Home.",
       "tuned": "Room settings kept"
     },
-    "discord": {
-      "title": "Set up Discord",
-      "body": "Tell Discord to listen to Koda FX instead of your raw microphone.",
-      "step_1": "Open User Settings › Voice & Video.",
-      "step_2": "Set Input Device to “CABLE Output (VB-Audio Virtual Cable)”.",
-      "step_3": "Turn off Noise Suppression, Echo Cancellation and Automatic Gain Control: Koda FX already takes care of them.",
-      "step_4": "Set Input Sensitivity by hand and low: Koda's noise gate does the rest.",
-      "no_cable": "Without VB-Cable Discord can't hear Koda FX yet. Install it from Settings › About › Run setup again.",
-      "mock_label": "Illustration of Discord's voice settings",
+    "apps": {
+      "title": "Set up your apps",
+      "body": "Discord, OBS, games, Zoom… any app that uses your microphone should listen to Koda FX instead.",
+      "step_1": "Open the app's voice or audio settings.",
+      "step_2": "Set the input device (microphone) to “CABLE Output (VB-Audio Virtual Cable)”.",
+      "step_3": "Set input sensitivity by hand and low: Koda's noise gate does the rest.",
+      "step_4": "Where the app has them, turn off noise suppression, echo cancellation and automatic gain control: Koda FX already takes care of them.",
+      "no_cable": "Without VB-Cable your apps can't hear Koda FX yet. Install it from Settings › About › Run setup again.",
+      "mock_label": "Illustration of an app's voice settings",
       "mock_title": "Voice settings",
       "mock_input": "Input device",
       "mock_cable": "CABLE Output (VB-Audio Virtual Cable)",

@@ -1,6 +1,8 @@
 <script lang="ts">
-  // Quick setup, Discord: numbered steps next to an annotated, hand-drawn mock of a voice
-  // settings panel (our own drawing, no screenshots). The numbers on the mock match the steps.
+  // Quick setup, apps: what any app that records the microphone (Discord, OBS, games, Zoom...)
+  // should be set to, as numbered steps next to a hand-drawn mock of a generic voice settings
+  // panel (our own drawing, no screenshots). Every number sits inside the mock, on the setting
+  // its step names, in the same order as the list.
   import { t } from "$lib/i18n/index.svelte";
   import { Callout } from "$lib/ui";
   import Hero from "./Hero.svelte";
@@ -10,36 +12,36 @@
   const cableReady = $derived(firstRun.status?.components.cable === "ready");
 </script>
 
-<div class="discord">
-  <Hero icon="headphones" hue="blue" title={t("setup.discord.title")} body={t("setup.discord.body")} />
+<div class="apps">
+  <Hero icon="headphones" hue="blue" title={t("setup.apps.title")} body={t("setup.apps.body")} />
   {#if !cableReady}
-    <Callout variant="warn" icon="warning">{t("setup.discord.no_cable")}</Callout>
+    <Callout variant="warn" icon="warning">{t("setup.apps.no_cable")}</Callout>
   {/if}
   <div class="layout">
     <ol class="steps">
       {#each STEPS as step, index (step)}
-        <li><span class="pin" aria-hidden="true">{index + 1}</span><span>{t(`setup.discord.${step}`)}</span></li>
+        <li><span class="pin" aria-hidden="true">{index + 1}</span><span>{t(`setup.apps.${step}`)}</span></li>
       {/each}
     </ol>
 
-    <figure class="mock" aria-label={t("setup.discord.mock_label")}>
+    <figure class="mock" aria-label={t("setup.apps.mock_label")}>
       <div class="window" aria-hidden="true">
         <div class="side">
           <span class="bar w60"></span>
           <span class="bar w80"></span>
-          <span class="bar w70 active"><span class="pin small">1</span></span>
+          <span class="bar w70 active"></span>
           <span class="bar w50"></span>
           <span class="bar w75"></span>
         </div>
         <div class="panel">
-          <p class="mtitle">{t("setup.discord.mock_title")}</p>
-          <p class="mlabel">{t("setup.discord.mock_input")}</p>
-          <div class="select"><span>{t("setup.discord.mock_cable")}</span><span class="caret">▾</span><span class="pin small">2</span></div>
-          <div class="switchrow"><span>{t("setup.discord.mock_sensitivity")}</span><span class="switch off"></span><span class="pin small">4</span></div>
+          <p class="mtitle"><span>{t("setup.apps.mock_title")}</span><span class="pin small">1</span></p>
+          <p class="mlabel">{t("setup.apps.mock_input")}</p>
+          <div class="switchrow"><div class="select grow"><span class="grow">{t("setup.apps.mock_cable")}</span><span class="caret">▾</span></div><span class="pin small">2</span></div>
+          <div class="switchrow"><span class="grow">{t("setup.apps.mock_sensitivity")}</span><span class="switch off"></span><span class="pin small">3</span></div>
           <div class="slider"><span class="fill"></span><span class="knob"></span></div>
-          <div class="switchrow"><span>{t("setup.discord.mock_noise")}</span><span class="chip">{t("setup.discord.mock_off")}</span><span class="pin small">3</span></div>
-          <div class="switchrow"><span>{t("setup.discord.mock_echo")}</span><span class="switch off"></span></div>
-          <div class="switchrow"><span>{t("setup.discord.mock_agc")}</span><span class="switch off"></span></div>
+          <div class="switchrow"><span class="grow">{t("setup.apps.mock_noise")}</span><span class="chip">{t("setup.apps.mock_off")}</span><span class="pin small">4</span></div>
+          <div class="switchrow"><span class="grow">{t("setup.apps.mock_echo")}</span><span class="switch off"></span><span class="pin-slot"></span></div>
+          <div class="switchrow"><span class="grow">{t("setup.apps.mock_agc")}</span><span class="switch off"></span><span class="pin-slot"></span></div>
         </div>
       </div>
     </figure>
@@ -47,7 +49,7 @@
 </div>
 
 <style>
-  .discord {
+  .apps {
     display: grid;
     gap: var(--s-4);
   }
@@ -93,13 +95,21 @@
     box-shadow: 0 var(--lift-1) 0 var(--accent-deep);
   }
 
-  .pin.small {
-    position: absolute;
-    top: -9px;
-    right: -9px;
+  /* Pins on the mock sit at the end of their row, inside the drawing. */
+  .pin.small,
+  .pin-slot {
     width: 20px;
     height: 20px;
     font-size: var(--fs-xs);
+  }
+
+  .pin-slot {
+    flex: none;
+  }
+
+  .grow {
+    flex: 1;
+    min-width: 0;
   }
 
   .mock {
@@ -152,6 +162,10 @@
   }
 
   .mtitle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     font-weight: 700;
     font-size: var(--fs-sm);
   }
@@ -164,16 +178,13 @@
 
   .select,
   .switchrow {
-    position: relative;
-    padding-right: 16px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
   }
 
   .select {
-    padding: 6px 16px 6px 8px;
+    padding: 6px 8px;
     border: 2px solid #7a8cff;
     border-radius: 6px;
     background: #1e1f22;

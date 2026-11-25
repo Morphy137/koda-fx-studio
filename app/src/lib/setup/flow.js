@@ -9,11 +9,13 @@
 /** @typedef {import('./types').PackCandidate} PackCandidate */
 
 export const STAGES = /** @type {const} */ (['components', 'quick_setup', 'tour', 'done']);
-export const QUICK_STEPS = /** @type {const} */ (['mic', 'noise', 'preset', 'discord']);
+export const QUICK_STEPS = /** @type {const} */ (['mic', 'noise', 'preset', 'apps']);
 
 /**
  * Screens of the components check, in the order they block: VB-Cable first (it may need a
- * restart, the longest wait), then a microphone. `ready` lets the user through.
+ * restart, the longest wait), then a microphone. `ready` lets the user through. A restart the
+ * backend recorded as pending (`state.cable === 'reboot_pending'`) is shown even when the
+ * endpoints are already listed: after a fresh install they may not work until Windows restarts.
  * @typedef {'checking' | 'cable_missing' | 'cable_reboot' | 'cable_stale' | 'no_mic' | 'ready'} ComponentsScreen
  */
 
@@ -21,13 +23,22 @@ export const QUICK_STEPS = /** @type {const} */ (['mic', 'noise', 'preset', 'dis
 export function componentsScreen(status) {
   if (!status) return 'checking';
   const { state, components } = status;
-  const cableSettled = components.cable === 'ready' || state.cable === 'skipped';
-  if (!cableSettled) {
-    if (components.cable === 'needs_reboot') return status.reboot_did_not_help ? 'cable_stale' : 'cable_reboot';
-    return 'cable_missing';
+  if (state.cable !== 'skipped') {
+    const restartPending = components.cable === 'needs_reboot' || state.cable === 'reboot_pending';
+    if (restartPending) return status.reboot_did_not_help ? 'cable_stale' : 'cable_reboot';
+    if (components.cable !== 'ready') return 'cable_missing';
   }
   if (components.microphones === 0) return 'no_mic';
   return 'ready';
+}
+
+/**
+ * Whether "continue without restarting" can be offered: a restart is pending but the cable's
+ * endpoints are already listed.
+ * @param {FirstRunStatus | null} status
+ */
+export function canSkipRestart(status) {
+  return status?.state.cable === 'reboot_pending' && status.components.cable === 'ready';
 }
 
 /** Whether the first check found everything, so the components step is passed silently. */

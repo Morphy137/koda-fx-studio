@@ -5,6 +5,8 @@
 // Pick a situation from the console or the URL (`?setup=cable_missing`), then reload:
 //   __fsMock.setup("ready" | "cable_missing" | "reboot_pending" | "reboot_stale" | "no_mic" | "no_output" | "done")
 //   __fsMock.setupInstall("installed" | "reboot" | "declined" | "not_installed" | "untrusted")
+//     ("installed": a fresh install whose endpoints appear at once; like the real backend, it
+//     still asks for the restart VB-Audio requests, with "continue without restarting")
 //   __fsMock.plugMic(true | false)     // hot-plug a microphone
 import type { AudioDevice, ServiceError } from "../types";
 import type {
@@ -168,7 +170,8 @@ export class FirstRunMock {
   #reconcile(): void {
     const { state, cable, boot } = this.#sim;
     if (cable === "ready") {
-      Object.assign(state, { cable: "present", reboot_boot_unix: null, last_attempt: null });
+      const pendingThisBoot = state.cable === "reboot_pending" && state.reboot_boot_unix === boot;
+      if (!pendingThisBoot) Object.assign(state, { cable: "present", reboot_boot_unix: null, last_attempt: null });
     } else if (cable === "needs_reboot") {
       if (state.cable !== "skipped" && state.cable !== "reboot_pending") {
         Object.assign(state, { cable: "reboot_pending", reboot_boot_unix: boot, last_attempt: null });
@@ -193,8 +196,11 @@ export class FirstRunMock {
 
   #update(patch: FirstRunPatch): FirstRunState {
     const state = this.#sim.state;
-    const { cable_skipped, ...rest } = patch;
+    const { cable_skipped, continue_without_restart, ...rest } = patch;
     Object.assign(state, rest);
+    if (continue_without_restart && state.cable === "reboot_pending") {
+      Object.assign(state, { cable: "present", reboot_boot_unix: null });
+    }
     if (cable_skipped === true && state.cable !== "present") {
       Object.assign(state, { cable: "skipped", reboot_boot_unix: null, reminder_dismissed: false });
     } else if (cable_skipped === false && state.cable === "skipped") {
@@ -218,10 +224,17 @@ export class FirstRunMock {
       this.#save();
       return "not_installed";
     }
+    // A fresh install always waits for the restart VB-Audio asks for, endpoints listed or not.
+    const wasReady = sim.cable === "ready";
     sim.cable = sim.install === "installed" ? "ready" : "needs_reboot";
-    this.#reconcile();
+    if (wasReady && sim.cable === "ready") {
+      this.#reconcile();
+      this.#save();
+      return "installed";
+    }
+    Object.assign(sim.state, { cable: "reboot_pending", reboot_boot_unix: sim.boot, last_attempt: null });
     this.#save();
-    return sim.cable === "ready" ? "installed" : "reboot_needed";
+    return "reboot_needed";
   }
 
   #load(): Sim {

@@ -1,6 +1,6 @@
 // Shapes of the first-run commands (see `crates/core-service/src/first_run.rs`).
 export type FirstRunStage = "components" | "quick_setup" | "tour" | "done";
-export type QuickSetupStep = "mic" | "noise" | "preset" | "discord";
+export type QuickSetupStep = "mic" | "noise" | "preset" | "apps";
 export type CablePhase = "unknown" | "present" | "missing" | "setup_running" | "reboot_pending" | "skipped";
 export type AttemptOutcome = "declined" | "not_installed" | "interrupted";
 export type CableAvailability = "ready" | "needs_reboot" | "missing";
@@ -26,6 +26,7 @@ export interface FirstRunPatch {
   reminder_dismissed?: boolean;
   noise_floor_db?: number;
   cable_skipped?: boolean;
+  continue_without_restart?: boolean;
 }
 
 export interface ComponentReport {

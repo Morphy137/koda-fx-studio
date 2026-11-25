@@ -5,6 +5,7 @@
   import { Button, Callout, Icon, Spinner, confirmDialog } from "$lib/ui";
   import CableInstall from "./CableInstall.svelte";
   import Hero from "./Hero.svelte";
+  import { canSkipRestart } from "./flow.js";
   import { firstRun } from "./first-run.svelte";
 
   const status = $derived(firstRun.status);
@@ -34,8 +35,13 @@
   {:else if firstRun.screen === "cable_reboot"}
     <Hero icon="refresh" hue="warn" title={t("setup.cable.reboot_title")} body={t("setup.cable.reboot_body")}>
       <Button icon="refresh" loading={firstRun.busy} onclick={() => void restartNow()}>{t("setup.cable.restart_now")}</Button>
-      <Button variant="soft" hue="neutral" onclick={() => firstRun.later()}>{t("setup.cable.restart_later")}</Button>
+      <Button variant="soft" hue="neutral" icon="clock" onclick={() => firstRun.later()}>{t("setup.cable.restart_later")}</Button>
     </Hero>
+    {#if canSkipRestart(status)}
+      <div class="aside">
+        <Button variant="ghost" hue="neutral" size="sm" onclick={() => void firstRun.continueWithoutRestart()}>{t("setup.cable.continue_anyway")}</Button>
+      </div>
+    {/if}
   {:else if firstRun.screen === "cable_stale"}
     <Hero icon="warning" hue="danger" title={t("setup.cable.stale_title")} body={t("setup.cable.stale_body")}>
       <Button icon="refresh" onclick={() => void firstRun.refresh()}>{t("setup.components.check_again")}</Button>
@@ -78,9 +84,17 @@
 </div>
 
 <style>
+  /* Centred in the wizard's body; taller content scrolls from the top. */
   .components {
     display: grid;
+    flex: 1 0 auto;
+    align-content: safe center;
     gap: var(--s-4);
+  }
+
+  .aside {
+    display: flex;
+    justify-content: flex-end;
   }
 
   .center {

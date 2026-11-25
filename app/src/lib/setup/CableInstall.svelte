@@ -3,10 +3,17 @@
   // pack spotted in Downloads (or picked by hand), and VB-Audio's own installer run elevated.
   // The app never downloads or ships the driver itself.
   import { t } from "$lib/i18n/index.svelte";
-  import { Button, Callout, Icon, Spinner, confirmDialog } from "$lib/ui";
+  import { Button, Callout, Icon, Spinner, confirmDialog, hueStyle, type Hue, type IconName } from "$lib/ui";
   import Hero from "./Hero.svelte";
   import { fileName } from "./flow.js";
   import { firstRun } from "./first-run.svelte";
+
+  /** The three short facts under the intro, each with its own hue. */
+  const FACTS: readonly { key: string; icon: IconName; hue: Hue }[] = [
+    { key: "setup.cable.why_apps", icon: "headphones", hue: "blue" },
+    { key: "setup.cable.why_safe", icon: "lock", hue: "green" },
+    { key: "setup.cable.why_admin", icon: "refresh", hue: "orange" },
+  ];
 
   const install = $derived(firstRun.install);
   const notice = $derived.by(() => {
@@ -35,9 +42,11 @@
       <Button variant="soft" hue="neutral" icon="search" onclick={() => void firstRun.lookForPack()}>{t("setup.cable.have_it")}</Button>
     </Hero>
     <ul class="why">
-      <li><Icon name="headphones" size={18} />{t("setup.cable.why_apps")}</li>
-      <li><Icon name="lock" size={18} />{t("setup.cable.why_safe")}</li>
-      <li><Icon name="info" size={18} />{t("setup.cable.why_admin")}</li>
+      {#each FACTS as fact (fact.key)}
+        <li style={hueStyle(fact.hue)}>
+          <span class="fact-icon" aria-hidden="true"><Icon name={fact.icon} size={16} /></span>{t(fact.key)}
+        </li>
+      {/each}
     </ul>
     <div class="skip">
       <Button variant="ghost" hue="neutral" size="sm" onclick={() => void skip()}>{t("setup.cable.skip")}</Button>
@@ -89,8 +98,8 @@
   }
 
   .why {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--s-2);
     margin: 0;
     padding: 0;
@@ -98,13 +107,26 @@
   }
 
   .why li {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: var(--s-2);
-    padding: var(--s-3);
-    border-radius: var(--r-md);
-    background: var(--surface);
+    padding: var(--s-1) var(--s-3) var(--s-1) var(--s-1);
+    border-radius: var(--r-pill);
+    background: var(--c-soft);
+    color: var(--ink);
     font-size: var(--fs-sm);
+    font-weight: 600;
+    box-shadow: 0 var(--lift-1) 0 var(--c-deep);
+  }
+
+  .fact-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r-pill);
+    background: var(--c);
+    color: var(--on-c);
   }
 
   .steps {

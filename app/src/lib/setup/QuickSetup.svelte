@@ -1,9 +1,10 @@
 <script lang="ts">
-  // Stage 2 of the wizard: microphone, room, starting sound and Discord, one step at a time
-  // with back / next. The step is persisted as soon as it is reached.
+  // Stage 2 of the wizard: microphone, room, starting sound and apps, one step at a time with
+  // back / next. The step is persisted as soon as it is reached. The step tabs stay on top, the
+  // back / next row at the bottom, and the step itself is centred in between.
   import { t } from "$lib/i18n/index.svelte";
   import { Button } from "$lib/ui";
-  import DiscordStep from "./DiscordStep.svelte";
+  import AppsStep from "./AppsStep.svelte";
   import MicStep from "./MicStep.svelte";
   import NoiseStep from "./NoiseStep.svelte";
   import PresetStep from "./PresetStep.svelte";
@@ -39,7 +40,7 @@
       {:else if step === "preset"}
         <PresetStep />
       {:else}
-        <DiscordStep />
+        <AppsStep />
       {/if}
     {/key}
   </div>
@@ -55,7 +56,10 @@
 <style>
   .quick {
     display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    flex: 1;
     gap: var(--s-5);
+    min-height: 0;
   }
 
   .steps {
@@ -105,7 +109,12 @@
   }
 
   .content {
-    min-height: 300px;
+    display: grid;
+    align-content: safe center;
+    min-height: 0;
+    overflow-y: auto;
+    /* Same width whether a step scrolls or not, so switching steps never re-wraps the text. */
+    scrollbar-gutter: stable;
   }
 
   .nav {

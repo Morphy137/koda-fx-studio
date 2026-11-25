@@ -2146,10 +2146,10 @@
     "cable": {
       "pack_filter": "Paquete del controlador VB-Cable",
       "intro_title": "Vamos a darte un micrófono virtual",
-      "intro_body": "Koda FX envía tu voz procesada a un micrófono virtual llamado VB-Cable, para que Discord, OBS y los juegos puedan usarla. Es un controlador pequeño y firmado de VB-Audio (gratuito, donationware). No viene incluido: lo descargas desde su sitio oficial y nosotros hacemos el resto.",
-      "why_apps": "Discord, OBS y los juegos escuchan tu voz con todos los efectos",
-      "why_safe": "Controlador firmado: compatible con los antitrampas",
-      "why_admin": "Windows pedirá permiso una vez, y quizá un reinicio",
+      "intro_body": "VB-Cable es un micrófono virtual gratuito para que tus aplicaciones oigan tu voz procesada. Descárgalo del sitio de VB-Audio y nosotros hacemos el resto.",
+      "why_apps": "Sirve en cualquier aplicación",
+      "why_safe": "Firmado, seguro con antitrampas",
+      "why_admin": "Pide permiso y quizá un reinicio",
       "open_page": "Abrir la página oficial de descarga",
       "have_it": "Ya lo descargué",
       "skip": "Omitir: no quiero un micrófono virtual",
@@ -2191,14 +2191,15 @@
         "untrusted_installer": "Ese instalador no está firmado por VB-Audio, así que no se ejecutó. Descárgalo de nuevo desde la página oficial.",
         "launch_failed": "No se pudo iniciar el instalador.",
         "generic": "Algo salió mal. Inténtalo de nuevo."
-      }
+      },
+      "continue_anyway": "Seguir sin reiniciar"
     },
     "quick": {
       "steps": {
         "mic": "Micrófono",
         "noise": "Habitación",
         "preset": "Sonido",
-        "discord": "Discord"
+        "apps": "Aplicaciones"
       },
       "finish": "Terminar configuración",
       "step_of": "Paso {current} de {total}"
@@ -2211,7 +2212,10 @@
       "start_engine": "Iniciar el motor",
       "engine_hint": "Inicia el motor para ver tu nivel.",
       "meter_label": "Nivel de entrada",
-      "none": "No se encontró ningún micrófono."
+      "none": "Todavía no se encuentra ningún micrófono.",
+      "none_body": "Conecta uno o espera un momento si Windows aún está preparando tus dispositivos.",
+      "retry": "Buscar de nuevo",
+      "restart_pending": "Windows aún necesita reiniciar por VB-Cable: algunos dispositivos pueden no funcionar hasta entonces."
     },
     "noise": {
       "title": "Escuchemos tu habitación",
@@ -2243,15 +2247,15 @@
       "body": "Un preset es una cadena de voz completa. Puedes cambiarlo cuando quieras desde Inicio.",
       "tuned": "Ajustes de la habitación conservados"
     },
-    "discord": {
-      "title": "Configura Discord",
-      "body": "Indica a Discord que escuche a Koda FX en lugar de tu micrófono sin procesar.",
-      "step_1": "Abre Ajustes de usuario › Voz y vídeo.",
-      "step_2": "En Dispositivo de entrada elige «CABLE Output (VB-Audio Virtual Cable)».",
-      "step_3": "Desactiva Supresión de ruido, Cancelación de eco y Control automático de ganancia: Koda FX ya se encarga de ello.",
-      "step_4": "Ajusta la sensibilidad de entrada a mano y baja: la puerta de ruido de Koda hace el resto.",
-      "no_cable": "Sin VB-Cable, Discord todavía no puede escuchar Koda FX. Instálalo desde Ajustes › Acerca de › Repetir configuración.",
-      "mock_label": "Ilustración de los ajustes de voz de Discord",
+    "apps": {
+      "title": "Configura tus aplicaciones",
+      "body": "Discord, OBS, juegos, Zoom… cualquier aplicación que use tu micrófono debe escuchar a Koda FX en su lugar.",
+      "step_1": "Abre los ajustes de voz o audio de la aplicación.",
+      "step_2": "Elige como dispositivo de entrada (micrófono) «CABLE Output (VB-Audio Virtual Cable)».",
+      "step_3": "Ajusta la sensibilidad de entrada a mano y baja: la puerta de ruido de Koda hace el resto.",
+      "step_4": "Si la aplicación los tiene, desactiva supresión de ruido, cancelación de eco y control automático de ganancia: Koda FX ya se encarga de ello.",
+      "no_cable": "Sin VB-Cable tus aplicaciones todavía no pueden escuchar a Koda FX. Instálalo desde Ajustes › Acerca de › Repetir configuración.",
+      "mock_label": "Ilustración de los ajustes de voz de una aplicación",
       "mock_title": "Ajustes de voz",
       "mock_input": "Dispositivo de entrada",
       "mock_cable": "CABLE Output (VB-Audio Virtual Cable)",
