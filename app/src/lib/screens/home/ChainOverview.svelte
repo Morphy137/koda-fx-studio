@@ -9,10 +9,11 @@
   import GainReductionTick from "./GainReductionTick.svelte";
 
   const ICON_SIZE = 24;
+  const ECHO_MODULE = "echo_cancel";
   const INPUT_MODULE = "input_gain";
   const OUTPUT_MODULE = "output_gain";
 
-  const order = $derived([INPUT_MODULE, ...chain.chainOrder, OUTPUT_MODULE]);
+  const order = $derived([ECHO_MODULE, INPUT_MODULE, ...chain.chainOrder, OUTPUT_MODULE]);
 
   function reducesGain(moduleId: string): moduleId is GainReductionModule {
     return (GAIN_REDUCTION_MODULES as readonly string[]).includes(moduleId);

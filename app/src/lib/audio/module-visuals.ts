@@ -9,6 +9,7 @@ export interface ModuleVisual {
 }
 
 export const MODULE_VISUALS: Record<string, ModuleVisual> = {
+  echo_cancel: { icon: "echo-cancel", hue: "orange" },
   input_gain: { icon: "gain", hue: "blue" },
   denoise: { icon: "denoise", hue: "green" },
   gate: { icon: "noise-gate", hue: "purple" },

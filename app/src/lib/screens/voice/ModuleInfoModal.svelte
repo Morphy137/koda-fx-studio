@@ -27,6 +27,7 @@
   const HEADER_ICON_SIZE = 24;
 
   const CONTROL_KEYS: Record<string, readonly string[]> = {
+    echo_cancel: ["strength", "status", "headphones"],
     input_gain: ["gain", "meter"],
     denoise: ["engine", "mix", "reduction", "voice_ring"],
     gate: ["threshold", "learn", "range", "hold"],

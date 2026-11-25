@@ -12,7 +12,7 @@
   interface Props {
     moduleId: string;
     selected: boolean;
-    /** The input and output tiles are plain buttons: they cannot be dragged. */
+    /** Fixed tiles (echo canceller, input, output) cannot be dragged. */
     fixed: boolean;
     /** Draw the arrow to the next stop, and animate it while signal flows through. */
     link: "none" | "idle" | "flowing";
@@ -24,16 +24,18 @@
 
   const visual = $derived(moduleVisual(moduleId));
   const enabled = $derived(chain.moduleEnabled(moduleId) !== false);
+  /** A fixed tile without a switch is a plain button; a switch cannot be nested in a button. */
+  const asButton = $derived(fixed && chain.moduleEnabled(moduleId) === null);
 </script>
 
 <svelte:element
-  this={fixed ? "button" : "div"}
-  type={fixed ? "button" : undefined}
+  this={asButton ? "button" : "div"}
+  type={asButton ? "button" : undefined}
   class={["tile slab", enabled ? "on" : "off", selected && "selected"]}
   style={hueStyle(visual.hue)}
   data-module={moduleId}
-  aria-pressed={fixed ? selected : undefined}
-  aria-label={fixed ? t(`home.chain.short.${moduleId}`) : undefined}
+  aria-pressed={asButton ? selected : undefined}
+  aria-label={asButton ? t(`home.chain.short.${moduleId}`) : undefined}
   use:press
 >
   <span class="top">
