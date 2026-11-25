@@ -2015,6 +2015,10 @@
       "cancel": "Cancel",
       "cancelling": "Cancelling and cleaning up…",
       "update_no_cancel": "An update can't be stopped halfway; it will finish in a moment.",
+      "complete_title": "Every step is done",
+      "complete_hint": "Everything went fine. Continue whenever you're ready.",
+      "continue": "Continue",
+      "auto_continue": "Continuing in {seconds} s…",
       "step": {
         "prepare": "Checking the folder",
         "unpack": "Unpacking",

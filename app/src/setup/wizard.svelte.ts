@@ -1,7 +1,7 @@
 // The wizard's flow: which screen shows, the user's choices and the running job.
 import { setLocale } from "$lib/i18n/index.svelte";
 import * as api from "./api";
-import type { Progress, SetupError, SetupInfo } from "./api";
+import type { Progress, SetupError, SetupInfo, Step } from "./api";
 
 export type Screen =
   | "loading"
@@ -19,6 +19,18 @@ export type Screen =
 export type JobKind = "install" | "update" | "repair" | "uninstall";
 export type Dialog = "running" | "downgrade" | "confirm_quit" | null;
 
+export const INSTALL_STEPS: Step[] = ["prepare", "unpack", "copy", "shortcuts", "finish"];
+export const UNINSTALL_STEPS: Step[] = ["prepare", "remove", "cleanup", "finish"];
+
+/** Pause between steps ticked off after the installer returned, so each one is seen finishing. */
+const STEP_STAGGER_MS = 220;
+/** Seconds the completed summary waits before moving on by itself. */
+export const AUTO_CONTINUE_SECONDS = 5;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 class Wizard {
   screen = $state<Screen>("loading");
   info = $state<SetupInfo | null>(null);
@@ -33,6 +45,10 @@ class Wizard {
   progress = $state<Progress>({ step: "prepare", fraction: 0 });
   cancelling = $state(false);
   busy = $state(false);
+  /** The job succeeded and every step is ticked: the progress screen shows its summary. */
+  completed = $state(false);
+  /** Seconds left before the summary moves on; null once the user took over. */
+  countdown = $state<number | null>(null);
 
   dialog = $state<Dialog>(null);
   /** The graceful quit did not work: offer to force it. */
@@ -43,6 +59,8 @@ class Wizard {
   /** What to run once the running Koda FX is closed, and what Retry on the error screen does. */
   private pending: (() => void) | null = null;
   private retry: (() => void) | null = null;
+  private countdownTimer: ReturnType<typeof setInterval> | null = null;
+  private afterSummary: Screen = "done";
 
   /** The folder the job works on: the existing install's, or the chosen one. */
   get targetFolder(): string {
@@ -169,10 +187,57 @@ class Wizard {
     this.pending = null;
   }
 
+  get steps(): Step[] {
+    return this.job === "uninstall" ? UNINSTALL_STEPS : INSTALL_STEPS;
+  }
+
   private beginJob(): void {
+    this.stopCountdown();
     this.progress = { step: "prepare", fraction: 0 };
     this.cancelling = false;
+    this.completed = false;
     this.screen = "progress";
+  }
+
+  /**
+   * The installer can return before the last progress events arrive: tick off the remaining
+   * steps one by one, then show the summary that continues to `next`.
+   */
+  private async finishJob(next: Screen): Promise<void> {
+    const steps = this.steps;
+    for (let index = Math.max(0, steps.indexOf(this.progress.step)) + 1; index < steps.length; index += 1) {
+      await delay(STEP_STAGGER_MS);
+      this.progress = { step: steps[index], fraction: Math.max(this.progress.fraction, index / steps.length) };
+    }
+    await delay(STEP_STAGGER_MS);
+    this.progress = { step: steps[steps.length - 1], fraction: 1 };
+    this.completed = true;
+    this.afterSummary = next;
+    this.countdown = AUTO_CONTINUE_SECONDS;
+    this.countdownTimer = setInterval(() => {
+      if (this.countdown === null) return;
+      this.countdown -= 1;
+      if (this.countdown <= 0) this.continueFromSummary();
+    }, 1000);
+  }
+
+  private stopCountdown(): void {
+    if (this.countdownTimer !== null) clearInterval(this.countdownTimer);
+    this.countdownTimer = null;
+  }
+
+  /** Any interaction with the summary stops the automatic move: the user continues by hand. */
+  holdCountdown(): void {
+    if (this.countdown === null) return;
+    this.stopCountdown();
+    this.countdown = null;
+  }
+
+  continueFromSummary(): void {
+    this.stopCountdown();
+    this.countdown = null;
+    this.completed = false;
+    this.screen = this.afterSummary;
   }
 
   private async runInstall(): Promise<void> {
@@ -189,7 +254,7 @@ class Wizard {
       this.info = await api.setupInfo();
       // Keep the job's wording ("updated", "repaired") although `info` now says "same".
       if (installed == null) this.job = "install";
-      this.screen = "done";
+      await this.finishJob("done");
     } catch (raw) {
       const error = api.asSetupError(raw);
       if (error.code === "cancelled") this.screen = "cancelled";
@@ -202,7 +267,7 @@ class Wizard {
     this.beginJob();
     try {
       await api.uninstall(this.deleteData);
-      this.screen = "removed";
+      await this.finishJob("removed");
     } catch (raw) {
       const error = api.asSetupError(raw);
       if (error.code === "app_running") this.whenClosedAfterError(() => void this.runUninstall());
@@ -235,11 +300,13 @@ class Wizard {
 
   /** Only a fresh install can be stopped; it is then rolled back. */
   get cancellable(): boolean {
-    return this.screen === "progress" && this.job === "install" && this.fresh && !this.cancelling;
+    return (
+      this.screen === "progress" && this.job === "install" && this.fresh && !this.cancelling && !this.completed
+    );
   }
 
   requestClose(): void {
-    if (this.screen !== "progress") {
+    if (this.screen !== "progress" || this.completed) {
       void api.quit();
       return;
     }

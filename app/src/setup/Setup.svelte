@@ -57,6 +57,7 @@
       <span class="display-sm" data-tauri-drag-region>{t("setup.window.title")}</span>
     </span>
     <SegmentedControl
+      class="lang"
       size="sm"
       options={languages}
       value={locale}
@@ -71,7 +72,7 @@
         class="control close"
         use:press
         aria-label={t("setup.window.close")}
-        disabled={wizard.screen === "progress" && !wizard.cancellable}
+        disabled={wizard.screen === "progress" && !wizard.cancellable && !wizard.completed}
         onclick={() => wizard.requestClose()}
       >
         <Icon name="window-close" size={16} />
@@ -124,6 +125,8 @@
     margin: 0;
     overflow: hidden;
     user-select: none;
+    /* The window is transparent: only the rounded frame below is painted. */
+    background: transparent;
   }
 
   .window {
@@ -134,7 +137,10 @@
     color: var(--ink);
     font-family: var(--font-body);
     border: 2px solid var(--line);
+    border-radius: var(--window-radius);
+    overflow: hidden;
     box-sizing: border-box;
+    --window-radius: var(--r-md);
   }
 
   .titlebar {
@@ -151,6 +157,18 @@
     gap: var(--s-2);
     flex: 1;
     color: var(--ink-soft);
+  }
+
+  /* A slim pill sized like the window buttons, so it reads as part of the title bar. */
+  .titlebar :global(.lang) {
+    --height: 26px;
+    --inset: 3px;
+  }
+
+  .titlebar :global(.lang .segment) {
+    min-width: 0;
+    padding: 0 var(--s-2);
+    font-size: var(--fs-xs);
   }
 
   .controls {
