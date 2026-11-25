@@ -2015,6 +2015,10 @@
       "cancel": "Cancelar",
       "cancelling": "Cancelando y limpiando…",
       "update_no_cancel": "Una actualización no se puede detener a medias; terminará en un momento.",
+      "complete_title": "Todos los pasos listos",
+      "complete_hint": "Todo salió bien. Continúa cuando quieras.",
+      "continue": "Continuar",
+      "auto_continue": "Continuando en {seconds} s…",
       "step": {
         "prepare": "Revisando la carpeta",
         "unpack": "Desempaquetando",

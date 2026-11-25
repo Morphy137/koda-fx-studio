@@ -1,19 +1,34 @@
 <script lang="ts">
   import { t } from "$lib/i18n/index.svelte";
   import { Button, Icon, ProgressBar, Spinner } from "$lib/ui";
-  import type { Step } from "../api";
   import { wizard } from "../wizard.svelte";
   import ScreenLayout from "./ScreenLayout.svelte";
 
-  const INSTALL_STEPS: Step[] = ["prepare", "unpack", "copy", "shortcuts", "finish"];
-  const UNINSTALL_STEPS: Step[] = ["prepare", "remove", "cleanup", "finish"];
-
-  const steps = $derived(wizard.job === "uninstall" ? UNINSTALL_STEPS : INSTALL_STEPS);
-  const current = $derived(Math.max(0, steps.indexOf(wizard.progress.step)));
-  const title = $derived(t(`setup.progress.${wizard.job}_title`));
+  const steps = $derived(wizard.steps);
+  // Once the job is over every step counts as done, the last one included.
+  const current = $derived(wizard.completed ? steps.length : Math.max(0, steps.indexOf(wizard.progress.step)));
+  const title = $derived(
+    wizard.completed ? t("setup.progress.complete_title") : t(`setup.progress.${wizard.job}_title`),
+  );
+  const subtitle = $derived(
+    wizard.completed
+      ? t("setup.progress.complete_hint")
+      : wizard.cancelling
+        ? t("setup.progress.cancelling")
+        : t("setup.progress.hint"),
+  );
 </script>
 
-<ScreenLayout {title} subtitle={wizard.cancelling ? t("setup.progress.cancelling") : t("setup.progress.hint")}>
+<svelte:window
+  onpointerdown={() => wizard.holdCountdown()}
+  onkeydown={(event) => {
+    // Enter and Space press the focused Continue button; they must not stop it first.
+    if (event.key !== "Enter" && event.key !== " ") wizard.holdCountdown();
+  }}
+  onwheel={() => wizard.holdCountdown()}
+/>
+
+<ScreenLayout {title} {subtitle}>
   <ProgressBar value={wizard.progress.fraction * 100} size="lg" showValue label={title} />
   <ol class="steps">
     {#each steps as step, index (step)}
@@ -31,7 +46,14 @@
   </ol>
 
   {#snippet actions()}
-    {#if wizard.job === "update" || wizard.job === "repair"}
+    {#if wizard.completed}
+      {#if wizard.countdown !== null}
+        <p class="note" aria-live="polite">{t("setup.progress.auto_continue", { seconds: wizard.countdown })}</p>
+      {/if}
+      <Button size="lg" icon="arrow-right" onclick={() => wizard.continueFromSummary()}>
+        {t("setup.progress.continue")}
+      </Button>
+    {:else if wizard.job === "update" || wizard.job === "repair"}
       <p class="note">{t("setup.progress.update_no_cancel")}</p>
     {:else if wizard.job === "install"}
       <Button variant="ghost" hue="neutral" disabled={!wizard.cancellable} onclick={() => wizard.requestClose()}>

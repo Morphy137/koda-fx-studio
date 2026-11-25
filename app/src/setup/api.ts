@@ -1,6 +1,6 @@
 // Typed bridge to the Koda FX Setup backend (`tools/setup/src/commands.rs`). Outside Tauri (a
-// plain browser, for design work) it answers with a mock; `?mock=maintenance` or
-// `?mock=fail` pick a scenario.
+// plain browser, for design work) it answers with a mock; `?mock=maintenance`, `?mock=fail` or
+// `?mock=fast` (the installer returns after two steps, like a quick real install) pick a scenario.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -57,7 +57,8 @@ function delay(ms: number): Promise<void> {
 }
 
 async function mockJob(steps: Step[]): Promise<void> {
-  for (let index = 0; index < steps.length; index += 1) {
+  const reported = mockScenario === "fast" ? 2 : steps.length;
+  for (let index = 0; index < reported; index += 1) {
     for (let tick = 0; tick < 6; tick += 1) {
       const fraction = (index + tick / 6) / steps.length;
       progressListeners.forEach((listener) => listener({ step: steps[index], fraction }));

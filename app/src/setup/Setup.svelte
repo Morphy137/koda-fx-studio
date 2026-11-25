@@ -72,7 +72,7 @@
         class="control close"
         use:press
         aria-label={t("setup.window.close")}
-        disabled={wizard.screen === "progress" && !wizard.cancellable}
+        disabled={wizard.screen === "progress" && !wizard.cancellable && !wizard.completed}
         onclick={() => wizard.requestClose()}
       >
         <Icon name="window-close" size={16} />
