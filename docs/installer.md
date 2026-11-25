@@ -1,5 +1,7 @@
 # Instalador de Windows — Koda FX
 
+> Arquitectura del instalador y del primer uso: `docs/architecture.md` (sección 11) y `docs/implementation/phase-9-polish-and-release.md`.
+
 Instalador NSIS generado por el bundler de Tauri 2 (tarea 9.6). Solo Windows 10 2004+ / 11 x64.
 
 ## Compilar
@@ -62,8 +64,11 @@ cambia el icono.
 VB-Cable es un controlador firmado de VB-Audio con licencia propia (donationware) y no se puede
 redistribuir dentro del instalador. El usuario lo instala desde
 <https://vb-audio.com/Cable/> (ejecutar `VBCABLE_Setup_x64.exe` como administrador y reiniciar).
-Koda FX funciona sin él (monitoreo y procesado), pero no puede enviar la voz a otras apps. El
-asistente de primer uso (9.1) lo detectará y enlazará la descarga.
+Sin VB-Cable el motor no arranca (necesita una salida para la voz), salvo que se elija otra
+salida en la pantalla Dispositivo. El asistente de primer uso (9.1) lo detecta, busca el paquete
+oficial que el usuario descargó (`VBCABLE_Driver_Pack*.zip` en Descargas o el archivo que elija),
+comprueba la firma de VB-Audio y lanza su instalador con elevación; nunca lo descarga ni lo
+redistribuye.
 
 ## SmartScreen y firma de código
 
