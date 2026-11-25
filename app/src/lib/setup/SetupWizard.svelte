@@ -134,7 +134,14 @@
     color: var(--on-accent);
   }
 
+  /* Fills the dialog between header and footer; steps centre themselves in it. The quick setup
+     scrolls its own step (its tabs and back / next row stay in view), the check scrolls here. */
   .body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
     padding: var(--s-5);
   }
 

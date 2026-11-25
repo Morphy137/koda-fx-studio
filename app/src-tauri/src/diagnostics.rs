@@ -11,7 +11,7 @@ use crate::audio::{ServiceState, lock};
 use crate::logging::Logging;
 
 /// Opens the logs folder in File Explorer.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn diagnostics_open_logs(logging: State<'_, Logging>) -> Result<(), String> {
     let dir = logging
         .dir

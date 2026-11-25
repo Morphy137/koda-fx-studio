@@ -103,6 +103,12 @@ pub fn driver_installed() -> bool {
     imp::driver_installed()
 }
 
+/// Whether the VB-Cable device node waits for Windows to restart (`DN_NEED_RESTART` or
+/// `CM_PROB_NEED_RESTART`). False when the device is not there at all.
+pub fn cable_needs_restart() -> bool {
+    imp::cable_devnode_status().is_some_and(pack::devnode_needs_restart)
+}
+
 /// When Windows last started, in seconds since the Unix epoch (now minus uptime; drifts by a
 /// few seconds, see [`pack::rebooted_since`]).
 pub fn boot_time_unix() -> u64 {
@@ -132,6 +138,12 @@ mod imp {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
+    use windows::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_DEVNODE_STATUS_FLAGS, CM_DRP_HARDWAREID, CM_GETIDLIST_FILTER_PRESENT,
+        CM_Get_DevNode_Registry_PropertyW, CM_Get_DevNode_Status, CM_Get_Device_ID_List_SizeW,
+        CM_Get_Device_ID_ListW, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CM_PROB, CR_SUCCESS,
+        DN_HAS_PROBLEM, DN_NEED_RESTART,
+    };
     use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, ERROR_SUCCESS, HWND};
     use windows::Win32::System::Registry::{
         HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY, RegCloseKey, RegEnumKeyExW,
@@ -145,7 +157,7 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::{HRESULT, PCWSTR, PWSTR, w};
 
-    use crate::pack;
+    use crate::pack::{self, DevNodeStatus};
     use crate::{ElevatedOutcome, SetupError};
 
     /// Keeps helper tools (tar, PowerShell, shutdown) from flashing a console window.
@@ -220,6 +232,102 @@ mod imp {
             let _ = RegCloseKey(key);
         }
         found
+    }
+
+    /// Splits a `REG_MULTI_SZ` / device ID list buffer into its strings.
+    fn multi_sz(buffer: &[u16]) -> Vec<String> {
+        buffer
+            .split(|unit| *unit == 0)
+            .filter(|part| !part.is_empty())
+            .map(String::from_utf16_lossy)
+            .collect()
+    }
+
+    fn hardware_ids(devinst: u32) -> Vec<String> {
+        let mut len = 0u32;
+        // SAFETY: a size query with no buffer.
+        unsafe {
+            let _ = CM_Get_DevNode_Registry_PropertyW(
+                devinst,
+                CM_DRP_HARDWAREID,
+                None,
+                None,
+                &mut len,
+                0,
+            );
+        }
+        if len == 0 {
+            return Vec::new();
+        }
+        let mut buffer = vec![0u16; (len as usize).div_ceil(2)];
+        // SAFETY: `buffer` holds `len` bytes.
+        let result = unsafe {
+            CM_Get_DevNode_Registry_PropertyW(
+                devinst,
+                CM_DRP_HARDWAREID,
+                None,
+                Some(buffer.as_mut_ptr().cast()),
+                &mut len,
+                0,
+            )
+        };
+        if result == CR_SUCCESS {
+            multi_sz(&buffer)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The Plug and Play status of the first present device whose hardware ID is VB-Cable's.
+    pub fn cable_devnode_status() -> Option<DevNodeStatus> {
+        let mut len = 0u32;
+        // SAFETY: a size query; no filter string.
+        if unsafe {
+            CM_Get_Device_ID_List_SizeW(&mut len, PCWSTR::null(), CM_GETIDLIST_FILTER_PRESENT)
+        } != CR_SUCCESS
+        {
+            return None;
+        }
+        let mut ids = vec![0u16; len as usize];
+        // SAFETY: `ids` holds `len` UTF-16 units, as sized above.
+        if unsafe { CM_Get_Device_ID_ListW(PCWSTR::null(), &mut ids, CM_GETIDLIST_FILTER_PRESENT) }
+            != CR_SUCCESS
+        {
+            return None;
+        }
+        for id in multi_sz(&ids) {
+            let wide_id: Vec<u16> = id.encode_utf16().chain(std::iter::once(0)).collect();
+            let mut devinst = 0u32;
+            // SAFETY: `wide_id` is NUL-terminated and outlives the call.
+            if unsafe {
+                CM_Locate_DevNodeW(
+                    &mut devinst,
+                    PCWSTR(wide_id.as_ptr()),
+                    CM_LOCATE_DEVNODE_NORMAL,
+                )
+            } != CR_SUCCESS
+            {
+                continue;
+            }
+            if !hardware_ids(devinst)
+                .iter()
+                .any(|hw| pack::is_cable_hardware_id(hw))
+            {
+                continue;
+            }
+            let mut flags = CM_DEVNODE_STATUS_FLAGS(0);
+            let mut problem = CM_PROB(0);
+            // SAFETY: both out-pointers are valid locals.
+            if unsafe { CM_Get_DevNode_Status(&mut flags, &mut problem, devinst, 0) } != CR_SUCCESS
+            {
+                continue;
+            }
+            return Some(DevNodeStatus {
+                need_restart_flag: flags.0 & DN_NEED_RESTART.0 != 0,
+                problem: (flags.0 & DN_HAS_PROBLEM.0 != 0).then_some(problem.0),
+            });
+        }
+        None
     }
 
     pub fn extract_zip(zip: &Path, dest: &Path) -> Result<(), SetupError> {
@@ -323,6 +431,10 @@ mod imp {
         false
     }
 
+    pub fn cable_devnode_status() -> Option<crate::pack::DevNodeStatus> {
+        None
+    }
+
     pub fn extract_zip(_zip: &Path, _dest: &Path) -> Result<(), SetupError> {
         Err(SetupError::Unsupported)
     }
@@ -390,6 +502,17 @@ mod tests {
         ));
         fs::remove_dir_all(&dir).unwrap();
         fs::remove_dir_all(&empty).unwrap();
+    }
+
+    /// On this machine VB-Cable is installed and running; elsewhere the probe must not crash.
+    #[cfg(windows)]
+    #[test]
+    fn the_cable_device_status_is_read_without_crashing() {
+        let status = imp::cable_devnode_status();
+        if driver_installed() {
+            assert!(status.is_some());
+        }
+        let _ = cable_needs_restart();
     }
 
     #[test]

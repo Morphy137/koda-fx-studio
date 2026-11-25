@@ -14,12 +14,12 @@ pub mod system;
 use serde::Serialize;
 
 pub use pack::{
-    DOWNLOAD_PAGE_URL, PackCandidate, SETUP_EXE_NAME, is_cable_uninstall_key, is_driver_pack_name,
-    is_trusted_signer, newest_pack, rebooted_since,
+    DOWNLOAD_PAGE_URL, DevNodeStatus, PackCandidate, SETUP_EXE_NAME, exit_code_requests_restart,
+    is_cable_uninstall_key, is_driver_pack_name, is_trusted_signer, newest_pack, rebooted_since,
 };
 pub use system::{
-    boot_time_unix, driver_installed, find_driver_packs, prepare_installer, restart_windows,
-    run_elevated, verify_installer,
+    boot_time_unix, cable_needs_restart, driver_installed, find_driver_packs, prepare_installer,
+    restart_windows, run_elevated, verify_installer,
 };
 
 /// How an elevated launch ended.

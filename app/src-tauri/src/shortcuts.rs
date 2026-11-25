@@ -439,12 +439,20 @@ impl DispatchEffects for LiveDispatchEffects {
 
 /// Handles global shortcut press/release events from `tauri-plugin-global-shortcut`.
 pub fn handle_event(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
+    // Global-shortcut callbacks run on the UI thread; the service lock may be busy.
+    let handle = app.clone();
+    let hotkey_id = shortcut.id();
+    let state = event.state;
+    crate::offload::run(app, move || dispatch_event(&handle, hotkey_id, state));
+}
+
+fn dispatch_event(app: &AppHandle, hotkey_id: u32, state: ShortcutState) {
     let Some(runtime) = app.try_state::<ShortcutsRuntime>() else {
         return;
     };
     let target = {
         let inner = runtime.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        inner.registered.get(&shortcut.id()).cloned()
+        inner.registered.get(&hotkey_id).cloned()
     };
     let Some(target) = target else {
         return;
@@ -453,14 +461,7 @@ pub fn handle_event(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) 
         return;
     };
     let mut effects = LiveDispatchEffects;
-    match dispatch_hotkey_with(
-        &runtime,
-        &service,
-        shortcut.id(),
-        &target,
-        event.state,
-        &mut effects,
-    ) {
+    match dispatch_hotkey_with(&runtime, &service, hotkey_id, &target, state, &mut effects) {
         DispatchOutcome::None => {}
         DispatchOutcome::Params(values) => emit_params(app, &values),
         DispatchOutcome::ParamsAndTray(values) => {

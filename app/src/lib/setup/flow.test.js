@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   autoStart, componentsScreen, initialInstall, installReducer, nextQuickStep, nextStage,
-  noiseFloor, noiseSuggestion, passesStraightThrough, prevQuickStep, fileName,
+  noiseFloor, noiseSuggestion, passesStraightThrough, prevQuickStep, fileName, canSkipRestart,
 } from './flow.js';
 
 const state = (patch = {}) => ({
@@ -32,6 +32,17 @@ test('a pending restart, and a restart that did not help', () => {
   assert.equal(componentsScreen(status({ cable: 'reboot_pending' }, { cable: 'needs_reboot' }, true)), 'cable_stale');
 });
 
+test('a restart pending after a fresh install shows even with the endpoints listed', () => {
+  const listed = status({ cable: 'reboot_pending' }, { cable: 'ready' });
+  assert.equal(componentsScreen(listed), 'cable_reboot');
+  assert.equal(passesStraightThrough(listed), false);
+  assert.equal(canSkipRestart(listed), true);
+  // Endpoints not there yet: the user cannot go on without the restart.
+  assert.equal(canSkipRestart(status({ cable: 'reboot_pending' }, { cable: 'needs_reboot' })), false);
+  assert.equal(canSkipRestart(status({ cable: 'present' })), false);
+  assert.equal(canSkipRestart(null), false);
+});
+
 test('a skipped cable lets the user through without passing silently', () => {
   const skipped = status({ cable: 'skipped' }, { cable: 'missing' });
   assert.equal(componentsScreen(skipped), 'ready');
@@ -51,7 +62,8 @@ test('stages and quick steps advance and stop at the ends', () => {
   assert.equal(nextStage('tour'), 'done');
   assert.equal(nextStage('done'), 'done');
   assert.equal(nextQuickStep('mic'), 'noise');
-  assert.equal(nextQuickStep('discord'), null);
+  assert.equal(nextQuickStep('preset'), 'apps');
+  assert.equal(nextQuickStep('apps'), null);
   assert.equal(prevQuickStep('noise'), 'mic');
   assert.equal(prevQuickStep('mic'), null);
 });

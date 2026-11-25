@@ -9,6 +9,7 @@ mod installer_handoff;
 mod logging;
 mod mic_hardware;
 mod notices;
+mod offload;
 mod preferences;
 mod presets;
 mod shortcuts;
@@ -81,6 +82,7 @@ fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     app.manage(tray::TrayCache::default());
     app.manage(app_profiles::AppProfilesState::default());
     app.manage(window::WindowRuntime::default());
+    app.manage(offload::Offload::spawn());
     if !storage_available {
         tracing::warn!(
             "the roaming configuration directory is unknown: settings will not be saved"
@@ -108,6 +110,7 @@ fn start_application(app: &AppHandle, startup: &Startup) {
         let guard = audio::lock(&service);
         (guard.behavior(), guard.should_start_engine_on_launch())
     };
+    window::remember_close_to_tray(app, behavior.close_to_tray);
     if let Err(error) = autostart::apply(app, behavior.launch_at_login) {
         notices::raise_failure(app, NOTICE_LAUNCH_AT_LOGIN_FAILED, &error);
     }

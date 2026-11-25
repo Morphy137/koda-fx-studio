@@ -46,7 +46,7 @@ pub async fn app_profiles_set(
 }
 
 /// The profile in effect, if any.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn app_profiles_status(state: State<'_, AppProfilesState>) -> Option<ActiveProfileStatus> {
     runtime(&state).status()
 }

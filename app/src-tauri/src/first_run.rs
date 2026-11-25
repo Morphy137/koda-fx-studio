@@ -112,6 +112,7 @@ fn reprobe_until_settled() -> Result<ComponentReport, ServiceError> {
 fn install_blocking(app: &AppHandle, source: &Path) -> Result<InstallResult, ServiceError> {
     let setup = system::prepare_installer(source)?;
     system::verify_installer(&setup)?;
+    let cable_before = first_run::probe_components()?.cable;
     let service = app.state::<std::sync::Mutex<AudioService>>();
     lock(&service).first_run_setup_launched()?;
     let owner = app
@@ -129,7 +130,12 @@ fn install_blocking(app: &AppHandle, source: &Path) -> Result<InstallResult, Ser
     };
     tracing::info!(?outcome, "VB-Cable installer finished");
     let report = reprobe_until_settled()?;
-    lock(&service).first_run_record_install(outcome, &report, system::boot_time_unix())
+    lock(&service).first_run_record_install(
+        outcome,
+        cable_before,
+        &report,
+        system::boot_time_unix(),
+    )
 }
 
 /// Extracts the pack (or uses the folder or installer given), checks VB-Audio's signature and
