@@ -25,7 +25,9 @@ pub async fn behavior_update(
     if let Some(enabled) = patch.launch_at_login {
         autostart::apply(&app, enabled)?;
     }
-    Ok(lock(&service).update_behavior(patch))
+    let behavior = lock(&service).update_behavior(patch);
+    window::remember_close_to_tray(&app, behavior.close_to_tray);
+    Ok(behavior)
 }
 
 /// The frontend's preferences, a JSON object (`{}` until something was stored).

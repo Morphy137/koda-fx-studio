@@ -35,12 +35,12 @@ impl Default for MicHardwareRuntime {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mic_hardware_get(runtime: State<'_, MicHardwareRuntime>) -> MicHardwareView {
     runtime.service.view()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mic_hardware_set_level_db(
     app: AppHandle,
     runtime: State<'_, MicHardwareRuntime>,
@@ -49,7 +49,7 @@ pub fn mic_hardware_set_level_db(
     publish(&app, runtime.service.set_level_db(db))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mic_hardware_set_muted(
     app: AppHandle,
     runtime: State<'_, MicHardwareRuntime>,
