@@ -66,15 +66,12 @@ fn files_under(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// A new, empty folder for one extraction. A packaged build uses the package's own temporary
-/// folder: its writes to the user's `%TEMP%` may be private to the package, and VB-Audio's
-/// elevated installer runs outside the package, so it must find its files at a real path.
+/// A new, empty folder for one extraction.
 fn fresh_extract_dir() -> Result<PathBuf, SetupError> {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
-    let base = crate::packaging::package_temp_dir().unwrap_or_else(std::env::temp_dir);
-    let dir = base.join(format!("KodaFX-vbcable-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("KodaFX-vbcable-{}-{nanos}", std::process::id()));
     fs::create_dir_all(&dir).map_err(|error| SetupError::ExtractFailed(error.to_string()))?;
     Ok(dir)
 }

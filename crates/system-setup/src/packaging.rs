@@ -3,9 +3,10 @@
 //!
 //! A packaged process differs in three ways that matter here:
 //! - New files it writes under `%APPDATA%` / `%LOCALAPPDATA%` are redirected to a private,
-//!   per-package location that only the package's own processes see. Folders that other programs
-//!   must open (File Explorer for the logs, VB-Audio's elevated installer for the extracted pack)
-//!   therefore live in the package's own data folders, which are real paths.
+//!   per-package location (`Packages\<family>\LocalCache`) that only the package's own processes
+//!   see. Folders that other programs must open (File Explorer for the logs) therefore live in the
+//!   package's own data folder, a real path. `%TEMP%` is not redirected (measured on Windows build
+//!   26100), so VB-Audio's elevated installer still finds the extracted pack there.
 //! - Starting with Windows is the manifest's `windows.startupTask` extension, enabled at run time
 //!   through `Windows.ApplicationModel.StartupTask`, not a `Run` registry value (a packaged
 //!   process's `HKCU` writes are private too, so Windows would never read it).
@@ -123,11 +124,6 @@ pub fn package_local_dir() -> Option<PathBuf> {
     has_package_identity().then(os::local_folder).flatten()
 }
 
-/// The package's temporary folder (`%LOCALAPPDATA%\Packages\<family>\AC\Temp`), when packaged.
-pub fn package_temp_dir() -> Option<PathBuf> {
-    has_package_identity().then(os::temporary_folder).flatten()
-}
-
 /// Logs folder for this process (see [`log_dir`]).
 pub fn current_log_dir(app_dir: &str) -> Option<PathBuf> {
     let local_app_data = std::env::var_os("LOCALAPPDATA")
@@ -205,10 +201,6 @@ mod os {
         on_worker(|| folder_path(ApplicationData::Current()?.LocalFolder())).ok()
     }
 
-    pub fn temporary_folder() -> Option<PathBuf> {
-        on_worker(|| folder_path(ApplicationData::Current()?.TemporaryFolder())).ok()
-    }
-
     pub fn activated_by_startup_task() -> bool {
         on_worker(|| {
             Ok(AppInstance::GetActivatedEventArgs()?.Kind()? == ActivationKind::StartupTask)
@@ -248,10 +240,6 @@ mod os {
     }
 
     pub fn local_folder() -> Option<PathBuf> {
-        None
-    }
-
-    pub fn temporary_folder() -> Option<PathBuf> {
         None
     }
 
@@ -366,7 +354,6 @@ mod tests {
     fn a_test_process_has_no_package_identity() {
         assert!(!has_package_identity());
         assert!(package_local_dir().is_none());
-        assert!(package_temp_dir().is_none());
         assert!(!launched_by_startup_task());
     }
 }
