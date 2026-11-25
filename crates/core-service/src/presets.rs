@@ -22,6 +22,14 @@
 //! `natural` stays untouched and `warm` already rolls the highs off. All de-esser values are
 //! untuned starting points; the `listen` switch is meant for finding the right frequency by ear.
 //!
+//! Echo cancellation (AEC3, first in the chain) is on wherever the voice is likely to go to a call
+//! or a stream, where the far end or the game played on speakers (or leaking from open headphones)
+//! would otherwise come back through the microphone: `natural` (the everyday default), `gaming`
+//! (`high` strength: loud game audio, and a residual that slips past it would open the gate),
+//! `radio` (streaming voice) and `warm`. It is off in `podcast`, a recording preset normally used
+//! with closed headphones, where there is nothing to cancel and the cleanest path (no 9 ms of AEC3
+//! latency, no 80 Hz high-pass of its own) is preferred. With nothing playing it removes nothing.
+//!
 //! Defaults worth remembering when reading the tables: the equaliser has eight bands, all enabled
 //! and flat: band 1 is an 80 Hz high-pass, bands 2-7 are peaking bells at 150, 350, 800, 1800,
 //! 3800 and 7000 Hz (Q 1) and band 8 is a high shelf at 10 kHz. Only the differences are listed.
@@ -83,6 +91,8 @@ pub(crate) fn is_preserved_param(id: &str) -> bool {
 const NATURAL: Preset = Preset {
     id: "natural",
     values: &[
+        ("echo_cancel.enabled", Bool(true)),
+        ("echo_cancel.strength", Choice("normal")),
         ("denoise.enabled", Bool(true)),
         (
             "denoise.attenuation_limit_db",
@@ -110,6 +120,7 @@ const NATURAL: Preset = Preset {
 const PODCAST: Preset = Preset {
     id: "podcast",
     values: &[
+        ("echo_cancel.enabled", Bool(false)),
         ("denoise.enabled", Bool(true)),
         (
             "denoise.attenuation_limit_db",
@@ -148,6 +159,8 @@ const PODCAST: Preset = Preset {
 const RADIO: Preset = Preset {
     id: "radio",
     values: &[
+        ("echo_cancel.enabled", Bool(true)),
+        ("echo_cancel.strength", Choice("normal")),
         ("denoise.enabled", Bool(true)),
         (
             "denoise.attenuation_limit_db",
@@ -192,6 +205,8 @@ const RADIO: Preset = Preset {
 const GAMING: Preset = Preset {
     id: "gaming",
     values: &[
+        ("echo_cancel.enabled", Bool(true)),
+        ("echo_cancel.strength", Choice("high")),
         ("denoise.enabled", Bool(true)),
         ("denoise.attenuation_limit_db", Float(100.0)),
         ("gate.enabled", Bool(true)),
@@ -230,6 +245,8 @@ const GAMING: Preset = Preset {
 const WARM: Preset = Preset {
     id: "warm",
     values: &[
+        ("echo_cancel.enabled", Bool(true)),
+        ("echo_cancel.strength", Choice("normal")),
         ("denoise.enabled", Bool(true)),
         (
             "denoise.attenuation_limit_db",
@@ -491,6 +508,35 @@ mod tests {
                 "{id}: limit {limit} vs makeup {makeup}"
             );
         }
+    }
+
+    #[test]
+    fn echo_cancellation_is_on_where_calls_and_streams_happen() {
+        for (id, values) in all_resolved() {
+            let enabled = values.get("echo_cancel.enabled") == Some(&ParamValue::Bool(true));
+            assert_eq!(enabled, id != "podcast", "{id}");
+        }
+        let gaming = resolve("gaming", &registry().defaults()).expect("gaming");
+        assert_eq!(
+            gaming.get("echo_cancel.strength"),
+            Some(&ParamValue::Choice("high".to_owned()))
+        );
+    }
+
+    #[test]
+    fn user_presets_saved_before_echo_cancellation_get_the_default() {
+        let mut old = registry().defaults();
+        old.remove("echo_cancel.enabled");
+        old.remove("echo_cancel.strength");
+        let resolved = resolve_user(&old, &registry().defaults());
+        assert_eq!(
+            resolved.get("echo_cancel.enabled"),
+            Some(&ParamValue::Bool(true))
+        );
+        assert_eq!(
+            resolved.get("echo_cancel.strength"),
+            Some(&ParamValue::Choice("normal".to_owned()))
+        );
     }
 
     #[test]

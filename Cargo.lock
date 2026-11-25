@@ -1438,6 +1438,7 @@ dependencies = [
  "fs-audio-engine",
  "fs-denoise-hq",
  "fs-dsp",
+ "fs-echo-cancel",
  "fs-mic-device",
  "fs-routing",
  "fs-soundboard",

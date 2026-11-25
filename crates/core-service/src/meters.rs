@@ -10,6 +10,7 @@ use fs_dsp::denoise::DenoiserParams;
 use fs_dsp::gate::NoiseGateParams;
 use fs_dsp::limiter::LimiterParams;
 use fs_dsp::loudness::LoudnessReader;
+use fs_echo_cancel::EchoCancelParams;
 use serde::Serialize;
 
 const MILLISECONDS_PER_SECOND: f32 = 1_000.0;
@@ -46,9 +47,22 @@ pub struct DenoiseMeter {
     pub hq_status: &'static str,
 }
 
+/// State of the echo canceller.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct EchoCancelMeter {
+    /// `cancelling` (the PC plays something and it is being removed), `idle` (the PC is silent),
+    /// `no_reference` (the loopback of what the PC plays is not available) or `unsupported`.
+    pub state: &'static str,
+    /// Echo return loss enhancement reported by AEC3, in dB, once it has an estimate.
+    pub erle_db: Option<f32>,
+    /// Estimated delay of the echo path, in ms, once it has an estimate.
+    pub delay_ms: Option<f32>,
+}
+
 /// Everything the UI shows about the chain besides the engine levels.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ChainMeters {
+    pub echo_cancel: EchoCancelMeter,
     pub gate: GateMeter,
     pub compressor: GainReductionMeter,
     pub deesser: GainReductionMeter,
@@ -65,6 +79,7 @@ pub struct ChainMeters {
 
 /// The processors' status handles.
 pub(crate) struct MeterSources {
+    pub(crate) echo_cancel: EchoCancelParams,
     pub(crate) gate: NoiseGateParams,
     pub(crate) denoiser: DenoiserParams,
     pub(crate) denoise_engine: EngineControl,
@@ -77,6 +92,11 @@ pub(crate) struct MeterSources {
 impl MeterSources {
     pub(crate) fn read(&self, latency_frames: usize) -> ChainMeters {
         ChainMeters {
+            echo_cancel: EchoCancelMeter {
+                state: self.echo_cancel.state().id(),
+                erle_db: self.echo_cancel.erle_db(),
+                delay_ms: self.echo_cancel.delay_ms(),
+            },
             gate: GateMeter {
                 gain_reduction_db: self.gate.gain_reduction_db(),
                 open: self.gate.is_open(),

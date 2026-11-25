@@ -11,6 +11,7 @@ publish.workspace = true
 fs-audio-engine.workspace = true
 fs-denoise-hq.workspace = true
 fs-dsp.workspace = true
+fs-echo-cancel.workspace = true
 fs-mic-device.workspace = true
 fs-routing.workspace = true
 fs-soundboard.workspace = true

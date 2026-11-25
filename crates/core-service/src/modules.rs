@@ -23,6 +23,7 @@ use fs_dsp::loudness::LoudnessReader;
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::Processor;
 use fs_dsp::saturation::{Character, Saturator};
+use fs_echo_cancel::{EchoCancelParams, EchoCanceller, ReferenceProducer, Strength};
 use fs_voice_fx::effects::{
     Bitcrusher, Bleep, BleepParams, Chorus, CyberSweep, Delay, Distortion, Harmonizer, IrReverb,
     IrReverbControl, PacketLoss, Radio, RadioParams, Reverb, ReverseEcho, RingModulator,
@@ -66,6 +67,8 @@ const fn module(
     }
 }
 
+/// First in the chain and fixed: the adaptive filter needs the raw, linear microphone signal.
+pub const ECHO_CANCEL: ModuleInfo = module("echo_cancel", 39, true, false);
 pub const INPUT_GAIN: ModuleInfo = module("input_gain", 1, false, false);
 pub const DENOISE: ModuleInfo = module("denoise", 2, true, true);
 pub const GATE: ModuleInfo = module("gate", 3, true, true);
@@ -152,7 +155,8 @@ pub fn is_fx_param(param_id: &str) -> bool {
 /// The modules in default chain order. The mute stage, the loudness tap and the visualiser taps
 /// also sit in the chain (see [`crate::chain_order::slot_ids`]); they are not modules: no
 /// parameters, no switch.
-pub const MODULES: [ModuleInfo; 34] = [
+pub const MODULES: [ModuleInfo; 35] = [
+    ECHO_CANCEL,
     INPUT_GAIN,
     DENOISE,
     GATE,
@@ -285,12 +289,15 @@ pub(crate) struct ChainControls {
     pub(crate) ir_reverb: IrReverbControl,
     pub(crate) input_tap: TapReader,
     pub(crate) output_tap: TapReader,
+    /// The writing end of the echo canceller's reference ring, for the loopback thread.
+    pub(crate) echo_reference: Option<ReferenceProducer>,
 }
 
 /// Builds fresh processors with their DSP defaults, and the parameter table that controls them.
 /// The processors come in the default slot order; the chain builder re-orders them.
 pub(crate) fn assemble() -> Assembly {
     let mut assembler = Assembler::new();
+    let (echo_cancel, echo_reference) = assembler.echo_cancel();
     assembler.input_gain();
     let input_tap = assembler.visual_tap(INPUT_TAP_ID);
     let (denoiser, denoise_engine) = assembler.denoise();
@@ -335,6 +342,7 @@ pub(crate) fn assemble() -> Assembly {
         descriptors,
         targets,
         meters: MeterSources {
+            echo_cancel,
             gate,
             denoiser,
             denoise_engine,
@@ -350,6 +358,7 @@ pub(crate) fn assemble() -> Assembly {
             ir_reverb,
             input_tap,
             output_tap,
+            echo_reference,
         },
     }
 }
@@ -381,6 +390,26 @@ impl Assembler {
 
     fn push(&mut self, processor: impl Processor + 'static) {
         self.processors.push((self.current, Box::new(processor)));
+    }
+
+    fn echo_cancel(&mut self) -> (EchoCancelParams, Option<ReferenceProducer>) {
+        self.begin(&ECHO_CANCEL);
+        let mut processor = EchoCanceller::new();
+        let params = processor.params();
+        let (strength_get, strength_set) = (params.clone(), params.clone());
+        self.table.choice(
+            "strength",
+            &Strength::IDS,
+            move || strength_get.strength().index(),
+            move |option| {
+                if let Some(strength) = Strength::from_index(option) {
+                    strength_set.set_strength(strength);
+                }
+            },
+        );
+        let reference = processor.take_reference_producer();
+        self.push(processor);
+        (params, reference)
     }
 
     fn input_gain(&mut self) {
@@ -1024,6 +1053,7 @@ mod tests {
         .collect();
         assert_eq!(ids, [1, 2, 3, 4, 5, 6, 7, 8]);
         assert_eq!(DEESSER.processor_id, ProcessorId(9));
+        assert_eq!(ECHO_CANCEL.processor_id, ProcessorId(39));
         assert_eq!(LOUDNESS_TAP_ID, ProcessorId(10));
         assert_eq!(INPUT_TAP_ID, ProcessorId(11));
         assert_eq!(OUTPUT_TAP_ID, ProcessorId(12));
@@ -1042,6 +1072,15 @@ mod tests {
                 .all(|info| !info.is_reorderable && info.can_be_disabled)
         );
         assert!(MODULES.iter().filter(|m| m.is_reorderable).count() == 7);
+    }
+
+    #[test]
+    fn the_echo_canceller_comes_first_and_hands_out_its_reference() {
+        let assembly = assemble();
+        assert_eq!(assembly.processors[0].0, ECHO_CANCEL.processor_id);
+        assert!(assembly.controls.echo_reference.is_some());
+        assert!(!ECHO_CANCEL.is_reorderable);
+        assert!(ECHO_CANCEL.can_be_disabled);
     }
 
     #[test]

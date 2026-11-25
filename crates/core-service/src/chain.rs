@@ -11,6 +11,7 @@
 use fs_audio_engine::ENGINE_SAMPLE_RATE;
 use fs_dsp::chain::{ChainController, ChainError, ProcessorChain, ProcessorId};
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
+use fs_echo_cancel::ReferenceProducer;
 use fs_voice_fx::effects::{BleepParams, IrKernel, IrReverbControl, RadioParams};
 
 use crate::chain_order::{ChainOrder, slot_ids};
@@ -45,6 +46,8 @@ pub struct ChainHandles {
     pending_ir: Option<Option<Box<IrKernel>>>,
     fx_enabled: bool,
     visual: VisualPipeline,
+    /// The echo canceller's reference ring producer until the session's loopback takes it.
+    echo_reference: Option<ReferenceProducer>,
 }
 
 fn is_fx_processor(id: ProcessorId) -> bool {
@@ -184,6 +187,11 @@ impl ChainHandles {
         self.visual.frame()
     }
 
+    /// The echo canceller's reference producer, for the loopback thread (once).
+    pub(crate) fn take_echo_reference(&mut self) -> Option<ReferenceProducer> {
+        self.echo_reference.take()
+    }
+
     /// Reads every meter. Cheap: relaxed atomic loads only.
     pub(crate) fn read_meters(&self) -> ChainMeters {
         self.meters.read(self.controller.latency_frames())
@@ -224,6 +232,7 @@ pub fn build_default_chain(
         pending_ir: None,
         fx_enabled: settings.fx_enabled,
         visual: VisualPipeline::new(controls.input_tap, controls.output_tap),
+        echo_reference: controls.echo_reference,
     };
     handles.apply_all(&settings.chain)?;
     prime(&mut chain);
@@ -585,9 +594,10 @@ mod tests {
         let settings = settings_with(&[
             ("fx_ir_reverb.enabled", ParamValue::Bool(true)),
             ("fx_ir_reverb.mix", ParamValue::Float(1.0)),
-            // A single click would be eaten by a closed gate.
+            // A single click would be eaten by a closed gate, and smeared and delayed by AEC3.
             ("gate.enabled", ParamValue::Bool(false)),
             ("denoise.enabled", ParamValue::Bool(false)),
+            ("echo_cancel.enabled", ParamValue::Bool(false)),
         ]);
         let (mut chain, mut handles) = build(&settings);
         let mut response = vec![0.0; DELAY_FRAMES + 1];
