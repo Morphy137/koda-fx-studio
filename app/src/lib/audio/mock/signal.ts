@@ -8,6 +8,8 @@ import { bandsFrom, responseDb, type ValueReader } from "./eq";
 const BASE_LATENCY_FRAMES = 960;
 const DENOISER_LATENCY_FRAMES = 480;
 const HQ_DENOISER_LATENCY_FRAMES = 2400;
+/** Delay of AEC3 (its filter bank), frames at 48 kHz. */
+const ECHO_CANCEL_LATENCY_FRAMES = 432;
 const FRAMES_PER_MS = 48;
 
 const BAND_COUNT = 48;
@@ -130,8 +132,15 @@ export class SignalSimulator {
 
     const highQuality = controls.choice("denoise.engine") === "high_quality";
     const denoiseFrames = !controls.flag("denoise.enabled") ? 0 : highQuality ? HQ_DENOISER_LATENCY_FRAMES : DENOISER_LATENCY_FRAMES;
-    const latencyFrames = BASE_LATENCY_FRAMES + denoiseFrames;
+    const echoFrames = controls.flag("echo_cancel.enabled") ? ECHO_CANCEL_LATENCY_FRAMES : 0;
+    const latencyFrames = BASE_LATENCY_FRAMES + denoiseFrames + echoFrames;
+    const echoOn = controls.flag("echo_cancel.enabled");
     const meters: ChainMeters = {
+      echo_cancel: {
+        state: echoOn ? "idle" : "no_reference",
+        erle_db: null,
+        delay_ms: null,
+      },
       gate: {
         gain_reduction_db: this.#gateReductionDb,
         open: this.#gateOpen,

@@ -9,6 +9,7 @@ mod chain_order;
 mod characters;
 pub mod communications;
 pub mod diagnostics;
+mod echo_reference;
 mod error;
 pub mod first_run;
 mod impulse_response;

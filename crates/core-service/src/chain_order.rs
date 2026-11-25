@@ -1,7 +1,7 @@
 //! The order of the seven reorderable modules, and the layout of every slot of the voice chain.
 //!
-//! The chain is `input_gain`, the input tap, the seven reorderable modules, `output_gain`, the
-//! mute stage, the loudness tap and the output tap. Only the seven middle modules move; every
+//! The chain is `echo_cancel`, `input_gain`, the input tap, the seven reorderable modules,
+//! `output_gain`, the mute stage, the loudness tap and the output tap. Only the seven middle modules move; every
 //! other slot is fixed (see [`slot_ids`]).
 
 use fs_dsp::chain::ProcessorId;
@@ -9,8 +9,8 @@ use fs_dsp::chain::ProcessorId;
 use crate::error::ServiceError;
 use crate::loudness_tap::LOUDNESS_TAP_ID;
 use crate::modules::{
-    COMPRESSOR, DEESSER, DENOISE, EQ, FX_COUNT, FX_MODULES, GATE, INPUT_GAIN, LIMITER, ModuleInfo,
-    OUTPUT_GAIN, SATURATION,
+    COMPRESSOR, DEESSER, DENOISE, ECHO_CANCEL, EQ, FX_COUNT, FX_MODULES, GATE, INPUT_GAIN, LIMITER,
+    ModuleInfo, OUTPUT_GAIN, SATURATION,
 };
 use crate::mute_stage::MUTE_STAGE_ID;
 use crate::visual_tap::{INPUT_TAP_ID, OUTPUT_TAP_ID};
@@ -22,9 +22,10 @@ pub const REORDERABLE_COUNT: usize = 7;
 pub const REORDERABLE_MODULES: [ModuleInfo; REORDERABLE_COUNT] =
     [DENOISE, GATE, EQ, COMPRESSOR, DEESSER, SATURATION, LIMITER];
 
-/// Chain slot of the first reorderable module: after the input gain and the input tap.
+/// Chain slot of the first reorderable module: after the echo canceller, the input gain and the
+/// input tap.
 #[cfg(test)]
-pub(crate) const FIRST_REORDERABLE_SLOT: usize = 2;
+pub(crate) const FIRST_REORDERABLE_SLOT: usize = 3;
 
 /// A permutation of the reorderable modules.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,8 +107,12 @@ fn find_module(id: &str) -> Option<ModuleInfo> {
 /// Processor ids for every slot in the voice chain, from input to output, with the
 /// non-reorderable voice-FX block always placed immediately before [`LIMITER`].
 pub(crate) fn slot_ids(order: &ChainOrder) -> Vec<ProcessorId> {
-    let mut slots = Vec::with_capacity(REORDERABLE_COUNT + FX_COUNT + 6);
-    slots.extend([INPUT_GAIN.processor_id, INPUT_TAP_ID]);
+    let mut slots = Vec::with_capacity(REORDERABLE_COUNT + FX_COUNT + 7);
+    slots.extend([
+        ECHO_CANCEL.processor_id,
+        INPUT_GAIN.processor_id,
+        INPUT_TAP_ID,
+    ]);
     for id in order.processor_ids() {
         if id == LIMITER.processor_id {
             slots.extend(FX_MODULES.iter().map(|module| module.processor_id));
@@ -213,9 +218,10 @@ mod tests {
         let reversed: Vec<String> = ChainOrder::default().ids().into_iter().rev().collect();
         for order in [ChainOrder::default(), ChainOrder::parse(&reversed).unwrap()] {
             let slots = slot_ids(&order);
-            assert_eq!(slots.len(), REORDERABLE_COUNT + FX_COUNT + 6);
-            assert_eq!(slots[0], INPUT_GAIN.processor_id);
-            assert_eq!(slots[1], INPUT_TAP_ID);
+            assert_eq!(slots.len(), REORDERABLE_COUNT + FX_COUNT + 7);
+            assert_eq!(slots[0], ECHO_CANCEL.processor_id);
+            assert_eq!(slots[1], INPUT_GAIN.processor_id);
+            assert_eq!(slots[2], INPUT_TAP_ID);
             let first_expected = if order.processor_ids().next() == Some(LIMITER.processor_id) {
                 FX_MODULES[0].processor_id
             } else {

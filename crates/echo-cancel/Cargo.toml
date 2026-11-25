@@ -1,0 +1,16 @@
+[package]
+name = "fs-echo-cancel"
+description = "Acoustic echo cancellation (WebRTC AEC3 through the pure-Rust `sonora` port) and the lock-free far-end reference path. Pure DSP: no I/O."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+fs-dsp.workspace = true
+rtrb.workspace = true
+sonora = { version = "0.3.0", default-features = false }
+
+[lints]
+workspace = true

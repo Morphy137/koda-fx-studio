@@ -207,6 +207,7 @@
       "module_on": "Enable {module}"
     },
     "module": {
+      "echo_cancel": "Echo cancellation",
       "input_gain": "Input gain",
       "denoise": "Noise suppression",
       "gate": "Noise gate",
@@ -291,6 +292,9 @@
       "tuned": "Hard auto-tune for singing, snapped to the C major pentatonic scale. On speech it turns your intonation into robotic steps."
     },
     "param": {
+      "echo_cancel": {
+        "strength": "Strength"
+      },
       "input_gain": {
         "gain_db": "Input gain"
       },
@@ -493,6 +497,13 @@
       }
     },
     "option": {
+      "echo_cancel": {
+        "strength": {
+          "low": "Low",
+          "normal": "Normal",
+          "high": "High"
+        }
+      },
       "eq": {
         "kind": {
           "low_pass": "Low-pass",
@@ -616,6 +627,11 @@
       "denoise_inactive": "Inactive (needs 48 kHz)",
       "denoise_loading": "Loading the high-quality model…",
       "denoise_failed": "High-quality model unavailable"
+    },
+    "echo_cancel_strength_hint": {
+      "low": "Keeps your voice most natural when you and others talk at once. May leave faint echo with loud speakers.",
+      "normal": "Balanced, like the echo cancellation of voice chat apps. Right for most setups.",
+      "high": "For speakers close to the mic or loud game audio. Your voice may dip a little while others talk."
     },
     "denoise_engine_hint": {
       "standard": "Lowest delay (about 10 ms) and almost no CPU.",
@@ -770,6 +786,7 @@
       "title": "Voice chain",
       "open": "Open {module} in Voice",
       "short": {
+        "echo_cancel": "Echo",
         "input_gain": "Input",
         "denoise": "Denoise",
         "gate": "Gate",
@@ -1061,6 +1078,7 @@
         "other": "Other"
       },
       "desc": {
+        "echo_cancel": "Removes what your PC plays (other people in a call, game audio) when your microphone picks it up from your speakers or headphones.",
         "denoise": "Removes steady background noise such as hiss, fans and room hum, similar to the noise suppression of voice chat apps.",
         "gate": "Closes the mic when you stop talking, so keyboard clicks and room sounds do not get through between sentences.",
         "eq": "Shapes the tone with eight bands, including a high-pass that cuts low rumble.",
@@ -1087,6 +1105,24 @@
           "meter": {
             "label": "In meter & Signal",
             "desc": "Watch the level meter and live waveform as you speak normally to make sure loud words do not clip (distort at the top)."
+          }
+        }
+      },
+      "echo_cancel": {
+        "what": "Listens to what your PC plays and removes it from your microphone, so people in a call do not hear themselves come back through your speakers or headphones. It ignores Koda FX's own sounds (monitor, soundboard), so your voice is never removed.",
+        "when": "Keep it on whenever you are in a call or streaming, especially with speakers or open headphones. With closed headphones there is little to cancel and it stays out of the way. When it is on, you can turn off the echo cancellation of Discord and other apps.",
+        "controls": {
+          "strength": {
+            "label": "Strength",
+            "desc": "How hard leftover echo is suppressed after the main filter. Low keeps double talk most natural, High removes more echo from loud speakers."
+          },
+          "status": {
+            "label": "Status",
+            "desc": "Cancelling while your PC plays sound, Nothing playing when it is silent. \"No access to PC audio\" means Windows did not let Koda FX hear the PC output, so nothing is removed."
+          },
+          "headphones": {
+            "label": "Headphones",
+            "desc": "Headphones are still the best cure for echo: what you hear never reaches the mic in the first place."
           }
         }
       },
@@ -1254,6 +1290,26 @@
           }
         }
       }
+    },
+    "echo": {
+      "status": "Status",
+      "state": {
+        "cancelling": "Cancelling",
+        "idle": "Nothing playing",
+        "no_reference": "No access to PC audio",
+        "unsupported": "Unavailable"
+      },
+      "state_hint": {
+        "cancelling": "Removing what your PC plays from your microphone.",
+        "idle": "Your PC is silent, so there is no echo to remove.",
+        "no_reference": "Windows did not let Koda FX capture what the PC plays. Your voice passes through unchanged; Koda FX keeps retrying.",
+        "unsupported": "The audio format does not allow echo cancellation. Your voice passes through unchanged."
+      },
+      "stopped": "Start the engine to see what the echo canceller is doing.",
+      "off": "Echo cancellation is off.",
+      "removed": "Echo removed",
+      "delay": "Echo delay",
+      "headphones_tip": "Headphones avoid echo altogether. With speakers, keep this on and use Normal or High."
     },
     "gain": {
       "signal": "Signal"
@@ -2257,7 +2313,7 @@
       "step_1": "Open the app's voice or audio settings.",
       "step_2": "Set the input device (microphone) to “CABLE Output (VB-Audio Virtual Cable)”.",
       "step_3": "Set input sensitivity by hand and low: Koda's noise gate does the rest.",
-      "step_4": "Where the app has them, turn off noise suppression, echo cancellation and automatic gain control: Koda FX already takes care of them.",
+      "step_4": "Where the app has them, turn off noise suppression, echo cancellation and automatic gain control: Koda FX already does all three. Headphones avoid echo altogether; with speakers, keep Echo cancellation on in Koda FX.",
       "no_cable": "Without VB-Cable your apps can't hear Koda FX yet. Install it from Settings › About › Run setup again.",
       "mock_label": "Illustration of an app's voice settings",
       "mock_title": "Voice settings",
