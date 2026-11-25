@@ -60,6 +60,10 @@ fn main() {
                 .resizable(false)
                 .maximizable(false)
                 .decorations(false)
+                // The UI draws its own rounded frame: no square window behind it, no DWM shadow
+                // (which would outline the transparent corners).
+                .transparent(true)
+                .shadow(false)
                 .center()
                 .visible(false)
                 .data_directory(data)
