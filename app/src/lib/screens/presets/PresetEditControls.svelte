@@ -1,7 +1,8 @@
 <script lang="ts">
   // What to do with the edits of the active preset: save them over it, go back to its saved sound,
   // or keep them as a new preset. Renders nothing while the preset is unmodified. The compact form
-  // (icon buttons) fits the Voice header; the full one sits in the Home shelf's header.
+  // (icon buttons) fits the Voice header; the full one sits in the Home shelf's header, next to its
+  // overflow button (the parent lays the group out).
   import { chain, presetEntryLabel, presets } from "$lib/audio";
   import { t } from "$lib/i18n/index.svelte";
   import { Button, Chip, Icon, IconButton, tooltip } from "$lib/ui";
@@ -30,7 +31,6 @@
     <span use:tooltip={t("presets.modified_hint", { name: activeName })}>
       <Chip hue="accent" icon="pencil">{t("presets.modified")}</Chip>
     </span>
-    <span class="spacer"></span>
     <Button size="sm" icon="save" onclick={() => void saveActivePreset()}>{t("presets.save_changes")}</Button>
     <Button size="sm" variant="soft" hue="neutral" icon="refresh" onclick={() => void revertActivePreset()}>
       {t("presets.revert")}
@@ -42,10 +42,6 @@
 {/if}
 
 <style>
-  .spacer {
-    flex: 1;
-  }
-
   .dot {
     display: inline-grid;
     flex: none;

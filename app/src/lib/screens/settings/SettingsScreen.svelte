@@ -55,6 +55,8 @@
 <style>
   .settings {
     display: grid;
+    /* minmax(0, …): the fixed-width theme tracks must wrap, not widen the page. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--s-5);
   }
 
