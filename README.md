@@ -100,12 +100,13 @@ The steps are the same in almost every app:
 1. Open the app's **voice**, **audio** or **microphone** settings.
 2. Set the **input device** (microphone) to **CABLE Output (VB-Audio Virtual Cable)**.
 3. If the app has an automatic input sensitivity option, turn it off and set the sensitivity low: Koda FX's noise gate already handles it.
-4. Turn off the app's own **noise suppression**, **echo cancellation** and **automatic gain control** where it has them. Koda FX already does that work, and doing it twice makes your voice sound worse.
+4. Turn off the app's own **noise suppression**, **echo cancellation** and **automatic gain control** where it has them. Koda FX already does that work (including echo cancellation, see below), and doing it twice makes your voice sound worse.
 5. Leave the app's **output** (speakers or headphones) as it is.
 
 A few pointers:
 - **Discord:** User Settings › Voice & Video › Input Device.
 - **OBS Studio:** add an *Audio Input Capture* source with **CABLE Output** as its device (and turn off your raw microphone source, so your voice is not recorded twice).
+- **Echo:** if people in a call hear themselves through your microphone, it is coming back from your speakers or headphones. Koda FX's **Echo cancellation** (on in the Natural, Gaming, Broadcast and Warm presets) listens to what your PC plays and removes it from your voice; it never removes Koda FX's own monitor or soundboard. **Headphones** avoid echo altogether. With speakers, keep it on and try the **High** strength.
 - **Games:** most use the Windows default microphone. Either pick **CABLE Output** in the game's audio settings or, if the game has no option, set **CABLE Output** as the default recording device in Windows sound settings.
 
 ## Stream Safe
@@ -141,6 +142,9 @@ Yes. Koda FX itself is a normal app and VB-Cable is a digitally signed driver, s
 
 **My voice sounds doubled, robotic or pumping in a call.**
 The app is probably processing your voice a second time. Turn off its noise suppression, echo cancellation and automatic gain control (see [Use it in apps](#use-it-in-discord-obs-games-and-other-apps)).
+
+**People hear themselves (echo) when I use speakers.**
+Open the **Voice** screen and check that **Echo cancellation** is on and shows **Cancelling** while others talk. If it says **No access to PC audio**, Windows did not let Koda FX capture what the PC plays (it needs Windows 10 2004 or later); Koda FX keeps retrying. Raising the strength to **High** or using headphones also helps.
 
 **Something else is wrong.**
 Open **Settings › About › Copy diagnostic report** and look at the warnings, or open the logs folder from the same screen.

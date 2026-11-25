@@ -15,6 +15,7 @@ measurements live in their own documents and are linked rather than repeated:
 | [`roadmap.md`](roadmap.md) | Phases, task checkboxes and the session log (Spanish) |
 | [`adr/0001-stack-rust-tauri.md`](adr/0001-stack-rust-tauri.md) | Why Rust + Tauri 2 + SvelteKit |
 | [`adr/0002-virtual-device-vb-cable.md`](adr/0002-virtual-device-vb-cable.md) | Why VB-Cable, never a self-signed driver |
+| [`adr/0003-echo-cancellation-aec3.md`](adr/0003-echo-cancellation-aec3.md) | Why WebRTC AEC3 through `sonora`, with a process-loopback reference |
 | [`research/phase-0.md`](research/phase-0.md) | WASAPI periods, latency, VB-Cable delay, Discord capture tests |
 | [`protocol-k688.md`](protocol-k688.md) | USB/UAC/HID descriptors of the K688 |
 | [`research/`](research/) | Per-phase measurements (pitch, vocoder, routing, DeepFilterNet, RVC, ONNX) |
@@ -57,8 +58,9 @@ flowchart LR
 | `crates/dsp` (`fs-dsp`) | lib, pure DSP | `Processor` contract, `ProcessorChain`, parameters, smoothing, biquads, EQ, gate, compressor, de-esser, saturation + 2× oversampling, limiter, RNNoise wrapper, meters, BS.1770 loudness |
 | `crates/voice-fx` (`fs-voice-fx`) | lib, pure DSP | The 25 voice effects: pitch/formant (YIN + TD-PSOLA), auto-tune, vocoder, harmonizer, FDN and convolution reverbs, radio, ring modulator, bitcrusher and 16 more |
 | `crates/denoise-hq` (`fs-denoise-hq`) | lib | DeepFilterNet 3 on a worker thread, and the `DenoiseSelector` that switches between it and RNNoise |
+| `crates/echo-cancel` (`fs-echo-cancel`) | lib, pure DSP | Acoustic echo cancellation: WebRTC AEC3 (`sonora`) behind the `Processor` contract, the far-end reference ring and its drift-compensating aligner |
 | `crates/soundboard` (`fs-soundboard`) | lib, I/O | File decoding (`symphonia`), offline resampling, real-time polyphonic player |
-| `crates/audio-engine` (`fs-audio-engine`) | lib, WASAPI | Device enumeration, hot-plug, the three real-time threads, drift compensation, supervisor |
+| `crates/audio-engine` (`fs-audio-engine`) | lib, WASAPI | Device enumeration, hot-plug, the three real-time threads, drift compensation, supervisor; the echo reference thread (process loopback) |
 | `crates/mic-device` (`fs-mic-device`) | lib, Win32 | Capture level and mute of the active microphone (`IAudioEndpointVolume`); `k688` module reserved for model-specific features |
 | `crates/routing` (`fs-routing`) | lib, Win32 | Audio session list, icons, per-app output routing (undocumented policy API), "Listen to this device", process list, mic USB info |
 | `crates/system-setup` (`fs-system-setup`) | lib, Win32 | VB-Cable detection, driver-pack discovery/extraction/signature check, elevated install, restart detection |
@@ -75,12 +77,13 @@ flowchart TD
     DSP["fs-dsp<br/>(nnnoiseless, rtrb)"]
     VFX["fs-voice-fx<br/>(realfft)"] --> DSP
     DHQ["fs-denoise-hq<br/>(deep-filter-rt / tract)"] --> DSP
+    AEC["fs-echo-cancel<br/>(sonora AEC3, rtrb)"] --> DSP
     ENG["fs-audio-engine<br/>(windows, realfft)"] --> DSP
     SB["fs-soundboard<br/>(symphonia)"]
     MIC["fs-mic-device<br/>(windows)"]
     RT["fs-routing<br/>(windows)"]
     SYS["fs-system-setup<br/>(windows)"]
-    CORE["fs-core-service"] --> ENG & DSP & VFX & DHQ & SB & MIC & RT & SYS
+    CORE["fs-core-service"] --> ENG & DSP & VFX & DHQ & AEC & SB & MIC & RT & SYS
     APP["koda-fx (app/src-tauri)"] --> CORE
     SETUPBIN["koda-fx-setup (tools/setup)"]
 ```
@@ -113,6 +116,7 @@ flowchart TB
     CAB["cable render<br/>MMCSS Pro Audio"]
     MON["monitor render<br/>MMCSS Pro Audio"]
     DFN["DeepFilterNet worker<br/>MMCSS Pro Audio"]
+    REF["echo reference<br/>(process loopback)<br/>MMCSS Pro Audio"]
     LDR["soundboard decoder"]
     RW["routing / session / mic-device<br/>COM workers"]
 
@@ -125,6 +129,7 @@ flowchart TB
     CAP -->|"rtrb ring"| CAB
     CAP -->|"rtrb ring"| MON
     CAP <-->|"SPSC frames"| DFN
+    REF -->|"SPSC ring"| CAP
     CAP -.->|"atomic tap"| FW
     LDR -->|"SPSC commands"| CAP
 ```
@@ -140,6 +145,7 @@ flowchart TB
 | Cable render | **yes** | `fs-audio-engine` | Drift-compensated read from its ring, converts to 24-bit packed PCM, writes `CABLE Input` (exclusive). |
 | Monitor render | **yes** | `fs-audio-engine` | Same for the monitor device (shared mode); only open while voice or soundboard monitoring is on. |
 | DeepFilterNet worker | worker (MMCSS) | `fs-denoise-hq` | Runs DFN3 inference on 10 ms frames; idle (sleeping) unless "High quality" denoise is selected. |
+| Echo reference | I/O (MMCSS) | `fs-audio-engine` (`reference.rs`) | Process loopback of everything the PC plays except Koda FX's own process tree; pushes 48 kHz mono into the echo canceller's ring, fills QPC clock gaps with silence, retries with backoff. Started and joined with each engine session by `core-service`. |
 | Feedback watcher | no | `fs-audio-engine` | Drains a lock-free tap of the capture signal every 25 ms and runs the acoustic-feedback detector. |
 | Soundboard loader | no | `fs-core-service` | Decodes sound files into player buffers. |
 | COM workers | no | `fs-routing`, `fs-mic-device` | Own their COM apartment; calls carry a 3 s timeout, after which the feature reports "unsupported" instead of hanging the app. |
@@ -182,7 +188,8 @@ Enforced by convention, code review and tests (see §13):
 flowchart LR
     M["Mic packet<br/>(shared, 10 ms)"] --> MONO["mono extraction<br/>(profile: ch 0; else average)"]
     MONO --> HM["hardware-mute<br/>detection"]
-    HM --> IG["input gain"] --> IT["input tap"]
+    HM --> AE["echo cancel<br/>AEC3"] --> IG["input gain"] --> IT["input tap"]
+    LB["echo reference<br/>(loopback, minus Koda FX)"] -->|"SPSC ring"| AE
     subgraph R["reorderable (user order)"]
         DN["denoise<br/>RNNoise | DFN3"] --> GT["gate"] --> EQ["8-band EQ"] --> CP["compressor"] --> DS["de-esser"] --> ST["saturation 2x OS"]
     end
@@ -206,10 +213,15 @@ flowchart LR
   multichannel microphone is averaged.
 * **Voice chain** (`crates/core-service/src/chain.rs`, `modules.rs`, `chain_order.rs`): one
   `fs_dsp::chain::ProcessorChain` (up to `MAX_CHAIN_SLOTS = 64`) whose slots are
-  `input_gain, input_tap, [denoise, gate, eq, compressor, deesser, saturation] (any order),
+  `echo_cancel, input_gain, input_tap, [denoise, gate, eq, compressor, deesser, saturation] (any order),
   fx block, limiter, output_gain, mute stage, loudness tap, output tap`. The limiter is one of
   the seven reorderable modules; the 25-effect FX block is always inserted immediately before
   it. Every module is always inserted; "enabled" only clears the chain's bypass flag.
+* **Echo cancellation** (`crates/echo-cancel`, [ADR 0003](adr/0003-echo-cancellation-aec3.md),
+  [implementation note](implementation/echo-cancellation.md)): fixed first slot, before the
+  input gain, because AEC3's adaptive filter needs the raw, linear microphone signal. Its
+  reference is read from a lock-free ring through a PI-steered fractional aligner (target fill
+  20 ms). Without a reference it keeps running against silence and removes nothing.
 * **Post-chain mix** (`post_chain.rs`): voice plus the soundboard source on the capture thread,
   in the same callback, so the voice gets no extra latency and both share one drift loop.
   Optional ducking (default depth 12 dB, attack 20 ms, release 400 ms) and a latency-free soft
@@ -260,6 +272,7 @@ Measured in Phase 0 and Phase 1 (details in [`research/phase-0.md`](research/pha
 | VB-Cable internal (`CABLE Input` → `CABLE Output`), exclusive | ~36 ms |
 | RNNoise (frame-aligned) | 10 ms |
 | DeepFilterNet 3 ("High quality") | 50 ms (instead of RNNoise's 10 ms) |
+| Echo cancellation (AEC3 filter bank) | 9 ms (432 frames) when on |
 | Limiter look-ahead (default) | 2.5 ms |
 | Saturation 2× oversampling | 31 frames (~0.65 ms) |
 | Pitch/formant shifter, auto-tune, harmonizer (PSOLA) | 40 ms each when active |
@@ -438,8 +451,8 @@ or the user's voice twice.
   `communications.rs`): pure functions from observations to findings (info, warning, problem),
   shown on the Stream Safe screen and summarised in a single title-bar alert.
 
-Deferred: per-process loopback capture (6.1) and the "Stream mix" for OBS (6.5), which needs a
-second virtual cable.
+Deferred: the "Stream mix" for OBS (6.5), which needs a second virtual cable. Per-process
+loopback capture (6.1) is now used, in exclude mode, for the echo canceller's reference (§3).
 
 ---
 
@@ -532,8 +545,8 @@ flowchart LR
 
 | Layer | How it is tested |
 |---|---|
-| DSP modules (`fs-dsp`, `fs-voice-fx`, `fs-denoise-hq`) | Unit tests per module with synthetic signals: frequency response against the analytic biquad response, stability (no NaN/inf with extreme inputs), bit-exact bypass, latency declared = impulse delay; behaviour tests (pitch accuracy, vocoder intelligibility proxies, auto-tune staircases). |
-| Real-time safety | `tests/realtime_alloc.rs`-style tests install a counting global allocator that counts only on opted-in threads and assert zero allocations/deallocations in `process`, parameter changes and `reset` (`fs-dsp`, `fs-voice-fx`, `fs-soundboard`, `fs-denoise-hq`, engine post-mix). |
+| DSP modules (`fs-dsp`, `fs-voice-fx`, `fs-denoise-hq`, `fs-echo-cancel`) | Unit tests per module with synthetic signals: frequency response against the analytic biquad response, stability (no NaN/inf with extreme inputs), bit-exact bypass, latency declared = impulse delay; behaviour tests (pitch accuracy, vocoder intelligibility proxies, auto-tune staircases). |
+| Real-time safety | `tests/realtime_alloc.rs`-style tests install a counting global allocator that counts only on opted-in threads and assert zero allocations/deallocations in `process`, parameter changes and `reset` (`fs-dsp`, `fs-voice-fx`, `fs-soundboard`, `fs-denoise-hq`, `fs-echo-cancel` including a strength swap, engine post-mix). |
 | Engine logic | The supervisor is a pure state machine tested exhaustively with a fake clock and a fake backend (`supervisor/core_tests.rs`, `fake.rs`); drift controller, policy and resampler have closed-loop and spectral tests; the monitor path is measured offline (`threads/monitor_tests.rs`). |
 | Hardware and OS | `#[ignore]` live tests run by hand: `engine_failure_live`, routing policy round-trips, session enumeration, "Listen" reading, first-run probes, the setup's `real_install_cycle`. |
 | Measurements | `#[ignore]` probes run in `--release` with `--nocapture` (pitch quality/latency/CPU, vocoder/auto-tune CPU); `cargo bench -p fs-dsp` (Criterion) for per-module and chain cost. |

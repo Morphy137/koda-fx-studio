@@ -23,6 +23,7 @@ notes are in English).
 | 6 | [Stream Safe](phase-6-stream-safe.md) — sessions, per-app routing, findings, stream mode | 6.2–6.4, 6.6 done; 6.1 deferred; **6.5 open** |
 | 7 | [Microphone hardware](phase-7-mic-hardware.md) — any-mic generalisation, endpoint level/mute, synced mute, Device screen | Done (7.2, 7.5, 7.6 discarded) |
 | 8 | [AI denoise and effects catalog](phase-8-ai-denoise-and-effects.md) — DeepFilterNet 3, discarded RVC/ONNX, catalog, 16 new effects | Done in reduced scope |
+| — | [Acoustic echo cancellation](echo-cancellation.md) — AEC3 (`sonora`), process-loopback reference, aligner, presets | Done (live speaker test pending) |
 | 9 | [Polish and 1.0](phase-9-polish-and-release.md) — 9.1/9.1b first run, 9.2 app profiles, 9.3 autostart, 9.4 robustness, 9.6/9.6b installers | **9.5, 9.7, 9.8 open** |
 
 ## Reading guide
