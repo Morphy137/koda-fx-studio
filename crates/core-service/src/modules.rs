@@ -1079,8 +1079,10 @@ mod tests {
         let assembly = assemble();
         assert_eq!(assembly.processors[0].0, ECHO_CANCEL.processor_id);
         assert!(assembly.controls.echo_reference.is_some());
-        assert!(!ECHO_CANCEL.is_reorderable);
-        assert!(ECHO_CANCEL.can_be_disabled);
+        const {
+            assert!(!ECHO_CANCEL.is_reorderable);
+            assert!(ECHO_CANCEL.can_be_disabled);
+        }
     }
 
     #[test]
