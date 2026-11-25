@@ -20,6 +20,12 @@ pub const MAX_PACK_BYTES: u64 = 64 * 1024 * 1024;
 /// Two boot-time estimates closer than this belong to the same Windows session. The estimate
 /// (now minus uptime) drifts by seconds, a restart moves it by minutes at least.
 const SAME_BOOT_TOLERANCE_SECS: u64 = 90;
+/// Lower-case hardware ID of VB-Cable's root-enumerated device node.
+const CABLE_HARDWARE_ID_PREFIX: &str = "vbaudiovacwdm";
+/// `ERROR_SUCCESS_REBOOT_REQUIRED` and `ERROR_SUCCESS_REBOOT_INITIATED`.
+const RESTART_EXIT_CODES: [u32; 2] = [3010, 1641];
+/// `CM_PROB_NEED_RESTART`.
+const CM_PROB_NEED_RESTART: u32 = 14;
 
 /// A file that looks like a downloaded driver pack.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -70,6 +76,31 @@ pub fn rebooted_since(recorded_boot_unix: u64, current_boot_unix: u64) -> bool {
     current_boot_unix.abs_diff(recorded_boot_unix) > SAME_BOOT_TOLERANCE_SECS
 }
 
+/// Whether one entry of a device's hardware IDs is the VB-Cable driver (`VBAudioVACWDM`).
+pub fn is_cable_hardware_id(id: &str) -> bool {
+    id.to_lowercase().starts_with(CABLE_HARDWARE_ID_PREFIX)
+}
+
+/// Whether an installer's exit code asks for a restart (the Windows Installer convention:
+/// `ERROR_SUCCESS_REBOOT_REQUIRED`, `ERROR_SUCCESS_REBOOT_INITIATED`).
+pub fn exit_code_requests_restart(exit_code: u32) -> bool {
+    RESTART_EXIT_CODES.contains(&exit_code)
+}
+
+/// Status of the VB-Cable device node, as Plug and Play reports it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DevNodeStatus {
+    /// `DN_NEED_RESTART`: the device only starts after a restart.
+    pub need_restart_flag: bool,
+    /// The problem code, when `DN_HAS_PROBLEM` is set.
+    pub problem: Option<u32>,
+}
+
+/// Whether a device node waits for Windows to restart.
+pub fn devnode_needs_restart(status: DevNodeStatus) -> bool {
+    status.need_restart_flag || status.problem == Some(CM_PROB_NEED_RESTART)
+}
+
 /// What the user pointed at: the zip, an already extracted folder, or the installer itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackSource {
@@ -112,6 +143,31 @@ mod tests {
             modified_unix,
             size,
         }
+    }
+
+    #[test]
+    fn the_cable_device_and_restart_signals_are_recognised() {
+        assert!(is_cable_hardware_id("VBAudioVACWDM"));
+        assert!(is_cable_hardware_id("vbaudiovacwdm"));
+        assert!(!is_cable_hardware_id("VBAudioVMVAIOMME"));
+        assert!(!is_cable_hardware_id("MMDEVAPI\\AudioEndpoints"));
+        assert!(exit_code_requests_restart(3010));
+        assert!(exit_code_requests_restart(1641));
+        assert!(!exit_code_requests_restart(0));
+        assert!(!exit_code_requests_restart(1));
+        assert!(!devnode_needs_restart(DevNodeStatus::default()));
+        assert!(devnode_needs_restart(DevNodeStatus {
+            need_restart_flag: true,
+            problem: None
+        }));
+        assert!(devnode_needs_restart(DevNodeStatus {
+            need_restart_flag: false,
+            problem: Some(14)
+        }));
+        assert!(!devnode_needs_restart(DevNodeStatus {
+            need_restart_flag: false,
+            problem: Some(28)
+        }));
     }
 
     #[test]

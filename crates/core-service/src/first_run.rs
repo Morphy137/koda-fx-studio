@@ -12,14 +12,18 @@
 //!   cancelled install, recorded in `last_attempt`).
 //! - `setup_running`: the installer was launched; only seen if the app closed meanwhile, and
 //!   resolved by the next check.
-//! - `reboot_pending`: the driver is installed but its endpoints are not active yet. The boot
-//!   time is recorded so the next check can tell whether Windows has restarted since.
+//! - `reboot_pending`: Windows must restart before the driver works: its endpoints are not
+//!   active yet, its device node says so, the installer's exit code asked for it, or the driver
+//!   was installed fresh in this session (VB-Audio's installer asks for a restart then, and
+//!   until it happens the endpoints may be listed but not work). The boot time is recorded so
+//!   the next check can tell whether Windows has restarted since; while it has not, the phase
+//!   stays even if the endpoints are listed, unless the user chooses to continue anyway.
 //! - `skipped`: the user does not want a virtual microphone; never offered again unless the
 //!   setup is run again or the endpoints show up by themselves.
 
 use fs_audio_engine::{DeviceFlow, DeviceInfo, DeviceKind, MicProfile, is_virtual_cable_capture};
-use fs_system_setup::rebooted_since;
 pub use fs_system_setup::{self as system, ElevatedOutcome, PackCandidate};
+use fs_system_setup::{exit_code_requests_restart, rebooted_since};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -51,7 +55,9 @@ pub enum QuickSetupStep {
     Mic,
     Noise,
     Preset,
-    Discord,
+    /// Telling Discord, OBS, games... to use the cable. Stored as `discord` before 9.1b.
+    #[serde(alias = "discord")]
+    Apps,
 }
 
 /// See the module documentation.
@@ -130,6 +136,8 @@ pub struct FirstRunPatch {
     pub noise_floor_db: Option<f32>,
     /// `true`: the user does not want VB-Cable; `false`: offer it again.
     pub cable_skipped: Option<bool>,
+    /// `true`: the endpoints are listed and the user goes on without the pending restart.
+    pub continue_without_restart: Option<bool>,
 }
 
 /// Whether VB-Cable can be used right now.
@@ -189,16 +197,29 @@ fn is_vb_audio_render(device: &DeviceInfo) -> bool {
     device.kind == DeviceKind::VirtualCable || device.name.to_lowercase().contains(VB_AUDIO_MARKER)
 }
 
-/// Assesses the active endpoints. `driver_installed` tells a pending restart from a missing
-/// driver when the endpoints are absent.
-pub fn assess(devices: &[DeviceInfo], driver_installed: bool) -> ComponentReport {
+/// What Plug and Play and the uninstall entries say about the driver.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DriverProbe {
+    /// Its uninstall entry exists.
+    pub installed: bool,
+    /// Its device node waits for a restart.
+    pub needs_restart: bool,
+}
+
+/// Assesses the active endpoints. The driver probe tells a pending restart from a missing
+/// driver when the endpoints are absent, and catches a device node waiting for a restart while
+/// its endpoints are already listed.
+pub fn assess(devices: &[DeviceInfo], driver: DriverProbe) -> ComponentReport {
     let of = |flow: DeviceFlow| devices.iter().filter(move |device| device.flow == flow);
     let cable_input = of(DeviceFlow::Render).any(|device| device.kind == DeviceKind::VirtualCable);
     let cable_output = of(DeviceFlow::Capture).any(is_virtual_cable_capture);
     let microphones: Vec<&DeviceInfo> = of(DeviceFlow::Capture)
         .filter(|device| device.kind == DeviceKind::Microphone)
         .collect();
-    let cable = if cable_input && cable_output {
+    let driver_installed = driver.installed;
+    let cable = if driver.needs_restart {
+        CableAvailability::NeedsReboot
+    } else if cable_input && cable_output {
         CableAvailability::Ready
     } else if driver_installed {
         CableAvailability::NeedsReboot
@@ -226,9 +247,11 @@ pub fn reconcile(state: &mut FirstRunState, report: &ComponentReport, boot_unix:
     let before = state.clone();
     match report.cable {
         CableAvailability::Ready => {
-            state.cable = CablePhase::Present;
-            state.reboot_boot_unix = None;
-            state.last_attempt = None;
+            if !restart_pending_this_boot(state, boot_unix) {
+                state.cable = CablePhase::Present;
+                state.reboot_boot_unix = None;
+                state.last_attempt = None;
+            }
         }
         CableAvailability::NeedsReboot => {
             if state.cable != CablePhase::Skipped && state.cable != CablePhase::RebootPending {
@@ -250,6 +273,14 @@ pub fn reconcile(state: &mut FirstRunState, report: &ComponentReport, boot_unix:
     *state != before
 }
 
+/// A restart was recorded as pending and Windows has not restarted since.
+fn restart_pending_this_boot(state: &FirstRunState, boot_unix: u64) -> bool {
+    state.cable == CablePhase::RebootPending
+        && state
+            .reboot_boot_unix
+            .is_some_and(|recorded| !rebooted_since(recorded, boot_unix))
+}
+
 /// Whether a pending restart has happened without the endpoints showing up.
 pub fn reboot_did_not_help(state: &FirstRunState, boot_unix: u64) -> bool {
     state.cable == CablePhase::RebootPending
@@ -258,10 +289,12 @@ pub fn reboot_did_not_help(state: &FirstRunState, boot_unix: u64) -> bool {
             .is_some_and(|recorded| rebooted_since(recorded, boot_unix))
 }
 
-/// Records how an install attempt ended, given the devices found afterwards.
+/// Records how an install attempt ended, given the cable before the installer ran and the
+/// devices found afterwards.
 pub fn record_install(
     state: &mut FirstRunState,
     outcome: ElevatedOutcome,
+    cable_before: CableAvailability,
     report: &ComponentReport,
     boot_unix: u64,
 ) -> InstallResult {
@@ -269,6 +302,16 @@ pub fn record_install(
         state.cable = CablePhase::Missing;
         state.last_attempt = Some(AttemptOutcome::Declined);
         return InstallResult::Declined;
+    }
+    if let ElevatedOutcome::Finished { exit_code } = outcome {
+        let fresh_install =
+            cable_before != CableAvailability::Ready && report.cable == CableAvailability::Ready;
+        if exit_code_requests_restart(exit_code) || fresh_install {
+            state.cable = CablePhase::RebootPending;
+            state.reboot_boot_unix = Some(boot_unix);
+            state.last_attempt = None;
+            return InstallResult::RebootNeeded;
+        }
     }
     // The installer ran: whatever it left behind is now the truth.
     if state.cable == CablePhase::SetupRunning {
@@ -314,6 +357,9 @@ pub fn apply_patch(state: &mut FirstRunState, patch: FirstRunPatch) {
         Some(false) if state.cable == CablePhase::Skipped => state.cable = CablePhase::Unknown,
         _ => {}
     }
+    if patch.continue_without_restart == Some(true) && state.cable == CablePhase::RebootPending {
+        state.cable = CablePhase::Present;
+    }
     *state = std::mem::take(state).sanitized();
 }
 
@@ -330,10 +376,14 @@ pub fn restart_setup(state: &mut FirstRunState) {
 }
 
 /// Lists the active endpoints and probes the driver. Takes no lock; may take a few tens of
-/// milliseconds.
+/// milliseconds, so it never runs on the UI thread.
 pub fn probe_components() -> Result<ComponentReport, ServiceError> {
     let devices = fs_audio_engine::list_devices()?;
-    Ok(assess(&devices, fs_system_setup::driver_installed()))
+    let driver = DriverProbe {
+        installed: fs_system_setup::driver_installed(),
+        needs_restart: fs_system_setup::cable_needs_restart(),
+    };
+    Ok(assess(&devices, driver))
 }
 
 impl AudioService {
@@ -391,11 +441,12 @@ impl AudioService {
     pub fn first_run_record_install(
         &mut self,
         outcome: ElevatedOutcome,
+        cable_before: CableAvailability,
         report: &ComponentReport,
         boot_unix: u64,
     ) -> Result<InstallResult, ServiceError> {
         let mut state = self.first_run();
-        let result = record_install(&mut state, outcome, report, boot_unix);
+        let result = record_install(&mut state, outcome, cable_before, report, boot_unix);
         self.store_first_run(&state)?;
         self.flush()?;
         Ok(result)
@@ -417,6 +468,14 @@ mod tests {
 
     const BOOT: u64 = 1_700_000_000;
     const LATER_BOOT: u64 = BOOT + 3_600;
+    const DRIVER: DriverProbe = DriverProbe {
+        installed: true,
+        needs_restart: false,
+    };
+    const NO_DRIVER: DriverProbe = DriverProbe {
+        installed: false,
+        needs_restart: false,
+    };
 
     fn device(name: &str, flow: DeviceFlow, profile: Option<MicProfile>) -> DeviceInfo {
         DeviceInfo {
@@ -478,7 +537,7 @@ mod tests {
 
     #[test]
     fn a_complete_system_is_ready() {
-        let report = assess(&full_system(), true);
+        let report = assess(&full_system(), DRIVER);
         assert_eq!(report.cable, CableAvailability::Ready);
         assert!(report.cable_input && report.cable_output);
         assert_eq!(report.microphones, 1);
@@ -491,11 +550,11 @@ mod tests {
     #[test]
     fn the_cable_is_missing_or_waiting_for_a_restart() {
         assert_eq!(
-            assess(&without_cable(), false).cable,
+            assess(&without_cable(), NO_DRIVER).cable,
             CableAvailability::Missing
         );
         assert_eq!(
-            assess(&without_cable(), true).cable,
+            assess(&without_cable(), DRIVER).cable,
             CableAvailability::NeedsReboot
         );
         // One side only is not a usable cable.
@@ -505,7 +564,7 @@ mod tests {
             DeviceFlow::Render,
             None,
         ));
-        let report = assess(&half, false);
+        let report = assess(&half, NO_DRIVER);
         assert_eq!(report.cable, CableAvailability::Missing);
         assert!(report.cable_input && !report.cable_output);
         assert!(!report.all_ready());
@@ -517,7 +576,7 @@ mod tests {
             .into_iter()
             .filter(|device| device.name.contains("CABLE"))
             .collect();
-        let report = assess(&only_cable, true);
+        let report = assess(&only_cable, DRIVER);
         assert_eq!(report.cable, CableAvailability::Ready);
         assert_eq!(report.microphones, 0);
         assert_eq!(report.outputs, 0);
@@ -529,7 +588,7 @@ mod tests {
     fn a_generic_microphone_is_not_a_k688() {
         let mut devices = full_system();
         devices[0] = device("Microphone (Blue Yeti)", DeviceFlow::Capture, None);
-        let report = assess(&devices, true);
+        let report = assess(&devices, DRIVER);
         assert_eq!(report.microphones, 1);
         assert!(!report.k688);
     }
@@ -576,6 +635,93 @@ mod tests {
         reconcile(&mut state, &report(CableAvailability::Ready), LATER_BOOT);
         assert_eq!(state.cable, CablePhase::Present);
         assert!(!reboot_did_not_help(&state, LATER_BOOT));
+    }
+
+    #[test]
+    fn a_device_node_waiting_for_a_restart_wins_over_listed_endpoints() {
+        let report = assess(
+            &full_system(),
+            DriverProbe {
+                installed: true,
+                needs_restart: true,
+            },
+        );
+        assert_eq!(report.cable, CableAvailability::NeedsReboot);
+        assert!(report.cable_input && report.cable_output);
+        assert!(!report.all_ready());
+    }
+
+    #[test]
+    fn a_restart_pending_in_this_session_survives_listed_endpoints() {
+        let mut state = FirstRunState {
+            cable: CablePhase::RebootPending,
+            reboot_boot_unix: Some(BOOT),
+            ..FirstRunState::default()
+        };
+        // Same Windows session (the app relaunched, the wizard rechecked): still pending.
+        assert!(!reconcile(
+            &mut state,
+            &report(CableAvailability::Ready),
+            BOOT + 30
+        ));
+        assert_eq!(state.cable, CablePhase::RebootPending);
+        assert!(!reboot_did_not_help(&state, BOOT + 30));
+        // After the restart the cable is simply there.
+        assert!(reconcile(
+            &mut state,
+            &report(CableAvailability::Ready),
+            LATER_BOOT
+        ));
+        assert_eq!(state.cable, CablePhase::Present);
+    }
+
+    #[test]
+    fn the_user_may_go_on_without_the_restart() {
+        let mut state = FirstRunState {
+            cable: CablePhase::RebootPending,
+            reboot_boot_unix: Some(BOOT),
+            ..FirstRunState::default()
+        };
+        apply_patch(
+            &mut state,
+            FirstRunPatch {
+                continue_without_restart: Some(true),
+                ..FirstRunPatch::default()
+            },
+        );
+        assert_eq!(state.cable, CablePhase::Present);
+        assert_eq!(state.reboot_boot_unix, None);
+        assert!(!reconcile(
+            &mut state,
+            &report(CableAvailability::Ready),
+            BOOT + 30
+        ));
+        // Ignored when no restart is pending.
+        let mut missing = FirstRunState {
+            cable: CablePhase::Missing,
+            ..FirstRunState::default()
+        };
+        apply_patch(
+            &mut missing,
+            FirstRunPatch {
+                continue_without_restart: Some(true),
+                ..FirstRunPatch::default()
+            },
+        );
+        assert_eq!(missing.cable, CablePhase::Missing);
+    }
+
+    #[test]
+    fn the_old_discord_step_resumes_as_apps() {
+        let state = FirstRunState::from_value_lenient(Some(&json!({
+            "stage": "quick_setup",
+            "quick_step": "discord"
+        })));
+        assert_eq!(state.quick_step, QuickSetupStep::Apps);
+        assert_eq!(
+            serde_json::to_value(state.quick_step).unwrap(),
+            json!("apps")
+        );
     }
 
     #[test]
@@ -628,6 +774,7 @@ mod tests {
         let result = record_install(
             &mut state,
             ElevatedOutcome::Declined,
+            CableAvailability::Missing,
             &report(CableAvailability::Missing),
             BOOT,
         );
@@ -639,6 +786,7 @@ mod tests {
         let result = record_install(
             &mut state,
             finished,
+            CableAvailability::Missing,
             &report(CableAvailability::Missing),
             BOOT,
         );
@@ -649,6 +797,7 @@ mod tests {
         let result = record_install(
             &mut state,
             finished,
+            CableAvailability::Missing,
             &report(CableAvailability::NeedsReboot),
             BOOT,
         );
@@ -656,21 +805,50 @@ mod tests {
         assert_eq!(state.cable, CablePhase::RebootPending);
         assert_eq!(state.reboot_boot_unix, Some(BOOT));
 
+        // A fresh install whose endpoints show up at once still waits for the restart
+        // VB-Audio's installer asks for.
         let mut state = launched();
         let result = record_install(
             &mut state,
             finished,
+            CableAvailability::Missing,
+            &report(CableAvailability::Ready),
+            BOOT,
+        );
+        assert_eq!(result, InstallResult::RebootNeeded);
+        assert_eq!(state.cable, CablePhase::RebootPending);
+        assert_eq!(state.reboot_boot_unix, Some(BOOT));
+
+        // A reinstall over a working cable needs nothing more.
+        let mut state = launched();
+        let result = record_install(
+            &mut state,
+            finished,
+            CableAvailability::Ready,
             &report(CableAvailability::Ready),
             BOOT,
         );
         assert_eq!(result, InstallResult::Installed);
         assert_eq!(state.cable, CablePhase::Present);
 
+        // The installer's exit code asks for a restart.
+        let mut state = launched();
+        let result = record_install(
+            &mut state,
+            ElevatedOutcome::Finished { exit_code: 3010 },
+            CableAvailability::Ready,
+            &report(CableAvailability::Ready),
+            BOOT,
+        );
+        assert_eq!(result, InstallResult::RebootNeeded);
+        assert_eq!(state.cable, CablePhase::RebootPending);
+
         // Declined, but an earlier install left the driver waiting for a restart.
         let mut state = launched();
         let result = record_install(
             &mut state,
             ElevatedOutcome::Declined,
+            CableAvailability::Missing,
             &report(CableAvailability::NeedsReboot),
             BOOT,
         );
@@ -745,7 +923,7 @@ mod tests {
     fn running_the_setup_again_offers_a_skipped_cable_and_keeps_the_tour() {
         let mut state = FirstRunState {
             stage: FirstRunStage::Done,
-            quick_step: QuickSetupStep::Discord,
+            quick_step: QuickSetupStep::Apps,
             completed: true,
             tour_done: true,
             cable: CablePhase::Skipped,
