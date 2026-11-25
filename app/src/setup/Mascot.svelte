@@ -15,8 +15,9 @@
 
 <div class="mascot" data-mood={mood} style:--size="{size}px" aria-hidden="true">
   <svg viewBox="0 0 256 256" width={size} height={size}>
-    <rect class="shadow" x="20" y="36" width="216" height="206" rx="56" />
+    <!-- The depth layer moves with the face, so every tilt keeps the same 3D edge. -->
     <g class="body">
+      <rect class="shadow" x="20" y="36" width="216" height="206" rx="56" />
       <rect class="face" x="20" y="20" width="216" height="206" rx="56" />
       <g transform="translate(38 28) scale(7.5)" class="mic">
         <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" class="capsule" />
