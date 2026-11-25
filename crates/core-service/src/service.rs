@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
-use fs_audio_engine::{ENGINE_SAMPLE_RATE, Engine, PostChainConfig, list_devices};
+use fs_audio_engine::{
+    ENGINE_SAMPLE_RATE, Engine, EngineEvent, EngineState, PostChainConfig, list_devices,
+};
 use fs_dsp::eq::ParametricEq;
 use serde_json::{Map, Value};
 
@@ -13,14 +15,17 @@ use crate::behavior::{BehaviorPatch, BehaviorSettings};
 use crate::chain::{ChainHandles, build_default_chain};
 use crate::chain_order::ChainOrder;
 use crate::characters::{self, CharacterEntry, NONE_ID};
+use crate::diagnostics::{GlitchWatch, ReportData, ReportDevice, glitch_total, render_report};
 use crate::error::ServiceError;
 use crate::impulse_response::{IR_DIR_NAME, IR_PARAM_ID, ImpulseResponses};
+use crate::last_session::{LastSession, WindowGeometry};
 use crate::locale;
 use crate::modules::{
     GATE, GATE_THRESHOLD_PARAM_ID, INPUT_GAIN_PARAM_ID, eq_band_settings, is_fx_param,
 };
-use crate::params::{ParamDescriptor, ParamValue, ParamValues};
+use crate::params::{ENABLED_PARAM_NAME, ParamDescriptor, ParamValue, ParamValues};
 use crate::presets::{self, PresetEntry, PresetKind};
+use crate::recovery::{EngineRecovery, RecoveryStatus};
 use crate::registry::{ParamMap, registry};
 use crate::settings::{AudioSettings, clamp_input_gain_db, clamp_monitor_gain_db};
 use crate::shortcuts::ShortcutBindings;
@@ -96,6 +101,7 @@ pub struct AudioService {
     behavior: BehaviorSettings,
     shortcuts: ShortcutBindings,
     ui_prefs: Map<String, Value>,
+    last_session: LastSession,
     /// The software mute. Deliberately not persisted: a mute that survives a restart is the
     /// classic "why can nobody hear me" trap, so the application always starts unmuted.
     muted: bool,
@@ -123,6 +129,10 @@ pub struct AudioService {
     soundboard: Soundboard,
     /// The user's impulse responses for the convolution reverb.
     impulse_responses: ImpulseResponses,
+    /// Rebuilds the engine when it dies beyond what its own supervisor can recover from.
+    recovery: EngineRecovery,
+    /// Turns the engine's glitch counters into occasional log lines.
+    glitch_watch: GlitchWatch,
 }
 
 impl AudioService {
@@ -143,6 +153,7 @@ impl AudioService {
             behavior,
             shortcuts,
             ui,
+            last_session,
         } = loaded.file;
         let mut service = Self::default();
         service.settings = audio;
@@ -150,6 +161,7 @@ impl AudioService {
         service.behavior = behavior;
         service.shortcuts = shortcuts;
         service.ui_prefs = ui;
+        service.last_session = last_session;
         service.storage = Some(Storage {
             settings: settings_store,
             presets: UserPresetStore::new(data_dir),
@@ -187,11 +199,69 @@ impl AudioService {
     }
 
     /// Starts the engine with the current settings and chain order. Does nothing when already
-    /// running.
+    /// running. Remembered as the engine state to resume at the next launch.
     pub fn start(&mut self) -> Result<(), ServiceError> {
+        self.start_session()?;
+        self.record_engine_running(true);
+        Ok(())
+    }
+
+    /// Stops the engine and cancels any pending rebuild. Does nothing when not running.
+    /// Remembered as the engine state to resume at the next launch.
+    pub fn stop(&mut self) {
+        self.recovery.cancel();
+        self.stop_session();
+        self.record_engine_running(false);
+    }
+
+    /// Stops the engine because the application is closing: the engine state of the session is
+    /// kept for the next launch.
+    pub fn shut_down(&mut self) {
+        self.recovery.cancel();
+        self.stop_session();
+    }
+
+    /// Whether the engine should start now that the application launched, from the behaviour
+    /// settings and the engine state the last session ended with.
+    pub fn should_start_engine_on_launch(&self) -> bool {
+        self.behavior
+            .should_start_engine(self.last_session.engine_running)
+    }
+
+    /// The main window's bounds when the application last ran, if known and plausible.
+    pub fn last_window_geometry(&self) -> Option<WindowGeometry> {
+        self.last_session.window
+    }
+
+    /// Records the main window's bounds; implausible values (a minimised window) are ignored.
+    pub fn record_window_geometry(&mut self, geometry: WindowGeometry) {
+        if geometry.is_plausible() && self.last_session.window != Some(geometry) {
+            self.last_session.window = Some(geometry);
+            self.touch();
+        }
+    }
+
+    fn record_engine_running(&mut self, running: bool) {
+        if self.last_session.engine_running != Some(running) {
+            self.last_session.engine_running = Some(running);
+            self.touch();
+        }
+    }
+
+    fn start_session(&mut self) -> Result<(), ServiceError> {
         if self.session.is_some() {
             return Ok(());
         }
+        if let Err(error) = self.open_session() {
+            tracing::warn!(%error, "cannot start the audio engine");
+            return Err(error);
+        }
+        tracing::info!("audio engine started");
+        self.recovery.engine_started(Instant::now());
+        Ok(())
+    }
+
+    fn open_session(&mut self) -> Result<(), ServiceError> {
         let (chain, mut handles) = build_default_chain(&self.settings, &self.chain_order)?;
         handles.set_muted(self.muted);
         handles.set_visualizer_enabled(self.visualizer_enabled);
@@ -209,12 +279,137 @@ impl AudioService {
         Ok(())
     }
 
-    /// Stops the engine. Does nothing when not running.
-    pub fn stop(&mut self) {
+    fn stop_session(&mut self) {
         self.gate_learn_finished_at = None;
+        self.glitch_watch.reset();
         if let Some(session) = self.session.take() {
             session.engine.stop();
+            tracing::info!("audio engine stopped");
         }
+    }
+
+    /// Watches for an engine that died beyond what its own supervisor recovers from (its
+    /// supervisor thread ended, or the processor was lost) and rebuilds it with backoff. Call it
+    /// periodically from a control thread.
+    pub fn supervise_engine(&mut self) {
+        self.supervise_engine_at(Instant::now());
+    }
+
+    fn supervise_engine_at(&mut self, now: Instant) {
+        if let Some(session) = &self.session {
+            let lost = if !session.engine.is_alive() {
+                Some("the engine supervisor thread ended")
+            } else if session.engine.state() == EngineState::Failed {
+                Some("the audio processor was lost")
+            } else {
+                None
+            };
+            match lost {
+                Some(reason) => {
+                    self.stop_session();
+                    self.recovery.engine_lost(reason, now);
+                    let next = self.recovery.status(now);
+                    tracing::error!(
+                        reason,
+                        retry_in_ms = next.map(|status| status.retry_in_ms),
+                        "audio engine died; scheduling a rebuild"
+                    );
+                }
+                None => {
+                    self.recovery.observe_healthy(now);
+                    self.watch_glitches(now);
+                }
+            }
+            return;
+        }
+        if !self.recovery.is_due(now) {
+            return;
+        }
+        let attempt = self.recovery.status(now).map(|status| status.attempt);
+        match self.open_session() {
+            Ok(()) => {
+                self.recovery.engine_started(now);
+                tracing::info!(attempt, "audio engine rebuilt");
+            }
+            Err(error) => {
+                self.recovery.attempt_failed(now);
+                tracing::warn!(
+                    attempt,
+                    %error,
+                    retry_in_ms = self.recovery.status(now).map(|status| status.retry_in_ms),
+                    "audio engine rebuild failed"
+                );
+            }
+        }
+    }
+
+    fn watch_glitches(&mut self, now: Instant) {
+        let Some(session) = &self.session else {
+            return;
+        };
+        if !self.glitch_watch.should_sample(now) {
+            return;
+        }
+        let status = session.engine.observe_status();
+        if let Some(count) = self.glitch_watch.observe(glitch_total(&status), now) {
+            tracing::warn!(
+                count,
+                cable_underruns = status.cable_path.underruns,
+                monitor_underruns = status.monitor_path.underruns,
+                capture_discontinuities = status.capture_discontinuities,
+                "audio glitches since the last report"
+            );
+        }
+    }
+
+    /// A plain-text report for troubleshooting: version, system, devices (names only), engine
+    /// state and the `recent_errors` given (already redacted by the caller). Never sent anywhere.
+    pub fn diagnostic_report(&self, recent_errors: Vec<String>) -> String {
+        let devices = list_devices().unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot list the devices for the diagnostic report");
+            Vec::new()
+        });
+        let name_of = |id: &Option<String>| {
+            id.as_ref().map(|id| {
+                devices.iter().find(|device| &device.id == id).map_or_else(
+                    || "(not connected)".to_owned(),
+                    |device| device.name.clone(),
+                )
+            })
+        };
+        let data = ReportData {
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            os: os_description(),
+            generated_at: iso8601_utc(SystemTime::now()),
+            chosen_input: name_of(&self.settings.capture_device_id),
+            chosen_monitor: name_of(&self.settings.monitor_device_id),
+            devices: devices
+                .iter()
+                .map(|device| ReportDevice {
+                    name: device.name.clone(),
+                    flow: device.flow,
+                    is_default: device.is_default,
+                })
+                .collect(),
+            engine: self
+                .session
+                .as_ref()
+                .map(|session| session.engine.observe_status()),
+            recovery: self.recovery.status(Instant::now()),
+            recoveries: self.recovery.recoveries(),
+            recent_errors,
+        };
+        render_report(&data)
+    }
+
+    /// The pending engine rebuild, if the engine died and is about to be rebuilt.
+    pub fn recovery_status(&self) -> Option<RecoveryStatus> {
+        self.recovery.status(Instant::now())
+    }
+
+    /// Engines rebuilt since the application started.
+    pub fn recoveries(&self) -> u32 {
+        self.recovery.recoveries()
     }
 
     /// Replaces the device and monitor settings. Device changes restart a running engine;
@@ -246,8 +441,9 @@ impl AudioService {
         self.sync_stream_intent();
         self.touch();
         if restart {
-            self.stop();
-            self.start()?;
+            self.recovery.cancel();
+            self.stop_session();
+            self.start_session()?;
         } else {
             self.push_live_settings();
         }
@@ -494,6 +690,24 @@ impl AudioService {
         Ok(user_entry(created))
     }
 
+    /// Cycles to the next visible preset (grid order, wrapping around).
+    pub fn next_preset(&mut self) -> Result<ParamValues, ServiceError> {
+        self.cycle_preset(1)
+    }
+
+    /// Cycles to the previous visible preset (wrapping from the first to the last).
+    pub fn prev_preset(&mut self) -> Result<ParamValues, ServiceError> {
+        self.cycle_preset(-1)
+    }
+
+    fn cycle_preset(&mut self, step: isize) -> Result<ParamValues, ServiceError> {
+        let ids: Vec<String> = self.presets().into_iter().map(|entry| entry.id).collect();
+        let Some(id) = cycle_id(&ids, self.settings.preset.as_deref(), step) else {
+            return Ok(self.param_values());
+        };
+        self.apply_preset(&id)
+    }
+
     /// Built-in character ids in display order (`"none"` first), deleted ones included.
     pub fn list_characters(&self) -> &'static [&'static str] {
         characters::list_characters()
@@ -689,18 +903,47 @@ impl AudioService {
             .into_iter()
             .map(|entry| entry.id)
             .collect();
+        let Some(id) = cycle_id(&ids, self.settings.character.as_deref(), step) else {
+            return Ok(self.param_values());
+        };
+        self.apply_character(&id)
+    }
+
+    /// Applies voice character `character_id`, or switches back to `"none"` when it is already
+    /// active (except `"none"` itself).
+    pub fn toggle_character(&mut self, character_id: &str) -> Result<ParamValues, ServiceError> {
+        let target = if self.settings.character.as_deref() == Some(character_id)
+            && character_id != NONE_ID
+        {
+            NONE_ID
+        } else {
+            character_id
+        };
+        self.apply_character(target)
+    }
+
+    /// Toggles `<module_id>.enabled` for any disableable voice or FX module and returns the updated
+    /// parameter values.
+    pub fn toggle_module(&mut self, module_id: &str) -> Result<ParamValues, ServiceError> {
+        let param_id = format!("{module_id}.{ENABLED_PARAM_NAME}");
+        if module_id.contains('.') {
+            return Err(ServiceError::UnknownParam(param_id));
+        }
+        let position = registry().position(&param_id)?;
         let current = self
             .settings
-            .character
-            .as_deref()
-            .and_then(|current| ids.iter().position(|candidate| candidate == current));
-        let target = match current {
-            Some(index) => (index as isize + step).rem_euclid(ids.len() as isize) as usize,
-            None if step > 0 => 0,
-            None => ids.len() - 1,
-        };
-        let id = ids[target].clone();
-        self.apply_character(&id)
+            .chain
+            .get(&param_id)
+            .and_then(ParamValue::as_bool)
+            .unwrap_or_else(|| {
+                registry().descriptors()[position]
+                    .default
+                    .as_bool()
+                    .unwrap_or(false)
+            });
+        self.store_and_apply(position, ParamValue::Bool(!current))?;
+        self.params_changed = true;
+        Ok(self.param_values())
     }
 
     /// Switches the master FX bypass without modifying any `<fx_*>.enabled` parameters or the
@@ -730,6 +973,20 @@ impl AudioService {
     pub fn trigger_radio_ptt_end(&self) {
         if let Some(session) = &self.session {
             session.handles.trigger_radio_ptt_end();
+        }
+    }
+
+    /// Presses the censor bleep hold on the running audio chain (no-op when stopped).
+    pub fn trigger_bleep_start(&self) {
+        if let Some(session) = &self.session {
+            session.handles.trigger_bleep_start();
+        }
+    }
+
+    /// Releases the censor bleep hold on the running audio chain (no-op when stopped).
+    pub fn trigger_bleep_end(&self) {
+        if let Some(session) = &self.session {
+            session.handles.trigger_bleep_end();
         }
     }
 
@@ -1035,6 +1292,7 @@ impl AudioService {
             stream_mode_active: self.stream_mode.as_ref().is_some_and(StreamMode::is_active),
             chain_order: self.chain_order.ids(),
             visualizer: self.visualizer_enabled,
+            recovery: self.recovery.status(Instant::now()),
         }
     }
 
@@ -1057,10 +1315,12 @@ impl AudioService {
 
     /// Takes every pending engine event without blocking.
     pub fn drain_events(&mut self) -> Vec<AudioEvent> {
-        match &self.session {
+        let events: Vec<AudioEvent> = match &self.session {
             Some(session) => session.engine.events().try_iter().collect(),
             None => Vec::new(),
-        }
+        };
+        events.iter().for_each(log_engine_event);
+        events
     }
 
     /// The settings write that is due now (changes have been quiet for a second, or unsaved for
@@ -1120,6 +1380,7 @@ impl AudioService {
             behavior: self.behavior,
             shortcuts: self.shortcuts.clone(),
             ui: self.ui_prefs.clone(),
+            last_session: self.last_session,
         }))
     }
 
@@ -1402,6 +1663,19 @@ impl AudioService {
     }
 }
 
+fn cycle_id(ids: &[String], current: Option<&str>, step: isize) -> Option<String> {
+    if ids.is_empty() {
+        return None;
+    }
+    let position = current.and_then(|active| ids.iter().position(|candidate| candidate == active));
+    let target = match position {
+        Some(index) => (index as isize + step).rem_euclid(ids.len() as isize) as usize,
+        None if step > 0 => 0,
+        None => ids.len() - 1,
+    };
+    Some(ids[target].clone())
+}
+
 fn user_entry(info: UserPresetInfo) -> PresetEntry {
     PresetEntry {
         id: info.id,
@@ -1429,9 +1703,42 @@ fn user_character_entry(info: UserCharacterInfo) -> CharacterEntry {
     }
 }
 
+/// The Windows build and the architecture, for the diagnostic report.
+fn os_description() -> String {
+    let arch = std::env::consts::ARCH;
+    #[cfg(windows)]
+    {
+        match fs_routing::current_windows_build() {
+            Ok(build) => format!("Windows build {build} ({arch})"),
+            Err(error) => format!("Windows, build unknown: {error} ({arch})"),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        format!("{} ({arch})", std::env::consts::OS)
+    }
+}
+
+/// Records an engine event in the log; problems as warnings, recoveries as information.
+fn log_engine_event(event: &EngineEvent) {
+    match event {
+        EngineEvent::StreamError { .. }
+        | EngineEvent::DeviceLost { .. }
+        | EngineEvent::CableFellBackToShared { .. }
+        | EngineEvent::Reconnecting { .. }
+        | EngineEvent::MonitorUnavailable { .. } => tracing::warn!(?event, "engine event"),
+        EngineEvent::DevicesChanged | EngineEvent::HardwareMuteChanged { .. } => {
+            tracing::debug!(?event, "engine event");
+        }
+        EngineEvent::Reconnected
+        | EngineEvent::MonitorRestored
+        | EngineEvent::CableRestoredToExclusive => tracing::info!(?event, "engine event"),
+    }
+}
+
 impl Drop for AudioService {
     fn drop(&mut self) {
-        self.stop();
+        self.stop_session();
     }
 }
 
@@ -2192,6 +2499,50 @@ mod tests {
             "audio.settings_io"
         );
         assert_eq!(service.presets().len(), presets::list_presets().len());
+    }
+
+    #[test]
+    fn the_window_bounds_are_saved_and_restored_but_a_minimised_window_is_ignored() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        assert_eq!(service.last_window_geometry(), None);
+        let bounds = WindowGeometry {
+            x: 100,
+            y: 50,
+            width: 1300,
+            height: 820,
+            maximized: true,
+        };
+        service.record_window_geometry(bounds);
+        service.record_window_geometry(WindowGeometry {
+            x: -32000,
+            y: -32000,
+            ..bounds
+        });
+        service.flush().unwrap();
+        assert_eq!(open(&dir).last_window_geometry(), Some(bounds));
+    }
+
+    #[test]
+    fn the_engine_state_resumes_from_user_actions_not_from_shutting_down() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        assert!(service.should_start_engine_on_launch(), "first run");
+        // Without devices the engine may fail to start; only the user's stop is recorded then.
+        service.stop();
+        service.flush().unwrap();
+        let mut restored = open(&dir);
+        assert!(!restored.should_start_engine_on_launch());
+        restored.update_behavior(BehaviorPatch {
+            resume_engine_state: Some(false),
+            ..BehaviorPatch::default()
+        });
+        assert!(restored.should_start_engine_on_launch());
+        restored.record_engine_running(true);
+        restored.shut_down();
+        restored.flush().unwrap();
+        let reopened = open(&dir);
+        assert_eq!(reopened.last_session.engine_running, Some(true));
     }
 
     #[test]
@@ -3239,6 +3590,153 @@ mod tests {
 
         let reset = reopened.reset_shortcuts().unwrap();
         assert_eq!(reset, ShortcutBindings::default());
+    }
+
+    #[test]
+    fn preset_cycling_includes_user_presets_wraps_and_handles_empty_list() {
+        let dir = TempDir::new();
+        let mut service = open(&dir);
+        assert_eq!(service.param_values().preset.as_deref(), Some("natural"));
+
+        service.save_preset("Zeta").unwrap();
+        service.save_preset("Alpha").unwrap();
+        service.apply_preset("warm").unwrap();
+
+        let next = service.next_preset().unwrap();
+        assert_eq!(next.preset.as_deref(), Some("user:alpha"));
+        let next = service.next_preset().unwrap();
+        assert_eq!(next.preset.as_deref(), Some("user:zeta"));
+        let wrapped = service.next_preset().unwrap();
+        assert_eq!(wrapped.preset.as_deref(), Some("natural"));
+
+        let wrapped_prev = service.prev_preset().unwrap();
+        assert_eq!(wrapped_prev.preset.as_deref(), Some("user:zeta"));
+
+        // Deleting the active preset clears `preset`; cycling picks first or last cleanly.
+        service.delete_preset("user:zeta").unwrap();
+        assert_eq!(service.param_values().preset, None);
+        assert_eq!(
+            service.prev_preset().unwrap().preset.as_deref(),
+            Some("user:alpha")
+        );
+        service.delete_preset("user:alpha").unwrap();
+        assert_eq!(
+            service.next_preset().unwrap().preset.as_deref(),
+            Some("natural")
+        );
+
+        // Hiding every remaining preset leaves cycling as a safe no-op.
+        for id in service.list_presets() {
+            service.delete_preset(id).unwrap();
+        }
+        assert!(service.presets().is_empty());
+        assert_eq!(service.next_preset().unwrap().preset, None);
+        assert_eq!(service.prev_preset().unwrap().preset, None);
+    }
+
+    #[test]
+    fn toggle_module_flips_disableable_modules_and_rejects_others() {
+        let mut service = AudioService::new();
+        assert_eq!(
+            service.param_values().values["gate.enabled"],
+            ParamValue::Bool(false)
+        );
+        let after = service.toggle_module("gate").unwrap();
+        assert_eq!(after.values["gate.enabled"], ParamValue::Bool(true));
+        let after = service.toggle_module("gate").unwrap();
+        assert_eq!(after.values["gate.enabled"], ParamValue::Bool(false));
+
+        assert_eq!(
+            service.param_values().values["fx_autotune.enabled"],
+            ParamValue::Bool(false)
+        );
+        let after_fx = service.toggle_module("fx_autotune").unwrap();
+        assert_eq!(
+            after_fx.values["fx_autotune.enabled"],
+            ParamValue::Bool(true)
+        );
+
+        for invalid in ["input_gain", "output_gain", "eq.band1", "nonexistent"] {
+            let err = service.toggle_module(invalid).unwrap_err();
+            assert_eq!(err.code(), "audio.unknown_param", "{invalid}");
+        }
+    }
+
+    #[test]
+    fn toggle_character_switches_on_and_returns_to_none_when_active() {
+        let mut service = AudioService::new();
+        assert_eq!(service.param_values().character.as_deref(), Some("none"));
+
+        let robot = service.toggle_character("robot").unwrap();
+        assert_eq!(robot.character.as_deref(), Some("robot"));
+        assert_eq!(robot.values["fx_ringmod.enabled"], ParamValue::Bool(true));
+
+        // Toggling another character switches directly to it.
+        let alien = service.toggle_character("alien").unwrap();
+        assert_eq!(alien.character.as_deref(), Some("alien"));
+
+        // Toggling the already active character returns to "none".
+        let cleared = service.toggle_character("alien").unwrap();
+        assert_eq!(cleared.character.as_deref(), Some("none"));
+        assert_eq!(
+            cleared.values["fx_ringmod.enabled"],
+            ParamValue::Bool(false)
+        );
+
+        // Toggling "none" keeps "none".
+        let still_none = service.toggle_character("none").unwrap();
+        assert_eq!(still_none.character.as_deref(), Some("none"));
+
+        assert_eq!(
+            service.toggle_character("wizard").unwrap_err().code(),
+            "audio.unknown_character"
+        );
+    }
+
+    #[test]
+    fn dynamic_shortcut_maps_persist_and_detect_soundboard_conflicts() {
+        let dir = TempDir::new();
+        let wav = crate::soundboard::test_support::write_wav(dir.path(), "ping.wav", 480);
+        let mut service = open(&dir);
+        let sound_id = service.soundboard_add(vec![wav]).added[0].id.clone();
+
+        let mut custom = ShortcutBindings {
+            toggle_engine: Some("Ctrl+Alt+E".to_owned()),
+            ..ShortcutBindings::default()
+        };
+        custom
+            .modules
+            .insert("gate".to_owned(), "Ctrl+Alt+G".to_owned());
+        custom
+            .presets
+            .insert("podcast".to_owned(), "Ctrl+Alt+P".to_owned());
+        custom
+            .characters
+            .insert("robot".to_owned(), "Ctrl+Alt+R".to_owned());
+        service.set_shortcuts(custom.clone()).unwrap();
+        save_now(&mut service);
+
+        // Soundboard cannot take an accelerator held by a dynamic map entry.
+        for accel in ["Ctrl+Alt+G", "Ctrl+Alt+P", "Ctrl+Alt+R", "Ctrl+Alt+E"] {
+            let err = service
+                .soundboard_set_shortcut(&sound_id, Some(accel.to_owned()))
+                .unwrap_err();
+            assert_eq!(err.code(), "audio.shortcut_conflict", "{accel}");
+        }
+
+        // Dynamic map entry cannot take an accelerator held by a soundboard sound.
+        service
+            .soundboard_set_shortcut(&sound_id, Some("Ctrl+Alt+9".to_owned()))
+            .unwrap();
+        let mut conflicting = custom.clone();
+        conflicting
+            .modules
+            .insert("eq".to_owned(), "Alt+Ctrl+9".to_owned());
+        let err = service.set_shortcuts(conflicting).unwrap_err();
+        assert_eq!(err.code(), "audio.shortcut_conflict");
+
+        let reopened = open(&dir);
+        assert_eq!(reopened.shortcuts(), &custom);
     }
 }
 

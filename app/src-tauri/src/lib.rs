@@ -1,8 +1,15 @@
+mod app_profiles;
 mod audio;
+mod autostart;
 mod device_info;
+mod diagnostics;
+mod first_run;
 mod impulse_response;
+mod installer_handoff;
+mod logging;
 mod mic_hardware;
 mod notices;
+mod offload;
 mod preferences;
 mod presets;
 mod shortcuts;
@@ -26,6 +33,8 @@ const LEGACY_DATA_DIR_NAME: &str = "FifineStudio";
 const NOTICE_SETTINGS_UNAVAILABLE: &str = "settings_unavailable";
 /// Notice code: the engine could not be started automatically at launch.
 const NOTICE_ENGINE_AUTOSTART_FAILED: &str = "engine_autostart_failed";
+/// Notice code: the start with Windows entry could not be brought in line with the settings.
+const NOTICE_LAUNCH_AT_LOGIN_FAILED: &str = "launch_at_login_failed";
 
 /// What the load of the settings produced, handed to the setup hook (which runs once the event
 /// loop is up and is the first place where windows and the tray can be touched).
@@ -59,7 +68,8 @@ fn data_dir(app: &App) -> Option<PathBuf> {
 fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     let (service, storage_notices, storage_available) = match data_dir(app) {
         Some(dir) => {
-            let (service, notices) = AudioService::open(&dir);
+            let (mut service, notices) = AudioService::open(&dir);
+            installer_handoff::consume(&dir, &mut service);
             (service, notices, true)
         }
         None => (AudioService::new(), Vec::new(), false),
@@ -70,14 +80,20 @@ fn manage_state(app: &App) -> Vec<fs_core_service::StorageNotice> {
     app.manage(stream_safe::StreamSafeRuntime::default());
     app.manage(mic_hardware::MicHardwareRuntime::default());
     app.manage(tray::TrayCache::default());
+    app.manage(app_profiles::AppProfilesState::default());
+    app.manage(window::WindowRuntime::default());
+    app.manage(offload::Offload::spawn());
     if !storage_available {
-        eprintln!("the roaming configuration directory is unknown: settings will not be saved");
+        tracing::warn!(
+            "the roaming configuration directory is unknown: settings will not be saved"
+        );
     }
     storage_notices
 }
 
-/// Creates the tray, shows the window unless the application starts minimised, starts the
-/// engine if asked to and begins publishing.
+/// Creates the tray, restores the window's bounds and shows it unless the application starts
+/// minimised or was launched by Windows at sign-in, starts the engine if asked to (or as the last
+/// session left it) and begins publishing.
 fn start_application(app: &AppHandle, startup: &Startup) {
     let Startup {
         storage_notices,
@@ -89,24 +105,36 @@ fn start_application(app: &AppHandle, startup: &Startup) {
     if !storage_available {
         notices::raise(app, NOTICE_SETTINGS_UNAVAILABLE);
     }
-    let behavior = audio::lock(&app.state::<Mutex<AudioService>>()).behavior();
+    let (behavior, start_engine) = {
+        let service = app.state::<Mutex<AudioService>>();
+        let guard = audio::lock(&service);
+        (guard.behavior(), guard.should_start_engine_on_launch())
+    };
+    window::remember_close_to_tray(app, behavior.close_to_tray);
+    if let Err(error) = autostart::apply(app, behavior.launch_at_login) {
+        notices::raise_failure(app, NOTICE_LAUNCH_AT_LOGIN_FAILED, &error);
+    }
+    let launched_at_login = autostart::launched_at_login();
     let tray_created = match tray::create(app) {
         Ok(()) => true,
         Err(error) => {
-            eprintln!("could not create the tray icon: {error}");
+            tracing::error!(%error, "could not create the tray icon");
             false
         }
     };
+    window::restore_geometry(app);
+    let start_hidden = behavior.start_minimized || launched_at_login;
     // Without a tray icon a hidden window could never be brought back.
-    if !behavior.start_minimized || !tray_created {
+    if !start_hidden || !tray_created {
         window::show_main(app);
     }
     audio::spawn_publisher(app.clone());
     stream_safe::spawn_publisher(app.clone());
     mic_hardware::spawn_publisher(app.clone());
+    app_profiles::spawn_watcher(app.clone());
     shortcuts::init_from_service(app);
     soundboard::init(app);
-    if behavior.start_engine_on_launch {
+    if start_engine {
         start_engine_in_background(app.clone());
     }
 }
@@ -116,6 +144,7 @@ fn start_engine_in_background(app: AppHandle) {
     thread::spawn(move || {
         let result = audio::lock(&app.state::<Mutex<AudioService>>()).start();
         if let Err(error) = result {
+            tracing::warn!(%error, "the engine could not be started at launch");
             notices::raise_failure(&app, NOTICE_ENGINE_AUTOSTART_FAILED, &error);
         }
         tray::sync(&app);
@@ -124,13 +153,23 @@ fn start_engine_in_background(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let logging = logging::init();
     let startup: StartupSlot = Arc::default();
     let setup_slot = Arc::clone(&startup);
     let app = tauri::Builder::default()
         // Must be first: a second launch must reach the running instance before anything else.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            window::show_main(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // Koda FX Setup asks the running instance to quit before it replaces the files.
+            if window::is_quit_launch(&args) {
+                window::quit(app);
+                return;
+            }
+            // A sign-in launch while the application already runs must not pop the window up.
+            if !autostart::is_autostart_launch(&args) {
+                window::show_main(app);
+            }
         }))
+        .plugin(autostart::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -140,6 +179,11 @@ pub fn run() {
         )
         .on_window_event(window::on_window_event)
         .setup(move |app| {
+            // `--quit` with no instance running: there is nothing to quit.
+            if window::is_quit_launch(std::env::args()) {
+                app.handle().exit(0);
+                return Ok(());
+            }
             let taken = setup_slot
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -151,7 +195,21 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            app_profiles::app_profiles_get,
+            app_profiles::app_profiles_set,
+            app_profiles::app_profiles_status,
+            app_profiles::app_profiles_running_apps,
+            diagnostics::diagnostics_open_logs,
+            diagnostics::diagnostics_report,
             device_info::device_mic_info,
+            first_run::first_run_status,
+            first_run::first_run_update,
+            first_run::first_run_restart_setup,
+            first_run::first_run_open_download_page,
+            first_run::first_run_find_pack,
+            first_run::first_run_pick_pack,
+            first_run::first_run_install,
+            first_run::first_run_restart_windows,
             stream_safe::stream_safe_set_visible,
             stream_safe::stream_safe_snapshot,
             stream_safe::stream_safe_communications_get,
@@ -202,6 +260,8 @@ pub fn run() {
             audio::audio_set_fx_enabled,
             audio::audio_radio_ptt_start,
             audio::audio_radio_ptt_end,
+            audio::audio_bleep_start,
+            audio::audio_bleep_end,
             audio::shortcuts_get,
             audio::shortcuts_set,
             audio::shortcuts_reset,
@@ -214,7 +274,8 @@ pub fn run() {
             presets::audio_preset_import,
             presets::audio_presets_restore_factory,
             impulse_response::ir_list,
-            impulse_response::ir_import,
+            impulse_response::ir_add,
+            impulse_response::ir_replace,
             impulse_response::ir_remove,
             preferences::behavior_get,
             preferences::behavior_update,
@@ -245,6 +306,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
+    app.manage(logging);
     let storage_available = data_dir(&app).is_some();
     let storage_notices = manage_state(&app);
     *startup.lock().unwrap_or_else(PoisonError::into_inner) = Some(Startup {
@@ -258,6 +320,7 @@ pub fn run() {
             mic_hardware::shutdown(handle);
             shortcuts::shutdown(handle);
             audio::shutdown(&handle.state::<Mutex<AudioService>>());
+            tracing::info!("Koda FX exited");
         }
     });
 }

@@ -83,7 +83,9 @@
 
   .themes {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    /* Fixed-width tracks: the previews keep their size and wrap instead of stretching. */
+    grid-template-columns: repeat(auto-fill, var(--theme-card-w));
+    --theme-card-w: 176px;
     gap: var(--s-4);
     margin: var(--s-3) 0 0;
     padding: 0 0 var(--lift-3);

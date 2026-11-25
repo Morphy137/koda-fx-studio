@@ -9,12 +9,36 @@
     icon: IconName;
     hue: Hue;
     labelKey: string;
+    hintKey?: string;
+    /** Greyed out while this behaviour switch is off. */
+    requires?: keyof BehaviorSettings;
   }
 
   const ICON_SIZE = 24;
   const ROWS: Row[] = [
+    {
+      key: "launch_at_login",
+      icon: "power",
+      hue: "yellow",
+      labelKey: "settings.behavior.launch_at_login",
+      hintKey: "settings.behavior.launch_at_login_hint",
+    },
     { key: "start_engine_on_launch", icon: "play", hue: "green", labelKey: "settings.behavior.start_engine" },
-    { key: "close_to_tray", icon: "tray", hue: "blue", labelKey: "settings.behavior.close_to_tray" },
+    {
+      key: "resume_engine_state",
+      icon: "refresh",
+      hue: "green",
+      labelKey: "settings.behavior.resume_engine_state",
+      hintKey: "settings.behavior.resume_engine_state_hint",
+      requires: "start_engine_on_launch",
+    },
+    {
+      key: "close_to_tray",
+      icon: "tray",
+      hue: "blue",
+      labelKey: "settings.behavior.close_to_tray",
+      hintKey: "settings.behavior.close_to_tray_hint",
+    },
     { key: "start_minimized", icon: "window-minimize", hue: "purple", labelKey: "settings.behavior.start_minimized" },
     {
       key: "silence_soundboard_when_muted",
@@ -33,9 +57,11 @@
           <span class="block" style={hueStyle(row.hue)} aria-hidden="true"><Icon name={row.icon} size={ICON_SIZE} /></span>
           <span class="label">
             <span class="display">{t(row.labelKey)}</span>
+            {#if row.hintKey}<span class="hint">{t(row.hintKey)}</span>{/if}
           </span>
           <Toggle
             hue={row.hue}
+            disabled={row.requires !== undefined && !preferences.behavior[row.requires]}
             checked={preferences.behavior[row.key]}
             aria-label={t(row.labelKey)}
             onchange={(checked) => void preferences.updateBehavior({ [row.key]: checked })}
@@ -96,6 +122,11 @@
     gap: var(--s-1);
     min-width: 0;
     font-size: var(--fs-lg);
+  }
+
+  .hint {
+    color: var(--ink-soft);
+    font-size: var(--fs-sm);
   }
 
 </style>

@@ -3,6 +3,7 @@
   import ContextMenu from "$lib/ui/primitives/ContextMenu.svelte";
   import Drawer from "$lib/ui/primitives/Drawer.svelte";
   import IconButton from "$lib/ui/primitives/IconButton.svelte";
+  import ItemPicker, { type ItemPickerOption } from "$lib/ui/primitives/ItemPicker.svelte";
   import Menu from "$lib/ui/primitives/Menu.svelte";
   import Modal from "$lib/ui/primitives/Modal.svelte";
   import Panel from "$lib/ui/primitives/Panel.svelte";
@@ -81,6 +82,68 @@
   let leftDrawerOpen = $state(false);
   let confirmResult = $state("–");
   let volume = $state(60);
+
+  let pickerItems = $state<ItemPickerOption[]>([
+    {
+      value: "cathedral-long",
+      label: "Grand_Cathedral_Impulse_Response_48kHz_24bit_Stereo_Wet_Master_Long_Filename_Test.wav",
+      meta: "3.8 s",
+    },
+    { value: "missing-room", label: "Old_Basement_Missing.wav", badge: "Missing", badgeHue: "danger" },
+    { value: "plate", label: "Studio_Plate_Warm.wav", meta: "1.6 s" },
+    { value: "chamber", label: "Warm_Wood_Chamber.wav", meta: "1.2 s" },
+    { value: "booth", label: "Small_Vocal_Booth.wav", meta: "0.4 s" },
+    { value: "spring", label: "Vintage_Spring_Tank.wav", meta: "1.9 s" },
+    { value: "tile", label: "Tiled_Hallway.wav", meta: "0.9 s" },
+    { value: "club", label: "Small_Club_Room.wav", meta: "0.8 s" },
+    { value: "church", label: "Bright_Stone_Church.wav", meta: "2.9 s" },
+    { value: "stage", label: "Concert_Stage_Close.wav", meta: "2.1 s" },
+    { value: "tunnel", label: "Subway_Concrete_Tunnel.wav", meta: "3.2 s" },
+    { value: "gym", label: "School_Gymnasium.wav", meta: "2.5 s" },
+    { value: "foil", label: "Gold_Foil_Plate.wav", meta: "1.4 s" },
+  ]);
+  let pickerValue = $state<string | null>("cathedral-long");
+  let pickerCounter = 1;
+  let pickerStatus = $state("selected cathedral-long");
+
+  let emptyPickerItems = $state<ItemPickerOption[]>([]);
+  let emptyPickerValue = $state<string | null>(null);
+  let emptyCounter = 1;
+
+  function addPickerItem() {
+    const num = pickerCounter++;
+    const id = `custom-${num}`;
+    pickerItems = [...pickerItems, { value: id, label: `Imported_Impulse_${num}.wav`, meta: "1.1 s" }];
+    pickerValue = id;
+    pickerStatus = `added ${id}`;
+  }
+
+  function replacePickerItem(id: string) {
+    pickerItems = pickerItems.map((item) =>
+      item.value === id
+        ? { value: id, label: `Replaced_${item.label.replace(/^Replaced_/, "")}`, meta: "1.5 s" }
+        : item,
+    );
+    pickerStatus = `replaced ${id}`;
+  }
+
+  function removePickerItem(id: string) {
+    pickerItems = pickerItems.filter((item) => item.value !== id);
+    if (pickerValue === id) pickerValue = null;
+    pickerStatus = `removed ${id}`;
+  }
+
+  function addEmptyPickerItem() {
+    const num = emptyCounter++;
+    const id = `empty-${num}`;
+    emptyPickerItems = [...emptyPickerItems, { value: id, label: `First_Impulse_${num}.wav`, meta: "0.9 s" }];
+    emptyPickerValue = id;
+  }
+
+  function removeEmptyPickerItem(id: string) {
+    emptyPickerItems = emptyPickerItems.filter((item) => item.value !== id);
+    if (emptyPickerValue === id) emptyPickerValue = null;
+  }
 
   async function askDelete() {
     const confirmed = await confirmDialog({
@@ -174,6 +237,46 @@
         <Button hue="info" size="sm" onclick={() => toast.info("Soundboard folder was updated", { duration: 8000 })}>Info</Button>
         <Button variant="ghost" size="sm" onclick={() => toast.clear()}>Clear</Button>
       </div>
+    </div>
+
+    <div class="g-col" style="min-width: 0">
+      <p class="g-label">ItemPicker (scrollable, sticky add, truncation, missing badge)</p>
+      <ItemPicker
+        value={pickerValue}
+        items={pickerItems}
+        placeholder="Choose impulse response"
+        noneLabel="None"
+        addLabel="Add impulse response"
+        label="Impulse response"
+        replaceLabel="Replace selected"
+        removeLabel="Remove selected"
+        removeItemLabel={(item) => `Delete ${item.label}`}
+        hue="purple"
+        onchange={(next) => {
+          pickerValue = next;
+          pickerStatus = `selected ${next ?? "none"}`;
+        }}
+        onadd={addPickerItem}
+        onreplace={replacePickerItem}
+        onremove={removePickerItem}
+      />
+      <p class="text-soft">State: {pickerStatus} ({pickerItems.length} items)</p>
+      <p class="g-label">ItemPicker (starts empty)</p>
+      <ItemPicker
+        value={emptyPickerValue}
+        items={emptyPickerItems}
+        placeholder="No impulse files"
+        noneLabel="None"
+        addLabel="Add first file"
+        label="Empty impulse response picker"
+        replaceLabel="Replace"
+        removeLabel="Remove"
+        removeItemLabel={(item) => `Delete ${item.label}`}
+        hue="green"
+        onchange={(next) => (emptyPickerValue = next)}
+        onadd={addEmptyPickerItem}
+        onremove={removeEmptyPickerItem}
+      />
     </div>
   </div>
 </Panel>

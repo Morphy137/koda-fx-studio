@@ -1,5 +1,6 @@
 //! Orchestration, presets, settings and the API consumed by the UI.
 
+pub mod app_profiles;
 pub mod app_routing;
 mod autosave;
 mod behavior;
@@ -7,8 +8,11 @@ mod chain;
 mod chain_order;
 mod characters;
 pub mod communications;
+pub mod diagnostics;
 mod error;
+pub mod first_run;
 mod impulse_response;
+mod last_session;
 mod listen;
 pub mod locale;
 mod loudness_tap;
@@ -19,6 +23,7 @@ mod modules;
 mod mute_stage;
 mod params;
 mod presets;
+pub mod recovery;
 mod registry;
 pub mod routing_service;
 mod service;
@@ -41,9 +46,10 @@ pub use chain_order::{ChainOrder, REORDERABLE_MODULES};
 pub use characters::{CharacterEntry, list_characters};
 pub use error::ServiceError;
 pub use fs_audio_engine::PostChainConfig;
-pub use impulse_response::{
-    IR_CHOICE_IDS, IR_PARAM_ID, ImpulseResponseInfo, NO_SLOT_ID, SLOT_IDS, SlotStatus,
-};
+/// Package identity (MSIX / Microsoft Store build): startup task, data folders, launch kind.
+pub use fs_system_setup::packaging;
+pub use impulse_response::{IR_PARAM_ID, ImpulseResponseInfo, ImpulseResponseStatus, NO_IR_ID};
+pub use last_session::{LastSession, WindowGeometry};
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
 pub use modules::{
     FX_COUNT, FX_MODULES, INPUT_GAIN_ID, INPUT_GAIN_PARAM_ID, MODULES, ModuleInfo, eq_param_id,
@@ -52,6 +58,7 @@ pub use modules::{
 pub use mute_stage::{MUTE_RAMP_SECONDS, MuteHandle, MuteStage};
 pub use params::{ParamDescriptor, ParamKind, ParamUnit, ParamValue, ParamValues};
 pub use presets::{DEFAULT_PRESET_ID, PresetEntry, PresetKind, list_presets, preset_matches};
+pub use recovery::RecoveryStatus;
 pub use registry::ParamMap;
 pub use service::{AudioService, TraySummary};
 pub use settings::{

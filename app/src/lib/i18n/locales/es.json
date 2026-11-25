@@ -175,7 +175,7 @@
       "route_not_routable": "No se puede cambiar la salida de esa aplicación.",
       "route_unknown_device": "Esa salida ya no está disponible. Elige otra.",
       "route_process_unavailable": "Esa aplicación se cerró o ahora no tiene audio en Windows. Reproduce algo en ella y vuelve a intentarlo.",
-      "ir_unknown_slot": "Esa ranura de respuesta al impulso no existe.",
+      "ir_not_found": "Esa respuesta al impulso no existe.",
       "ir_file_missing": "No se encontró el archivo de respuesta al impulso.",
       "ir_file_unreadable": "No se pudo leer el archivo de respuesta al impulso.",
       "ir_unsupported_format": "Ese archivo no tiene un formato de audio compatible. Usa WAV, FLAC, OGG o MP3.",
@@ -187,6 +187,7 @@
       "settings_newer_version": "Tu configuración fue guardada por una versión más reciente de Koda FX. Se conservó una copia de seguridad y se cargó lo que se pudo leer.",
       "settings_unavailable": "La carpeta de configuración no está disponible, así que los cambios no se guardarán.",
       "engine_autostart_failed": "El motor de audio no se pudo iniciar automáticamente.",
+      "launch_at_login_failed": "Koda FX no pudo actualizar su entrada de inicio con Windows.",
       "action_failed": "No se pudo completar la acción del menú de la bandeja.",
       "soundboard_recovered": "Tu biblioteca de sonidos no se pudo leer. Se guardó como copia de seguridad y se cargó una biblioteca vacía.",
       "unknown": "Algo requiere tu atención."
@@ -223,7 +224,23 @@
       "fx_radio": "Radio / Walkie",
       "fx_delay": "Retardo / Eco",
       "fx_reverb": "Reverberación",
-      "fx_ir_reverb": "Reverb de convolución (tu IR)"
+      "fx_ir_reverb": "Reverb de convolución",
+      "fx_harmonizer": "Armonizador",
+      "fx_chorus": "Doblador",
+      "fx_whisper": "Susurro",
+      "fx_distortion": "Distorsión",
+      "fx_spatial_8d": "Audio 8D",
+      "fx_underwater": "Bajo el agua",
+      "fx_shimmer": "Reverb mágica",
+      "fx_reverse_echo": "Eco inverso",
+      "fx_vintage_tape": "Cinta Vintage",
+      "fx_packet_loss": "Mala señal",
+      "fx_cyber_sweep": "Barrido Cyber",
+      "fx_tremolo": "Ventilador",
+      "fx_bleep": "Censura",
+      "fx_stutter": "Tartamudeo",
+      "fx_wobble": "Mareado",
+      "fx_voice_synth": "Sinte 8-bit"
     },
     "preset": {
       "natural": "Natural",
@@ -278,6 +295,7 @@
         "gain_db": "Ganancia de entrada"
       },
       "denoise": {
+        "engine": "Motor",
         "mix": "Mezcla",
         "attenuation_limit_db": "Reducción máxima de ruido"
       },
@@ -381,6 +399,97 @@
         "ir": "Respuesta al impulso",
         "pre_delay_ms": "Pre-retardo",
         "mix": "Mezcla"
+      },
+      "fx_harmonizer": {
+        "interval": "Armonía",
+        "stereo_width": "Amplitud estéreo",
+        "mix": "Mezcla"
+      },
+      "fx_chorus": {
+        "voices": "Voces",
+        "depth_ms": "Profundidad",
+        "rate_hz": "Velocidad",
+        "mix": "Mezcla"
+      },
+      "fx_whisper": {
+        "breathiness": "Aire",
+        "tone_hz": "Tono",
+        "mix": "Mezcla"
+      },
+      "fx_distortion": {
+        "mode": "Estilo",
+        "drive_db": "Empuje",
+        "tone_hz": "Tono",
+        "mix": "Mezcla"
+      },
+      "fx_spatial_8d": {
+        "speed_hz": "Velocidad de giro",
+        "depth": "Amplitud",
+        "room_feel": "Espacio",
+        "mix": "Mezcla"
+      },
+      "fx_underwater": {
+        "depth": "Profundidad",
+        "bubbles": "Burbujas",
+        "mix": "Mezcla"
+      },
+      "fx_shimmer": {
+        "shimmer": "Destello",
+        "decay_s": "Caída",
+        "tone_hz": "Brillo",
+        "mix": "Mezcla"
+      },
+      "fx_reverse_echo": {
+        "time_ms": "Tiempo inverso",
+        "feedback": "Repeticiones",
+        "mix": "Mezcla"
+      },
+      "fx_vintage_tape": {
+        "mode": "Soporte",
+        "wear": "Desgaste",
+        "noise": "Siseo y crujido",
+        "mix": "Mezcla"
+      },
+      "fx_packet_loss": {
+        "drop_rate": "Cortes",
+        "chunk_ms": "Tamaño del corte",
+        "freeze_chance": "Congelado robótico",
+        "mix": "Mezcla"
+      },
+      "fx_cyber_sweep": {
+        "mode": "Estilo",
+        "rate_hz": "Velocidad",
+        "depth": "Profundidad",
+        "feedback": "Intensidad",
+        "mix": "Mezcla"
+      },
+      "fx_tremolo": {
+        "shape": "Tipo de corte",
+        "rate_hz": "Velocidad",
+        "depth": "Profundidad",
+        "mix": "Mezcla"
+      },
+      "fx_bleep": {
+        "mode": "Activación",
+        "frequency_hz": "Tono del pitido",
+        "level_db": "Volumen del pitido"
+      },
+      "fx_stutter": {
+        "chance": "Probabilidad",
+        "slice_ms": "Tamaño del trozo",
+        "repeats": "Repeticiones",
+        "mix": "Mezcla"
+      },
+      "fx_wobble": {
+        "mode": "Estilo",
+        "speed_hz": "Velocidad",
+        "intensity": "Intensidad",
+        "mix": "Mezcla"
+      },
+      "fx_voice_synth": {
+        "waveform": "Onda sinte",
+        "octave": "Octava",
+        "mix": "Mezcla"
       }
     },
     "option": {
@@ -393,6 +502,12 @@
           "peaking": "Campana",
           "low_shelf": "Estante grave",
           "high_shelf": "Estante agudo"
+        }
+      },
+      "denoise": {
+        "engine": {
+          "standard": "Estándar",
+          "high_quality": "Alta calidad"
         }
       },
       "saturation": {
@@ -426,11 +541,62 @@
       },
       "fx_ir_reverb": {
         "ir": {
-          "none": "Ninguna",
-          "slot_1": "Ranura 1",
-          "slot_2": "Ranura 2",
-          "slot_3": "Ranura 3",
-          "slot_4": "Ranura 4"
+          "none": "Ninguna"
+        }
+      },
+      "fx_harmonizer": {
+        "interval": {
+          "octave_up": "Octava aguda (+12)",
+          "octave_down": "Octava grave (−12)",
+          "fifth_up": "Quinta brillante (+7)",
+          "third_up": "Tercera dulce (+4)",
+          "power_chord": "Acorde potente",
+          "angel_choir": "Coro celestial",
+          "demon_choir": "Coro demoníaco"
+        }
+      },
+      "fx_distortion": {
+        "mode": {
+          "overdrive": "Overdrive cálido",
+          "fuzz": "Fuzz pesado",
+          "blown_mic": "Micro reventado"
+        }
+      },
+      "fx_vintage_tape": {
+        "mode": {
+          "vhs_cassette": "VHS / Casete",
+          "vinyl": "Disco de vinilo"
+        }
+      },
+      "fx_cyber_sweep": {
+        "mode": {
+          "flanger": "Flanger reactor",
+          "phaser": "Phaser espacial"
+        }
+      },
+      "fx_tremolo": {
+        "shape": {
+          "fan": "Aspas de ventilador",
+          "sine": "Onda suave"
+        }
+      },
+      "fx_bleep": {
+        "mode": {
+          "hold": "Mantener botón / atajo",
+          "always": "Pitido continuo"
+        }
+      },
+      "fx_wobble": {
+        "mode": {
+          "drunk": "Mareado / Ebrio",
+          "vibrato": "Vibrato de canto"
+        }
+      },
+      "fx_voice_synth": {
+        "waveform": {
+          "square": "Cuadrada retro",
+          "saw": "Sierra brillante",
+          "triangle": "Triangular suave"
         }
       }
     },
@@ -447,7 +613,13 @@
       "gate_open": "Abierta",
       "gate_closed": "Cerrada",
       "voice": "Actividad de voz",
-      "denoise_inactive": "Inactiva (requiere 48 kHz)"
+      "denoise_inactive": "Inactiva (requiere 48 kHz)",
+      "denoise_loading": "Cargando el modelo de alta calidad…",
+      "denoise_failed": "Modelo de alta calidad no disponible"
+    },
+    "denoise_engine_hint": {
+      "standard": "Menor retardo (unos 10 ms) y casi nada de CPU.",
+      "high_quality": "Limpia mejor el siseo y el ruido de la sala. Añade unos 50 ms de retardo y usa un pequeño porcentaje de un núcleo de CPU."
     },
     "loudness": {
       "title": "Sonoridad de salida",
@@ -530,6 +702,8 @@
       "engine_stopped_reason": "No se procesa nada hasta que lo inicies.",
       "engine_failed": "El motor falló",
       "engine_failed_reason": "Revisa los dispositivos y vuelve a iniciarlo.",
+      "engine_recovering": "El motor falló y se está reiniciando",
+      "engine_recovering_reason": "Koda FX está reconstruyendo el motor de audio automáticamente. Los detalles están en los registros (Ajustes › Acerca de).",
       "engine_unknown": "Estado del motor desconocido",
       "engine_unknown_reason": "El motor informó un estado que esta versión no conoce."
     },
@@ -742,6 +916,8 @@
       "language": "Idioma",
       "behavior": "Comportamiento",
       "presets": "Preajustes",
+      "app_profiles": "Perfiles por app",
+      "shortcuts": "Atajos",
       "about": "Acerca de"
     },
     "language": {
@@ -751,20 +927,74 @@
       }
     },
     "behavior": {
+      "launch_at_login": "Iniciar con Windows",
+      "launch_at_login_hint": "Se abre oculto en la bandeja al iniciar sesión.",
       "start_engine": "Iniciar el motor al abrir",
+      "resume_engine_state": "Recordar si el motor estaba apagado",
+      "resume_engine_state_hint": "Si detuviste el motor antes de cerrar, seguirá apagado la próxima vez.",
       "close_to_tray": "Cerrar a la bandeja",
-      "start_minimized": "Iniciar minimizado"
+      "close_to_tray_hint": "Al cerrar la ventana, Koda FX sigue activo en la bandeja. Sal desde el menú de la bandeja.",
+      "start_minimized": "Iniciar minimizado en la bandeja"
     },
     "presets": {
       "empty_title": "Sin preajustes guardados",
       "empty_hint": "Guarda tu voz actual para verla aquí.",
       "active": "Activo"
     },
+    "app_profiles": {
+      "enable": "Perfiles por app",
+      "enable_hint": "Cambia el preset automáticamente mientras un programa está abierto y vuelve al anterior al cerrarlo.",
+      "add": "Añadir regla",
+      "rules": "Reglas de perfiles por app",
+      "priority_hint": "Gana la primera regla de la lista que coincida.",
+      "empty_title": "Aún no hay perfiles por app",
+      "empty_hint": "Añade una regla, por ejemplo VALORANT.exe → un preset para jugar.",
+      "add_title": "Nuevo perfil por app",
+      "edit_title": "Editar perfil por app",
+      "process_label": "Programa",
+      "process_hint": "Nombre del ejecutable, p. ej. VALORANT.exe. Mayúsculas, minúsculas y .exe dan igual.",
+      "process_required": "Escribe o elige un programa.",
+      "running_apps": "Apps abiertas",
+      "refresh_apps": "Actualizar apps abiertas",
+      "no_running_apps": "No se encontraron apps con ventana.",
+      "preset_label": "Preset",
+      "character_label": "Personaje de voz",
+      "keep_character": "Mantener el personaje actual",
+      "trigger_label": "Se aplica cuando",
+      "trigger": {
+        "running": "Está abierto",
+        "foreground": "Está en primer plano"
+      },
+      "when_running": "Mientras está abierto",
+      "when_foreground": "Mientras está en primer plano",
+      "summary_with_character": "{preset} + {character}",
+      "missing_preset": "Preset no encontrado",
+      "rule_enabled": "Regla para {process}",
+      "active": "Activo",
+      "overridden": "Cambiado a mano",
+      "move_up": "Subir",
+      "move_down": "Bajar",
+      "edit": "Editar",
+      "delete": "Eliminar",
+      "delete_title": "¿Eliminar esta regla?",
+      "delete_message": "Se eliminará la regla para {process}.",
+      "indicator": "{process} está abierto: usando {preset}",
+      "indicator_overridden": "{process} está abierto: cambiaste la voz a mano"
+    },
     "about": {
       "quit": "Salir",
       "dev": "Galerías de desarrollo",
       "gallery_primitives": "Primitivas",
-      "gallery_audio": "Controles de audio"
+      "gallery_audio": "Controles de audio",
+      "diagnostics": {
+        "title": "Diagnóstico",
+        "hint": "Los registros se quedan en este equipo. El informe incluye la versión, la compilación de Windows, los nombres de los dispositivos de audio y los errores recientes; no se envía nada.",
+        "open_logs": "Abrir carpeta de registros",
+        "open_logs_failed": "No se pudo abrir la carpeta de registros",
+        "copy_report": "Copiar informe de diagnóstico",
+        "copied": "Informe de diagnóstico copiado",
+        "copy_failed": "No se pudo copiar el informe de diagnóstico"
+      }
     }
   },
   "soon": {
@@ -864,6 +1094,10 @@
         "what": "Separa tu voz de ruidos de fondo constantes como ventiladores del PC, aire acondicionado o zumbidos de la sala.",
         "when": "Mantenlo activado siempre que haya un ruido ambiental continuo que recoja el micrófono.",
         "controls": {
+          "engine": {
+            "label": "Motor",
+            "desc": "Estándar es el más rápido y ligero. Alta calidad usa un modelo mayor que elimina más siseo y ruido de la sala, a cambio de unos 50 ms de retardo extra y un pequeño porcentaje de un núcleo de CPU. El cambio es imperceptible."
+          },
           "mix": {
             "label": "Mezcla",
             "desc": "Combina tu voz sin procesar (0 %) con la señal limpia (100 %). Bájalo un poco si notas la voz algo robótica."
@@ -1143,28 +1377,178 @@
       "add": "Añadir efecto",
       "add_title": "Añadir un efecto",
       "add_description": "Elige un efecto para añadirlo a esta voz. Empieza con sus valores por defecto.",
-      "in_use": "En uso",
       "remove": "Quitar {module}",
       "empty_title": "Esta voz no tiene efectos",
       "empty_description": "Esta voz suena limpia. Añade un efecto para empezar a darle forma.",
       "catalog": {
-        "fx_autotune": "Ajusta tu tono a una tonalidad musical para un sonido de cantante afinado.",
-        "fx_pitch": "Sube o baja tu voz y cambia su carácter por separado.",
-        "fx_vocoder": "Convierte tu voz en un sonido sintético, como un instrumento que habla.",
-        "fx_ringmod": "Añade un timbre metálico y robótico a tu voz.",
-        "fx_bitcrusher": "Degrada la calidad del audio para un sonido digital retro y áspero.",
-        "fx_radio": "Un sonido de walkie-talkie de banda limitada con saturación y pitido Roger.",
-        "fx_delay": "Repite tu voz como ecos que se van apagando.",
-        "fx_reverb": "Coloca tu voz en una sala, de pequeña a cavernosa."
+        "fx_autotune": "Afina tu voz a una escala musical para lograr ese toque de estudio.",
+        "fx_pitch": "Vuelve tu voz más aguda o grave y cambia su timbre por separado.",
+        "fx_vocoder": "Mezcla tu voz con un sintetizador para sonar como un instrumento que habla.",
+        "fx_ringmod": "Le da a tu voz un brillo metálico, futurista o robótico.",
+        "fx_bitcrusher": "Cruje tu audio para darle un toque retro de 8 bits.",
+        "fx_radio": "Clásico sonido de walkie-talkie con estática y pitido al soltar.",
+        "fx_delay": "Devuelve tu voz en forma de ecos que se apagan poco a poco.",
+        "fx_reverb": "Mete tu voz en un espacio, desde una sala pequeña hasta una cueva enorme.",
+        "fx_ir_reverb": "Coloca tu voz en espacios reales usando tus propios archivos de impulso.",
+        "fx_harmonizer": "Suma voces armónicas o coros completos encima de tu propia voz.",
+        "fx_chorus": "Superpone copias de tu voz para que suene más ancha, gruesa y con más cuerpo.",
+        "fx_whisper": "Convierte tu voz normal en un susurro suave y aireado sin forzar la garganta.",
+        "fx_distortion": "Añade saturación cañera, fuzz crujiente o el clásico micro reventado de meme.",
+        "fx_spatial_8d": "Hace girar tu voz suavemente alrededor de la cabeza en auriculares.",
+        "fx_underwater": "Ahoga tu voz como si hablaras debajo del agua, con burbujas incluidas.",
+        "fx_shimmer": "Envuelve tu voz en una estela mágica y brillante de reverberación aguda.",
+        "fx_reverse_echo": "Devuelve ecos al revés de lo que acabas de decir.",
+        "fx_vintage_tape": "Añade el calor, temblor y crujido de una cinta VHS vieja o un disco de vinilo.",
+        "fx_packet_loss": "Corta y congela tu voz como una llamada con mal Wi-Fi y mucho lag.",
+        "fx_cyber_sweep": "Cruza tu voz con un barrido espacial de flanger o phaser futurista.",
+        "fx_tremolo": "Corta el volumen rápido como cuando hablas frente a las aspas de un ventilador.",
+        "fx_bleep": "Tapa tu voz con el clásico pitido de censura de televisión cuando lo activas.",
+        "fx_stutter": "Atrapa y repite pedacitos de tus palabras como un juego trabado.",
+        "fx_wobble": "Ondula el tono arriba y abajo con un bamboleo mareado o un vibrato marcado.",
+        "fx_voice_synth": "Sigue tu voz y la transforma en una melodía retro de consola de 8 bits."
       },
       "master_bypassed_hint": "FX maestro está omitido. Aún puedes inspeccionar y editar los parámetros.",
       "reset": "Restablecer {module}",
+      "close": "Cerrar {module}",
       "radio_ptt": "Probar pitido Roger",
+      "bleep_hold": "Mantén para censurar",
       "latency_warning": "Auto-Tune y Tono y formante añaden 40 ms de retardo cada uno. Con ambos activos, tu voz llega unos 80 ms tarde."
+    },
+    "market": {
+      "title": "Catálogo de efectos",
+      "search_placeholder": "Buscar efectos…",
+      "search_label": "Buscar efectos",
+      "search_clear": "Limpiar búsqueda",
+      "filters": "Filtros",
+      "filters_label": "Filtrar efectos",
+      "filters_reset": "Restablecer",
+      "filters_clear_all": "Borrar todo",
+      "fold_categories": "Categorías",
+      "fold_status": "Estado",
+      "fold_sort": "Ordenar",
+      "filter_favorites": "Favoritos",
+      "filter_no_delay": "Sin retardo",
+      "filter_available": "Disponibles",
+      "filter_in_chain": "En cadena",
+      "sort_category": "Categoría",
+      "sort_az": "A–Z",
+      "sort_favorites": "Favoritos",
+      "add": "Agregar",
+      "remove": "Quitar",
+      "favorite_add": "Marcar {name} como favorito",
+      "favorite_remove": "Quitar {name} de favoritos",
+      "info_title": "Cómo funciona",
+      "info_label": "Sobre {name}",
+      "empty_title": "No hay efectos que coincidan",
+      "empty_hint": "Prueba otra búsqueda o limpia algunos filtros.",
+      "results_all_one": "{total} efecto",
+      "results_all_other": "{total} efectos",
+      "results_filtered_one": "{count} de {total} efecto",
+      "results_filtered_other": "{count} de {total} efectos",
+      "show_all": "Mostrar todos",
+      "categories": {
+        "voice": {
+          "name": "Voz",
+          "tagline": "Ajusta el tono y el estilo de tu voz"
+        },
+        "spaces": {
+          "name": "Ambientes",
+          "tagline": "Simula distintos espacios y ecos"
+        },
+        "retro": {
+          "name": "Retro & Radio",
+          "tagline": "Sonidos clásicos de radio y sintetizador"
+        },
+        "fun": {
+          "name": "Fun",
+          "tagline": "Conjunto de efectos para que te diviertas"
+        }
+      },
+      "short": {
+        "fx_autotune": "Afinación",
+        "fx_pitch": "Tono y timbre",
+        "fx_vocoder": "Voz sinte",
+        "fx_ringmod": "Tono metálico",
+        "fx_bitcrusher": "Audio 8 bits",
+        "fx_radio": "Walkie-talkie",
+        "fx_delay": "Ecos",
+        "fx_reverb": "Espacio y sala",
+        "fx_ir_reverb": "Espacios reales",
+        "fx_harmonizer": "Coros y acordes",
+        "fx_chorus": "Voz doble",
+        "fx_whisper": "Voz susurrada",
+        "fx_distortion": "Micro saturado",
+        "fx_spatial_8d": "Giro envolvente",
+        "fx_underwater": "Sumergido",
+        "fx_shimmer": "Halo celestial",
+        "fx_reverse_echo": "Eco al revés",
+        "fx_vintage_tape": "VHS y vinilo",
+        "fx_packet_loss": "Llamada con lag",
+        "fx_cyber_sweep": "Barrido espacial",
+        "fx_tremolo": "Efecto ventilador",
+        "fx_bleep": "Pitido TV",
+        "fx_stutter": "Repetición glitch",
+        "fx_wobble": "Tono mareado",
+        "fx_voice_synth": "Melodía 8 bits"
+      },
+      "details": {
+        "fx_autotune": "Lleva tu voz a las notas de una escala musical. Elige Tonalidad y Escala, y baja la Velocidad para un efecto marcado o súbela para una corrección suave. Añade ~40 ms de retardo.",
+        "fx_pitch": "Sube o baja el tono de tu voz por separado del Formante (tamaño de garganta) para sonar diminuto, gigante o más grave con naturalidad. Añade ~40 ms de retardo.",
+        "fx_vocoder": "Usa tu voz para moldear un sintetizador interno y crear voces robóticas o de teclado parlante. Ajusta Portadora para el tono y Bandas para la claridad.",
+        "fx_ringmod": "Multiplica tu voz por un tono portador para añadir matices metálicos, alienígenas o robóticos. Frecuencias bajas gruñen; las altas brillan.",
+        "fx_bitcrusher": "Reduce la profundidad de bits y el muestreo para lograr una textura lo-fi crujiente, de consola retro u 8 bits. Baja Mezcla para mantener la voz clara.",
+        "fx_radio": "Recorta tu voz como un walkie-talkie clásico con saturación, estática opcional y el típico pitido Roger al soltar.",
+        "fx_delay": "Repite tu voz con tiempo y caída ajustables. Activa Ping-pong para que los ecos reboten entre izquierda y derecha.",
+        "fx_reverb": "Rodea tu voz con reflejos naturales. Tamaños pequeños simulan un cuarto; tamaños grandes y decaimiento largo suenan como un cañón o una cueva.",
+        "fx_ir_reverb": "Carga tus propios archivos de respuesta al impulso (WAV, FLAC, OGG o MP3) para que tu voz suene dentro de salas reales, auditorios o altavoces antiguos.",
+        "fx_harmonizer": "Crea voces armónicas en tiempo real que siguen tu voz. Elige intervalos sueltos como octavas o quintas, o abre el campo estéreo con un coro celestial o demoníaco.",
+        "fx_chorus": "Duplica tu voz con pequeñas variaciones de tono y tiempo para que una sola voz suene amplia y con cuerpo, como varias personas al unísono.",
+        "fx_whisper": "Suaviza el zumbido de las cuerdas vocales y realza el aire para que suenes como si susurraras un secreto pegado al micrófono.",
+        "fx_distortion": "Empuja tu voz desde una saturación cálida tipo amplificador o fuzz potente hasta el clásico micrófono gamer reventado al gritar.",
+        "fx_spatial_8d": "Mueve tu voz en un círculo continuo de izquierda a derecha con sensación de espacio. Se disfruta al máximo con auriculares.",
+        "fx_underwater": "Filtra los agudos dejando un sonido profundo y amortiguado, y añade un burbujeo de agua alrededor de tus palabras.",
+        "fx_shimmer": "Alimenta la reverberación con reflejos una octava más arriba, creando una atmósfera luminosa, mágica y de película detrás de cada frase.",
+        "fx_reverse_echo": "Graba pequeños fragmentos de lo que dices y los reproduce hacia atrás como ecos fantasmales y envolventes.",
+        "fx_vintage_tape": "Recrea la oscilación suave de una cinta gastada, recorta el brillo digital y suma el siseo del casete o el crujido del vinilo.",
+        "fx_packet_loss": "Imita una llamada con mala conexión soltando cortes aleatorios y congelando trocitos metálicos de tu voz.",
+        "fx_cyber_sweep": "Pasa tu voz por un flanger o phaser con barrido continuo para lograr un efecto de turbina o voz cibernética.",
+        "fx_tremolo": "Sube y baja el volumen rítmicamente: usa el modo Aspas de ventilador para sonar como si hablaras frente a un ventilador, u Onda suave para un pulso musical.",
+        "fx_bleep": "Silencia tu voz y lanza el clásico pitido de censura de 1 kHz, ya sea mientras mantienes pulsado el botón/atajo o de forma continua.",
+        "fx_stutter": "Atrapa al azar una fracción de segundo de tu voz y la ametralla varias veces seguidas como un fallo digital.",
+        "fx_wobble": "Mueve la afinación arriba y abajo con suavidad para lograr desde un vibrato de cantante hasta el bamboleo cómico de una voz mareada.",
+        "fx_voice_synth": "Detecta la melodía de tu voz y genera una onda pura de sintetizador de 8 bits (cuadrada, sierra o triangular) que canta contigo."
+      },
+      "keywords": {
+        "fx_autotune": "autotune auto tune afinacion afinar cantante escala tono vocal robotico melodia",
+        "fx_pitch": "tono formante agudo grave ardilla gigante demonio niño niña voz cambiar",
+        "fx_vocoder": "vocoder sintetizador sinte robot robotico cyber instrumento parlante portadora",
+        "fx_ringmod": "modulador anillo alienigena metalico robot dalek monstruo frecuencia",
+        "fx_bitcrusher": "bitcrusher reductor bits 8 bits retro lofi gameboy pixel consola distorsion",
+        "fx_radio": "radio walkie talkie megafono policia estatica pitido roger ptt retro",
+        "fx_delay": "delay retardo eco repeticion cañón cueva rebote ping pong",
+        "fx_reverb": "reverb reverberacion espacio sala cuarto catedral cueva cañón tunel ambiente",
+        "fx_ir_reverb": "convolucion ir respuesta impulso espacio real sala iglesia estadio wav",
+        "fx_harmonizer": "armonizador armonia coro acorde octava quinta tercera angel demonio cantar",
+        "fx_chorus": "doblador chorus coro doble voz gruesa ancha unisono estereo capas",
+        "fx_whisper": "susurro susurrar aire aliento silencio secreto asmr fantasma suave",
+        "fx_distortion": "distorsion overdrive fuzz saturacion micro reventado saturado grito meme",
+        "fx_spatial_8d": "8d audio espacial envolvente girar cabeza circulo auriculares 3d paneo",
+        "fx_underwater": "bajo el agua sumergido piscina mar ahogado burbujas buceo",
+        "fx_shimmer": "reverb magica shimmer brillo angelical celestial ensueño halo ambiente",
+        "fx_reverse_echo": "eco inverso al reves rebobinar fantasma terror sueño extraño",
+        "fx_vintage_tape": "cinta vintage vhs casete cassette vinilo retro lofi analogico crujido",
+        "fx_packet_loss": "mala señal perdida paquetes lag discord wifi internet corte congelado",
+        "fx_cyber_sweep": "barrido cyber flanger phaser turbina jet espacial robot futurista",
+        "fx_tremolo": "ventilador tremolo aspas helicoptero vibracion corte pulso",
+        "fx_bleep": "censura pitido bleep beep insulto silenciar boton tv",
+        "fx_stutter": "tartamudeo glitch repeticion trabado corte bucle meme error",
+        "fx_wobble": "mareado vibrato wobble borracho ebrio temblor desafinado caricatura",
+        "fx_voice_synth": "sinte 8-bit chiptune consola arcade cuadrada sierra triangular retro juego"
+      }
     },
     "shortcuts": {
       "title": "Atajos globales",
-      "subtitle": "Controla los efectos de voz desde cualquier lugar de tu PC.",
+      "subtitle": "Activa controles de audio, preajustes, efectos de voz y sonidos desde cualquier lugar de tu PC.",
       "unbound": "Sin asignar",
       "record": "Grabar",
       "recording": "Pulsa teclas…",
@@ -1174,12 +1558,62 @@
       "clear_label": "Borrar atajo para {action}",
       "reset": "Restablecer valores",
       "warning_label": "Advertencia de atajo",
+      "search_placeholder": "Buscar atajos…",
+      "search_label": "Buscar atajos globales",
+      "search_clear": "Limpiar búsqueda",
+      "search_empty_title": "No hay atajos que coincidan",
+      "search_empty_hint": "Prueba con otra palabra clave o borra el filtro de búsqueda.",
+      "active_count": "{count} activos",
+      "filters_empty_hint": "No hay filtros de voz activables disponibles.",
+      "fx_modules_empty_hint": "No hay módulos de efectos individuales disponibles.",
+      "soundboard_empty_hint": "Aún no hay sonidos en el soundboard. Añade sonidos en la pantalla Sonidos para asignar atajos individuales.",
+      "categories": {
+        "audio": "Audio y motor",
+        "presets": "Preajustes de voz",
+        "filters": "Filtros de voz",
+        "effects": "Efectos y personajes de voz",
+        "fx_modules": "Módulos de efectos individuales",
+        "soundboard": "Soundboard"
+      },
+      "dynamic": {
+        "preset_desc": "Aplica este preajuste de voz.",
+        "filter_desc": "Activa o desactiva este filtro de voz.",
+        "character_desc": "Activa o desactiva este personaje de voz.",
+        "character_clean_desc": "Vuelve a tu voz limpia sin efectos.",
+        "fx_module_desc": "Activa o desactiva este módulo de efecto de voz.",
+        "sound_desc": "Dispara este sonido del soundboard desde cualquier lugar."
+      },
       "actions": {
-        "next_character": "Siguiente personaje de voz",
-        "prev_character": "Personaje de voz anterior",
+        "toggle_engine": "Iniciar o detener el motor de audio",
+        "toggle_mute": "Silenciar o activar micrófono",
+        "toggle_hw_mute": "Alternar silencio físico del micrófono",
+        "toggle_monitor": "Alternar monitorización de voz",
+        "toggle_stream_mode": "Alternar modo de transmisión",
+        "next_preset": "Siguiente preajuste de voz",
+        "prev_preset": "Preajuste de voz anterior",
         "toggle_fx": "Alternar efectos de voz",
         "hold_fx": "Mantener para activar efectos de voz",
-        "toggle_stream_mode": "Alternar modo de transmisión"
+        "next_character": "Siguiente personaje de voz",
+        "prev_character": "Personaje de voz anterior",
+        "radio_ptt": "Pulsar para hablar (Radio walkie)",
+        "bleep": "Mantener para pitido de censura",
+        "stop_all_sounds": "Detener todos los sonidos"
+      },
+      "action_hints": {
+        "toggle_engine": "Inicia o detiene el motor de procesamiento de audio.",
+        "toggle_mute": "Silencia o activa la salida procesada de tu micrófono.",
+        "toggle_hw_mute": "Alterna el estado de silencio del micrófono en Windows.",
+        "toggle_monitor": "Activa o desactiva la monitorización de tu voz en auriculares.",
+        "toggle_stream_mode": "Activa o desactiva el modo transmisión para proteger tu directo.",
+        "next_preset": "Avanza al siguiente preajuste de voz.",
+        "prev_preset": "Retrocede al preajuste de voz anterior.",
+        "toggle_fx": "Activa o desactiva el bloque maestro de efectos de voz.",
+        "hold_fx": "Activa los efectos de voz solo mientras mantienes pulsado el atajo.",
+        "next_character": "Avanza al siguiente personaje de voz.",
+        "prev_character": "Retrocede al personaje de voz anterior.",
+        "radio_ptt": "Mantiene activa la transmisión de Radio / Walkie mientras se pulsa y emite el pitido Roger al soltar.",
+        "bleep": "Silencia tu voz y emite el pitido de censura mientras mantienes pulsado el atajo.",
+        "stop_all_sounds": "Detiene al instante todos los sonidos que están sonando."
       }
     }
   },
@@ -1527,21 +1961,398 @@
   "fx": {
     "ir_reverb": {
       "description": "Coloca tu voz en un espacio real usando tu propio archivo de respuesta al impulso.",
-      "slots_title": "Respuestas al impulso",
       "hint": "Carga tu propia respuesta al impulso (WAV, FLAC, OGG o MP3). Koda FX no incluye ninguna. Se usan los primeros 6 segundos.",
-      "empty_slot": "Vacía",
-      "load": "Cargar un archivo en {slot}",
-      "replace": "Reemplazar el archivo de {slot}",
-      "remove": "Vaciar {slot}",
-      "use": "Usar {slot}",
-      "none_selected": "No hay respuesta al impulso seleccionada: este efecto no hace nada.",
+      "placeholder": "Elige una respuesta al impulso",
+      "none_option": "Ninguna",
+      "add_file": "Añadir respuesta al impulso",
+      "replace_selected": "Reemplazar respuesta al impulso seleccionada",
+      "remove_selected": "Eliminar respuesta al impulso seleccionada",
+      "remove_item": "Eliminar {name}",
       "seconds": "{seconds} s",
       "status_missing": "Falta el archivo",
       "status_unreadable": "Ilegible",
       "loaded": "Se cargó {name}.",
-      "load_cancelled": "No se eligió ningún archivo.",
       "status_missing_note": "Falta el archivo seleccionado, así que este efecto está omitido.",
       "status_unreadable_note": "No se puede leer el archivo seleccionado, así que este efecto está omitido."
+    }
+  },
+  "setup": {
+    "window": {
+      "title": "Instalador de Koda FX",
+      "minimize": "Minimizar",
+      "close": "Cerrar",
+      "language": "Idioma"
+    },
+    "welcome": {
+      "hello": "¡Hola! Soy Koda FX",
+      "pitch": "Tu voz, con superpoderes: limpia el ruido, ponle efectos y mándala a Discord, OBS o la app que quieras.",
+      "feature_clean": "Voz limpia de estudio",
+      "feature_fx": "Efectos de voz divertidos",
+      "feature_pads": "Tu propia botonera de sonidos",
+      "version": "Versión {version} · unos {size} MB · sin permisos de administrador",
+      "start": "¡Vamos!",
+      "options": "Opciones"
+    },
+    "options": {
+      "title": "Un par de decisiones",
+      "subtitle": "Lo predeterminado está bien. Puedes cambiar todo esto después en Koda FX.",
+      "folder": "Carpeta de instalación",
+      "change": "Cambiar…",
+      "reset": "Predeterminada",
+      "desktop": "Acceso directo en el escritorio",
+      "desktop_hint": "El acceso directo del menú Inicio se crea siempre.",
+      "autostart": "Iniciar con Windows",
+      "autostart_hint": "Koda FX espera en la bandeja, listo para usar. Se aplica la primera vez que se abre Koda FX.",
+      "back": "Atrás",
+      "install": "Instalar"
+    },
+    "progress": {
+      "install_title": "Instalando Koda FX…",
+      "update_title": "Actualizando Koda FX…",
+      "repair_title": "Reparando Koda FX…",
+      "uninstall_title": "Desinstalando Koda FX…",
+      "hint": "Solo tarda unos segundos.",
+      "cancel": "Cancelar",
+      "cancelling": "Cancelando y limpiando…",
+      "update_no_cancel": "Una actualización no se puede detener a medias; terminará en un momento.",
+      "complete_title": "Todos los pasos listos",
+      "complete_hint": "Todo salió bien. Continúa cuando quieras.",
+      "continue": "Continuar",
+      "auto_continue": "Continuando en {seconds} s…",
+      "step": {
+        "prepare": "Revisando la carpeta",
+        "unpack": "Desempaquetando",
+        "copy": "Copiando Koda FX",
+        "shortcuts": "Creando accesos directos",
+        "finish": "Últimos retoques",
+        "remove": "Quitando Koda FX",
+        "cleanup": "Ordenando"
+      }
+    },
+    "done": {
+      "title": "¡Todo listo!",
+      "installed": "Koda FX {version} está instalado.",
+      "updated": "Koda FX ya está en la versión {version}.",
+      "repaired": "Koda FX {version} quedó reparado y como nuevo.",
+      "first_run": "Al abrirse, Koda FX revisa lo que necesita (VB-Cable y tu micrófono) y te guía paso a paso.",
+      "open": "Abrir Koda FX",
+      "close": "Cerrar"
+    },
+    "maintenance": {
+      "title": "Koda FX ya está aquí",
+      "subtitle": "La versión {installed} está instalada en {folder}.",
+      "update": "Actualizar a {version}",
+      "update_hint": "Conserva tus ajustes, presets y sonidos.",
+      "repair": "Reparar",
+      "repair_hint": "Vuelve a instalar la versión {version} sobre los archivos actuales.",
+      "downgrade": "Instalar {version} (anterior)",
+      "downgrade_hint": "Vuelve a una versión anterior. Tus ajustes se conservan.",
+      "open": "Abrir Koda FX",
+      "open_hint": "¿Nada que cambiar? Solo ábrelo.",
+      "uninstall": "Desinstalar",
+      "uninstall_hint": "Quita Koda FX de este equipo."
+    },
+    "downgrade": {
+      "title": "¿Instalar una versión anterior?",
+      "body": "Está instalada la versión {installed} y este instalador trae la {version}. Puede que una versión anterior no entienda todos los ajustes guardados por una más nueva.",
+      "confirm": "Instalar {version}",
+      "cancel": "Quedarme con {installed}"
+    },
+    "uninstall": {
+      "title": "¿Desinstalar Koda FX?",
+      "subtitle": "¿Qué hacemos con tus ajustes, presets, voces y sonidos?",
+      "keep": "Conservar mis datos",
+      "keep_hint": "Recomendado. Si vuelves a instalar, todo seguirá ahí.",
+      "delete": "Borrar mis datos",
+      "delete_hint": "Elimina %APPDATA%\\KodaFX para siempre. No se puede deshacer.",
+      "back": "Atrás",
+      "confirm": "Desinstalar"
+    },
+    "removed": {
+      "title": "Koda FX se fue",
+      "kept": "Tus ajustes se quedaron guardados, por si vuelves. ¡Hasta pronto!",
+      "deleted": "Koda FX y sus datos se quitaron de este equipo.",
+      "close": "Cerrar"
+    },
+    "cancelled": {
+      "title": "Instalación cancelada",
+      "body": "No quedó nada a medio instalar. Ejecuta este instalador de nuevo cuando quieras.",
+      "close": "Cerrar"
+    },
+    "running": {
+      "title": "Koda FX está abierto",
+      "body": "Hay que cerrar Koda FX antes de reemplazar sus archivos. Guarda tus ajustes al salir.",
+      "close_app": "Cerrar Koda FX",
+      "retry": "Reintentar",
+      "stubborn": "Koda FX no se cerró solo. Fuerza el cierre (se pierden los cambios sin guardar) o ciérralo desde la bandeja y reintenta.",
+      "force": "Forzar cierre",
+      "cancel": "Atrás"
+    },
+    "confirm_quit": {
+      "title": "¿Detener la instalación?",
+      "body": "Koda FX se quitará de nuevo y no quedará nada a medias.",
+      "stop": "Detener",
+      "continue": "Seguir instalando"
+    },
+    "error": {
+      "title": "Ups, algo salió mal",
+      "retry": "Reintentar",
+      "open_log": "Abrir el registro",
+      "close": "Cerrar",
+      "log_hint": "Los detalles están en {path}",
+      "no_payload": "Este instalador se compiló sin Koda FX dentro. Compílalo con scripts/build-setup.ps1.",
+      "busy": "Todavía hay otra tarea en curso. Espera un momento y reintenta.",
+      "invalid_folder": "Esa carpeta no se puede usar. Elige una carpeta dentro de una unidad (no la raíz) y sin caracteres especiales.",
+      "not_enough_space": "No hay espacio suficiente: se necesitan {needed_mb} MB y quedan {free_mb} MB en esa unidad.",
+      "not_writable": "El instalador no puede escribir en esa carpeta. Elige otra o revisa sus permisos.",
+      "app_running": "Koda FX sigue abierto. Ciérralo y reintenta.",
+      "extract": "No se pudo desempaquetar el instalador en la carpeta temporal. Revisa el espacio libre en la unidad del sistema.",
+      "installer_failed": "El instalador se detuvo con el código {exit_code}. El registro tiene los detalles.",
+      "timeout": "El instalador tardó demasiado y se detuvo.",
+      "cancelled": "Se canceló la instalación.",
+      "verify_failed": "El instalador terminó, pero Koda FX no está donde debería. Reintenta o repáralo.",
+      "not_installed": "Koda FX no está instalado (ya no).",
+      "uninstall_failed": "El desinstalador se detuvo con el código {exit_code}.",
+      "launch": "No se pudo abrir Koda FX.",
+      "unknown": "Pasó algo inesperado."
+    },
+    "title": "Te damos la bienvenida a Koda FX",
+    "later": "Más tarde",
+    "skip_all": "Omitir configuración",
+    "skip_all_title": "¿Omitir la configuración?",
+    "skip_all_body": "Puedes repetirla cuando quieras desde Ajustes › Acerca de.",
+    "skip_all_confirm": "Omitir configuración",
+    "cancel": "Cancelar",
+    "back": "Atrás",
+    "next": "Siguiente",
+    "continue": "Continuar",
+    "checking": "Revisando tus dispositivos de audio…",
+    "progress_label": "Progreso de la configuración",
+    "stages": {
+      "components": "Revisión",
+      "quick_setup": "Configuración rápida",
+      "tour": "Recorrido"
+    },
+    "components": {
+      "ready_title": "Todo listo para sonar genial",
+      "ready_body": "Esto es lo que Koda FX encontró en este equipo.",
+      "cable_ok": "El micrófono virtual (VB-Cable) está listo",
+      "cable_skipped": "VB-Cable omitido: otras apps no escucharán Koda FX",
+      "mic_ok": "{count} micrófono(s) encontrado(s)",
+      "k688": "Fifine K688 reconocido: su perfil está activo",
+      "output_ok": "Salida para monitoreo encontrada",
+      "output_missing": "No se encontraron audífonos ni altavoces: el monitoreo no estará disponible hasta que conectes alguno",
+      "no_mic_title": "Conecta un micrófono",
+      "no_mic_body": "Koda FX funciona con cualquier micrófono. Conéctalo y lo detectaremos al instante, sin que tengas que hacer clic.",
+      "no_mic_waiting": "Esperando un micrófono…",
+      "check_again": "Revisar de nuevo"
+    },
+    "cable": {
+      "pack_filter": "Paquete del controlador VB-Cable",
+      "intro_title": "Vamos a darte un micrófono virtual",
+      "intro_body": "VB-Cable es un micrófono virtual gratuito para que tus aplicaciones oigan tu voz procesada. Descárgalo del sitio de VB-Audio y nosotros hacemos el resto.",
+      "why_apps": "Sirve en cualquier aplicación",
+      "why_safe": "Firmado, seguro con antitrampas",
+      "why_admin": "Pide permiso y quizá un reinicio",
+      "open_page": "Abrir la página oficial de descarga",
+      "have_it": "Ya lo descargué",
+      "skip": "Omitir: no quiero un micrófono virtual",
+      "skip_title": "¿Continuar sin VB-Cable?",
+      "skip_body": "Otras apps no recibirán tu voz procesada. El motor de audio necesita una salida de voz para funcionar, así que elige otra salida en la pantalla Dispositivo para escucharte con efectos. Puedes instalar VB-Cable cuando quieras desde Ajustes › Acerca de › Repetir configuración.",
+      "skip_confirm": "Continuar sin él",
+      "waiting_title": "Descarga el paquete del controlador",
+      "waiting_step_1": "En la página de VB-Audio, descarga el paquete para Windows (VBCABLE_Driver_Pack…zip).",
+      "waiting_step_2": "Déjalo en Descargas: lo detectaremos por nuestra cuenta.",
+      "waiting_status": "Vigilando tu carpeta de Descargas…",
+      "pick_file": "Elegir el archivo…",
+      "pick_folder": "Elegir una carpeta extraída…",
+      "open_again": "Abrir la página de nuevo",
+      "found_title": "Paquete encontrado",
+      "found_body": "Windows pedirá permiso. Después haz clic en «Install Driver» en la ventana de VB-Audio y ciérrala cuando termine.",
+      "install": "Instalar VB-Cable",
+      "choose_other": "Elegir otro archivo",
+      "installing_title": "El instalador de VB-Audio está abierto",
+      "installing_body": "Haz clic en «Install Driver», espera la confirmación y cierra el instalador. Revisaremos el resultado enseguida.",
+      "installed_title": "¡VB-Cable está listo!",
+      "installed_body": "CABLE Input y CABLE Output están activos.",
+      "reboot_title": "Casi listo: Windows necesita reiniciar",
+      "reboot_body": "El controlador está instalado y Windows lo activa tras un reinicio. Koda FX seguirá justo aquí cuando vuelva a abrirse.",
+      "restart_now": "Reiniciar ahora",
+      "restart_later": "Más tarde",
+      "restart_confirm_title": "¿Reiniciar Windows ahora?",
+      "restart_confirm_body": "Guarda antes tu trabajo en otras apps: Windows se reinicia de inmediato.",
+      "restart_confirm": "Reiniciar",
+      "stale_title": "VB-Cable aún no está activo",
+      "stale_body": "Windows se reinició, pero CABLE Input y CABLE Output no aparecieron. Revisa que estén habilitados en la configuración de sonido de Windows o vuelve a instalar el controlador.",
+      "reinstall": "Instalar de nuevo",
+      "notice": {
+        "attempt_declined": "Se rechazó el permiso de Windows, así que no se instaló nada. Inténtalo de nuevo cuando quieras.",
+        "attempt_not_installed": "El instalador se cerró sin instalar. La próxima vez haz clic en «Install Driver» en la ventana de VB-Audio.",
+        "attempt_interrupted": "La última instalación no terminó. Intentémoslo de nuevo.",
+        "pack_not_found": "Ese archivo ya no está. Elígelo de nuevo.",
+        "extract_failed": "No se pudo extraer el zip. Descárgalo de nuevo o elige la carpeta extraída.",
+        "setup_missing": "Eso no contiene VBCABLE_Setup_x64.exe. Elige el paquete del controlador VB-Cable.",
+        "untrusted_installer": "Ese instalador no está firmado por VB-Audio, así que no se ejecutó. Descárgalo de nuevo desde la página oficial.",
+        "launch_failed": "No se pudo iniciar el instalador.",
+        "generic": "Algo salió mal. Inténtalo de nuevo."
+      },
+      "continue_anyway": "Seguir sin reiniciar"
+    },
+    "quick": {
+      "steps": {
+        "mic": "Micrófono",
+        "noise": "Habitación",
+        "preset": "Sonido",
+        "apps": "Aplicaciones"
+      },
+      "finish": "Terminar configuración",
+      "step_of": "Paso {current} de {total}"
+    },
+    "mic": {
+      "title": "Elige tu micrófono",
+      "body": "Elegimos tu micrófono predeterminado. Di algo y mira el medidor.",
+      "k688": "Perfil K688",
+      "default": "Predeterminado de Windows",
+      "start_engine": "Iniciar el motor",
+      "engine_hint": "Inicia el motor para ver tu nivel.",
+      "meter_label": "Nivel de entrada",
+      "none": "Todavía no se encuentra ningún micrófono.",
+      "none_body": "Conecta uno o espera un momento si Windows aún está preparando tus dispositivos.",
+      "retry": "Buscar de nuevo",
+      "restart_pending": "Windows aún necesita reiniciar por VB-Cable: algunos dispositivos pueden no funcionar hasta entonces."
+    },
+    "noise": {
+      "title": "Escuchemos tu habitación",
+      "body": "Guarda silencio durante {seconds} segundos mientras medimos el ruido de fondo. Luego ajustamos la puerta de ruido y el reductor de ruido.",
+      "start": "Medir la habitación",
+      "measuring": "Shh… midiendo",
+      "again": "Medir de nuevo",
+      "floor": "Ruido de fondo: {value} dB",
+      "needs_engine": "El motor debe estar en marcha para medir. Inícialo primero.",
+      "apply": "Usar estos ajustes",
+      "applied": "¡Aplicado! El preset que elijas a continuación los conserva.",
+      "result": {
+        "quiet": {
+          "title": "Muy silenciosa",
+          "body": "Basta con una puerta suave y una reducción de ruido ligera."
+        },
+        "moderate": {
+          "title": "Algo de ruido de fondo",
+          "body": "La puerta se cierra entre frases y el reductor limpia el resto."
+        },
+        "noisy": {
+          "title": "Habitación bastante ruidosa",
+          "body": "Reducción de ruido completa y puerta. Mantén el micrófono cerca de la boca."
+        }
+      }
+    },
+    "preset": {
+      "title": "Elige un sonido inicial",
+      "body": "Un preset es una cadena de voz completa. Puedes cambiarlo cuando quieras desde Inicio.",
+      "tuned": "Ajustes de la habitación conservados"
+    },
+    "apps": {
+      "title": "Configura tus aplicaciones",
+      "body": "Discord, OBS, juegos, Zoom… cualquier aplicación que use tu micrófono debe escuchar a Koda FX en su lugar.",
+      "step_1": "Abre los ajustes de voz o audio de la aplicación.",
+      "step_2": "Elige como dispositivo de entrada (micrófono) «CABLE Output (VB-Audio Virtual Cable)».",
+      "step_3": "Ajusta la sensibilidad de entrada a mano y baja: la puerta de ruido de Koda hace el resto.",
+      "step_4": "Si la aplicación los tiene, desactiva supresión de ruido, cancelación de eco y control automático de ganancia: Koda FX ya se encarga de ello.",
+      "no_cable": "Sin VB-Cable tus aplicaciones todavía no pueden escuchar a Koda FX. Instálalo desde Ajustes › Acerca de › Repetir configuración.",
+      "mock_label": "Ilustración de los ajustes de voz de una aplicación",
+      "mock_title": "Ajustes de voz",
+      "mock_input": "Dispositivo de entrada",
+      "mock_cable": "CABLE Output (VB-Audio Virtual Cable)",
+      "mock_sensitivity": "Determinar automáticamente la sensibilidad de entrada",
+      "mock_noise": "Supresión de ruido",
+      "mock_echo": "Cancelación de eco",
+      "mock_agc": "Control automático de ganancia",
+      "mock_off": "Desactivado"
+    },
+    "issues": {
+      "reboot": {
+        "title": "Reinicio pendiente para terminar VB-Cable",
+        "body": "Reinicia Windows para activar el micrófono virtual.",
+        "restart": "Reiniciar ahora"
+      },
+      "skipped": {
+        "title": "Micrófono virtual no instalado",
+        "body": "Otras apps no pueden escuchar Koda FX. Abre la configuración para instalar VB-Cable.",
+        "dismiss": "No recordármelo"
+      },
+      "unfinished": {
+        "title": "Configuración sin terminar",
+        "body": "Continúa donde lo dejaste."
+      }
+    },
+    "tour": {
+      "label": "Recorrido",
+      "progress": "{current} de {total}",
+      "next": "Siguiente",
+      "prev": "Atrás",
+      "finish": "Listo",
+      "skip": "Omitir recorrido",
+      "try": {
+        "start_engine": "Iniciar el motor",
+        "speak": "¡Di algo!",
+        "monitor_fx": "Escúchate",
+        "play_clip": "Reproducir un sonido"
+      },
+      "try_done": {
+        "start_engine": "Motor en marcha",
+        "speak": "Mira cómo se mueve el medidor",
+        "monitor_fx": "Monitoreo activo: cambia de voz y escucha",
+        "play_clip": "Reproduciendo"
+      },
+      "no_clip": "Primero añade un sonido con «Añadir sonidos».",
+      "steps": {
+        "transport": {
+          "title": "Tu botón de encendido",
+          "body": "Inicia y detén aquí el motor de audio. Koda FX recuerda cómo lo dejaste."
+        },
+        "meter": {
+          "title": "Tu nivel en vivo",
+          "body": "Habla y mira cómo se mueve: apunta a la zona verde."
+        },
+        "presets": {
+          "title": "Presets",
+          "body": "Un clic cambia toda tu cadena de voz."
+        },
+        "voice": {
+          "title": "Cadena de voz",
+          "body": "Puerta, reducción de ruido, ecualizador, compresor y más, en orden. Haz clic en un módulo para afinarlo."
+        },
+        "effects": {
+          "title": "Voces y efectos",
+          "body": "Elige una voz de personaje. Activa el monitoreo para oírla en tus audífonos."
+        },
+        "catalog": {
+          "title": "Catálogo de efectos",
+          "body": "Añade, reordena y ajusta los efectos de cada voz."
+        },
+        "soundboard": {
+          "title": "Soundboard",
+          "body": "Añade clips y lánzalos con un clic o un atajo."
+        },
+        "stream_safe": {
+          "title": "Stream Safe",
+          "body": "Comprueba que tu transmisión y tus llamadas escuchen justo lo que quieres, sin duplicados."
+        },
+        "device": {
+          "title": "Dispositivos",
+          "body": "Aquí están el micrófono, el cable virtual y la salida de monitoreo."
+        },
+        "settings": {
+          "title": "Ajustes",
+          "body": "Temas, idioma, atajos y más. Repite este recorrido desde Acerca de."
+        }
+      }
+    },
+    "settings": {
+      "title": "Configuración y recorrido",
+      "hint": "Repite la configuración inicial (dispositivos, VB-Cable, habitación, preset, Discord) o vuelve a ver el recorrido guiado.",
+      "run_setup": "Repetir configuración",
+      "replay_tour": "Repetir recorrido"
     }
   }
 }

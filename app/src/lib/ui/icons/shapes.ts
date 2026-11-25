@@ -147,6 +147,7 @@ export const ICONS = {
   },
   refresh: { stroke: "M20 11a8 8 0 0 0-14.3-4M4 4v4h4M4 13a8 8 0 0 0 14.3 4M20 20v-4h-4" },
   search: { stroke: `${circle(10.5, 10.5, 6.5)}M15.5 15.5l5 5` },
+  filter: { stroke: "M3.5 5h17l-6.5 7.5V19l-4-2v-4.5z" },
   pin: { stroke: "M9 4h6l-1 5 3.5 3.5h-11L10 9zM12 12.5V20" },
   "window-minimize": { stroke: "M6 17h12" },
   "window-maximize": { stroke: rect(5.5, 5.5, 13, 13, 2.5) },
@@ -200,6 +201,60 @@ export const ICONS = {
     stroke:
       "M7 8.5c-1.6 2-1.6 5 0 7M17 8.5c1.6 2 1.6 5 0 7M4.5 5.8c-2.4 3.6-2.4 8.8 0 12.4M19.5 5.8c2.4 3.6 2.4 8.8 0 12.4",
     fill: circle(12, 12, 1.6),
+  },
+  "fx-harmonizer": {
+    stroke: "M7 18V7l11-2v11M7 11l11-2",
+    fill: `${circle(5.5, 18, 2)}${circle(16.5, 16, 2)}${circle(11, 14, 1.6)}`,
+  },
+  "fx-chorus": {
+    stroke: "M3.5 9c2.2-3.5 4.8-3.5 7 0s4.8 3.5 7 0M6.5 15c2.2-3.5 4.8-3.5 7 0s4.8 3.5 7 0",
+  },
+  "fx-whisper": {
+    stroke: "M4 9h9.5a2.5 2.5 0 1 0-2.5-2.5M4 13h13a2.5 2.5 0 1 1-2.5 2.5M4 17h7.5",
+  },
+  "fx-distortion": {
+    stroke: "M3 16h3l2.5-10 3 12 3-12 2.5 10h4M5 4.5h14M5 19.5h14",
+  },
+  "fx-spatial-8d": {
+    stroke: "M12 12c-2.5-3.5-6.5-3.5-6.5 0s4 3.5 6.5 0 6.5-3.5 6.5 0-4 3.5-6.5 0z",
+    fill: circle(12, 12, 1.3),
+  },
+  "fx-underwater": {
+    stroke: "M3.5 7.5c2-2 4-2 6 0s4 2 6 0 3-1.5 5-.5",
+    fill: `${circle(8, 14, 1.5)}${circle(14.5, 12.5, 1.1)}${circle(11.5, 18, 1.8)}`,
+  },
+  "fx-shimmer": {
+    stroke: "M5 17c1.8-4 4.2-4 6 0s4.2 4 6 0",
+    fill: `${SPARKLE(12, 7.5, 4)}${SPARKLE(6.5, 9.5, 2.2)}${SPARKLE(17.5, 9.5, 2.2)}`,
+  },
+  "fx-reverse-echo": {
+    stroke: "M11 12H3.5M7.5 8l-4 4 4 4M14.5 7.5a5.5 5.5 0 0 1 0 9M18 5.5a8.5 8.5 0 0 1 0 13",
+  },
+  "fx-vintage-tape": {
+    stroke: `${rect(3, 5.5, 18, 13, 2.5)}M7.5 18.5l2-3h5l2 3`,
+    fill: `${circle(8.2, 11.5, 1.6)}${circle(15.8, 11.5, 1.6)}`,
+  },
+  "fx-packet-loss": {
+    stroke: "M4 16v-3M8 16v-6M12 7v2M12 14v2M16 16V6M20 11v5M10.5 4.5l3 3M13.5 4.5l-3 3",
+  },
+  "fx-cyber-sweep": {
+    stroke: "M3.5 14.5c3-8 6.5-8 9.5 0s6.5 8 7.5 0M3.5 9.5c3 8 6.5 8 9.5 0s6.5-8 7.5 0",
+  },
+  "fx-tremolo": {
+    stroke: "M4 11v2M7.2 8v8M10.4 5v14M13.6 9.5v5M16.8 6.5v11M20 10.5v3",
+  },
+  "fx-bleep": {
+    fill: SPEAKER,
+    stroke: "M15.5 9.5l5 5M20.5 9.5l-5 5M18 8.5v7M14.5 12h7",
+  },
+  "fx-stutter": {
+    stroke: "M4.5 6v12M8.5 6v12M12.5 6v12M16 12h4.5M18 9l2.5 3-2.5 3",
+  },
+  "fx-wobble": {
+    stroke: "M3.5 13.5c1.5-5 3.5 4 5.5-2s3.5 6 5.5-1 3.5 4 6-1",
+  },
+  "fx-voice-synth": {
+    stroke: "M3.5 15.5h3.5v-7h4v7h4v-7h5.5",
   },
   "char-none": {
     stroke: `${circle(12, 12, 8.5)}M6.5 17.5 17.5 6.5`,

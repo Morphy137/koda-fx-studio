@@ -27,11 +27,15 @@ mod windows_mic_info;
 #[cfg(windows)]
 mod windows_policy;
 #[cfg(windows)]
+mod windows_processes;
+#[cfg(windows)]
 pub use windows_backend::WindowsBackend;
 #[cfg(windows)]
 pub use windows_mic_info::read_mic_info;
 #[cfg(windows)]
 pub use windows_policy::{WindowsPolicy, current_windows_build};
+#[cfg(windows)]
+pub use windows_processes::{ProcessEntry, foreground_pid, running_processes, windowed_pids};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionState {
@@ -179,6 +183,9 @@ impl Worker {
                         } else {
                             Ok(None)
                         };
+                        if let Err(error) = &result {
+                            tracing::debug!(%error, "routing snapshot failed");
+                        }
                         let _ = reply.send(result);
                     }
                     Command::Identity(reply) => {

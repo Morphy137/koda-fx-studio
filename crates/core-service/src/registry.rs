@@ -144,6 +144,7 @@ mod tests {
         let expected = [
             "input_gain.gain_db",
             "denoise.enabled",
+            "denoise.engine",
             "denoise.mix",
             "denoise.attenuation_limit_db",
             "gate.enabled",
@@ -210,6 +211,15 @@ mod tests {
                     assert_eq!(
                         descriptor.default.as_choice(),
                         Some(options[get()]),
+                        "{}",
+                        descriptor.id
+                    );
+                }
+                ParamTarget::DynamicChoice => {
+                    assert_eq!(descriptor.kind, ParamKind::Choice, "{}", descriptor.id);
+                    assert!(descriptor.options.is_empty(), "{}", descriptor.id);
+                    assert!(
+                        descriptor.default.as_choice().is_some(),
                         "{}",
                         descriptor.id
                     );
@@ -306,5 +316,42 @@ mod tests {
             defaults["saturation.character"]
         );
         assert_eq!(clean["gate.hold_ms"], defaults["gate.hold_ms"]);
+    }
+
+    #[test]
+    fn dynamic_choice_params_validate_plain_ids_and_sanitize_bad_values() {
+        assert!(
+            registry()
+                .validate(
+                    "fx_ir_reverb.ir",
+                    &ParamValue::Choice("big_hall-2".to_owned())
+                )
+                .is_ok()
+        );
+        assert!(
+            registry()
+                .validate(
+                    "fx_ir_reverb.ir",
+                    &ParamValue::Choice("../escape".to_owned())
+                )
+                .is_err()
+        );
+        let mut values = ParamMap::new();
+        values.insert(
+            "fx_ir_reverb.ir".to_owned(),
+            ParamValue::Choice("church_1".to_owned()),
+        );
+        assert_eq!(
+            registry().sanitize(&values)["fx_ir_reverb.ir"],
+            ParamValue::Choice("church_1".to_owned())
+        );
+        values.insert(
+            "fx_ir_reverb.ir".to_owned(),
+            ParamValue::Choice("Bad Id!".to_owned()),
+        );
+        assert_eq!(
+            registry().sanitize(&values)["fx_ir_reverb.ir"],
+            registry().defaults()["fx_ir_reverb.ir"]
+        );
     }
 }

@@ -97,8 +97,14 @@ impl VolumeWorker {
                             let _ = post.send(Command::External(current));
                         });
                         let result = backend.bind(&id, notify);
-                        if let Ok(binding) = &result {
-                            bound = Some((id, binding.range));
+                        match &result {
+                            Ok(binding) => {
+                                tracing::debug!(endpoint = %id, "microphone volume bound");
+                                bound = Some((id, binding.range));
+                            }
+                            Err(error) => {
+                                tracing::warn!(endpoint = %id, %error, "cannot bind the microphone volume");
+                            }
                         }
                         let _ = reply.send(result);
                     }

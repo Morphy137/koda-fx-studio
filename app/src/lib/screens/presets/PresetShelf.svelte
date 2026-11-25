@@ -27,25 +27,26 @@
   }
 </script>
 
-<section class="shelf" aria-labelledby="preset-shelf-title">
+<section class="shelf" data-tour="presets" aria-labelledby="preset-shelf-title">
   <header class="head">
     <h2 id="preset-shelf-title" class="display">{t("home.presets.title")}</h2>
     {#if chain.preset === null && chain.loaded}
       <Chip hue="neutral" icon="sliders">{t("home.presets.custom")}</Chip>
     {/if}
-    <PresetEditControls />
-    <span class="spacer"></span>
-    <IconButton
-      bind:ref={menuButton}
-      icon="more-horizontal"
-      variant="ghost"
-      hue="ink"
-      size="sm"
-      label={t("presets.more")}
-      aria-haspopup="menu"
-      aria-expanded={menuOpen}
-      onclick={() => (menuOpen = !menuOpen)}
-    />
+    <div class="actions">
+      <PresetEditControls />
+      <IconButton
+        bind:ref={menuButton}
+        icon="more-horizontal"
+        variant="soft"
+        hue="neutral"
+        size="sm"
+        label={t("presets.more")}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onclick={() => (menuOpen = !menuOpen)}
+      />
+    </div>
   </header>
   <Menu
     bind:open={menuOpen}
@@ -90,7 +91,14 @@
     margin-bottom: var(--s-3);
   }
 
-  .spacer {
-    flex: 1;
+  /* Pinned to the right: the edit buttons appear beside the overflow button without moving the
+     title or the "Custom" chip. */
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--s-2);
+    margin-left: auto;
   }
 </style>

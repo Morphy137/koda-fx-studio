@@ -140,6 +140,57 @@ export function slideIn(node: Element, params: SlideParams = {}): TransitionConf
   };
 }
 
+/**
+ * Expands a block from zero vertical dimensions (with a subtle vertical offset) on enter and
+ * collapses back to zero on exit so surrounding layout shifts smoothly.
+ */
+export function expandSlide(node: Element, params: FlyParams = {}): TransitionConfig {
+  const { x = 0, y = 0 } = params;
+  const style = getComputedStyle(node);
+  const height = parseFloat(style.height);
+  const paddingTop = parseFloat(style.paddingTop);
+  const paddingBottom = parseFloat(style.paddingBottom);
+  const marginTop = parseFloat(style.marginTop);
+  const marginBottom = parseFloat(style.marginBottom);
+  const parsedOpacity = parseFloat(style.opacity);
+  const opacity = Number.isNaN(parsedOpacity) ? 1 : parsedOpacity;
+  const base = ownTransform(node);
+  const duration = params.duration ?? tokenMs("--dur-3");
+  const easing = params.easing ?? tokenEasing("--ease-out");
+
+  if (duration <= 0) {
+    return {
+      duration: 0,
+      delay: 0,
+      easing,
+      css: () => `opacity: ${opacity}`,
+    };
+  }
+
+  const basePrefix = base ? `${base} ` : "";
+
+  return {
+    duration,
+    delay: params.delay ?? 0,
+    easing,
+    css: (t, u) => {
+      const translate = x ? `translate(${x * u}px, ${y * u}px)` : `translateY(${y * u}px)`;
+      const parts = [
+        "overflow: hidden",
+        "min-height: 0",
+        `opacity: ${t * opacity}`,
+      ];
+      if (!Number.isNaN(height)) parts.push(`height: ${t * height}px`);
+      if (!Number.isNaN(paddingTop)) parts.push(`padding-top: ${t * paddingTop}px`);
+      if (!Number.isNaN(paddingBottom)) parts.push(`padding-bottom: ${t * paddingBottom}px`);
+      if (!Number.isNaN(marginTop)) parts.push(`margin-top: ${t * marginTop}px`);
+      if (!Number.isNaN(marginBottom)) parts.push(`margin-bottom: ${t * marginBottom}px`);
+      parts.push(`transform: ${basePrefix}${translate}`);
+      return parts.join("; ");
+    },
+  };
+}
+
 /* ------------------------------------ Actions ------------------------------------ */
 
 /**

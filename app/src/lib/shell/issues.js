@@ -2,12 +2,13 @@
 // bar. Pure: no stores, no i18n; the component translates `titleKey` / `reasonKey`.
 import { destinationOf, findingKey, isNote } from '../screens/mixer/findings.js';
 
-/** @typedef {'warn' | 'danger'} IssueSeverity */
+/** @typedef {'info' | 'warn' | 'danger'} IssueSeverity */
 /** A one-click fix offered under an issue; `id` names the action the component runs. */
-/** @typedef {{id: 'monitor_off' | 'monitor_lower', labelKey: string}} IssueFix */
-/** @typedef {{id: string, severity: IssueSeverity, titleKey: string, reasonKey?: string, detail?: string, params?: Record<string, string>, href: string, fixes?: IssueFix[]}} Issue */
+/** @typedef {{id: 'monitor_off' | 'monitor_lower' | 'restart_now' | 'dismiss_cable_reminder', labelKey: string}} IssueFix */
+/** `run` names an action the component runs instead of following `href`. */
+/** @typedef {{id: string, severity: IssueSeverity, titleKey: string, reasonKey?: string, detail?: string, params?: Record<string, string>, href: string, run?: 'open_setup', fixes?: IssueFix[]}} Issue */
 
-const SEVERITY_RANK = { warn: 1, danger: 2 };
+const SEVERITY_RANK = { info: 0, warn: 1, danger: 2 };
 
 /** Where each Stream Safe fix destination lives; Windows-side fixes are explained on the
  * Stream Safe screen. @type {Record<string, string>} */
@@ -60,10 +61,64 @@ function feedbackIssues(feedback) {
   return issues;
 }
 
+/**
+ * First-run reminders: a restart pending to finish VB-Cable, a skipped VB-Cable (gentle and
+ * dismissible) and a setup left for later.
+ * @param {{cable?: string, reminderDismissed?: boolean, unfinished?: boolean} | null | undefined} setup
+ * @returns {Issue[]}
+ */
+function setupIssues(setup) {
+  if (!setup) return [];
+  if (setup.cable === 'reboot_pending') {
+    return [{
+      id: 'setup_reboot',
+      severity: 'warn',
+      titleKey: 'setup.issues.reboot.title',
+      reasonKey: 'setup.issues.reboot.body',
+      href: '/',
+      run: 'open_setup',
+      fixes: [{ id: 'restart_now', labelKey: 'setup.issues.reboot.restart' }],
+    }];
+  }
+  /** @type {Issue[]} */
+  const issues = [];
+  if (setup.cable === 'skipped' && !setup.reminderDismissed) {
+    issues.push({
+      id: 'setup_cable_skipped',
+      severity: 'info',
+      titleKey: 'setup.issues.skipped.title',
+      reasonKey: 'setup.issues.skipped.body',
+      href: '/',
+      run: 'open_setup',
+      fixes: [{ id: 'dismiss_cable_reminder', labelKey: 'setup.issues.skipped.dismiss' }],
+    });
+  }
+  if (setup.unfinished) {
+    issues.push({
+      id: 'setup_unfinished',
+      severity: 'info',
+      titleKey: 'setup.issues.unfinished.title',
+      reasonKey: 'setup.issues.unfinished.body',
+      href: '/',
+      run: 'open_setup',
+    });
+  }
+  return issues;
+}
+
 const KNOWN_ENGINE_STATES = new Set(['starting', 'reconnecting', 'stopped', 'failed']);
 
-/** @param {string | null | undefined} state @returns {Issue | null} */
-function engineIssue(state) {
+/** @param {string | null | undefined} state @param {boolean} recovering @returns {Issue | null} */
+function engineIssue(state, recovering) {
+  if (recovering) {
+    return {
+      id: 'engine',
+      severity: 'danger',
+      titleKey: 'titlebar.issues.engine_recovering',
+      reasonKey: 'titlebar.issues.engine_recovering_reason',
+      href: '/device',
+    };
+  }
   if (!state || state === 'running') return null;
   const key = KNOWN_ENGINE_STATES.has(state) ? state : 'unknown';
   return {
@@ -91,20 +146,21 @@ function findingIssue(finding) {
 
 /**
  * Active problems, most severe first (order is otherwise kept). Nothing is reported until the
- * engine has reported once, so a cold start does not flash "stopped".
- * @param {{engineLoaded?: boolean, engineState?: string | null, findings?: import('$lib/audio/stream-safe.svelte').StreamSafeFinding[] | null, soundboardError?: string | null, feedback?: {risk?: string | null, detected?: boolean, ducked?: boolean} | null}} sources
+ * engine has reported once, so a cold start does not flash "stopped". `engineRecovering` (a crashed
+ * engine being rebuilt automatically) overrides the engine state.
+ * @param {{engineLoaded?: boolean, engineState?: string | null, engineRecovering?: boolean, findings?: import('$lib/audio/stream-safe.svelte').StreamSafeFinding[] | null, soundboardError?: string | null, feedback?: {risk?: string | null, detected?: boolean, ducked?: boolean} | null, setup?: {cable?: string, reminderDismissed?: boolean, unfinished?: boolean} | null}} sources
  * @returns {Issue[]}
  */
-export function collectIssues({ engineLoaded = true, engineState = null, findings = null, soundboardError = null, feedback = null }) {
+export function collectIssues({ engineLoaded = true, engineState = null, engineRecovering = false, findings = null, soundboardError = null, feedback = null, setup = null }) {
   /** @type {(Issue | null)[]} */
   const all = [];
-  if (engineLoaded) all.push(engineIssue(engineState ?? 'stopped'));
+  if (engineLoaded) all.push(engineIssue(engineState ?? 'stopped', engineRecovering));
   for (const finding of findings ?? []) all.push(findingIssue(finding));
   if (soundboardError) {
     all.push({ id: 'soundboard_load', severity: 'danger', titleKey: 'soundboard.load_failed', detail: soundboardError, href: '/soundboard' });
   }
   const found = all.filter(/** @returns {issue is Issue} */ (issue) => issue !== null);
-  return [...found, ...feedbackIssues(feedback)]
+  return [...found, ...feedbackIssues(feedback), ...setupIssues(setup)]
     .map((issue, index) => ({ issue, index }))
     .sort((a, b) => SEVERITY_RANK[b.issue.severity] - SEVERITY_RANK[a.issue.severity] || a.index - b.index)
     .map(({ issue }) => issue);
@@ -113,5 +169,6 @@ export function collectIssues({ engineLoaded = true, engineState = null, finding
 /** @param {Issue[]} issues @returns {IssueSeverity | null} */
 export function worstSeverity(issues) {
   if (issues.length === 0) return null;
-  return issues.some((issue) => issue.severity === 'danger') ? 'danger' : 'warn';
+  if (issues.some((issue) => issue.severity === 'danger')) return 'danger';
+  return issues.some((issue) => issue.severity === 'warn') ? 'warn' : 'info';
 }

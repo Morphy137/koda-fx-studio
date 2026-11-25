@@ -19,6 +19,8 @@
   let segment = $state<string | null>("voice");
   let iconSegment = $state<string | null>("mixer");
   let tab = $state("gate");
+  let edgeMin = $state(0);
+  let edgeMax = $state(100);
   let gain = $state(-6);
   let mix = $state(40);
   let pan = $state(0);
@@ -125,11 +127,15 @@
 
   <div class="g-grid" style="margin-top: var(--s-5)">
     <div class="g-col">
-      <p class="g-label">Slider (drag, click, wheel when focused, arrows, Shift = fine, PageUp/Down, double-click resets)</p>
-      <Slider bind:value={gain} min={-24} max={12} step={0.5} defaultValue={0} aria-label="Gain" bubble="always" format={(v) => `${v.toFixed(1)} dB`} ticks={6} />
-      <Slider bind:value={mix} hue="green" aria-label="Mix" format={(v) => `${v}%`} ticks={[0, 25, 50, 75, 100]} defaultValue={50} />
-      <Slider bind:value={pan} min={-50} max={50} hue="purple" aria-label="Pan" format={(v) => String(v)} defaultValue={0} />
-      <Slider value={30} disabled aria-label="Disabled" />
+      <p class="g-label">Slider (edge-clamped bubbles, active on hover/drag/focus, ticks, keyboard)</p>
+      <div class="g-col" style="gap: var(--s-5); padding-top: var(--s-4)">
+        <Slider bind:value={edgeMin} min={0} max={100} hue="blue" aria-label="Edge clamp min" bubble="always" format={(v) => `${v}% (min)`} defaultValue={0} />
+        <Slider bind:value={edgeMax} min={0} max={100} hue="orange" aria-label="Edge clamp max" bubble="always" format={(v) => `${v}% (max)`} defaultValue={100} />
+        <Slider bind:value={gain} min={-24} max={12} step={0.5} defaultValue={0} aria-label="Gain" bubble="always" format={(v) => `${v.toFixed(1)} dB`} ticks={6} />
+        <Slider bind:value={mix} hue="green" bubble="active" aria-label="Mix (active bubble)" format={(v) => `${v}%`} ticks={[0, 25, 50, 75, 100]} defaultValue={50} />
+        <Slider bind:value={pan} min={-50} max={50} hue="purple" bubble="active" aria-label="Pan (active bubble)" format={(v) => String(v)} defaultValue={0} />
+        <Slider value={30} disabled aria-label="Disabled" />
+      </div>
     </div>
     <div class="g-col">
       <p class="g-label">Number field (drag the value, type, steppers)</p>

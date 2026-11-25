@@ -10,6 +10,14 @@ export { impulseResponses } from "./impulse-responses.svelte";
 export { visual, type VisualListener } from "./visual.svelte";
 export { micHardware, type MicHardwareLevel, type MicHardwareStatus, type MicHardwareView } from "./mic-hardware.svelte";
 export { notices } from "./notices.svelte";
+export {
+  appProfiles,
+  newRuleId,
+  type ActiveProfileStatus,
+  type AppProfileRule,
+  type AppProfilesConfig,
+  type ProfileTrigger,
+} from "./app-profiles.svelte";
 export { preferences, type CardKind, type CardOverride } from "./prefs.svelte";
 export { backendMode, type BackendMode } from "./backend";
 export { attempt, guarded, reportError, toServiceError, type Result } from "./errors";

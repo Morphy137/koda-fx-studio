@@ -8,7 +8,19 @@ export { ICON_NAMES, type IconName } from "./icons/shapes";
 
 export { hueStyle, HUES, type Hue } from "./hue";
 export * from "./theme.svelte";
-export { press, hoverLift, staggerIn, fade, flyIn, popIn, slideIn, tokenMs, tokenEasing, motionReduced } from "./motion";
+export {
+  press,
+  hoverLift,
+  staggerIn,
+  fade,
+  flyIn,
+  popIn,
+  slideIn,
+  expandSlide,
+  tokenMs,
+  tokenEasing,
+  motionReduced,
+} from "./motion";
 
 export { portal, layer, layerRoot, type LayerKind, type DismissReason } from "./layer/layers";
 export { floating, type FloatingOptions, type Anchor } from "./layer/floating";
@@ -27,6 +39,7 @@ export { default as NumberField } from "./primitives/NumberField.svelte";
 export { default as TextField } from "./primitives/TextField.svelte";
 export { default as SearchField } from "./primitives/SearchField.svelte";
 export { default as Select, type SelectOption } from "./primitives/Select.svelte";
+export { default as ItemPicker, type ItemPickerOption } from "./primitives/ItemPicker.svelte";
 export { default as Menu } from "./primitives/Menu.svelte";
 export { default as ContextMenu } from "./primitives/ContextMenu.svelte";
 export type { MenuItem } from "./primitives/menu-types";
@@ -38,6 +51,7 @@ export { default as Drawer } from "./primitives/Drawer.svelte";
 export { confirmDialog, type ConfirmOptions } from "./primitives/confirm.svelte";
 export { toast, type ToastOptions, type ToastVariant } from "./toast/toast.svelte";
 export { default as Panel } from "./primitives/Panel.svelte";
+export { default as ModulePanel } from "./primitives/ModulePanel.svelte";
 export { default as Callout } from "./primitives/Callout.svelte";
 export { default as InfoPopover } from "./primitives/InfoPopover.svelte";
 export { default as Badge } from "./primitives/Badge.svelte";
@@ -56,4 +70,12 @@ export { default as ColorSwatchPicker, type Swatch } from "./primitives/ColorSwa
 export { default as CardTile } from "./primitives/CardTile.svelte";
 export { default as CardGrid, type CardGridItem } from "./primitives/CardGrid.svelte";
 export { default as IconPicker, type IconChoice } from "./primitives/IconPicker.svelte";
+export { default as ShortcutRow } from "./primitives/ShortcutRow.svelte";
+export {
+  acceleratorFromKeyEvent,
+  interpretCaptureKey,
+  liveModifiersFromEvent,
+  splitShortcutTokens,
+  type CaptureOutcome,
+} from "./primitives/shortcut-capture";
 export { default as ThemePreviewCard } from "./primitives/ThemePreviewCard.svelte";

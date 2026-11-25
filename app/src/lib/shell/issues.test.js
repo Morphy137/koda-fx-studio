@@ -19,6 +19,14 @@ test('engine states other than running are issues; failed is danger', () => {
   assert.equal(collectIssues({ engineState: 'something_new' })[0].titleKey, 'titlebar.issues.engine_unknown');
 });
 
+test('a crashed engine being rebuilt is a danger issue, whatever the state', () => {
+  const [issue] = collectIssues({ engineState: null, engineRecovering: true });
+  assert.equal(issue.id, 'engine');
+  assert.equal(issue.severity, 'danger');
+  assert.equal(issue.titleKey, 'titlebar.issues.engine_recovering');
+  assert.equal(issue.href, '/device');
+});
+
 test('engine is silent until its first snapshot', () => {
   assert.deepEqual(collectIssues({ engineLoaded: false, engineState: null }), []);
 });
@@ -89,4 +97,28 @@ test('a risky output is a warning that names the reason', () => {
 test('no feedback state reports nothing', () => {
   assert.deepEqual(collectIssues({ engineState: 'running', feedback: { risk: null, detected: false } }), []);
   assert.deepEqual(collectIssues({ engineState: 'running', feedback: null }), []);
+});
+
+test('a pending VB-Cable restart is a warning with a restart action', () => {
+  const issues = collectIssues({ engineState: 'running', setup: { cable: 'reboot_pending' } });
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].id, 'setup_reboot');
+  assert.equal(issues[0].run, 'open_setup');
+  assert.deepEqual(issues[0].fixes.map((fix) => fix.id), ['restart_now']);
+  assert.equal(worstSeverity(issues), 'warn');
+});
+
+test('a skipped VB-Cable is a gentle, dismissible reminder', () => {
+  const issues = collectIssues({ engineState: 'running', setup: { cable: 'skipped' } });
+  assert.deepEqual(issues.map((issue) => [issue.id, issue.severity]), [['setup_cable_skipped', 'info']]);
+  assert.equal(issues[0].fixes[0].id, 'dismiss_cable_reminder');
+  assert.equal(worstSeverity(issues), 'info');
+  assert.deepEqual(collectIssues({ engineState: 'running', setup: { cable: 'skipped', reminderDismissed: true } }), []);
+});
+
+test('an unfinished setup is a reminder ranked after real problems', () => {
+  const issues = collectIssues({ engineState: 'stopped', setup: { cable: 'present', unfinished: true } });
+  assert.deepEqual(issues.map((issue) => issue.id), ['engine', 'setup_unfinished']);
+  assert.equal(worstSeverity(issues), 'warn');
+  assert.deepEqual(collectIssues({ engineState: 'running', setup: { cable: 'present' } }), []);
 });

@@ -40,12 +40,16 @@ pub(crate) fn emit_params(app: &AppHandle, values: &ParamValues) {
     let _ = app.emit(PARAMS_EVENT, values);
 }
 
+pub(crate) fn emit_snapshot(app: &AppHandle, snapshot: &AudioSnapshot) {
+    let _ = app.emit(SNAPSHOT_EVENT, snapshot);
+}
+
 /// Stops the engine and writes any unsaved settings; used when the application exits.
 pub fn shutdown(service: &Mutex<AudioService>) {
     let mut guard = lock(service);
-    guard.stop();
+    guard.shut_down();
     if let Err(error) = guard.flush() {
-        eprintln!("could not save the settings on exit: {error}");
+        tracing::error!(%error, "could not save the settings on exit");
     }
 }
 
@@ -61,6 +65,7 @@ fn publish_forever(app: &AppHandle) {
     loop {
         let (snapshot, events, changed_params, visual, save) = {
             let mut guard = lock(&service);
+            guard.supervise_engine();
             let snapshot = guard.snapshot();
             let events = guard.drain_events();
             let changed_params = guard.take_params_changed().then(|| guard.param_values());
@@ -77,12 +82,12 @@ fn publish_forever(app: &AppHandle) {
         if let Some(frame) = &visual {
             let _ = app.emit(VISUAL_EVENT, frame);
         }
-        let _ = app.emit(SNAPSHOT_EVENT, &snapshot);
+        emit_snapshot(app, &snapshot);
         // The file is written without the service lock; a failed write is retried.
         if let Some(save) = save
             && let Err(error) = save.write()
         {
-            eprintln!("could not save the settings: {error}");
+            tracing::warn!(%error, "could not save the settings; retrying");
             lock(&service).mark_dirty();
         }
         if last_tray_sync.elapsed() >= TRAY_SYNC_INTERVAL {
@@ -432,6 +437,20 @@ pub async fn audio_radio_ptt_start(service: ServiceState<'_>) -> Result<(), Serv
 #[tauri::command]
 pub async fn audio_radio_ptt_end(service: ServiceState<'_>) -> Result<(), ServiceError> {
     lock(&service).trigger_radio_ptt_end();
+    Ok(())
+}
+
+/// Presses the censor bleep hold when the audio engine is running.
+#[tauri::command]
+pub async fn audio_bleep_start(service: ServiceState<'_>) -> Result<(), ServiceError> {
+    lock(&service).trigger_bleep_start();
+    Ok(())
+}
+
+/// Releases the censor bleep hold when the audio engine is running.
+#[tauri::command]
+pub async fn audio_bleep_end(service: ServiceState<'_>) -> Result<(), ServiceError> {
+    lock(&service).trigger_bleep_end();
     Ok(())
 }
 

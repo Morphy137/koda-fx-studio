@@ -31,6 +31,22 @@ export const FX_MODULE_VISUALS: Record<string, ModuleVisual> = {
   fx_delay: { icon: "fx-delay", hue: "green" },
   fx_reverb: { icon: "fx-reverb", hue: "yellow" },
   fx_ir_reverb: { icon: "fx-reverb", hue: "blue" },
+  fx_harmonizer: { icon: "fx-harmonizer", hue: "purple" },
+  fx_chorus: { icon: "fx-chorus", hue: "blue" },
+  fx_whisper: { icon: "fx-whisper", hue: "green" },
+  fx_distortion: { icon: "fx-distortion", hue: "red" },
+  fx_spatial_8d: { icon: "fx-spatial-8d", hue: "purple" },
+  fx_underwater: { icon: "fx-underwater", hue: "blue" },
+  fx_shimmer: { icon: "fx-shimmer", hue: "yellow" },
+  fx_reverse_echo: { icon: "fx-reverse-echo", hue: "orange" },
+  fx_vintage_tape: { icon: "fx-vintage-tape", hue: "orange" },
+  fx_packet_loss: { icon: "fx-packet-loss", hue: "red" },
+  fx_cyber_sweep: { icon: "fx-cyber-sweep", hue: "purple" },
+  fx_tremolo: { icon: "fx-tremolo", hue: "green" },
+  fx_bleep: { icon: "fx-bleep", hue: "red" },
+  fx_stutter: { icon: "fx-stutter", hue: "orange" },
+  fx_wobble: { icon: "fx-wobble", hue: "yellow" },
+  fx_voice_synth: { icon: "fx-voice-synth", hue: "green" },
 };
 
 const FALLBACK_VISUAL: ModuleVisual = { icon: "sliders", hue: "accent" };

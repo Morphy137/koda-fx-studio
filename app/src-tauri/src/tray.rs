@@ -17,6 +17,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::audio::lock;
 use crate::notices;
+use crate::offload;
 use crate::stream_safe;
 use crate::window;
 
@@ -69,7 +70,11 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .tooltip(tooltip(&view))
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()))
+        .on_menu_event(|app, event| {
+            let handle = app.clone();
+            let id = event.id().as_ref().to_owned();
+            offload::run(app, move || handle_menu_event(&handle, &id));
+        })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -90,7 +95,13 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Compares the application state with what the tray shows and rebuilds the menu if they differ.
+/// Runs on the offload worker: callers may be on the UI thread and the service lock may be busy.
 pub fn sync(app: &AppHandle) {
+    let handle = app.clone();
+    offload::run(app, move || sync_now(&handle));
+}
+
+fn sync_now(app: &AppHandle) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };

@@ -33,7 +33,7 @@
     {/snippet}
   </PageHeader>
 
-  <div class="cards">
+  <div class="cards" data-tour="devices">
     <div use:staggerIn={{ index: 0 }}>
       <DeviceCard
         label={t("audio.devices.microphone")}

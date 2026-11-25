@@ -32,25 +32,25 @@ impl Default for StreamSafeRuntime {
         }
     }
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_set_visible(runtime: State<'_, StreamSafeRuntime>, visible: bool) {
     let mut current = runtime.visible.lock().unwrap_or_else(|e| e.into_inner());
     runtime.routing.set_visible(visible);
     *current = visible;
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_snapshot(
     runtime: State<'_, StreamSafeRuntime>,
     service: State<'_, Mutex<AudioService>>,
 ) -> StreamSafeSnapshot {
     runtime.routing.snapshot(&mut audio::lock(&service))
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_communications_get(service: State<'_, Mutex<AudioService>>) -> Vec<String> {
     audio::lock(&service).communications_executables()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_communications_set(
     service: State<'_, Mutex<AudioService>>,
     executables: Vec<String>,
@@ -85,14 +85,14 @@ pub fn publish_mode(app: &AppHandle) -> StreamSafeSnapshot {
     snapshot
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_toggle_mode(app: AppHandle) -> StreamSafeSnapshot {
     toggle_stream_mode(&app)
 }
 
 /// Opens the classic Sound control panel on its Recording tab, where "Listen to this
 /// device" lives. Windows offers no settings URI for it, and writing it needs admin.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_open_recording_devices() -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -109,7 +109,7 @@ pub fn stream_safe_open_recording_devices() -> Result<(), String> {
     Err("The Sound control panel is only available on Windows".into())
 }
 /// Whether per-app routing works here and why not, the outputs and the Stream mix option.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_routing_status(
     runtime: State<'_, StreamSafeRuntime>,
     service: State<'_, Mutex<AudioService>>,
@@ -118,7 +118,7 @@ pub fn stream_safe_routing_status(
 }
 
 /// Outputs an application can be sent to.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_routing_targets(
     runtime: State<'_, StreamSafeRuntime>,
     service: State<'_, Mutex<AudioService>>,
@@ -127,7 +127,7 @@ pub fn stream_safe_routing_targets(
 }
 
 /// The persisted output of a process, read back from Windows on the last refresh.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_routing_get(
     runtime: State<'_, StreamSafeRuntime>,
     service: State<'_, Mutex<AudioService>>,
@@ -143,7 +143,7 @@ pub fn stream_safe_routing_get(
 }
 
 /// Sends an application to an output; `endpoint_id: null` returns it to the Windows default.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_routing_set(
     app: AppHandle,
     runtime: State<'_, StreamSafeRuntime>,
@@ -156,7 +156,7 @@ pub fn stream_safe_routing_set(
     result.map(|()| runtime.routing.snapshot(&mut audio::lock(&service)))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_routing_clear(
     app: AppHandle,
     runtime: State<'_, StreamSafeRuntime>,
@@ -167,7 +167,7 @@ pub fn stream_safe_routing_clear(
 }
 
 /// Resets every application to the Windows default output (the Windows "Reset" button).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stream_safe_routing_clear_all(
     app: AppHandle,
     runtime: State<'_, StreamSafeRuntime>,

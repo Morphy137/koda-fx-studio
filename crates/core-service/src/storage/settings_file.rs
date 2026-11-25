@@ -1,7 +1,8 @@
 //! The `settings.json` document: its schema, migrations and tolerant parsing.
 //!
 //! ```text
-//! { "schema_version": 1, "audio": {..}, "chain_order": [..], "behavior": {..}, "ui": {..} }
+//! { "schema_version": 1, "audio": {..}, "chain_order": [..], "behavior": {..}, "ui": {..},
+//!   "last_session": {..} }
 //! ```
 //!
 //! Loading never fails on content: unknown fields are ignored, missing or wrongly typed fields
@@ -19,6 +20,7 @@ use serde_json::{Map, Value, json};
 
 use crate::behavior::BehaviorSettings;
 use crate::chain_order::ChainOrder;
+use crate::last_session::LastSession;
 use crate::params::ParamValue;
 use crate::registry::ParamMap;
 use crate::settings::AudioSettings;
@@ -45,6 +47,8 @@ pub struct SettingsFile {
     pub shortcuts: ShortcutBindings,
     /// The frontend's preferences, opaque to the backend.
     pub ui: Map<String, Value>,
+    /// What the application was doing when it last ran.
+    pub last_session: LastSession,
 }
 
 impl Default for SettingsFile {
@@ -55,6 +59,7 @@ impl Default for SettingsFile {
             behavior: BehaviorSettings::default(),
             shortcuts: ShortcutBindings::default(),
             ui: Map::new(),
+            last_session: LastSession::default(),
         }
     }
 }
@@ -138,6 +143,7 @@ impl SettingsFile {
             behavior: BehaviorSettings::from_value_lenient(value.get("behavior")),
             shortcuts: ShortcutBindings::from_value_lenient(value.get("shortcuts")),
             ui: ui_prefs::from_value_lenient(value.get("ui")),
+            last_session: LastSession::from_value_lenient(value.get("last_session")),
         }
     }
 
@@ -155,6 +161,7 @@ impl SettingsFile {
             "behavior": self.behavior,
             "shortcuts": self.shortcuts,
             "ui": self.ui,
+            "last_session": self.last_session,
         })
     }
 }
@@ -241,9 +248,21 @@ mod tests {
         file.audio.preset = None;
         file.behavior = BehaviorSettings {
             start_engine_on_launch: false,
+            resume_engine_state: false,
+            launch_at_login: true,
             close_to_tray: false,
             start_minimized: true,
             silence_soundboard_when_muted: true,
+        };
+        file.last_session = LastSession {
+            engine_running: Some(false),
+            window: Some(crate::last_session::WindowGeometry {
+                x: 10,
+                y: 20,
+                width: 1200,
+                height: 800,
+                maximized: false,
+            }),
         };
         file.chain_order = ChainOrder::from_ids_lenient(&["limiter", "saturation", "eq", "gate"]);
         file.ui.insert("theme".to_owned(), json!("dark"));
@@ -299,6 +318,7 @@ mod tests {
             toggle_fx: Some("F14".to_owned()),
             hold_fx: Some("F15".to_owned()),
             toggle_stream_mode: None,
+            ..ShortcutBindings::default()
         };
         let bytes = serde_json::to_vec(&custom.to_json()).unwrap();
         let restored = parse(&bytes).unwrap().file;

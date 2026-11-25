@@ -7,6 +7,7 @@
   import { streamSafeUi } from "$lib/audio/stream-safe.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { Icon } from "$lib/ui";
+  import AppProfileIndicator from "./AppProfileIndicator.svelte";
   import IssuesButton from "./IssuesButton.svelte";
   import MuteButton from "./MuteButton.svelte";
   import StreamModeButton from "./StreamModeButton.svelte";
@@ -49,6 +50,7 @@
   </div>
   <span class="spacer" data-tauri-drag-region></span>
   {#if app.phase === "ready"}
+    <AppProfileIndicator />
     <IssuesButton />
     <StreamModeButton />
     <MuteButton />

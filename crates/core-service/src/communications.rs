@@ -1,6 +1,12 @@
 //! Pure communications-session classification.
 
 const EXECUTABLES_KEY: &str = "communications_executables";
+/// Preference keys owned by the backend: the frontend's own preferences never overwrite them.
+const BACKEND_KEYS: [&str; 3] = [
+    EXECUTABLES_KEY,
+    crate::app_profiles::APP_PROFILES_KEY,
+    crate::first_run::FIRST_RUN_KEY,
+];
 
 impl crate::AudioService {
     /// Returns the user-marked executable basenames; Discord is always detected separately.
@@ -14,15 +20,19 @@ impl crate::AudioService {
             .collect()
     }
 
-    /// Replaces frontend-owned preferences while retaining the backend-owned marked list.
+    /// Replaces frontend-owned preferences while retaining the backend-owned keys (the marked
+    /// list and the per-app profiles).
     pub fn set_frontend_ui_prefs(
         &mut self,
         mut prefs: serde_json::Value,
     ) -> Result<(), crate::ServiceError> {
         if let Some(map) = prefs.as_object_mut() {
-            map.remove(EXECUTABLES_KEY);
-            if let Some(existing) = self.ui_prefs().get(EXECUTABLES_KEY) {
-                map.insert(EXECUTABLES_KEY.into(), existing.clone());
+            let current = self.ui_prefs();
+            for key in BACKEND_KEYS {
+                map.remove(key);
+                if let Some(existing) = current.get(key) {
+                    map.insert(key.into(), existing.clone());
+                }
             }
         }
         self.set_ui_prefs(prefs)

@@ -3,6 +3,7 @@
 //! Reading is a handful of relaxed atomic loads, cheap enough for the ~30 Hz publisher.
 
 use fs_audio_engine::ENGINE_SAMPLE_RATE;
+use fs_denoise_hq::{EngineControl, HqStatus};
 use fs_dsp::compressor::CompressorParams;
 use fs_dsp::deesser::DeEsserParams;
 use fs_dsp::denoise::DenoiserParams;
@@ -40,6 +41,9 @@ pub struct DenoiseMeter {
     pub voice_probability: f32,
     /// False while the suppressor is a plain pass-through (unsupported sample rate).
     pub active: bool,
+    /// Where the high-quality engine's model is: `idle` (never requested), `loading`, `ready`
+    /// or `failed`. A requested engine switch completes once it is `ready`.
+    pub hq_status: &'static str,
 }
 
 /// Everything the UI shows about the chain besides the engine levels.
@@ -63,6 +67,7 @@ pub struct ChainMeters {
 pub(crate) struct MeterSources {
     pub(crate) gate: NoiseGateParams,
     pub(crate) denoiser: DenoiserParams,
+    pub(crate) denoise_engine: EngineControl,
     pub(crate) compressor: CompressorParams,
     pub(crate) deesser: DeEsserParams,
     pub(crate) limiter: LimiterParams,
@@ -91,12 +96,22 @@ impl MeterSources {
             denoise: DenoiseMeter {
                 voice_probability: self.denoiser.voice_probability(),
                 active: self.denoiser.is_active(),
+                hq_status: hq_status_id(self.denoise_engine.hq_status()),
             },
             momentary_lufs: self.loudness.momentary_lufs(),
             short_term_lufs: self.loudness.short_term_lufs(),
             latency_frames,
             latency_ms: frames_to_ms(latency_frames),
         }
+    }
+}
+
+fn hq_status_id(status: HqStatus) -> &'static str {
+    match status {
+        HqStatus::Idle => "idle",
+        HqStatus::Loading => "loading",
+        HqStatus::Ready => "ready",
+        HqStatus::Failed => "failed",
     }
 }
 

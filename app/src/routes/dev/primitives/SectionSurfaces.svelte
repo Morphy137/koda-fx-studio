@@ -1,16 +1,23 @@
 <script lang="ts">
   import Accordion from "$lib/ui/primitives/Accordion.svelte";
+  import Badge from "$lib/ui/primitives/Badge.svelte";
   import Button from "$lib/ui/primitives/Button.svelte";
   import Callout from "$lib/ui/primitives/Callout.svelte";
+  import CardGrid from "$lib/ui/primitives/CardGrid.svelte";
+  import CardTile from "$lib/ui/primitives/CardTile.svelte";
   import Collapsible from "$lib/ui/primitives/Collapsible.svelte";
   import Divider from "$lib/ui/primitives/Divider.svelte";
   import EmptyState from "$lib/ui/primitives/EmptyState.svelte";
+  import IconButton from "$lib/ui/primitives/IconButton.svelte";
+  import ModulePanel from "$lib/ui/primitives/ModulePanel.svelte";
   import Panel from "$lib/ui/primitives/Panel.svelte";
   import ProgressBar from "$lib/ui/primitives/ProgressBar.svelte";
   import ScrollArea from "$lib/ui/primitives/ScrollArea.svelte";
   import SidebarItem from "$lib/ui/primitives/SidebarItem.svelte";
   import Skeleton from "$lib/ui/primitives/Skeleton.svelte";
   import ThemePreviewCard from "$lib/ui/primitives/ThemePreviewCard.svelte";
+  import Toggle from "$lib/ui/primitives/Toggle.svelte";
+  import type { Hue } from "$lib/ui/hue";
   import { THEMES, appearance, setAppearance } from "$lib/ui/theme.svelte";
   import type { IconName } from "$lib/ui/icons/shapes";
 
@@ -36,6 +43,32 @@
     "sunset-tape": "Sunset Tape",
     "mono-ink": "Mono Ink",
   };
+
+  let activeStandard = $state("warm");
+  let favoriteStandard = $state(true);
+
+  const standardCards: { id: string; name: string; icon: IconName; hue: Hue; meta: string; modified?: boolean }[] = [
+    { id: "warm", name: "Warm Podcast", icon: "microphone", hue: "accent", meta: "Built-in", modified: true },
+    { id: "broadcast", name: "Studio Broadcast", icon: "sliders", hue: "blue", meta: "Custom" },
+  ];
+
+  let fxCards = $state<{ id: string; name: string; icon: IconName; hue: Hue; enabled: boolean }[]>([
+    { id: "pitch", name: "Pitch & Formant", icon: "fx-pitch", hue: "purple", enabled: true },
+    { id: "delay", name: "Echo Delay", icon: "fx-delay", hue: "blue", enabled: false },
+    { id: "reverb", name: "Cathedral Convolution Reverb Long Title", icon: "fx-reverb", hue: "green", enabled: true },
+    { id: "bitcrusher", name: "Bitcrusher", icon: "fx-bitcrusher", hue: "orange", enabled: false },
+  ]);
+  let selectedFx = $state<string[]>(["pitch", "delay"]);
+  let panelActiveOn = $state(true);
+  let panelMutedOn = $state(false);
+
+  function toggleFxSelected(id: string) {
+    selectedFx = selectedFx.includes(id) ? selectedFx.filter((entry) => entry !== id) : [...selectedFx, id];
+  }
+
+  function setFxEnabled(id: string, enabled: boolean) {
+    fxCards = fxCards.map((entry) => (entry.id === id ? { ...entry, enabled } : entry));
+  }
 </script>
 
 <Panel band="green">
@@ -140,6 +173,92 @@
       <ThemePreviewCard theme={id} accent={appearance.accent} label={names[id]} selected={appearance.theme === id} onclick={() => setAppearance({ theme: id })} />
     {/each}
   </div>
+
+  <p class="g-label" style="margin-top: var(--s-5)">CardGrid &amp; CardTile (standard + selected ring on active &amp; muted effect tiles)</p>
+  <div class="g-col">
+    <CardGrid items={standardCards} label="Standard cards">
+      {#snippet item(entry)}
+        <CardTile
+          name={entry.name}
+          icon={entry.icon}
+          hue={entry.hue}
+          active={activeStandard === entry.id}
+          favorite={entry.id === "warm" ? favoriteStandard : false}
+          favoriteLabel="Toggle favorite"
+          onToggleFavorite={entry.id === "warm" ? () => (favoriteStandard = !favoriteStandard) : undefined}
+          modifiedLabel={entry.modified ? "Modified" : undefined}
+          menuLabel="More options"
+          onclick={() => (activeStandard = entry.id)}
+        >
+          {#snippet meta()}<span>{entry.meta}</span>{/snippet}
+        </CardTile>
+      {/snippet}
+      {#snippet tail()}
+        <CardTile quiet icon="plus" name="Save preset" onclick={() => (activeStandard = "warm")} />
+      {/snippet}
+    </CardGrid>
+
+    <CardGrid items={fxCards} label="Effect tiles">
+      {#snippet item(entry)}
+        <CardTile
+          name={entry.name}
+          icon={entry.icon}
+          hue={entry.hue}
+          selected={selectedFx.includes(entry.id)}
+          muted={!entry.enabled}
+          onclick={() => toggleFxSelected(entry.id)}
+        >
+          {#snippet meta()}<span>{entry.enabled ? "Active" : "Bypassed"}</span>{/snippet}
+          {#snippet trailing()}
+            <Toggle
+              size="sm"
+              hue="ink"
+              checked={entry.enabled}
+              aria-label="Enable {entry.name}"
+              onchange={(next) => setFxEnabled(entry.id, next)}
+            />
+          {/snippet}
+        </CardTile>
+      {/snippet}
+    </CardGrid>
+  </div>
+
+  <p class="g-label" style="margin-top: var(--s-5)">ModulePanel (active, muted, subtitle &amp; footer)</p>
+  <div class="panels-row">
+    <ModulePanel title="Pitch & Formant" subtitle="Voice FX" icon="fx-pitch" hue="purple" muted={!panelActiveOn}>
+      {#snippet badge()}
+        {#if !panelActiveOn}<Badge hue="ink" size="sm">Bypassed</Badge>{/if}
+      {/snippet}
+      {#snippet actions()}
+        <IconButton icon="info" variant="solid" hue="ink" size="sm" label="Module info" />
+        <IconButton icon="refresh" variant="solid" hue="ink" size="sm" label="Reset module" />
+        <Toggle size="sm" hue="ink" bind:checked={panelActiveOn} aria-label="Enable Pitch & Formant" />
+      {/snippet}
+      <p class="text-soft">Shared banded module editor surface. Controls remain inspectable when muted.</p>
+      {#snippet footer()}
+        <Button size="sm" hue="purple">Add to chain</Button>
+        <Button size="sm" variant="soft" hue="neutral">Reset</Button>
+      {/snippet}
+    </ModulePanel>
+
+    <ModulePanel
+      title="Echo Delay With A Very Long Truncating Module Title"
+      icon="fx-delay"
+      hue="blue"
+      muted={!panelMutedOn}
+      headingLevel={2}
+    >
+      {#snippet badge()}
+        {#if !panelMutedOn}<Badge hue="ink" size="sm">Bypassed</Badge>{/if}
+      {/snippet}
+      {#snippet actions()}
+        <IconButton icon="refresh" variant="solid" hue="ink" size="sm" label="Reset delay" />
+        <IconButton icon="trash" variant="solid" hue="ink" size="sm" label="Remove delay" />
+        <Toggle size="sm" hue="ink" bind:checked={panelMutedOn} aria-label="Enable Echo Delay" />
+      {/snippet}
+      <p class="text-soft">Body dims smoothly when bypassed without blocking parameter edits.</p>
+    </ModulePanel>
+  </div>
 </Panel>
 
 <style>
@@ -156,5 +275,12 @@
 
   .rail.narrow {
     width: var(--sidebar-width);
+  }
+
+  .panels-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: var(--s-4);
+    align-items: start;
   }
 </style>

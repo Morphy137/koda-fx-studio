@@ -138,6 +138,8 @@ export interface GateMeter extends GainReductionMeter {
 export interface DenoiseMeter {
   voice_probability: number;
   active: boolean;
+  /** State of the high-quality engine's model; a requested switch completes once it is ready. */
+  hq_status: "idle" | "loading" | "ready" | "failed";
 }
 
 /** Voice chain meters; sent only while the engine runs. */
@@ -168,6 +170,18 @@ export interface AudioSnapshot {
   chain_order: string[];
   /** Whether the backend currently produces visualiser frames. */
   visualizer: boolean;
+  /** Set while a crashed engine waits to be rebuilt automatically (`running` is then false). */
+  recovery?: RecoveryStatus | null;
+}
+
+/** A pending automatic rebuild of an engine that died. */
+export interface RecoveryStatus {
+  /** The attempt that comes next (1 for the first). */
+  attempt: number;
+  /** Why the engine had to be rebuilt (technical, English). */
+  reason: string;
+  /** Milliseconds until the next attempt. */
+  retry_in_ms: number;
 }
 
 /** An engine event: tagged by `type`, with variant-specific extra fields. */
@@ -252,6 +266,10 @@ export interface CharacterEntry {
 
 export interface BehaviorSettings {
   start_engine_on_launch: boolean;
+  /** With `start_engine_on_launch`: keep the engine off at launch if it was stopped when the app closed. */
+  resume_engine_state: boolean;
+  /** Start with Windows, hidden in the tray. */
+  launch_at_login: boolean;
   close_to_tray: boolean;
   start_minimized: boolean;
   /** Silence the soundboard on the virtual mic while the mic is muted (app or device). */
@@ -272,6 +290,7 @@ export interface AppNotice {
     | "settings_newer_version"
     | "settings_unavailable"
     | "engine_autostart_failed"
+    | "launch_at_login_failed"
     | "action_failed"
   >;
   backup_path: string | null;
@@ -294,6 +313,8 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
 
 export const DEFAULT_BEHAVIOR: BehaviorSettings = {
   start_engine_on_launch: true,
+  resume_engine_state: true,
+  launch_at_login: false,
   close_to_tray: true,
   start_minimized: false,
   silence_soundboard_when_muted: false,
@@ -301,40 +322,99 @@ export const DEFAULT_BEHAVIOR: BehaviorSettings = {
 
 /* -------------------------------- Voice FX & shortcuts -------------------------------- */
 
-export type ShortcutAction = "next_character" | "prev_character" | "toggle_fx" | "hold_fx" | "toggle_stream_mode";
+export type ShortcutAction =
+  | "toggle_engine"
+  | "toggle_mute"
+  | "toggle_hw_mute"
+  | "toggle_monitor"
+  | "toggle_stream_mode"
+  | "next_preset"
+  | "prev_preset"
+  | "toggle_fx"
+  | "hold_fx"
+  | "next_character"
+  | "prev_character"
+  | "radio_ptt"
+  | "bleep"
+  | "stop_all_sounds";
 
 export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
-  "next_character",
-  "prev_character",
+  "toggle_engine",
+  "toggle_mute",
+  "toggle_hw_mute",
+  "toggle_monitor",
+  "toggle_stream_mode",
+  "next_preset",
+  "prev_preset",
   "toggle_fx",
   "hold_fx",
-  "toggle_stream_mode",
+  "next_character",
+  "prev_character",
+  "radio_ptt",
+  "bleep",
+  "stop_all_sounds",
 ];
 
 export interface ShortcutBindings {
-  next_character: string | null;
-  prev_character: string | null;
+  toggle_engine: string | null;
+  toggle_mute: string | null;
+  toggle_hw_mute: string | null;
+  toggle_monitor: string | null;
+  toggle_stream_mode: string | null;
+  next_preset: string | null;
+  prev_preset: string | null;
   toggle_fx: string | null;
   hold_fx: string | null;
-  toggle_stream_mode: string | null;
+  next_character: string | null;
+  prev_character: string | null;
+  radio_ptt: string | null;
+  bleep: string | null;
+  stop_all_sounds: string | null;
+  modules: Record<string, string>;
+  presets: Record<string, string>;
+  characters: Record<string, string>;
 }
 
 export interface ShortcutsState {
   bindings: ShortcutBindings;
-  /** Registration warnings, by action or `sound:<id>` for a sound's shortcut. */
-  warnings: Partial<Record<ShortcutAction | `sound:${string}`, string>>;
+  /** Registration warnings by core action, `module:<id>`, `preset:<id>`, `character:<id>`, or `sound:<id>`. */
+  warnings: Partial<Record<string, string>>;
 }
 
 export const DEFAULT_SHORTCUT_BINDINGS: ShortcutBindings = {
-  next_character: "Ctrl+Shift+F10",
-  prev_character: "Ctrl+Shift+F9",
+  toggle_engine: null,
+  toggle_mute: null,
+  toggle_hw_mute: null,
+  toggle_monitor: null,
+  toggle_stream_mode: null,
+  next_preset: null,
+  prev_preset: null,
   toggle_fx: "Ctrl+Shift+F11",
   hold_fx: "Ctrl+Shift+F12",
-  toggle_stream_mode: null,
+  next_character: "Ctrl+Shift+F10",
+  prev_character: "Ctrl+Shift+F9",
+  radio_ptt: null,
+  bleep: null,
+  stop_all_sounds: null,
+  modules: {},
+  presets: {},
+  characters: {},
 };
 
+/** Returns a deep copy of `bindings` including its dynamic target maps. */
+export function cloneShortcutBindings(
+  bindings: ShortcutBindings = DEFAULT_SHORTCUT_BINDINGS,
+): ShortcutBindings {
+  return {
+    ...bindings,
+    modules: { ...(bindings.modules ?? {}) },
+    presets: { ...(bindings.presets ?? {}) },
+    characters: { ...(bindings.characters ?? {}) },
+  };
+}
+
 export const DEFAULT_SHORTCUTS_STATE: ShortcutsState = {
-  bindings: { ...DEFAULT_SHORTCUT_BINDINGS },
+  bindings: cloneShortcutBindings(DEFAULT_SHORTCUT_BINDINGS),
   warnings: {},
 };
 
@@ -418,16 +498,15 @@ export const MAX_SOUND_VOLUME = 4;
 export const MAX_DUCK_DEPTH_DB = 40;
 export const MAX_SOUND_NAME_CHARS = 64;
 
-/** Where an impulse-response slot of the convolution reverb stands. */
-export type IrSlotStatus = "empty" | "ready" | "missing" | "unreadable";
+/** Availability of an imported impulse response in the convolution reverb library. */
+export type ImpulseResponseStatus = "ready" | "missing" | "unreadable";
 
-/** One of the convolution reverb's impulse-response slots. */
+/** One impulse response in the convolution reverb library. */
 export interface ImpulseResponseInfo {
-  /** `slot_1` to `slot_4`, also the option ids of `fx_ir_reverb.ir`. */
   id: string;
   /** The imported file's name without its extension. */
-  name: string | null;
-  /** Length used by the effect, in seconds. */
+  name: string;
+  /** Length used by the effect (after trimming and the 6 s cap), in seconds. */
   duration_s: number | null;
-  status: IrSlotStatus;
+  status: ImpulseResponseStatus;
 }

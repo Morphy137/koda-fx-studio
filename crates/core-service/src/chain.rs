@@ -11,7 +11,7 @@
 use fs_audio_engine::ENGINE_SAMPLE_RATE;
 use fs_dsp::chain::{ChainController, ChainError, ProcessorChain, ProcessorId};
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
-use fs_voice_fx::effects::{IrKernel, IrReverbControl, RadioParams};
+use fs_voice_fx::effects::{BleepParams, IrKernel, IrReverbControl, RadioParams};
 
 use crate::chain_order::{ChainOrder, slot_ids};
 use crate::error::ServiceError;
@@ -39,6 +39,7 @@ pub struct ChainHandles {
     meters: MeterSources,
     mute: MuteHandle,
     radio: RadioParams,
+    bleep: BleepParams,
     ir_reverb: IrReverbControl,
     /// The impulse response the audio thread has not accepted yet (`Some(None)` = clear it).
     pending_ir: Option<Option<Box<IrKernel>>>,
@@ -69,6 +70,7 @@ impl ChainHandles {
                     set(index);
                 }
             }
+            (ParamTarget::DynamicChoice, ParamValue::Choice(_)) => {}
             (ParamTarget::Enabled(processor), ParamValue::Bool(enabled)) => {
                 let active = *enabled && (self.fx_enabled || !is_fx_processor(*processor));
                 self.controller.set_bypassed(*processor, !active)?;
@@ -104,6 +106,16 @@ impl ChainHandles {
     /// Triggers the radio PTT release chime on the live audio thread (wait-free).
     pub(crate) fn trigger_radio_ptt_end(&self) {
         self.radio.trigger_ptt_end();
+    }
+
+    /// Presses the censor bleep hold on the live audio thread (wait-free).
+    pub(crate) fn trigger_bleep_start(&self) {
+        self.bleep.set_held(true);
+    }
+
+    /// Releases the censor bleep hold on the live audio thread (wait-free).
+    pub(crate) fn trigger_bleep_end(&self) {
+        self.bleep.set_held(false);
     }
 
     /// Sets the convolution reverb's impulse response (`None` clears it). The newest request
@@ -207,6 +219,7 @@ pub fn build_default_chain(
         meters: assembly.meters,
         mute: controls.mute,
         radio: controls.radio,
+        bleep: controls.bleep,
         ir_reverb: controls.ir_reverb,
         pending_ir: None,
         fx_enabled: settings.fx_enabled,
@@ -461,6 +474,39 @@ mod tests {
             saturator_on > with_saturation,
             "saturation adds latency when on"
         );
+    }
+
+    /// Runs the chain until its latency reaches `target`, giving the model time to load.
+    fn run_until_latency(chain: &mut ProcessorChain, handles: &ChainHandles, target: usize) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while handles.controller.latency_frames() != target {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "latency stuck at {}, wanted {target}",
+                handles.controller.latency_frames()
+            );
+            run_sine(chain, 0.1);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn switching_the_denoise_engine_changes_the_chain_latency_and_back() {
+        let (mut chain, mut handles) = build(&AudioSettings::default());
+        let standard = handles.controller.latency_frames();
+        let engine = position("denoise.engine");
+        let high_quality =
+            standard - fs_dsp::denoise::ALIGNED_LATENCY_FRAMES + fs_denoise_hq::LATENCY_FRAMES;
+
+        handles
+            .apply(engine, &ParamValue::Choice("high_quality".into()))
+            .unwrap();
+        run_until_latency(&mut chain, &handles, high_quality);
+
+        handles
+            .apply(engine, &ParamValue::Choice("standard".into()))
+            .unwrap();
+        run_until_latency(&mut chain, &handles, standard);
     }
 
     #[test]

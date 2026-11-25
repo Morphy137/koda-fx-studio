@@ -3,8 +3,8 @@
 Project-specific rules for any AI agent working in this repository. Global user rules still apply; these override them where they conflict.
 
 ## Context
-- Personal-use desktop app (Windows 10 2004+ / Windows 11, x64) to process and control **any microphone**. The **Fifine K688** USB microphone (`VID_3142` / `PID_0068`) is the owner's mic and the reference model: it is an optional known-model profile (`MicProfile::FifineK688`), never a requirement.
-- Owner: Morphy137. Not distributed. Private GitHub repo.
+- Open-source desktop app (Windows 10 2004+ / Windows 11, x64) to process and control **any microphone**. The **Fifine K688** USB microphone (`VID_3142` / `PID_0068`) is the owner's mic and the reference model: it is an optional known-model profile (`MicProfile::FifineK688`), never a requirement.
+- Owner: Morphy137. Open source under the MIT licence (`LICENSE`), public GitHub repo, distribution planned through the Microsoft Store. Never commit secrets, personal data, absolute user paths or third-party assets without a compatible licence; record every bundled third-party item in `THIRD_PARTY_NOTICES.md`.
 - Source of truth for scope: `docs/proposal.md`. Source of truth for progress: `docs/roadmap.md` (update checkboxes and the "Session log" at the end of every session).
 
 ## Environment assumptions
@@ -26,7 +26,7 @@ Project-specific rules for any AI agent working in this repository. Global user 
 - `crates/mic-device`: hardware access for the active microphone. Generic features (capture volume/mute through `IAudioEndpointVolume`) at the crate root work for any mic; K688-only features live in the `k688` module. K688 HID is **read-only by default**. Any write to the vendor channel (`UsagePage 0xFF00`, `Usage 0x55AA`) must be documented in `docs/protocol-k688.md` first, backed by a capture of official vendor software, and gated behind an explicit expert flag. Never fuzz or brute-force writes (risk of bricking). Hardware features are optional: the app must work fully with audio only.
 - `crates/core-service`: the only crate the Tauri layer talks to.
 - UI strings: never hardcoded. Use `t("semantic.key")` from `app/src/lib/i18n` and add keys to both `en.json` and `es.json`.
-- Prefer MIT/BSD/Apache dependencies (personal use, but keep it clean). Ask before adding heavy dependencies.
+- Prefer MIT/BSD/Apache dependencies (the app is distributed: no GPL/LGPL/AGPL or unknown licences; MPL-2.0 is fine when used unmodified). Ask before adding heavy dependencies.
 
 ## Commands
 ```powershell

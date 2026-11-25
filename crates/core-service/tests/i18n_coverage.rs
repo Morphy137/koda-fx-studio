@@ -48,7 +48,7 @@ const ERROR_KEYS: [&str; 42] = [
     "route_not_routable",
     "route_unknown_device",
     "route_process_unavailable",
-    "ir_unknown_slot",
+    "ir_not_found",
     "ir_file_missing",
     "ir_file_unreadable",
     "ir_unsupported_format",

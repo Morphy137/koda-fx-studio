@@ -1,0 +1,7 @@
+{
+  "_comment": "Replace these placeholders with Partner Center > Apps and games > Koda FX > Product identity before building a package to upload. The local-test values work for sideloading only. See docs/microsoft-store.md.",
+  "identityName": "KodaFX.LocalTest",
+  "publisher": "CN=KodaFX Local Test",
+  "publisherDisplayName": "Morphy137",
+  "displayName": "Koda FX"
+}

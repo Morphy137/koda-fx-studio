@@ -60,7 +60,7 @@
   </PageHeader>
 
   {#if ready}
-    <div class="strip" use:staggerIn={{ index: 0 }}><ChainStrip /></div>
+    <div class="strip" data-tour="voice-chain" use:staggerIn={{ index: 0 }}><ChainStrip /></div>
 
     {#if nothingAdded}
       <EmptyState icon="sliders" title={t("voice.empty.title")} description={t("voice.empty.description")}>

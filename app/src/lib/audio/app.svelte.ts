@@ -6,6 +6,7 @@
 // import the singleton directly; there is no context to thread through. Stores keep their own
 // backend subscriptions in `init()` / `dispose()`; `app.start()` runs them all.
 import { audioApi } from "./api";
+import { appProfiles } from "./app-profiles.svelte";
 import { backendMode, type BackendMode } from "./backend";
 import { attempt } from "./errors";
 import { chain } from "./chain.svelte";
@@ -18,6 +19,7 @@ import { preferences } from "./prefs.svelte";
 import { presets } from "./presets.svelte";
 import { soundboard } from "./soundboard.svelte";
 import { visual } from "./visual.svelte";
+import { firstRun } from "$lib/setup/first-run.svelte";
 
 export type AppPhase = "loading" | "ready" | "unreachable";
 
@@ -49,9 +51,12 @@ export class AppStore {
       visual.init(),
       notices.init(),
       micHardware.init(),
+      appProfiles.init(),
       this.#loadVersion(),
     ]);
     this.phase = engine.loaded && chain.loaded ? "ready" : "unreachable";
+    // After the other stores: the first run reads devices, presets and the engine.
+    if (this.phase === "ready") await firstRun.init();
   }
 
   stop(): void {
@@ -66,6 +71,8 @@ export class AppStore {
     visual.dispose();
     notices.dispose();
     micHardware.dispose();
+    appProfiles.dispose();
+    firstRun.dispose();
     preferences.dispose();
   }
 

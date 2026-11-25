@@ -158,6 +158,14 @@ impl Engine {
         self.shared.engine_state()
     }
 
+    /// False once the supervisor thread has ended on its own (it only ends early if it
+    /// panicked): the engine can then no longer recover and must be rebuilt.
+    pub fn is_alive(&self) -> bool {
+        self.supervisor
+            .as_ref()
+            .is_some_and(|handle| !handle.is_finished())
+    }
+
     /// Snapshot of the engine. Levels cover the time since the previous call.
     pub fn status(&self) -> EngineStatus {
         crate::published::take_status_snapshot(&self.shared, &self.published.snapshot())

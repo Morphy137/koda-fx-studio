@@ -35,12 +35,12 @@ impl Default for MicHardwareRuntime {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mic_hardware_get(runtime: State<'_, MicHardwareRuntime>) -> MicHardwareView {
     runtime.service.view()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mic_hardware_set_level_db(
     app: AppHandle,
     runtime: State<'_, MicHardwareRuntime>,
@@ -49,13 +49,25 @@ pub fn mic_hardware_set_level_db(
     publish(&app, runtime.service.set_level_db(db))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mic_hardware_set_muted(
     app: AppHandle,
     runtime: State<'_, MicHardwareRuntime>,
     muted: bool,
 ) -> MicHardwareView {
     publish(&app, runtime.service.set_muted(muted))
+}
+
+/// Flips the hardware capture mute of the active microphone (when ready) and emits
+/// `mic-hardware://changed`.
+pub fn toggle_muted(app: &AppHandle) {
+    let Some(runtime) = app.try_state::<MicHardwareRuntime>() else {
+        return;
+    };
+    let Some(level) = runtime.service.view().level else {
+        return;
+    };
+    let _ = publish(app, runtime.service.set_muted(!level.muted));
 }
 
 fn publish(app: &AppHandle, view: MicHardwareView) -> MicHardwareView {

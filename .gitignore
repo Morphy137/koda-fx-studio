@@ -7,7 +7,9 @@
 !.env.example
 *.pem
 *.pfx
+*.p12
 *.key
+*.snk
 
 # AI models and large binary assets (downloaded at runtime or kept locally)
 /models/
@@ -18,6 +20,9 @@
 *.pcap
 *.pcapng
 /tools/captures/
+
+# Logs and local diagnostics (may contain device names and user paths)
+*.log
 
 # OS / editors
 .DS_Store

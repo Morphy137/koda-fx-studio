@@ -1,10 +1,15 @@
 <script lang="ts">
-  // About: the app mark, its version, the quit button and, in development builds only, the
+  // About: the app mark, its version, the quit button, "run setup again" / "replay tour", the local diagnostics (logs folder and
+  // a copyable report; nothing is sent anywhere) and, in development builds only, the
   // component galleries.
   import { goto } from "$app/navigation";
   import { app } from "$lib/audio";
+  import { audioApi } from "$lib/audio/api";
+  import { attempt } from "$lib/audio/errors";
   import { t } from "$lib/i18n/index.svelte";
-  import { Button, Icon, Panel } from "$lib/ui";
+  import { firstRun } from "$lib/setup/first-run.svelte";
+  import { Button, Icon, toast } from "$lib/ui";
+  import AboutCard from "./AboutCard.svelte";
 
   const MARK_SIZE = 40;
   const GALLERIES = [
@@ -12,32 +17,66 @@
     { href: "/dev/audio", labelKey: "settings.about.gallery_audio" },
   ];
   const showGalleries = import.meta.env.DEV;
+
+  async function openLogs() {
+    const result = await attempt(() => audioApi.diagnosticsOpenLogs());
+    if (!result.ok) toast.danger(t("settings.about.diagnostics.open_logs_failed"));
+  }
+
+  async function copyReport() {
+    const report = await attempt(() => audioApi.diagnosticsReport());
+    if (!report.ok) {
+      toast.danger(t("settings.about.diagnostics.copy_failed"));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(report.value);
+      toast.ok(t("settings.about.diagnostics.copied"));
+    } catch {
+      toast.danger(t("settings.about.diagnostics.copy_failed"));
+    }
+  }
 </script>
 
 <div class="tab">
-  <Panel padding="lg">
-    <div class="identity">
-      <span class="mark" aria-hidden="true"><Icon name="microphone" size={MARK_SIZE} /></span>
-      <div>
-        <h2 class="display-lg">{t("app.title")}</h2>
-        <p class="text-soft">{t("app.subtitle")}</p>
-        {#if app.version}<p class="version mono">{t("app.version", { version: app.version })}</p>{/if}
+  <AboutCard>
+    {#snippet header()}
+      <div class="identity">
+        <span class="mark" aria-hidden="true"><Icon name="microphone" size={MARK_SIZE} /></span>
+        <div>
+          <h2 class="display-lg">{t("app.title")}</h2>
+          <p class="text-soft">{t("app.subtitle")}</p>
+          {#if app.version}<p class="version mono">{t("app.version", { version: app.version })}</p>{/if}
+        </div>
       </div>
-    </div>
-    <div class="actions">
+    {/snippet}
+    {#snippet actions()}
       <Button hue="danger" icon="power" onclick={() => void app.quit()}>{t("settings.about.quit")}</Button>
-    </div>
-  </Panel>
+    {/snippet}
+  </AboutCard>
+
+  <AboutCard title={t("setup.settings.title")} hint={t("setup.settings.hint")}>
+    {#snippet actions()}
+      <Button icon="refresh" onclick={() => void firstRun.restartSetup()}>{t("setup.settings.run_setup")}</Button>
+      <Button icon="play" onclick={() => void firstRun.replayTour()}>{t("setup.settings.replay_tour")}</Button>
+    {/snippet}
+  </AboutCard>
+
+  <AboutCard title={t("settings.about.diagnostics.title")} hint={t("settings.about.diagnostics.hint")}>
+    {#snippet actions()}
+      <Button icon="folder-open" onclick={() => void openLogs()}>{t("settings.about.diagnostics.open_logs")}</Button>
+      <Button icon="copy" onclick={() => void copyReport()}>{t("settings.about.diagnostics.copy_report")}</Button>
+    {/snippet}
+  </AboutCard>
 
   {#if showGalleries}
-    <Panel padding="lg" tone="surface-2">
-      <h3 class="display heading">{t("settings.about.dev")}</h3>
-      <div class="links">
+    <AboutCard title={t("settings.about.dev")}>
+      {#snippet actions()}
         {#each GALLERIES as gallery (gallery.href)}
-          <Button variant="soft" icon="arrow-right" onclick={() => void goto(gallery.href)}>{t(gallery.labelKey)}</Button>
+          <Button icon="arrow-right" onclick={() => void goto(gallery.href)}>{t(gallery.labelKey)}</Button>
         {/each}
-      </div>
-    </Panel>
+      {/snippet}
+    </AboutCard>
   {/if}
 </div>
 
@@ -71,19 +110,5 @@
     margin-top: var(--s-1);
     color: var(--ink-soft);
     font-size: var(--fs-sm);
-  }
-
-  .actions {
-    margin-top: var(--s-5);
-  }
-
-  .heading {
-    margin-bottom: var(--s-3);
-  }
-
-  .links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-3);
   }
 </style>

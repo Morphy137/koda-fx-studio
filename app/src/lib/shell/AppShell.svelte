@@ -9,7 +9,9 @@
   import { t } from "$lib/i18n/index.svelte";
   import AppearanceDialog from "$lib/screens/cards/AppearanceDialog.svelte";
   import PresetNameModal from "$lib/screens/presets/PresetNameModal.svelte";
-  import { ScrollArea, flyIn, tokenMs } from "$lib/ui";
+  import SetupWizard from "$lib/setup/SetupWizard.svelte";
+  import TourOverlay from "$lib/setup/TourOverlay.svelte";
+  import { ScrollArea, fade, flyIn, tokenMs } from "$lib/ui";
   import LoadingScreen from "./LoadingScreen.svelte";
   import Sidebar from "./Sidebar.svelte";
   import TitleBar from "./TitleBar.svelte";
@@ -64,7 +66,13 @@
       <ScrollArea bind:viewport class="scroller" label={t("shell.content")}>
         <div class="stack">
           {#key page.url.pathname}
-            <div class="page" in:flyIn={{ y: ENTER_DISTANCE_PX, duration: tokenMs("--dur-2") }}>
+            <div
+              class="page"
+              in:flyIn={{ y: ENTER_DISTANCE_PX, duration: tokenMs("--dur-2"), delay: tokenMs("--dur-1") }}
+              out:fade={{ duration: tokenMs("--dur-1") }}
+              onoutrostart={(event) => event.currentTarget.classList.add("leaving")}
+              onoutroend={(event) => event.currentTarget.classList.remove("leaving")}
+            >
               {@render children()}
             </div>
           {/key}
@@ -76,6 +84,10 @@
 
 <PresetNameModal />
 <AppearanceDialog />
+{#if app.phase === "ready"}
+  <SetupWizard />
+  <TourOverlay />
+{/if}
 
 <style>
   .app {
@@ -122,11 +134,16 @@
 
   .stack {
     display: grid;
+    overflow-x: clip;
     padding: var(--s-4) var(--s-3) var(--s-6) var(--s-2);
   }
 
   .page {
     grid-area: 1 / 1;
     min-width: 0;
+  }
+
+  .page:global(.leaving) {
+    pointer-events: none;
   }
 </style>

@@ -1,6 +1,13 @@
 // Typed layer over every command and event of the backend. Argument names are camelCase here
 // (Tauri converts `gainDb` to `gain_db`); payload fields stay snake_case, as the backend sends.
 import { invoke, listen, type UnlistenFn } from "./backend";
+import type {
+  FirstRunPatch,
+  FirstRunState,
+  FirstRunStatus,
+  InstallResult,
+  PackCandidate,
+} from "$lib/setup/types";
 import type { ParamDescriptor, ParamValue, ParamValues } from "./params";
 import type {
   AppInfo,
@@ -43,6 +50,8 @@ export type UiPrefsObject = Record<string, unknown>;
 export const audioApi = {
   appInfo: () => invoke<AppInfo>("app_info"),
   appQuit: () => invoke<void>("app_quit"),
+  diagnosticsReport: () => invoke<string>("diagnostics_report"),
+  diagnosticsOpenLogs: () => invoke<void>("diagnostics_open_logs"),
 
   listDevices: () => invoke<AudioDevice[]>("audio_list_devices"),
   start: () => invoke<AudioSnapshot>("audio_start"),
@@ -93,6 +102,8 @@ export const audioApi = {
   setFxEnabled: (enabled: boolean) => invoke<ParamValues>("audio_set_fx_enabled", { enabled }),
   radioPttStart: () => invoke<void>("audio_radio_ptt_start"),
   radioPttEnd: () => invoke<void>("audio_radio_ptt_end"),
+  bleepStart: () => invoke<void>("audio_bleep_start"),
+  bleepEnd: () => invoke<void>("audio_bleep_end"),
 
   getShortcuts: () => invoke<ShortcutsState>("shortcuts_get"),
   setShortcuts: (shortcuts: ShortcutBindings) => invoke<ShortcutsState>("shortcuts_set", { shortcuts }),
@@ -105,11 +116,29 @@ export const audioApi = {
   notices: () => invoke<AppNotice[]>("app_notices"),
 };
 
+export const firstRunApi = {
+  /** The progress reconciled with the devices and the VB-Cable driver found now. */
+  status: () => invoke<FirstRunStatus>("first_run_status"),
+  update: (patch: FirstRunPatch) => invoke<FirstRunState>("first_run_update", { patch }),
+  restartSetup: () => invoke<FirstRunState>("first_run_restart_setup"),
+  openDownloadPage: () => invoke<void>("first_run_open_download_page"),
+  /** The newest `VBCABLE_Driver_Pack*.zip` in the Downloads folder, if any. */
+  findPack: () => invoke<PackCandidate | null>("first_run_find_pack"),
+  /** Native picker for the zip or installer (`folder`: an extracted folder); null when cancelled. */
+  pickPack: (folder: boolean) => invoke<string | null>("first_run_pick_pack", { folder }),
+  /** Extracts, verifies and runs VB-Audio's installer elevated; resolves when it exits. */
+  install: (path: string) => invoke<InstallResult>("first_run_install", { path }),
+  restartWindows: () => invoke<void>("first_run_restart_windows"),
+};
+
 export const impulseResponseApi = {
   list: () => invoke<ImpulseResponseInfo[]>("ir_list"),
-  /** Opens a native file dialog and imports the file into `slot`; null when cancelled. */
-  importFile: (slot: string) => invoke<ImpulseResponseInfo | null>("ir_import", { slot }),
-  remove: (slot: string) => invoke<void>("ir_remove", { slot }),
+  /** Opens a native file dialog and adds the chosen file to the library; null when cancelled. */
+  add: () => invoke<ImpulseResponseInfo | null>("ir_add"),
+  /** Opens a native file dialog and replaces impulse response `id` in place; null when cancelled. */
+  replace: (id: string) => invoke<ImpulseResponseInfo | null>("ir_replace", { id }),
+  /** Removes impulse response `id` and deletes its kept copy. */
+  remove: (id: string) => invoke<void>("ir_remove", { id }),
 };
 
 export const soundboardApi = {
