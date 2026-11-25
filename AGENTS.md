@@ -44,3 +44,11 @@ Note: in PowerShell, `cargo ... 2>&1` reports a false failure; check `$LASTEXITC
 - `main` (stable) and `development` (integration). Never commit directly to either.
 - Task branches from `development`: `feature/…`, `fix/…`, `refactor/…`, `chore/…`. One branch per roadmap phase or sub-phase.
 - Conventional Commits in English. No AI co-author or attribution lines.
+
+## Versioning and releases
+- Version `A.B.C`, bumped by exactly +1 in the relevant number on every published release (lower numbers reset to 0):
+  - `A` (major): big, important versions. `1.0.0` is reserved for the complete, stable app; until the owner declares it, stay on `0.B.C`.
+  - `B` (minor): features or changes that don't reshape large parts of the app (new effects, a redesigned section, etc.).
+  - `C` (patch): minor changes and bug fixes.
+- Keep the version in sync in `Cargo.toml` (workspace), `app/src-tauri/tauri.conf.json` and `app/package.json`. The MSIX package uses `A.B.C.0`.
+- Release = tag `vA.B.C` on `main` + GitHub release with `KodaFX-Setup-A.B.C.exe` (built with `scripts/build-setup.ps1`) and English release notes.
