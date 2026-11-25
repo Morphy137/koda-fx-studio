@@ -1,14 +1,16 @@
 //! File logging, the in-memory list of recent errors and the panic hook.
 //!
-//! Logs go to `%LOCALAPPDATA%\KodaFX\logs`, one file per day, keeping the last
-//! [`MAX_LOG_FILES`]. Writes are synchronous (the volume is low and control-thread only) so that a
-//! panic is on disk before the process aborts. The real-time audio threads never log.
+//! Logs go to `%LOCALAPPDATA%\KodaFX\logs` (the package's `LocalState\logs` in the Microsoft
+//! Store build), one file per day, keeping the last [`MAX_LOG_FILES`]. Writes are synchronous
+//! (the volume is low and control-thread only) so that a panic is on disk before the process
+//! aborts. The real-time audio threads never log.
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use fs_core_service::packaging;
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
@@ -24,7 +26,6 @@ pub const LOG_FILTER_ENV: &str = "KODA_FX_LOG";
 /// Filter used when the variable is absent or invalid; the windowing crates are chatty.
 const DEFAULT_FILTER: &str = "info,tao=warn,wry=warn";
 const LOG_DIR_APP: &str = "KodaFX";
-const LOG_DIR_NAME: &str = "logs";
 const LOG_FILE_PREFIX: &str = "koda-fx";
 const LOG_FILE_SUFFIX: &str = "log";
 /// Daily files kept; older ones are deleted on rotation.
@@ -89,18 +90,14 @@ pub fn init() -> Logging {
     install_panic_hook();
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
+        packaged = packaging::has_package_identity(),
         "Koda FX starting; log filter from {LOG_FILTER_ENV} or `{DEFAULT_FILTER}`"
     );
     Logging { dir, recent }
 }
 
-fn log_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA").filter(|value| !value.is_empty())?;
-    Some(PathBuf::from(base).join(LOG_DIR_APP).join(LOG_DIR_NAME))
-}
-
 fn open_appender() -> Result<(PathBuf, RollingFileAppender), String> {
-    let dir = log_dir().ok_or("LOCALAPPDATA is not set")?;
+    let dir = packaging::current_log_dir(LOG_DIR_APP).ok_or("LOCALAPPDATA is not set")?;
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     let appender = rolling_appender(&dir).map_err(|error| error.to_string())?;
     Ok((dir, appender))

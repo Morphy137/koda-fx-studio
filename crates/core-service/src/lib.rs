@@ -46,6 +46,8 @@ pub use chain_order::{ChainOrder, REORDERABLE_MODULES};
 pub use characters::{CharacterEntry, list_characters};
 pub use error::ServiceError;
 pub use fs_audio_engine::PostChainConfig;
+/// Package identity (MSIX / Microsoft Store build): startup task, data folders, launch kind.
+pub use fs_system_setup::packaging;
 pub use impulse_response::{IR_PARAM_ID, ImpulseResponseInfo, ImpulseResponseStatus, NO_IR_ID};
 pub use last_session::{LastSession, WindowGeometry};
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
