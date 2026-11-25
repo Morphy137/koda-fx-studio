@@ -41,6 +41,7 @@ mod pipeline;
 mod plan;
 mod post_chain;
 mod published;
+mod reference;
 mod render;
 mod shared;
 mod signals;
@@ -70,6 +71,9 @@ pub use output_risk::OutputRisk;
 pub use post_chain::{
     DuckSettings, MAX_DUCK_DEPTH_DB, MAX_DUCK_TIME_MS, MAX_SOURCE_GAIN, MIN_DUCK_TIME_MS,
     PostChainConfig, PostChainSource, PostMixSettings, PostMixer, SAFETY_KNEE, safety_stage,
+};
+pub use reference::{
+    ReferenceCapture, ReferenceCaptureState, ReferenceCaptureStatus, ReferenceSink,
 };
 pub use silence::{HARDWARE_MUTE_MIN_MS, HARDWARE_UNMUTE_MIN_MS};
 pub use status::{
