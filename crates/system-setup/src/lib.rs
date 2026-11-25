@@ -9,6 +9,7 @@
 //! restarted) are pure functions in [`pack`]; the operating system calls live in [`system`].
 
 pub mod pack;
+pub mod packaging;
 pub mod system;
 
 use serde::Serialize;

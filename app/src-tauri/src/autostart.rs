@@ -1,9 +1,13 @@
-//! Starting with Windows: the `Run` registry entry managed by `tauri-plugin-autostart`.
+//! Starting with Windows: the `Run` registry entry managed by `tauri-plugin-autostart` for the
+//! installer build, the package's startup task for the Microsoft Store (MSIX) build.
 //!
-//! The persisted `launch_at_login` switch is the source of truth; the registry entry follows it.
-//! The entry launches the executable with [`AUTOSTART_ARG`], which keeps the window in the tray.
+//! The persisted `launch_at_login` switch is the source of truth; the entry follows it.
+//! The registry entry launches the executable with [`AUTOSTART_ARG`]; the startup task passes no
+//! argument, so its launches are recognised by their activation kind. Either keeps the window in
+//! the tray.
 
 use fs_core_service::ServiceError;
+use fs_core_service::packaging;
 use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_autostart::ManagerExt;
@@ -32,9 +36,28 @@ where
     args.into_iter().any(|arg| arg.as_ref() == AUTOSTART_ARG)
 }
 
+/// True when this process was started by signing in to Windows: the registry entry's argument,
+/// or the startup task of the packaged build.
+pub fn launched_at_login() -> bool {
+    is_autostart_launch(std::env::args()) || packaging::launched_by_startup_task()
+}
+
+/// Brings the start with Windows entry in line with `enabled`: the startup task when packaged
+/// (a `Run` value written from the package would be private to it and never read by Windows),
+/// else the registry entry.
+pub fn apply(app: &AppHandle, enabled: bool) -> Result<(), ServiceError> {
+    if packaging::has_package_identity() {
+        return packaging::set_startup_task(enabled).map_err(|error| ServiceError::SettingsIo {
+            action: "update the start with Windows task",
+            reason: error.to_string(),
+        });
+    }
+    apply_registry(app, enabled)
+}
+
 /// Creates or removes the registry entry. Enabling always rewrites it, so the entry follows the
 /// executable if it moved (a reinstall to another folder).
-pub fn apply(app: &AppHandle, enabled: bool) -> Result<(), ServiceError> {
+fn apply_registry(app: &AppHandle, enabled: bool) -> Result<(), ServiceError> {
     let manager = app.autolaunch();
     let result = if enabled {
         manager.enable()

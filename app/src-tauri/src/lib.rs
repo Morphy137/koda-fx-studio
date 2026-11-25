@@ -114,7 +114,7 @@ fn start_application(app: &AppHandle, startup: &Startup) {
     if let Err(error) = autostart::apply(app, behavior.launch_at_login) {
         notices::raise_failure(app, NOTICE_LAUNCH_AT_LOGIN_FAILED, &error);
     }
-    let launched_at_login = autostart::is_autostart_launch(std::env::args());
+    let launched_at_login = autostart::launched_at_login();
     let tray_created = match tray::create(app) {
         Ok(()) => true,
         Err(error) => {
