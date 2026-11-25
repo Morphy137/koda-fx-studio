@@ -28,7 +28,7 @@
 | Conexión | **USB-C directo al PC** | Es la única conexión en uso |
 | Captura | Mono, 24-bit / 48 kHz | Captura WASAPI en **modo compartido** (el micrófono sigue disponible para otras apps) |
 | Salida de audífonos (jack 3.5 mm) | Endpoint de reproducción, **deshabilitado y sin uso**: no hay audífonos conectados al micrófono | Nada por ahora. Los audífonos van conectados al PC, así que el monitoreo sale por ahí. |
-| HID Consumer Control (`0x000C`) | Reportes de 2 bytes | Probablemente el mute táctil o la perilla. Hay que leerlo para sincronizar el estado. |
+| HID Consumer Control (`0x000C`) | Reportes de 2 bytes | Se pensó que era el mute táctil o la perilla. **Medido en la Fase 0:** no envía ningún reporte al usarlos (ver `docs/research/phase-0.md`). |
 | HID Vendor (`0xFF00`, uso `0x55AA`) | Reportes de 257 bytes y feature report de 9 bytes | **Canal privado** de Fifine. Por su tamaño parece un canal de firmware o configuración de fábrica (hipótesis). Ver la sección 7. |
 | Perillas físicas | Ganancia y volumen de audífonos | Probablemente son analógicas o de firmware. Hay que confirmar si el firmware las expone por USB. |
 
@@ -89,15 +89,15 @@ El orden es configurable y cada módulo puede activarse o saltarse (bypass):
 ### 4.2 Cambiador de voz ("Voice FX")
 | Efecto | Técnica |
 |---|---|
-| Pitch arriba/abajo (ardilla / gigante) | Pitch shift en tiempo real con **Signalsmith Stretch** (MIT) |
+| Pitch arriba/abajo (ardilla / gigante) | Pitch shift en tiempo real con TD-PSOLA propio en Rust (decidido el 2026-11-14; Signalsmith Stretch se probó y se descartó) |
 | Formantes (hombre ↔ mujer, monstruo) | Pitch y formantes por separado (envolvente espectral) |
 | Robot / Dalek | Modulación en anillo + bitcrusher |
 | Vocoder / Auto-tune | Vocoder de canales y corrección de tono (detección YIN) |
 | Radio / teléfono / walkie-talkie | Paso banda + distorsión + ruido de estática |
-| Cueva / catedral / baño | Reverb por convolución (respuestas impulsivas incluidas) |
+| Cueva / catedral / baño | Reverb algorítmica (red de retardos realimentados, sin archivos); la reverb por convolución usa solo respuestas al impulso que importa el usuario (la app no incluye ninguna) |
 | Eco / delay | Delay con retroalimentación (feedback) |
 | Alien, demonio, fantasma | Combinaciones preconfiguradas |
-| **Voz IA** (Fase 8 del roadmap) | **RVC** vía ONNX Runtime + **DirectML** (funciona en GPU AMD). Latencia de 150–300 ms. |
+| ~~**Voz IA**~~ (Fase 8 del roadmap) | ~~**RVC** vía ONNX Runtime + **DirectML**~~. **Descartada el 2026-11-19:** sonaba metálica con unos 230 ms de retraso (ver `docs/research/phase-8-rvc.md`). |
 
 - **Presets de voz** con iconos, favoritos, atajos globales (por ejemplo, `Ctrl+Alt+1`) y modo "mantener para hablar con efecto".
 - **Escuchar mi voz** (monitoreo) mientras eliges un efecto.
@@ -120,13 +120,13 @@ El orden es configurable y cada módulo puede activarse o saltarse (bypass):
 |---|---|---|
 | Volumen digital de captura | UAC Feature Unit / `IAudioEndpointVolume` | ✅ Estándar |
 | Mute por software (`IAudioEndpointVolume`) | UAC Feature Unit | ✅ Estándar |
-| Detectar el mute táctil | HID Consumer Control, estado UAC o, como respaldo, silencio digital en la captura | 🔍 Por investigar (solo lectura) |
+| Detectar el mute táctil | Silencio digital en la captura (único método: ni HID ni el estado UAC cambian) | ✅ Hecho (Fase 7, perfil K688) |
 | Encender el LED desde la app | Canal privado | ⚠️ Probablemente inviable: exige escribir a ciegas en el canal privado |
-| Leer la perilla de ganancia | HID o canal privado | 🔍 Por investigar (solo lectura) |
+| Leer la perilla de ganancia | HID o canal privado | ❌ No es posible: las perillas no se informan por USB (Fase 0) |
 | Jack de audífonos y monitoreo directo por hardware | Endpoint de reproducción y topología UAC | ⏸️ Opcional: hoy no hay audífonos conectados al micrófono |
 
 ### 4.6 Experiencia "premium"
-- UI oscura y clara con efectos de transparencia (Mica/Acrylic de Windows 11), animaciones fluidas y medidores a 60 fps.
+- UI oscura y clara, animaciones fluidas y medidores a 60 fps. (Se planteó Mica/Acrylic de Windows 11; se descartó en la Fase 3 porque choca con el estilo plano «Retro-Mod Flat».)
 - Visualizador en vivo: forma de onda, espectro y reducción de ganancia del compresor.
 - **Asistente de primer uso**: detecta el micrófono (y su perfil, si es un modelo conocido), mide el ruido de tu habitación y propone un preset.
 - **Overlay en juego** (después de la 1.0): muestra el efecto activo o el mute.
@@ -158,7 +158,7 @@ flowchart TD
 | Capa | Tecnología propuesta | Motivo |
 |---|---|---|
 | **Motor de audio** | **Rust** (crate `windows` para WASAPI en modo compartido, hilo en tiempo real con MMCSS "Pro Audio") | Latencia baja, seguridad de memoria y sin pausas por recolector de basura |
-| DSP | Código propio, `rubato` (resampling), Signalsmith Stretch (vía FFI), RNNoise / DeepFilterNet | El tamaño de bloque lo dicta el período de WASAPI (480 muestras con 10 ms). Los módulos con trama fija (RNNoise) usan una cola interna y declaran su latencia. |
+| DSP | Código propio (remuestreo Hermite y PSOLA propios; no se usan `rubato` ni Signalsmith Stretch), RNNoise (`nnnoiseless`) / DeepFilterNet 3 (`deep-filter-rt`, en CPU) | El tamaño de bloque lo dicta el período de WASAPI (480 muestras con 10 ms). Los módulos con trama fija (RNNoise) usan una cola interna y declaran su latencia. |
 | Plugins | Host **VST3 / CLAP** (después de la 1.0) | Usar plugins gratuitos de terceros |
 | **UI** | **Tauri 2 + SvelteKit 5 + TypeScript**, Canvas/WebGL para medidores | Aspecto premium con poco consumo, a diferencia de Electron |
 | HID | Crate `hidapi` | Lectura de botones y perillas. El canal privado, solo lectura. |
@@ -207,7 +207,7 @@ Para que Discord y OBS vean "Fifine Voice" como micrófono, hace falta un **driv
 
 ## 8. Roadmap por fases
 
-El plan detallado y vigente está en **`docs/roadmap.md`** (Fases 0–9 hasta la 1.0, con la voz IA incluida).
+El plan detallado y vigente está en **`docs/roadmap.md`** (Fases 0–9 hasta la 1.0; la voz IA se descartó en la Fase 8). La arquitectura actual está en `docs/architecture.md` y la historia técnica por fase en `docs/implementation/README.md`.
 
 ---
 
@@ -228,7 +228,7 @@ fifine-studio/
 └─ docs/                # Protocolo K688, arquitectura, ADRs
 ```
 
-Crates previstos que se crean cuando llegue su fase: `crates/soundboard` (decodificación y reproducción de archivos, Fase 5) y `crates/voice-ai` (inferencia ONNX, Fase 8). Van aparte porque hacen I/O, y `dsp` y `voice-fx` son DSP puro. Las herramientas de `tools/` escritas en Rust se agregan como miembros del workspace.
+Crates previstos que se crean cuando llegue su fase: `crates/soundboard` (decodificación y reproducción de archivos, Fase 5) y `crates/voice-ai` (inferencia ONNX, Fase 8). Van aparte porque hacen I/O, y `dsp` y `voice-fx` son DSP puro. *(Actualizado: `crates/voice-ai` nunca se fusionó porque la voz IA se descartó; en su lugar existen `crates/denoise-hq` (DeepFilterNet 3) y `crates/system-setup` (primer uso). La estructura real está en `docs/architecture.md`.)* Las herramientas de `tools/` escritas en Rust se agregan como miembros del workspace.
 
 **Calidad:** tests unitarios de cada módulo DSP (respuesta en frecuencia, ausencia de NaN y denormales, coincidencia bit a bit en bypass), benchmarks de latencia y CI en GitHub Actions (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` y `npm run check`), que se configura en la Fase 0.
 
@@ -253,7 +253,7 @@ Crates previstos que se crean cuando llegue su fase: `crates/soundboard` (decodi
 
 1. **Stack:** Rust + Tauri 2 + SvelteKit. Go se descartó porque limitaría el host VST3, el tiempo real y la IA (`docs/adr/0001-stack-rust-tauri.md`).
 2. **Dispositivo virtual:** VB-Cable, sin driver propio ni test-signing (`docs/adr/0002-virtual-device-vb-cable.md`).
-3. **Alcance de la 1.0:** incluye la voz IA (RVC + DeepFilterNet con DirectML en la RX 9060 XT).
+3. **Alcance de la 1.0:** incluye la voz IA (RVC + DeepFilterNet con DirectML en la RX 9060 XT). *(Sustituida el 2026-11-19: la voz IA y ONNX Runtime/DirectML se descartaron; DeepFilterNet 3 corre en CPU.)*
 4. **Uso:** solo personal, sin distribución.
 5. **Stream Safe:** ni la voz de los amigos ni **la propia** deben oírse en la transmisión.
 6. **Git:** repo privado en GitHub, ramas `main` y `development`.
