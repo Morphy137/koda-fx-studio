@@ -8,7 +8,8 @@
   import { attempt } from "$lib/audio/errors";
   import { t } from "$lib/i18n/index.svelte";
   import { firstRun } from "$lib/setup/first-run.svelte";
-  import { Button, Icon, Panel, toast } from "$lib/ui";
+  import { Button, Icon, toast } from "$lib/ui";
+  import AboutCard from "./AboutCard.svelte";
 
   const MARK_SIZE = 40;
   const GALLERIES = [
@@ -38,47 +39,44 @@
 </script>
 
 <div class="tab">
-  <Panel padding="lg">
-    <div class="identity">
-      <span class="mark" aria-hidden="true"><Icon name="microphone" size={MARK_SIZE} /></span>
-      <div>
-        <h2 class="display-lg">{t("app.title")}</h2>
-        <p class="text-soft">{t("app.subtitle")}</p>
-        {#if app.version}<p class="version mono">{t("app.version", { version: app.version })}</p>{/if}
+  <AboutCard>
+    {#snippet header()}
+      <div class="identity">
+        <span class="mark" aria-hidden="true"><Icon name="microphone" size={MARK_SIZE} /></span>
+        <div>
+          <h2 class="display-lg">{t("app.title")}</h2>
+          <p class="text-soft">{t("app.subtitle")}</p>
+          {#if app.version}<p class="version mono">{t("app.version", { version: app.version })}</p>{/if}
+        </div>
       </div>
-    </div>
-    <div class="actions">
+    {/snippet}
+    {#snippet actions()}
       <Button hue="danger" icon="power" onclick={() => void app.quit()}>{t("settings.about.quit")}</Button>
-    </div>
-  </Panel>
+    {/snippet}
+  </AboutCard>
 
-  <Panel padding="lg" tone="surface-2">
-    <h3 class="display heading">{t("setup.settings.title")}</h3>
-    <p class="hint text-soft">{t("setup.settings.hint")}</p>
-    <div class="links">
-      <Button variant="soft" icon="refresh" onclick={() => void firstRun.restartSetup()}>{t("setup.settings.run_setup")}</Button>
-      <Button variant="soft" icon="play" onclick={() => void firstRun.replayTour()}>{t("setup.settings.replay_tour")}</Button>
-    </div>
-  </Panel>
+  <AboutCard title={t("setup.settings.title")} hint={t("setup.settings.hint")}>
+    {#snippet actions()}
+      <Button icon="refresh" onclick={() => void firstRun.restartSetup()}>{t("setup.settings.run_setup")}</Button>
+      <Button icon="play" onclick={() => void firstRun.replayTour()}>{t("setup.settings.replay_tour")}</Button>
+    {/snippet}
+  </AboutCard>
 
-  <Panel padding="lg" tone="surface-2">
-    <h3 class="display heading">{t("settings.about.diagnostics.title")}</h3>
-    <p class="hint text-soft">{t("settings.about.diagnostics.hint")}</p>
-    <div class="links">
-      <Button variant="soft" icon="folder-open" onclick={() => void openLogs()}>{t("settings.about.diagnostics.open_logs")}</Button>
-      <Button variant="soft" icon="copy" onclick={() => void copyReport()}>{t("settings.about.diagnostics.copy_report")}</Button>
-    </div>
-  </Panel>
+  <AboutCard title={t("settings.about.diagnostics.title")} hint={t("settings.about.diagnostics.hint")}>
+    {#snippet actions()}
+      <Button icon="folder-open" onclick={() => void openLogs()}>{t("settings.about.diagnostics.open_logs")}</Button>
+      <Button icon="copy" onclick={() => void copyReport()}>{t("settings.about.diagnostics.copy_report")}</Button>
+    {/snippet}
+  </AboutCard>
 
   {#if showGalleries}
-    <Panel padding="lg" tone="surface-2">
-      <h3 class="display heading">{t("settings.about.dev")}</h3>
-      <div class="links">
+    <AboutCard title={t("settings.about.dev")}>
+      {#snippet actions()}
         {#each GALLERIES as gallery (gallery.href)}
-          <Button variant="soft" icon="arrow-right" onclick={() => void goto(gallery.href)}>{t(gallery.labelKey)}</Button>
+          <Button icon="arrow-right" onclick={() => void goto(gallery.href)}>{t(gallery.labelKey)}</Button>
         {/each}
-      </div>
-    </Panel>
+      {/snippet}
+    </AboutCard>
   {/if}
 </div>
 
@@ -112,24 +110,5 @@
     margin-top: var(--s-1);
     color: var(--ink-soft);
     font-size: var(--fs-sm);
-  }
-
-  .actions {
-    margin-top: var(--s-5);
-  }
-
-  .heading {
-    margin-bottom: var(--s-3);
-  }
-
-  .hint {
-    margin-bottom: var(--s-3);
-    font-size: var(--fs-sm);
-  }
-
-  .links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s-3);
   }
 </style>
