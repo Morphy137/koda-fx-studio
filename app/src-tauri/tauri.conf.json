@@ -41,6 +41,7 @@
     ],
     "publisher": "Morphy137",
     "copyright": "Copyright © 2026 Morphy137",
+    "license": "MIT",
     "category": "Music",
     "shortDescription": "Voice processing, mixing and soundboard for any microphone",
     "longDescription": "Koda FX processes any microphone in real time (noise suppression, EQ, dynamics, voice effects, reverb), mixes it with a soundboard and sends it to apps through the VB-Cable virtual device. VB-Cable is not included: install it from VB-Audio.",
