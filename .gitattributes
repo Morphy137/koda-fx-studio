@@ -1,0 +1,23 @@
+# Normalise text files to LF in the repository; Git converts on checkout as configured.
+* text=auto
+
+# Windows-only scripts must keep CRLF line endings.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never diff or convert.
+*.png binary
+*.ico binary
+*.icns binary
+*.bmp binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.flac binary
+*.onnx binary
+*.zip binary
+*.exe binary
+*.dll binary

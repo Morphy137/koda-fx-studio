@@ -16,6 +16,7 @@
     "active": false,
     "icon": ["../../app/src-tauri/icons/icon.ico"],
     "publisher": "Morphy137",
-    "copyright": "Copyright © 2026 Morphy137"
+    "copyright": "Copyright © 2026 Morphy137",
+    "license": "MIT"
   }
 }

@@ -176,7 +176,7 @@ Para que Discord y OBS vean "Fifine Voice" como micrófono, hace falta un **driv
 | Opción | Pros | Contras | Recomendación |
 |---|---|---|---|
 | **A. Driver propio** (basado en el ejemplo **SysVAD** de Microsoft / Virtual Audio Driver) | Nombre propio, experiencia premium | Requiere firma de Microsoft: certificado **EV** de empresa + firma por atestación. El modo test-signing es incompatible con los anticheat. | **Descartada** |
-| **B. Usar un driver existente**: VB-Cable (VB-Audio) | Funciona hoy, firmado | Depende de un tercero; el nombre del endpoint no es nuestro (se puede renombrar). VB-Cable exige licencia para distribuirlo, pero el uso es personal. | **Elegida** |
+| **B. Usar un driver existente**: VB-Cable (VB-Audio) | Funciona hoy, firmado | Depende de un tercero; el nombre del endpoint no es nuestro (se puede renombrar). VB-Cable exige licencia para redistribuirlo, por eso la app no lo incluye: el usuario lo instala desde VB-Audio. | **Elegida** |
 | **C. APO** (efecto dentro del endpoint real del K688, estilo Equalizer APO) | Sin dispositivo extra, latencia mínima | No sirve para soundboard, mezclas ni Stream Safe; es más difícil de depurar | No planificada |
 
 > [!IMPORTANT]
@@ -254,10 +254,10 @@ Crates previstos que se crean cuando llegue su fase: `crates/soundboard` (decodi
 1. **Stack:** Rust + Tauri 2 + SvelteKit. Go se descartó porque limitaría el host VST3, el tiempo real y la IA (`docs/adr/0001-stack-rust-tauri.md`).
 2. **Dispositivo virtual:** VB-Cable, sin driver propio ni test-signing (`docs/adr/0002-virtual-device-vb-cable.md`).
 3. **Alcance de la 1.0:** incluye la voz IA (RVC + DeepFilterNet con DirectML en la RX 9060 XT).
-4. **Uso:** solo personal, sin distribución.
+4. **Uso:** ~~solo personal, sin distribución~~. *(Cambiado el 2026-11-25: código abierto bajo MIT, repo público y distribución prevista en Microsoft Store.)*
 5. **Stream Safe:** ni la voz de los amigos ni **la propia** deben oírse en la transmisión.
-6. **Git:** repo privado en GitHub, ramas `main` y `development`.
-7. **Ubicación:** `C:\Users\Morphy\Desktop\Morphy\Personal-Projects\Fifine-K688-Software`.
+6. **Git:** repo en GitHub (público desde 2026-11-25), ramas `main` y `development`.
+7. **Ubicación:** carpeta local del propietario (sin ruta absoluta en el repo público).
 
 ### Decisiones del 2026-11-10 (revisión de la documentación)
 

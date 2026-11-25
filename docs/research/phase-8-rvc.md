@@ -165,8 +165,8 @@ Ver `tools/rvc-export/README.md` y `tools/rvc-bench/README.md`. Archivos base: `
 Comando con juego abierto (dejarlo corriendo mientras se juega, con la grabación real; ejecutar desde el worktree `rvc-bench-0df61f` con los modelos en `models/rvc/onnx` o `--models <ruta>`):
 
 ```powershell
-cd C:\Users\Morphy\Desktop\Morphy\Personal-Projects\Fifine-K688-Software\.claude\worktrees\rvc-bench-0df61f
-cargo run --release -p fs-rvc-bench -- --load --duration-secs 120 --device dml --label "NombreDelJuego" --blocks-ms 100 --context-ms 2000 --synth synth_tail16.onnx --sola-ms 0 --xfade-ms 40 --models C:\Users\Morphy\Desktop\Morphy\Personal-Projects\Fifine-K688-Software\models\rvc\onnx --wav C:\Users\Morphy\Downloads\Recording.wav --out C:\Users\Morphy\Desktop\Morphy\Personal-Projects\Fifine-K688-Software\models\rvc\bench-load.md
+# desde la raíz del worktree rvc-bench-0df61f
+cargo run --release -p fs-rvc-bench -- --load --duration-secs 120 --device dml --label "NombreDelJuego" --blocks-ms 100 --context-ms 2000 --synth synth_tail16.onnx --sola-ms 0 --xfade-ms 40 --models models\rvc\onnx --wav <ruta>\Recording.wav --out models\rvc\bench-load.md
 ```
 
 Notas de exportación: Python 3.12 sin fairseq; `hubert_base.pt` se carga con `torch.load(weights_only=True)` permitiendo
