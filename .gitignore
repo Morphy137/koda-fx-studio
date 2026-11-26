@@ -20,9 +20,14 @@
 *.pcap
 *.pcapng
 /tools/captures/
+/tools/**/captures/
+/tools/**/*.wav
 
 # Logs and local diagnostics (may contain device names and user paths)
 *.log
+
+# AI agent session data and worktrees
+.claude/
 
 # OS / editors
 .DS_Store

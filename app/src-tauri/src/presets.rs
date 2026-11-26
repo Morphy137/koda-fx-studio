@@ -8,88 +8,76 @@ use std::path::PathBuf;
 
 use fs_core_service::locale::{PRESET_FILTER_KEY, translate};
 use fs_core_service::storage::preset_file::PRESET_EXTENSION;
-use fs_core_service::{ParamValues, PresetEntry, ServiceError};
+use fs_core_service::{AudioService, ParamValues, PresetEntry, ServiceError};
 use tauri::{AppHandle, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
-use crate::audio::{self, ServiceState, lock};
-use crate::tray;
+use crate::audio::{self, ServiceState, blocking, lock, lock_then_sync_tray};
 
 /// Every preset: the factory ones first, then the user's by name.
-#[tauri::command]
-pub async fn audio_presets_list(
-    service: ServiceState<'_>,
-) -> Result<Vec<PresetEntry>, ServiceError> {
+#[tauri::command(async)]
+pub fn audio_presets_list(service: ServiceState<'_>) -> Result<Vec<PresetEntry>, ServiceError> {
     Ok(lock(&service).presets())
 }
 
 /// Saves the current chain values and module order as a new user preset and makes it active.
-#[tauri::command]
-pub async fn audio_preset_save(
+#[tauri::command(async)]
+pub fn audio_preset_save(
     app: AppHandle,
     service: ServiceState<'_>,
     name: String,
 ) -> Result<PresetEntry, ServiceError> {
-    let entry = lock(&service).save_preset(&name)?;
-    tray::sync(&app);
-    Ok(entry)
+    lock_then_sync_tray(&app, &service, |audio| audio.save_preset(&name))
 }
 
 /// Replaces the contents of a preset (a built-in becomes an override) with the current chain and
 /// makes it active.
-#[tauri::command]
-pub async fn audio_preset_overwrite(
+#[tauri::command(async)]
+pub fn audio_preset_overwrite(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
 ) -> Result<PresetEntry, ServiceError> {
-    let entry = lock(&service).overwrite_preset(&id)?;
-    tray::sync(&app);
-    Ok(entry)
+    lock_then_sync_tray(&app, &service, |audio| audio.overwrite_preset(&id))
 }
 
 /// Renames a preset (its id stays); a built-in becomes an override that keeps its values.
-#[tauri::command]
-pub async fn audio_preset_rename(
+#[tauri::command(async)]
+pub fn audio_preset_rename(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
     name: String,
 ) -> Result<PresetEntry, ServiceError> {
-    let entry = lock(&service).rename_preset(&id, &name)?;
-    tray::sync(&app);
-    Ok(entry)
+    lock_then_sync_tray(&app, &service, |audio| audio.rename_preset(&id, &name))
 }
 
 /// Deletes a preset; a built-in is hidden and comes back with the restore command.
-#[tauri::command]
-pub async fn audio_preset_delete(
+#[tauri::command(async)]
+pub fn audio_preset_delete(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
 ) -> Result<(), ServiceError> {
-    lock(&service).delete_preset(&id)?;
-    tray::sync(&app);
-    Ok(())
+    lock_then_sync_tray(&app, &service, |audio| audio.delete_preset(&id))
 }
 
 /// Removes the overrides of the built-in presets and brings back the deleted ones; user presets
 /// stay. Returns the parameter values (the active built-in is applied again).
-#[tauri::command]
-pub async fn audio_presets_restore_factory(
+#[tauri::command(async)]
+pub fn audio_presets_restore_factory(
     app: AppHandle,
     service: ServiceState<'_>,
 ) -> Result<ParamValues, ServiceError> {
-    let values = lock(&service).restore_factory_presets()?;
-    tray::sync(&app);
+    let values = lock_then_sync_tray(&app, &service, AudioService::restore_factory_presets)?;
     audio::emit_params(&app, &values);
     Ok(values)
 }
 
 /// Asks the user where to save the preset and writes it there. Returns the path, or `null` when
 /// the dialog was cancelled.
-#[tauri::command]
-pub async fn audio_preset_export(
+#[tauri::command(async)]
+pub fn audio_preset_export(
     app: AppHandle,
     window: WebviewWindow,
     service: ServiceState<'_>,
@@ -97,9 +85,11 @@ pub async fn audio_preset_export(
 ) -> Result<Option<String>, ServiceError> {
     let locale = lock(&service).tray_summary().locale;
     let suggested = suggested_file_name(&id);
-    let chosen = dialog(&app, &window, locale)
-        .set_file_name(&suggested)
-        .blocking_save_file();
+    let chosen = blocking(|| {
+        dialog(&app, &window, locale)
+            .set_file_name(&suggested)
+            .blocking_save_file()
+    });
     let Some(chosen) = chosen else {
         return Ok(None);
     };
@@ -110,19 +100,18 @@ pub async fn audio_preset_export(
 
 /// Asks the user for a preset file and adds it to the user presets (it is not applied). Returns
 /// the new entry, or `null` when the dialog was cancelled.
-#[tauri::command]
-pub async fn audio_preset_import(
+#[tauri::command(async)]
+pub fn audio_preset_import(
     app: AppHandle,
     window: WebviewWindow,
     service: ServiceState<'_>,
 ) -> Result<Option<PresetEntry>, ServiceError> {
     let locale = lock(&service).tray_summary().locale;
-    let Some(chosen) = dialog(&app, &window, locale).blocking_pick_file() else {
+    let Some(chosen) = blocking(|| dialog(&app, &window, locale).blocking_pick_file()) else {
         return Ok(None);
     };
-    let entry = lock(&service).import_preset(&into_path(chosen)?)?;
-    tray::sync(&app);
-    Ok(Some(entry))
+    let path = into_path(chosen)?;
+    lock_then_sync_tray(&app, &service, |audio| audio.import_preset(&path)).map(Some)
 }
 
 /// A file dialog restricted to `.fspreset`, labelled in the UI language.

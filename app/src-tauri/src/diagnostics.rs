@@ -36,8 +36,8 @@ pub fn diagnostics_open_logs(logging: State<'_, Logging>) -> Result<(), String> 
 }
 
 /// The plain-text diagnostic report, with the user's home folder masked in the log lines.
-#[tauri::command]
-pub async fn diagnostics_report(
+#[tauri::command(async)]
+pub fn diagnostics_report(
     service: ServiceState<'_>,
     logging: State<'_, Logging>,
 ) -> Result<String, String> {

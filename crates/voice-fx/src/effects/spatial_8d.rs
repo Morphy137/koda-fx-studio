@@ -17,8 +17,11 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
+use fs_dsp::util::{
+    LinearSegment, RingDelayLine, cos_turns, cutoff_to_alpha, flush_denormal, sanitize_sample,
+    sanitize_sample_rate, sin_turns,
+};
 use std::f32::consts::FRAC_PI_4;
-use std::f64::consts::TAU;
 
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
@@ -64,9 +67,11 @@ const HEAD_FRONT_CUTOFF_HZ: f32 = 18_500.0;
 const HEAD_REAR_CUTOFF_HZ: f32 = 2_400.0;
 const FAR_EAR_MIN_CUTOFF_HZ: f32 = 3_200.0;
 
-const DENORMAL_FLOOR: f32 = 1.0e-20;
-const INPUT_LIMIT: f32 = 1_000.0;
 const STATE_LIMIT: f32 = 25_000.0;
+
+/// Frames between two evaluations of the orbit geometry; values in between are
+/// interpolated linearly.
+const MODULATION_INTERVAL_FRAMES: usize = 16;
 
 /// Lock-free parameters for [`Spatial8d`]. Cloneable for the control thread.
 #[derive(Debug, Clone)]
@@ -101,34 +106,28 @@ impl Default for Spatial8dParams {
 
 #[derive(Debug, Clone)]
 struct FractionalDelayLine {
-    samples: Vec<f32>,
-    mask: usize,
+    line: RingDelayLine,
     max_delay_frames: usize,
-    write_pos: usize,
 }
 
 impl FractionalDelayLine {
     fn new(max_delay_ms: f32, sample_rate: f32) -> Self {
         let max_delay_frames =
             ((max_delay_ms * sample_rate / MILLISECONDS_PER_SECOND).ceil() as usize).max(4);
-        let capacity = (max_delay_frames + 4).next_power_of_two();
         Self {
-            samples: vec![0.0; capacity],
-            mask: capacity - 1,
+            line: RingDelayLine::new(max_delay_frames + 4),
             max_delay_frames,
-            write_pos: 0,
         }
     }
 
     fn reset(&mut self) {
-        self.samples.fill(0.0);
-        self.write_pos = 0;
+        self.line.reset();
     }
 
     #[inline]
     fn push(&mut self, sample: f32) {
-        self.samples[self.write_pos] = flush_denormal(sample.clamp(-STATE_LIMIT, STATE_LIMIT));
-        self.write_pos = (self.write_pos + 1) & self.mask;
+        self.line
+            .push(flush_denormal(sample.clamp(-STATE_LIMIT, STATE_LIMIT)));
     }
 
     /// Reads `delay_frames >= 0.0` behind the *most recently pushed* sample.
@@ -136,14 +135,7 @@ impl FractionalDelayLine {
     #[inline]
     fn read_after_push(&self, delay_frames: f32) -> f32 {
         let clamped = delay_frames.clamp(0.0, self.max_delay_frames as f32);
-        let int_delay = clamped.floor() as usize;
-        let frac = clamped - int_delay as f32;
-        let latest = self.write_pos.wrapping_sub(1);
-        let idx0 = latest.wrapping_sub(int_delay) & self.mask;
-        let idx1 = latest.wrapping_sub(int_delay + 1) & self.mask;
-        let s0 = self.samples[idx0];
-        let s1 = self.samples[idx1];
-        s0 + frac * (s1 - s0)
+        self.line.read_linear_from_latest(clamped)
     }
 }
 
@@ -164,40 +156,98 @@ impl OnePoleLowPass {
     }
 }
 
-#[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
+/// Everything derived from the orbit position, as targets or interpolated segments.
+#[derive(Debug, Clone, Copy, Default)]
+struct Orbit<T> {
+    azimuth_x: T,
+    delay_l: T,
+    delay_r: T,
+    alpha_l: T,
+    alpha_r: T,
+    gain_l: T,
+    gain_r: T,
+    distance_gain: T,
+}
+
+impl Orbit<f32> {
+    fn at(turns: f64, depth: f32, sample_rate: f32) -> Self {
+        let max_itd_frames = MAX_ITD_MS * (sample_rate / MILLISECONDS_PER_SECOND);
+
+        // Azimuth around the head: sin in [-1, 1] (left = -1, right = +1),
+        // cos in [-1, 1] (front = +1, rear = -1).
+        let azimuth_x = sin_turns(turns) * depth;
+        let front_back = cos_turns(turns) * depth;
+
+        // Rear factor in [0, 1]: 0 when in front, 1 when directly behind at full depth.
+        let rear_shadow = (-front_back).max(0.0);
+        let base_cutoff =
+            HEAD_FRONT_CUTOFF_HZ * (HEAD_REAR_CUTOFF_HZ / HEAD_FRONT_CUTOFF_HZ).powf(rear_shadow);
+
+        // Far-ear pinna shadow: when panned right (azimuth_x > 0), left ear is shaded;
+        // when panned left (azimuth_x < 0), right ear is shaded.
+        let left_shade = azimuth_x.max(0.0);
+        let right_shade = (-azimuth_x).max(0.0);
+        let far_ear_alpha = |shade: f32| {
+            let shaded =
+                HEAD_FRONT_CUTOFF_HZ * (FAR_EAR_MIN_CUTOFF_HZ / HEAD_FRONT_CUTOFF_HZ).powf(shade);
+            cutoff_to_alpha(base_cutoff.min(shaded), sample_rate, 40.0)
+        };
+
+        // Constant-power stereo pan law: angle in [0, pi/2].
+        let pan_angle = (azimuth_x + 1.0) * FRAC_PI_4;
+        let (gain_r, gain_l) = pan_angle.sin_cos();
+
+        Self {
+            azimuth_x,
+            // ITD micro-delay: far ear arrives up to ~0.6 ms later.
+            delay_l: left_shade * max_itd_frames,
+            delay_r: right_shade * max_itd_frames,
+            alpha_l: far_ear_alpha(left_shade),
+            alpha_r: far_ear_alpha(right_shade),
+            gain_l,
+            gain_r,
+            // Subtle rear distance attenuation (up to ~18% softer directly behind).
+            distance_gain: 1.0 - 0.18 * rear_shadow,
+        }
     }
 }
 
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
+impl Orbit<LinearSegment> {
+    fn snap(&mut self, now: Orbit<f32>) {
+        self.azimuth_x.snap(now.azimuth_x);
+        self.delay_l.snap(now.delay_l);
+        self.delay_r.snap(now.delay_r);
+        self.alpha_l.snap(now.alpha_l);
+        self.alpha_r.snap(now.alpha_r);
+        self.gain_l.snap(now.gain_l);
+        self.gain_r.snap(now.gain_r);
+        self.distance_gain.snap(now.distance_gain);
     }
-}
 
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
+    fn aim(&mut self, next: Orbit<f32>, frames: usize) {
+        self.azimuth_x.aim(next.azimuth_x, frames);
+        self.delay_l.aim(next.delay_l, frames);
+        self.delay_r.aim(next.delay_r, frames);
+        self.alpha_l.aim(next.alpha_l, frames);
+        self.alpha_r.aim(next.alpha_r, frames);
+        self.gain_l.aim(next.gain_l, frames);
+        self.gain_r.aim(next.gain_r, frames);
+        self.distance_gain.aim(next.distance_gain, frames);
     }
-}
 
-#[inline]
-fn cutoff_to_alpha(cutoff_hz: f32, sample_rate: f32) -> f32 {
-    if cutoff_hz >= sample_rate * 0.49 {
-        return 1.0;
+    #[inline]
+    fn advance(&mut self) -> Orbit<f32> {
+        Orbit {
+            azimuth_x: self.azimuth_x.advance(),
+            delay_l: self.delay_l.advance(),
+            delay_r: self.delay_r.advance(),
+            alpha_l: self.alpha_l.advance(),
+            alpha_r: self.alpha_r.advance(),
+            gain_l: self.gain_l.advance(),
+            gain_r: self.gain_r.advance(),
+            distance_gain: self.distance_gain.advance(),
+        }
     }
-    let omega = TAU * f64::from(cutoff_hz.max(40.0)) / f64::from(sample_rate);
-    (1.0 - (-omega).exp()).clamp(0.0, 1.0) as f32
 }
 
 /// 8D spatial circular auto-panner implementing [`Processor`].
@@ -218,6 +268,9 @@ pub struct Spatial8d {
     depth: SmoothedValue,
     room_feel: SmoothedValue,
     mix: SmoothedValue,
+    orbit: Orbit<LinearSegment>,
+    orbit_countdown: usize,
+    orbit_primed: bool,
 }
 
 impl Spatial8d {
@@ -247,11 +300,14 @@ impl Spatial8d {
                 FractionalDelayLine::new(ROOM_MAX_DELAY_MS, DEFAULT_SAMPLE_RATE_HZ),
             ],
             room_dampers: [OnePoleLowPass::default(); MAX_CHANNELS],
-            room_alpha: cutoff_to_alpha(ROOM_DAMPING_HZ, DEFAULT_SAMPLE_RATE_HZ),
+            room_alpha: cutoff_to_alpha(ROOM_DAMPING_HZ, DEFAULT_SAMPLE_RATE_HZ, 40.0),
             speed_hz: SmoothedValue::new(speed, SMOOTHING_SECONDS),
             depth: SmoothedValue::new(depth, SMOOTHING_SECONDS),
             room_feel: SmoothedValue::new(room, SMOOTHING_SECONDS),
             mix: SmoothedValue::new(mix, SMOOTHING_SECONDS),
+            orbit: Orbit::default(),
+            orbit_countdown: 0,
+            orbit_primed: false,
         }
     }
 
@@ -285,7 +341,7 @@ impl Processor for Spatial8d {
             FractionalDelayLine::new(ROOM_MAX_DELAY_MS, self.sample_rate),
             FractionalDelayLine::new(ROOM_MAX_DELAY_MS, self.sample_rate),
         ];
-        self.room_alpha = cutoff_to_alpha(ROOM_DAMPING_HZ, self.sample_rate);
+        self.room_alpha = cutoff_to_alpha(ROOM_DAMPING_HZ, self.sample_rate, 40.0);
 
         self.speed_hz.prepare(self.sample_rate);
         self.depth.prepare(self.sample_rate);
@@ -318,7 +374,6 @@ impl Processor for Spatial8d {
         let sr = self.sample_rate;
         let inv_sr = 1.0 / f64::from(sr);
         let frames_per_ms = sr / MILLISECONDS_PER_SECOND;
-        let max_itd_frames = MAX_ITD_MS * frames_per_ms;
         let tap_l_frames = ROOM_TAP_LEFT_MS * frames_per_ms;
         let tap_r_frames = ROOM_TAP_RIGHT_MS * frames_per_ms;
         let room_alpha = self.room_alpha;
@@ -339,41 +394,33 @@ impl Processor for Spatial8d {
                 dry_left
             };
 
-            let theta = self.phase * TAU;
+            if self.orbit_countdown == 0 {
+                if !self.orbit_primed {
+                    self.orbit_primed = true;
+                    self.orbit.snap(Orbit::at(self.phase, depth, sr));
+                }
+                let ahead =
+                    self.phase + MODULATION_INTERVAL_FRAMES as f64 * f64::from(speed) * inv_sr;
+                self.orbit
+                    .aim(Orbit::at(ahead, depth, sr), MODULATION_INTERVAL_FRAMES);
+                self.orbit_countdown = MODULATION_INTERVAL_FRAMES;
+            }
+            self.orbit_countdown -= 1;
+            let Orbit {
+                azimuth_x,
+                delay_l,
+                delay_r,
+                alpha_l,
+                alpha_r,
+                gain_l,
+                gain_r,
+                distance_gain,
+            } = self.orbit.advance();
+
             self.phase += f64::from(speed) * inv_sr;
             if self.phase >= 1.0 {
                 self.phase -= self.phase.floor();
             }
-
-            // Azimuth around the head: sin(theta) in [-1, 1] (left = -1, right = +1),
-            // cos(theta) in [-1, 1] (front = +1, rear = -1).
-            let azimuth_x = (theta.sin() as f32) * depth;
-            let front_back = (theta.cos() as f32) * depth;
-
-            // Rear factor in [0, 1]: 0 when in front, 1 when directly behind at full depth.
-            let rear_shadow = (-front_back).max(0.0);
-            let base_cutoff = HEAD_FRONT_CUTOFF_HZ
-                * (HEAD_REAR_CUTOFF_HZ / HEAD_FRONT_CUTOFF_HZ).powf(rear_shadow);
-
-            // Far-ear pinna shadow: when panned right (azimuth_x > 0), left ear is shaded;
-            // when panned left (azimuth_x < 0), right ear is shaded.
-            let left_shade = azimuth_x.max(0.0);
-            let right_shade = (-azimuth_x).max(0.0);
-            let cutoff_l = base_cutoff.min(
-                HEAD_FRONT_CUTOFF_HZ
-                    * (FAR_EAR_MIN_CUTOFF_HZ / HEAD_FRONT_CUTOFF_HZ).powf(left_shade),
-            );
-            let cutoff_r = base_cutoff.min(
-                HEAD_FRONT_CUTOFF_HZ
-                    * (FAR_EAR_MIN_CUTOFF_HZ / HEAD_FRONT_CUTOFF_HZ).powf(right_shade),
-            );
-
-            let alpha_l = cutoff_to_alpha(cutoff_l, sr);
-            let alpha_r = cutoff_to_alpha(cutoff_r, sr);
-
-            // ITD micro-delay: far ear arrives up to ~0.6 ms later.
-            let delay_l = left_shade * max_itd_frames;
-            let delay_r = right_shade * max_itd_frames;
 
             self.itd_lines[0].push(dry_left);
             self.itd_lines[1].push(dry_right);
@@ -382,12 +429,6 @@ impl Processor for Spatial8d {
 
             let filtered_l = self.ear_filters[0].process(delayed_l, alpha_l);
             let filtered_r = self.ear_filters[1].process(delayed_r, alpha_r);
-
-            // Constant-power stereo pan law: angle in [0, pi/2].
-            let pan_angle = (azimuth_x + 1.0) * FRAC_PI_4;
-            let (gain_r, gain_l) = pan_angle.sin_cos();
-            // Subtle rear distance attenuation (up to ~18% softer directly behind).
-            let distance_gain = 1.0 - 0.18 * rear_shadow;
 
             let direct_l = filtered_l * gain_l * distance_gain;
             let direct_r = filtered_r * gain_r * distance_gain;
@@ -433,6 +474,8 @@ impl Processor for Spatial8d {
 
     fn reset(&mut self) {
         self.phase = 0.0;
+        self.orbit_countdown = 0;
+        self.orbit_primed = false;
         for line in &mut self.itd_lines {
             line.reset();
         }
@@ -459,6 +502,7 @@ impl Processor for Spatial8d {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

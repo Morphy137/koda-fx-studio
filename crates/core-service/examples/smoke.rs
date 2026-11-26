@@ -36,7 +36,7 @@ type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 fn main() -> Outcome {
     let mut service = AudioService::new();
-    println!("devices: {}", service.list_devices()?.len());
+    println!("devices: {}", AudioService::list_devices()?.len());
     service.start()?;
     service.start()?; // idempotent
 

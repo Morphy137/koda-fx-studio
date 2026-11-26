@@ -12,7 +12,9 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
-use std::f64::consts::TAU;
+use fs_dsp::util::{
+    RingDelayLine, cutoff_to_alpha, flush_denormal, sanitize_sample, sanitize_sample_rate,
+};
 
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
@@ -43,8 +45,6 @@ const MILLISECONDS_PER_SECOND: f32 = 1_000.0;
 /// Feedback low-pass damping cutoff so repeated backwards tails warm up gracefully.
 const FEEDBACK_DAMPING_HZ: f32 = 4_800.0;
 
-const DENORMAL_FLOOR: f32 = 1.0e-20;
-const INPUT_LIMIT: f32 = 1_000.0;
 const STATE_LIMIT: f32 = 25_000.0;
 
 /// Lock-free parameters for [`ReverseEcho`]. Cloneable for the control thread.
@@ -77,10 +77,8 @@ impl Default for ReverseEchoParams {
 
 #[derive(Debug, Clone)]
 struct ReverseGrainBuffer {
-    samples: Vec<f32>,
-    mask: usize,
+    line: RingDelayLine,
     max_delay_frames: usize,
-    write_pos: usize,
     damper_state: f32,
 }
 
@@ -90,32 +88,22 @@ impl ReverseGrainBuffer {
         let max_grain_frames =
             ((TIME_MAX_MS * sample_rate / MILLISECONDS_PER_SECOND).ceil() as usize).max(4);
         let max_delay_frames = max_grain_frames * 2 + 4;
-        let capacity = (max_delay_frames + 4).next_power_of_two();
         Self {
-            samples: vec![0.0; capacity],
-            mask: capacity - 1,
+            line: RingDelayLine::new(max_delay_frames + 4),
             max_delay_frames,
-            write_pos: 0,
             damper_state: 0.0,
         }
     }
 
     fn reset(&mut self) {
-        self.samples.fill(0.0);
-        self.write_pos = 0;
+        self.line.reset();
         self.damper_state = 0.0;
     }
 
     #[inline]
     fn read_fractional(&self, delay_frames: f32) -> f32 {
         let clamped = delay_frames.clamp(1.0, self.max_delay_frames as f32);
-        let int_delay = clamped.floor() as usize;
-        let frac = clamped - int_delay as f32;
-        let idx0 = self.write_pos.wrapping_sub(int_delay) & self.mask;
-        let idx1 = self.write_pos.wrapping_sub(int_delay + 1) & self.mask;
-        let s0 = self.samples[idx0];
-        let s1 = self.samples[idx1];
-        s0 + frac * (s1 - s0)
+        self.line.read_linear(clamped)
     }
 
     /// Reads the dual-grain Hann-windowed reverse echo at `grain_phase in [0, 1)`
@@ -151,47 +139,10 @@ impl ReverseGrainBuffer {
         self.damper_state =
             flush_denormal(self.damper_state + damp_alpha * (wet - self.damper_state));
         let to_write = (input + self.damper_state * feedback).clamp(-STATE_LIMIT, STATE_LIMIT);
-        self.samples[self.write_pos] = flush_denormal(to_write);
-        self.write_pos = (self.write_pos + 1) & self.mask;
+        self.line.push(flush_denormal(to_write));
 
         wet
     }
-}
-
-#[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
-}
-
-#[inline]
-fn cutoff_to_alpha(cutoff_hz: f32, sample_rate: f32) -> f32 {
-    if cutoff_hz >= sample_rate * 0.49 {
-        return 1.0;
-    }
-    let omega = TAU * f64::from(cutoff_hz.max(20.0)) / f64::from(sample_rate);
-    (1.0 - (-omega).exp()).clamp(0.0, 1.0) as f32
 }
 
 /// Dual-grain Hann-windowed reverse echo processor implementing [`Processor`].
@@ -226,7 +177,7 @@ impl ReverseEcho {
             params,
             sample_rate: DEFAULT_SAMPLE_RATE_HZ,
             grain_phase: 0.0,
-            damp_alpha: cutoff_to_alpha(FEEDBACK_DAMPING_HZ, DEFAULT_SAMPLE_RATE_HZ),
+            damp_alpha: cutoff_to_alpha(FEEDBACK_DAMPING_HZ, DEFAULT_SAMPLE_RATE_HZ, 20.0),
             buffers: [
                 ReverseGrainBuffer::new(DEFAULT_SAMPLE_RATE_HZ),
                 ReverseGrainBuffer::new(DEFAULT_SAMPLE_RATE_HZ),
@@ -259,7 +210,7 @@ impl Default for ReverseEcho {
 impl Processor for ReverseEcho {
     fn prepare(&mut self, spec: &ProcessSpec) {
         self.sample_rate = sanitize_sample_rate(spec.sample_rate);
-        self.damp_alpha = cutoff_to_alpha(FEEDBACK_DAMPING_HZ, self.sample_rate);
+        self.damp_alpha = cutoff_to_alpha(FEEDBACK_DAMPING_HZ, self.sample_rate, 20.0);
         self.buffers = [
             ReverseGrainBuffer::new(self.sample_rate),
             ReverseGrainBuffer::new(self.sample_rate),
@@ -357,6 +308,7 @@ impl Processor for ReverseEcho {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

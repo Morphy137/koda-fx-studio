@@ -128,6 +128,48 @@ impl Slot {
     }
 }
 
+/// A file whose metadata has been read. Reading it can block for seconds (a network path), so
+/// it is done without the service lock, before the file is offered to the library.
+#[derive(Debug)]
+pub struct CheckedSoundFile {
+    path: PathBuf,
+    check: Result<(), ServiceError>,
+}
+
+impl CheckedSoundFile {
+    pub fn check(path: PathBuf) -> Self {
+        let path = std::path::absolute(&path).unwrap_or(path);
+        let check = check_file(&path);
+        Self { path, check }
+    }
+}
+
+fn check_file(path: &Path) -> Result<(), ServiceError> {
+    let metadata = std::fs::metadata(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            ServiceError::SoundFileMissing
+        } else {
+            ServiceError::SoundFileUnreadable
+        }
+    })?;
+    if !metadata.is_file() {
+        return Err(ServiceError::SoundFileMissing);
+    }
+    if metadata.len() > MAX_FILE_BYTES {
+        return Err(ServiceError::SoundFileTooLarge);
+    }
+    let supported = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            SOUND_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+        });
+    if !supported {
+        return Err(ServiceError::SoundUnsupportedFormat);
+    }
+    Ok(())
+}
+
 /// The library, its background loading and its persistence.
 #[derive(Default)]
 pub(crate) struct Soundboard {
@@ -189,14 +231,19 @@ impl Soundboard {
         self.slots.iter().map(Slot::info).collect()
     }
 
-    /// Adds the sounds at `paths` as loading entries and queues them for decoding. Paths that
-    /// are not usable audio files, or that do not fit in the library, are reported as rejected.
+    /// [`CheckedSoundFile::check`] and [`add_checked`](Self::add_checked) in one step.
+    #[cfg(test)]
     pub(crate) fn add(&mut self, paths: Vec<PathBuf>) -> AddOutcome {
+        self.add_checked(paths.into_iter().map(CheckedSoundFile::check).collect())
+    }
+
+    /// Adds the checked sounds as loading entries and queues them for decoding. Files that are
+    /// not usable, or that do not fit in the library, are reported as rejected.
+    pub(crate) fn add_checked(&mut self, files: Vec<CheckedSoundFile>) -> AddOutcome {
         let mut added = Vec::new();
         let mut rejected = Vec::new();
-        for path in paths {
-            let path = std::path::absolute(&path).unwrap_or(path);
-            if let Err(error) = self.admit(&path) {
+        for CheckedSoundFile { path, check } in files {
+            if let Err(error) = self.admit(check) {
                 rejected.push(RejectedSound {
                     path: path.to_string_lossy().into_owned(),
                     code: error.code(),
@@ -592,35 +639,14 @@ impl Soundboard {
         id
     }
 
-    fn admit(&self, path: &Path) -> Result<(), ServiceError> {
+    /// The limit comes first: a full library reports that whatever else is wrong with a file.
+    fn admit(&self, check: Result<(), ServiceError>) -> Result<(), ServiceError> {
         if self.slots.len() >= MAX_LIBRARY_SOUNDS {
             return Err(ServiceError::SoundLimitReached {
                 limit: MAX_LIBRARY_SOUNDS,
             });
         }
-        let metadata = std::fs::metadata(path).map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                ServiceError::SoundFileMissing
-            } else {
-                ServiceError::SoundFileUnreadable
-            }
-        })?;
-        if !metadata.is_file() {
-            return Err(ServiceError::SoundFileMissing);
-        }
-        if metadata.len() > MAX_FILE_BYTES {
-            return Err(ServiceError::SoundFileTooLarge);
-        }
-        let supported = path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| {
-                SOUND_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
-            });
-        if !supported {
-            return Err(ServiceError::SoundUnsupportedFormat);
-        }
-        Ok(())
+        check
     }
 
     /// Adds an entry. A long sound whose file is unchanged since it was analysed is known

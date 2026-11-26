@@ -23,9 +23,9 @@ export interface Appearance {
 }
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-/** Relative luminance above which dark text reads better than light text on the accent. */
+/** Accent text stays light (the owner's rule for coloured fills) unless a custom accent is almost white. */
 const DARK_TEXT_LUMINANCE = 0.45;
-const LIGHT_TEXT_TOKEN = "var(--on-red)";
+const LIGHT_TEXT_TOKEN = "var(--on-sunken)";
 const DARK_TEXT_TOKEN = "var(--sunken)";
 
 export const DEFAULT_APPEARANCE: Readonly<Appearance> = {

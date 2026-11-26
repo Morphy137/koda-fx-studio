@@ -9,15 +9,15 @@ use crate::{autostart, tray, window};
 
 /// The launch and window behaviour: `start_engine_on_launch`, `resume_engine_state`,
 /// `launch_at_login`, `close_to_tray`, `start_minimized`, `silence_soundboard_when_muted`.
-#[tauri::command]
-pub async fn behavior_get(service: ServiceState<'_>) -> Result<BehaviorSettings, ServiceError> {
+#[tauri::command(async)]
+pub fn behavior_get(service: ServiceState<'_>) -> Result<BehaviorSettings, ServiceError> {
     Ok(lock(&service).behavior())
 }
 
 /// Updates the fields present in `patch` and returns the full behaviour. `launch_at_login` is
 /// applied to Windows first; if that fails nothing is changed.
-#[tauri::command]
-pub async fn behavior_update(
+#[tauri::command(async)]
+pub fn behavior_update(
     app: AppHandle,
     service: ServiceState<'_>,
     patch: BehaviorPatch,
@@ -31,14 +31,14 @@ pub async fn behavior_update(
 }
 
 /// The frontend's preferences, a JSON object (`{}` until something was stored).
-#[tauri::command]
-pub async fn ui_prefs_get(service: ServiceState<'_>) -> Result<Value, ServiceError> {
+#[tauri::command(async)]
+pub fn ui_prefs_get(service: ServiceState<'_>) -> Result<Value, ServiceError> {
     Ok(lock(&service).ui_prefs())
 }
 
 /// Replaces the frontend's preferences. `value` must be a JSON object of at most 64 KiB.
-#[tauri::command]
-pub async fn ui_prefs_set(
+#[tauri::command(async)]
+pub fn ui_prefs_set(
     app: AppHandle,
     service: ServiceState<'_>,
     value: Value,
@@ -50,7 +50,7 @@ pub async fn ui_prefs_set(
 }
 
 /// Stops the engine, saves the settings and exits the application.
-#[tauri::command]
-pub async fn app_quit(app: AppHandle) {
+#[tauri::command(async)]
+pub fn app_quit(app: AppHandle) {
     window::quit(&app);
 }

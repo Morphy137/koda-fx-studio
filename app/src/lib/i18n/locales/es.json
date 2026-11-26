@@ -183,6 +183,7 @@
       "ir_empty": "El archivo de respuesta al impulso no tiene sonido utilizable."
     },
     "notice": {
+      "settings_unreadable": "No se pudo leer tu archivo de configuración y se cargaron los valores predeterminados. El archivo no se modificó y los cambios que hagas ahora no se guardarán. Reinicia Koda FX para volver a intentarlo.",
       "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
       "settings_newer_version": "Tu configuración fue guardada por una versión más reciente de Koda FX. Se conservó una copia de seguridad y se cargó lo que se pudo leer.",
       "settings_unavailable": "La carpeta de configuración no está disponible, así que los cambios no se guardarán.",
@@ -1011,6 +1012,12 @@
         "copy_report": "Copiar informe de diagnóstico",
         "copied": "Informe de diagnóstico copiado",
         "copy_failed": "No se pudo copiar el informe de diagnóstico"
+      },
+      "licences": {
+        "title": "Licencias de terceros",
+        "hint": "Koda FX es de código abierto bajo la licencia MIT. Incluye software de otros autores.",
+        "open": "Ver licencias de terceros",
+        "open_failed": "No se pudo abrir el archivo de licencias. Las compilaciones de desarrollo no lo incluyen."
       }
     }
   },

@@ -1,9 +1,12 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "app/src-tauri", "tools/hid-monitor", "tools/latency-probe", "tools/loopback-probe", "tools/setup"]
+# What a bare `cargo build` / `cargo test` covers: the app and its setup. The research probes
+# under tools/ are built with `-p` or `--workspace` (CI lints and tests them with `--workspace`).
+default-members = ["crates/*", "app/src-tauri", "tools/setup"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 authors = ["Morphy137"]
 license = "MIT"
@@ -68,3 +71,10 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Koda FX Setup (scripts/build-setup.ps1): a thin installer wizard that does not need the app's
+# full LTO. Much faster to build; the app itself stays on `release`.
+[profile.release-setup]
+inherits = "release"
+lto = "thin"
+codegen-units = 16

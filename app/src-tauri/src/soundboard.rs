@@ -12,14 +12,14 @@ use std::time::Duration;
 
 use fs_core_service::locale::{SOUND_FILTER_KEY, translate};
 use fs_core_service::{
-    AddOutcome, AudioService, PlaybackMonitor, PlaybackState, SOUND_EXTENSIONS, ServiceError,
-    SoundInfo, SoundMode, SoundboardMix,
+    AddOutcome, AudioService, CheckedSoundFile, PlaybackMonitor, PlaybackState, SOUND_EXTENSIONS,
+    ServiceError, SoundInfo, SoundMode, SoundboardMix,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::audio::{ServiceState, lock};
+use crate::audio::{ServiceState, blocking, lock};
 use crate::shortcuts;
 
 /// Event carrying the whole library (`SoundInfo[]`): sounds were added, removed or reordered.
@@ -101,27 +101,26 @@ fn emit_sound(app: &AppHandle, sound: &SoundInfo) {
 }
 
 /// Every sound, in library order.
-#[tauri::command]
-pub async fn soundboard_list(service: ServiceState<'_>) -> Result<Vec<SoundInfo>, ServiceError> {
+#[tauri::command(async)]
+pub fn soundboard_list(service: ServiceState<'_>) -> Result<Vec<SoundInfo>, ServiceError> {
     Ok(lock(&service).soundboard_list())
 }
 
 /// Opens the file dialog for audio files and returns the chosen paths (empty when cancelled).
 /// Pass them to `soundboard_add`.
-#[tauri::command]
-pub async fn soundboard_pick_files(
+#[tauri::command(async)]
+pub fn soundboard_pick_files(
     app: AppHandle,
     window: WebviewWindow,
     service: ServiceState<'_>,
 ) -> Result<Vec<String>, ServiceError> {
     let locale = lock(&service).tray_summary().locale;
-    let chosen = app
+    let dialog = app
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter(translate(locale, SOUND_FILTER_KEY), &SOUND_EXTENSIONS)
-        .blocking_pick_files()
-        .unwrap_or_default();
+        .add_filter(translate(locale, SOUND_FILTER_KEY), &SOUND_EXTENSIONS);
+    let chosen = blocking(|| dialog.blocking_pick_files()).unwrap_or_default();
     chosen
         .into_iter()
         .map(|file| {
@@ -138,15 +137,22 @@ pub async fn soundboard_pick_files(
 /// Adds sound files by path (from the file dialog or a window drag and drop). Returns at once;
 /// the new sounds are `loading` and arrive as `soundboard://sound` events when decoded (a sound
 /// longer than 60 s arrives as `on_demand` with `long: true`, its audio already released).
-#[tauri::command]
-pub async fn soundboard_add(
+#[tauri::command(async)]
+pub fn soundboard_add(
     app: AppHandle,
     service: ServiceState<'_>,
     paths: Vec<String>,
 ) -> Result<AddOutcome, ServiceError> {
+    // Metadata of a network path can take seconds: read it before taking the lock.
+    let files = blocking(|| {
+        paths
+            .into_iter()
+            .map(|path| CheckedSoundFile::check(PathBuf::from(path)))
+            .collect()
+    });
     let (outcome, sounds) = {
         let mut guard = lock(&service);
-        let outcome = guard.soundboard_add(paths.into_iter().map(PathBuf::from).collect());
+        let outcome = guard.soundboard_add_checked(files);
         (outcome, guard.soundboard_list())
     };
     if !outcome.added.is_empty() {
@@ -156,8 +162,8 @@ pub async fn soundboard_add(
 }
 
 /// Removes a sound; its global shortcut is unregistered.
-#[tauri::command]
-pub async fn soundboard_remove(
+#[tauri::command(async)]
+pub fn soundboard_remove(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -178,8 +184,8 @@ pub async fn soundboard_remove(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn soundboard_rename(
+#[tauri::command(async)]
+pub fn soundboard_rename(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -191,8 +197,8 @@ pub async fn soundboard_rename(
 }
 
 /// Puts the sounds in the order of `ids` (every sound exactly once); returns the library.
-#[tauri::command]
-pub async fn soundboard_reorder(
+#[tauri::command(async)]
+pub fn soundboard_reorder(
     app: AppHandle,
     service: ServiceState<'_>,
     ids: Vec<String>,
@@ -203,8 +209,8 @@ pub async fn soundboard_reorder(
 }
 
 /// Linear gain, clamped to `0..=4`.
-#[tauri::command]
-pub async fn soundboard_set_volume(
+#[tauri::command(async)]
+pub fn soundboard_set_volume(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -216,8 +222,8 @@ pub async fn soundboard_set_volume(
 }
 
 /// Trim window in milliseconds; `end_ms: null` plays to the end of the file.
-#[tauri::command]
-pub async fn soundboard_set_trim(
+#[tauri::command(async)]
+pub fn soundboard_set_trim(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -229,8 +235,8 @@ pub async fn soundboard_set_trim(
     Ok(sound)
 }
 
-#[tauri::command]
-pub async fn soundboard_set_mode(
+#[tauri::command(async)]
+pub fn soundboard_set_mode(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -241,8 +247,8 @@ pub async fn soundboard_set_mode(
     Ok(sound)
 }
 
-#[tauri::command]
-pub async fn soundboard_set_colour(
+#[tauri::command(async)]
+pub fn soundboard_set_colour(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -256,8 +262,8 @@ pub async fn soundboard_set_colour(
 /// Binds (or, with `null`, unbinds) the sound's global shortcut. A clash with an effects
 /// shortcut or another sound is an error (`audio.shortcut_conflict`); an OS registration failure
 /// comes back as `warning` and in `shortcuts_get().warnings["sound:<id>"]`.
-#[tauri::command]
-pub async fn soundboard_set_shortcut(
+#[tauri::command(async)]
+pub fn soundboard_set_shortcut(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -271,8 +277,8 @@ pub async fn soundboard_set_shortcut(
 }
 
 /// Decodes the sound's file again, after a missing file was restored.
-#[tauri::command]
-pub async fn soundboard_reload(
+#[tauri::command(async)]
+pub fn soundboard_reload(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -286,44 +292,44 @@ pub async fn soundboard_reload(
 /// that is not in memory turns `preparing` (reported by the next `soundboard://sound` event) and
 /// starts once decoded; pressing it again cancels. `audio.not_running` while the engine is
 /// stopped; `audio.sound_not_ready` while loading; `audio.sound_memory_budget` if it cannot fit.
-#[tauri::command]
-pub async fn soundboard_trigger(service: ServiceState<'_>, id: String) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn soundboard_trigger(service: ServiceState<'_>, id: String) -> Result<(), ServiceError> {
     lock(&service).soundboard_trigger(&id)
 }
 
 /// Stops the sound if it plays and starts it otherwise, whatever its mode.
-#[tauri::command]
-pub async fn soundboard_toggle(service: ServiceState<'_>, id: String) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn soundboard_toggle(service: ServiceState<'_>, id: String) -> Result<(), ServiceError> {
     lock(&service).soundboard_toggle(&id)
 }
 
-#[tauri::command]
-pub async fn soundboard_stop(service: ServiceState<'_>, id: String) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn soundboard_stop(service: ServiceState<'_>, id: String) -> Result<(), ServiceError> {
     lock(&service).soundboard_stop(&id)
 }
 
-#[tauri::command]
-pub async fn soundboard_stop_all(service: ServiceState<'_>) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn soundboard_stop_all(service: ServiceState<'_>) -> Result<(), ServiceError> {
     lock(&service).soundboard_stop_all()
 }
 
 /// The sounds playing right now (the same payload as `soundboard://playback`).
-#[tauri::command]
-pub async fn soundboard_playback(service: ServiceState<'_>) -> Result<PlaybackState, ServiceError> {
+#[tauri::command(async)]
+pub fn soundboard_playback(service: ServiceState<'_>) -> Result<PlaybackState, ServiceError> {
     let monitor = lock(&service).soundboard_monitor();
     Ok(PlaybackState {
         playing: monitor.read(),
     })
 }
 
-#[tauri::command]
-pub async fn soundboard_mix_get(service: ServiceState<'_>) -> Result<SoundboardMix, ServiceError> {
+#[tauri::command(async)]
+pub fn soundboard_mix_get(service: ServiceState<'_>) -> Result<SoundboardMix, ServiceError> {
     Ok(lock(&service).soundboard_mix_settings())
 }
 
 /// Sets the mix (clamped) live and returns what applies.
-#[tauri::command]
-pub async fn soundboard_mix_set(
+#[tauri::command(async)]
+pub fn soundboard_mix_set(
     service: ServiceState<'_>,
     mix: SoundboardMix,
 ) -> Result<SoundboardMix, ServiceError> {

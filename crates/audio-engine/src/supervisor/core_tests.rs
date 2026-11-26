@@ -474,15 +474,17 @@ fn the_shared_fallback_retries_exclusive_mode_and_switches_back_restarting_only_
     )));
     let starts = rig.world.state().voice_starts;
 
-    // Still held by someone else: nothing is restarted.
+    // Still held by someone else: a retry restarts only the cable, which falls back again.
     rig.run_for(Duration::from_secs(25));
-    assert_eq!(rig.world.state().cable_restarts, 0);
+    let restarts = rig.world.state().cable_restarts;
+    assert_eq!(restarts, 1);
+    assert!(rig.world.state().cable_in_fallback);
     assert_eq!(rig.world.state().voice_starts, starts);
 
     // Released: the next retry switches back, only the cable path restarts.
     rig.world.state().exclusive_available = true;
     rig.run_for(Duration::from_secs(10));
-    assert_eq!(rig.world.state().cable_restarts, 1);
+    assert_eq!(rig.world.state().cable_restarts, restarts + 1);
     assert_eq!(rig.world.state().voice_starts, starts);
     assert!(!rig.world.state().cable_in_fallback);
     assert!(has_event(&rig.events(), |event| *event
@@ -490,8 +492,72 @@ fn the_shared_fallback_retries_exclusive_mode_and_switches_back_restarting_only_
 
     // And it stays that way.
     rig.run_for(Duration::from_secs(30));
-    assert_eq!(rig.world.state().cable_restarts, 1);
+    assert_eq!(rig.world.state().cable_restarts, restarts + 1);
     assert_eq!(rig.counters.resets(), 1);
+}
+
+#[test]
+fn an_exclusive_retry_waits_for_a_quiet_voice_but_not_forever() {
+    let mut rig = Rig::automatic(owner_machine());
+    rig.world.state().exclusive_available = false;
+    rig.inject_voice_fault(StreamRole::Capture, DEVICE_INVALIDATED_HRESULT);
+    rig.run_for(Duration::from_secs(2));
+    assert!(rig.world.state().cable_in_fallback);
+    rig.world.state().exclusive_available = true;
+
+    // The user is talking: the due retry is postponed, the cable is not touched.
+    rig.world.state().quiet = false;
+    rig.run_for(Duration::from_secs(12));
+    assert_eq!(rig.world.state().cable_restarts, 0);
+
+    // A pause: the postponed retry runs within one recheck period.
+    rig.world.state().quiet = true;
+    rig.run_for(Duration::from_millis(300));
+    assert_eq!(rig.world.state().cable_restarts, 1);
+    assert!(!rig.world.state().cable_in_fallback);
+}
+
+#[test]
+fn failed_exclusive_retries_back_off_up_to_five_minutes_and_a_success_resets_them() {
+    let mut rig = Rig::automatic(owner_machine());
+    rig.world.state().exclusive_available = false;
+    rig.inject_voice_fault(StreamRole::Capture, DEVICE_INVALIDATED_HRESULT);
+    rig.run_for(Duration::from_secs(1));
+
+    // Retries 10 s, then 20, 40, 80, 160, 300, 300 s apart: 7 within the first ~910 s.
+    rig.run_for(Duration::from_secs(915));
+    assert_eq!(rig.world.state().cable_restarts, 7);
+    rig.run_for(Duration::from_secs(300));
+    assert_eq!(
+        rig.world.state().cable_restarts,
+        8,
+        "capped at five minutes"
+    );
+
+    // Released: the next retry succeeds and the period starts over.
+    rig.world.state().exclusive_available = true;
+    rig.run_for(Duration::from_secs(300));
+    assert_eq!(rig.world.state().cable_restarts, 9);
+    assert!(!rig.world.state().cable_in_fallback);
+
+    // Taken again by a new session: back to 10 s.
+    rig.world.state().exclusive_available = false;
+    rig.inject_voice_fault(StreamRole::Capture, DEVICE_INVALIDATED_HRESULT);
+    rig.run_for(Duration::from_secs(12));
+    assert_eq!(rig.world.state().cable_restarts, 10);
+}
+
+#[test]
+fn an_exclusive_retry_runs_anyway_after_a_long_unbroken_voice() {
+    let mut rig = Rig::automatic(owner_machine());
+    rig.world.state().exclusive_available = false;
+    rig.inject_voice_fault(StreamRole::Capture, DEVICE_INVALIDATED_HRESULT);
+    rig.run_for(Duration::from_secs(2));
+    rig.world.state().exclusive_available = true;
+    rig.world.state().quiet = false;
+    rig.run_for(Duration::from_secs(50));
+    assert_eq!(rig.world.state().cable_restarts, 1);
+    assert!(!rig.world.state().cable_in_fallback);
 }
 
 #[test]

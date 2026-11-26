@@ -39,10 +39,11 @@ pub struct AtomicMeter {
 }
 
 impl AtomicMeter {
-    /// Folds one block into the accumulator. Lock-free and allocation-free.
-    pub fn record(&self, block: &[f32]) {
+    /// Folds one block into the accumulator and returns its statistics. Lock-free and
+    /// allocation-free.
+    pub fn record(&self, block: &[f32]) -> BlockStats {
         if block.is_empty() {
-            return;
+            return BlockStats::default();
         }
         let stats = block_stats(block);
         self.peak_bits
@@ -65,6 +66,7 @@ impl AtomicMeter {
         }
         self.samples
             .fetch_add(block.len() as u64, Ordering::Relaxed);
+        stats
     }
 
     /// Observes the current window without resetting it. Concurrent writes can make the

@@ -14,7 +14,8 @@ mod strength;
 
 pub use aligner::{PRIME_FILL, RESYNC_FILL, TARGET_FILL};
 pub use canceller::{
-    AEC3_LATENCY_FRAMES, EchoCancelParams, EchoCancelState, EchoCanceller, FRAME_SIZE,
+    AEC3_LATENCY_FRAMES, AlignmentStats, EchoCancelParams, EchoCancelState, EchoCanceller,
+    FRAME_SIZE,
 };
 pub use reference::{
     REFERENCE_RING_CAPACITY, REFERENCE_SAMPLE_RATE, ReferenceProducer, ReferenceStatus,

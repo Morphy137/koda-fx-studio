@@ -16,22 +16,23 @@ use super::backend::{SessionBackend, StartFailure, StreamFault, VoiceOpened};
 use crate::device_scan::list_devices_on;
 use crate::devices::DeviceInfo;
 use crate::drift::RING_CAPACITY_FRAMES;
-use crate::error::{EngineError, Result};
+use crate::error::{E_FAIL_BITS, EngineError, Result};
 use crate::plan::{RunningDevices, VoiceTargets};
 use crate::published::StreamInfos;
 use crate::shared::SharedState;
 use crate::signals::{FatalRecord, StreamSignals};
 use crate::status::{StreamMode, StreamRole};
-use crate::streams::probe_exclusive_cable;
 use crate::threads::cable::{self, CableArgs, CableThread};
 use crate::threads::capture::{self, CaptureArgs, CaptureThread};
 use crate::threads::monitor::{self, MonitorArgs, MonitorThread};
-use crate::threads::{E_FAIL_BITS, SetupMessage, SetupSender};
+use crate::threads::{SetupMessage, SetupSender};
 
 /// How long a session start waits for every stream to be opened.
 const SETUP_TIMEOUT: Duration = Duration::from_secs(10);
 /// Granularity at which the setup wait also checks for a failed thread.
 const SETUP_POLL: Duration = Duration::from_millis(50);
+/// Quiet voice needed before an exclusive-mode retry restarts the cable (300 ms at 48 kHz).
+const CABLE_RETRY_QUIET_FRAMES: u64 = 14_400;
 
 /// The capture and cable threads of a session, with the endpoints they run on.
 struct VoiceSession {
@@ -184,11 +185,8 @@ impl SessionBackend for WasapiBackend {
         processor
     }
 
-    fn exclusive_cable_available(&mut self) -> bool {
-        let Some(session) = &self.session else {
-            return false;
-        };
-        probe_exclusive_cable(&self.enumerator, &session.cable_endpoint)
+    fn cable_quiet(&mut self) -> bool {
+        self.session.is_some() && self.shared.quiet_frames() >= CABLE_RETRY_QUIET_FRAMES
     }
 
     fn restart_cable(&mut self) -> Result<VoiceOpened> {

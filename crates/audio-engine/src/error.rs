@@ -4,6 +4,10 @@ use thiserror::Error;
 
 use crate::status::StreamRole;
 
+/// E_FAIL: the generic failure code recorded when something failed without an HRESULT of its
+/// own (a thread that ended unexpectedly, a wait or an activation that never completed).
+pub const E_FAIL_BITS: u32 = 0x8000_4005;
+
 /// Everything that can go wrong while configuring, starting or listing devices.
 #[derive(Debug, Error)]
 pub enum EngineError {

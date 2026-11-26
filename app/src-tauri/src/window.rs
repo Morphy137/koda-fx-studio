@@ -2,7 +2,7 @@
 //! across launches.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, TryLockError};
+use std::sync::{Mutex, PoisonError, TryLockError};
 
 use fs_core_service::{AudioService, WindowGeometry};
 use tauri::{
@@ -25,6 +25,33 @@ pub struct WindowRuntime {
     maximize_on_show: AtomicBool,
     /// Last known `close_to_tray`, for a close request while the service lock is busy.
     close_to_tray: AtomicBool,
+    /// Bounds waiting to be stored. While set, a job that will store them is queued.
+    pending_geometry: Mutex<Option<GeometryChange>>,
+}
+
+/// What the move and resize events since the last save add up to.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct GeometryChange {
+    /// The latest restored (not maximised) bounds seen.
+    restored: Option<WindowGeometry>,
+    maximized: bool,
+}
+
+impl GeometryChange {
+    /// Adds a newer event: restored bounds replace the older ones, `None` (the window is
+    /// maximised) keeps them.
+    fn merge(&mut self, bounds: Option<WindowGeometry>) {
+        self.maximized = bounds.is_none();
+        self.restored = bounds.or(self.restored);
+    }
+
+    /// What to store, given the bounds stored before.
+    fn resolve(self, previous: Option<WindowGeometry>) -> Option<WindowGeometry> {
+        self.restored.or(previous).map(|geometry| WindowGeometry {
+            maximized: self.maximized,
+            ..geometry
+        })
+    }
 }
 
 /// Remembers `close_to_tray` for close requests that cannot wait for the service lock.
@@ -101,22 +128,43 @@ fn record_geometry(window: &Window) {
             maximized: false,
         })
     };
-    let app = window.app_handle().clone();
-    offload::run(window.app_handle(), move || {
-        let service = app.state::<Mutex<AudioService>>();
-        let mut guard = audio::lock(&service);
-        let geometry = match bounds {
-            Some(bounds) => bounds,
-            None => match guard.last_window_geometry() {
-                Some(previous) => WindowGeometry {
-                    maximized: true,
-                    ..previous
-                },
-                None => return,
-            },
-        };
+    queue_geometry(window.app_handle(), bounds);
+}
+
+/// Coalesces the stream of events a drag or resize produces: at most one save is queued, and it
+/// stores whatever is latest when it gets the service lock.
+fn queue_geometry(app: &AppHandle, bounds: Option<WindowGeometry>) {
+    {
+        let runtime = app.state::<WindowRuntime>();
+        let mut pending = lock_pending(&runtime);
+        let queued = pending.is_some();
+        pending.get_or_insert_default().merge(bounds);
+        if queued {
+            return;
+        }
+    }
+    let handle = app.clone();
+    offload::run(app, move || store_geometry(&handle));
+}
+
+fn lock_pending(runtime: &WindowRuntime) -> std::sync::MutexGuard<'_, Option<GeometryChange>> {
+    runtime
+        .pending_geometry
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+fn store_geometry(app: &AppHandle) {
+    let service = app.state::<Mutex<AudioService>>();
+    let mut guard = audio::lock(&service);
+    // Taken after the service lock, so events that arrived while waiting for it are included.
+    let change = lock_pending(&app.state::<WindowRuntime>()).take();
+    let Some(change) = change else {
+        return;
+    };
+    if let Some(geometry) = change.resolve(guard.last_window_geometry()) {
         guard.record_window_geometry(geometry);
-    });
+    }
 }
 
 /// `close_to_tray` without waiting on the UI thread: the stored value when the service lock is
@@ -223,6 +271,41 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn bounds(x: i32) -> WindowGeometry {
+        WindowGeometry {
+            x,
+            y: 0,
+            width: 1200,
+            height: 800,
+            maximized: false,
+        }
+    }
+
+    #[test]
+    fn coalesced_geometry_keeps_the_latest_bounds_and_state() {
+        let mut change = GeometryChange::default();
+        change.merge(Some(bounds(1)));
+        change.merge(Some(bounds(2)));
+        assert_eq!(change.resolve(None), Some(bounds(2)));
+
+        // Maximising keeps the restored bounds seen just before.
+        change.merge(None);
+        let maximized = WindowGeometry {
+            maximized: true,
+            ..bounds(2)
+        };
+        assert_eq!(change.resolve(Some(bounds(9))), Some(maximized));
+
+        let mut only_maximized = GeometryChange::default();
+        only_maximized.merge(None);
+        assert_eq!(
+            only_maximized.resolve(Some(bounds(2))),
+            Some(maximized),
+            "falls back to the stored bounds"
+        );
+        assert_eq!(only_maximized.resolve(None), None);
+    }
 
     #[test]
     fn only_the_quit_argument_asks_to_quit() {

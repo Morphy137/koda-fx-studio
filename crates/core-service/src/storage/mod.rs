@@ -15,9 +15,9 @@ pub mod user_characters;
 pub mod user_presets;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
@@ -33,12 +33,21 @@ pub const PRESETS_DIR_NAME: &str = "presets";
 pub const CHARACTERS_DIR_NAME: &str = "characters";
 /// Largest settings file that is read; anything bigger is treated as corrupt.
 pub const MAX_SETTINGS_FILE_BYTES: u64 = 4 * 1024 * 1024;
+/// Pauses between the attempts to read a settings file that cannot be read right now (another
+/// program, often an antivirus or a sync client, holds it for a moment).
+const READ_RETRY_DELAYS: [Duration; 4] = [
+    Duration::from_millis(20),
+    Duration::from_millis(60),
+    Duration::from_millis(150),
+    Duration::from_millis(300),
+];
 
 /// Something the user should hear about from loading the settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StorageNotice {
-    /// `settings_recovered` (the file was unusable and was set aside) or
-    /// `settings_newer_version` (the file was written by a newer version of the application).
+    /// `settings_recovered` (the file was unusable and was set aside),
+    /// `settings_newer_version` (the file was written by a newer version of the application) or
+    /// `settings_unreadable` (the file could not be read: it is left alone and nothing is saved).
     pub code: &'static str,
     /// Where the original file was moved, if that worked.
     pub backup_path: Option<String>,
@@ -48,6 +57,7 @@ pub struct StorageNotice {
 
 const CODE_RECOVERED: &str = "settings_recovered";
 const CODE_NEWER_VERSION: &str = "settings_newer_version";
+const CODE_UNREADABLE: &str = "settings_unreadable";
 
 /// The result of loading the settings.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,6 +79,9 @@ struct WriteOrder {
 pub struct SettingsStore {
     path: PathBuf,
     order: Arc<WriteOrder>,
+    /// Set when the file exists but could not be read: writing would replace the user's
+    /// settings with defaults.
+    read_only: Arc<AtomicBool>,
 }
 
 impl SettingsStore {
@@ -77,6 +90,7 @@ impl SettingsStore {
         Self {
             path: data_dir.join(SETTINGS_FILE_NAME),
             order: Arc::default(),
+            read_only: Arc::default(),
         }
     }
 
@@ -85,21 +99,42 @@ impl SettingsStore {
     }
 
     /// Reads the settings. A missing file gives defaults silently; an empty one is the oldest
-    /// schema; a file that is unreadable, too large or not a JSON object is renamed to a
-    /// timestamped `.bak` and defaults are used. A file from a newer schema is read as far as it
-    /// is understood and kept as a backup. Never fails and never deletes anything.
+    /// schema; a file that is too large or not a JSON object is renamed to a timestamped `.bak`
+    /// and defaults are used. A file from a newer schema is read as far as it is understood and
+    /// kept as a backup. A file that cannot be read, even after a few retries, is left where it
+    /// is: defaults are used and this store writes nothing. Never fails and never deletes
+    /// anything.
     pub fn load(&self, now: SystemTime) -> LoadedSettings {
-        let bytes = match read_limited(&self.path, MAX_SETTINGS_FILE_BYTES) {
-            Ok(bytes) => bytes,
-            Err(LimitedReadError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
-                return LoadedSettings {
-                    file: SettingsFile::default(),
-                    notices: Vec::new(),
-                };
-            }
-            Err(LimitedReadError::Io(error)) => return self.recover(&error.to_string(), now),
-            Err(LimitedReadError::TooLarge) => {
-                return self.recover("the file is unreasonably large", now);
+        self.load_with(now, &READ_RETRY_DELAYS, || {
+            read_limited(&self.path, MAX_SETTINGS_FILE_BYTES)
+        })
+    }
+
+    fn load_with(
+        &self,
+        now: SystemTime,
+        retry_delays: &[Duration],
+        mut read: impl FnMut() -> Result<Vec<u8>, LimitedReadError>,
+    ) -> LoadedSettings {
+        let mut delays = retry_delays.iter();
+        let bytes = loop {
+            match read() {
+                Ok(bytes) => break bytes,
+                Err(LimitedReadError::Io(error))
+                    if error.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    return LoadedSettings {
+                        file: SettingsFile::default(),
+                        notices: Vec::new(),
+                    };
+                }
+                Err(LimitedReadError::TooLarge) => {
+                    return self.recover("the file is unreasonably large", now);
+                }
+                Err(LimitedReadError::Io(error)) => match delays.next() {
+                    Some(delay) => std::thread::sleep(*delay),
+                    None => return self.leave_alone(&error.to_string()),
+                },
             }
         };
         match settings_file::parse(&bytes) {
@@ -120,6 +155,19 @@ impl SettingsStore {
             }
             Err(ParseError::Syntax(reason)) => self.recover(&reason, now),
             Err(ParseError::NotAnObject) => self.recover("the document is not a JSON object", now),
+        }
+    }
+
+    fn leave_alone(&self, reason: &str) -> LoadedSettings {
+        self.read_only.store(true, Ordering::SeqCst);
+        tracing::error!(reason, "cannot read the settings; they will not be saved");
+        LoadedSettings {
+            file: SettingsFile::default(),
+            notices: vec![StorageNotice {
+                code: CODE_UNREADABLE,
+                backup_path: None,
+                reason: reason.to_owned(),
+            }],
         }
     }
 
@@ -149,6 +197,7 @@ impl SettingsStore {
             bytes,
             generation: self.order.issued.fetch_add(1, Ordering::SeqCst) + 1,
             order: Arc::clone(&self.order),
+            discard: self.read_only.load(Ordering::SeqCst),
         }
     }
 }
@@ -167,6 +216,7 @@ impl DocumentWriter {
             bytes,
             generation: self.order.issued.fetch_add(1, Ordering::SeqCst) + 1,
             order: Arc::clone(&self.order),
+            discard: false,
         }
     }
 }
@@ -178,6 +228,8 @@ pub struct PendingSave {
     bytes: Vec<u8>,
     generation: u64,
     order: Arc<WriteOrder>,
+    /// The target must not be touched; writing succeeds without doing anything.
+    discard: bool,
 }
 
 impl PendingSave {
@@ -188,7 +240,7 @@ impl PendingSave {
             .written
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if self.generation <= *written {
+        if self.discard || self.generation <= *written {
             return Ok(());
         }
         if self.bytes.is_empty() {
@@ -303,6 +355,60 @@ mod tests {
                 .unwrap();
             assert_eq!(fs::read(&backup).unwrap(), garbage);
         }
+    }
+
+    fn locked() -> LimitedReadError {
+        LimitedReadError::Io(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "sharing violation",
+        ))
+    }
+
+    #[test]
+    fn a_transient_read_error_is_retried_and_nothing_is_set_aside() {
+        let dir = TempDir::new();
+        let store = store_in(&dir);
+        store.prepare_write(&customised()).write().unwrap();
+        let mut failures = 2;
+        let loaded = store.load_with(SystemTime::now(), &[Duration::ZERO; 4], || {
+            if failures > 0 {
+                failures -= 1;
+                return Err(locked());
+            }
+            read_limited(store.path(), MAX_SETTINGS_FILE_BYTES)
+        });
+        assert!(loaded.notices.is_empty());
+        assert!(loaded.file.behavior.start_minimized);
+        assert_eq!(names(store.path().parent().unwrap()), [SETTINGS_FILE_NAME]);
+        store
+            .prepare_write(&SettingsFile::default())
+            .write()
+            .unwrap();
+        let saved = store.load(SystemTime::now());
+        assert_eq!(saved.file, SettingsFile::default(), "saving still works");
+    }
+
+    #[test]
+    fn a_persistent_read_error_uses_defaults_and_never_overwrites_the_file() {
+        let dir = TempDir::new();
+        let store = store_in(&dir);
+        store.prepare_write(&customised()).write().unwrap();
+        let before = fs::read(store.path()).unwrap();
+        let mut attempts = 0;
+        let loaded = store.load_with(SystemTime::now(), &[Duration::ZERO; 4], || {
+            attempts += 1;
+            Err(locked())
+        });
+        assert_eq!(attempts, 5);
+        assert_eq!(loaded.file, SettingsFile::default());
+        assert_eq!(loaded.notices[0].code, "settings_unreadable");
+        assert_eq!(loaded.notices[0].backup_path, None);
+        store
+            .prepare_write(&SettingsFile::default())
+            .write()
+            .unwrap();
+        assert_eq!(fs::read(store.path()).unwrap(), before);
+        assert_eq!(names(store.path().parent().unwrap()), [SETTINGS_FILE_NAME]);
     }
 
     #[test]

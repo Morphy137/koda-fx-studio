@@ -692,9 +692,9 @@ dependencies = [
 
 [[package]]
 name = "cookie"
-version = "0.18.2"
+version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87"
+checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "time",
  "version_check",
@@ -876,7 +876,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.9",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1411,16 +1411,16 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
 
 [[package]]
 name = "fs-audio-engine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-dsp",
  "realfft",
@@ -1433,7 +1433,7 @@ dependencies = [
 
 [[package]]
 name = "fs-core-service"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-audio-engine",
  "fs-denoise-hq",
@@ -1454,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "fs-denoise-hq"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "deep-filter-rt",
  "fs-dsp",
@@ -1465,7 +1465,7 @@ dependencies = [
 
 [[package]]
 name = "fs-dsp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "criterion",
  "nnnoiseless",
@@ -1475,7 +1475,7 @@ dependencies = [
 
 [[package]]
 name = "fs-echo-cancel"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-dsp",
  "rtrb",
@@ -1484,14 +1484,14 @@ dependencies = [
 
 [[package]]
 name = "fs-hid-monitor"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hidapi",
 ]
 
 [[package]]
 name = "fs-latency-probe"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rtrb",
  "windows",
@@ -1499,7 +1499,7 @@ dependencies = [
 
 [[package]]
 name = "fs-loopback-probe"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -1507,7 +1507,7 @@ dependencies = [
 
 [[package]]
 name = "fs-mic-device"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",
@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "fs-routing"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "tracing",
@@ -1526,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "fs-soundboard"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rtrb",
  "symphonia",
@@ -1534,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "fs-system-setup"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1543,7 +1543,7 @@ dependencies = [
 
 [[package]]
 name = "fs-voice-fx"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-dsp",
  "realfft",
@@ -2543,7 +2543,7 @@ dependencies = [
 
 [[package]]
 name = "koda-fx"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-core-service",
  "serde",
@@ -2555,6 +2555,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "tokio",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
@@ -2562,9 +2563,9 @@ dependencies = [
 
 [[package]]
 name = "koda-fx-setup"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "serde",
  "serde_json",
  "tauri",
@@ -5663,9 +5664,9 @@ checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",

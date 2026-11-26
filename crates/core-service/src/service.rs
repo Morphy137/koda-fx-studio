@@ -188,8 +188,9 @@ impl AudioService {
         (service, notices)
     }
 
-    /// Lists the active audio endpoints.
-    pub fn list_devices(&self) -> Result<Vec<AudioDevice>, ServiceError> {
+    /// Lists the active audio endpoints. It takes no `&self` so that callers can enumerate,
+    /// which is slow, without holding the service lock.
+    pub fn list_devices() -> Result<Vec<AudioDevice>, ServiceError> {
         Ok(list_devices()?)
     }
 

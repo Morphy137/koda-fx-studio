@@ -46,8 +46,10 @@ pub fn bytes_per_frame(format: SampleFormat, channels: usize) -> usize {
 
 /// Writes stereo frames into `destination` as interleaved device frames.
 ///
-/// Channel 0 carries the left sample and channel 1 the right one; a mono device gets their mean
-/// (identical channels survive bit for bit) and any further channel the mean too. Returns the
+/// Channel 0 carries the left sample and channel 1 the right one (front left and right in every
+/// standard channel mask); a mono device gets their mean (identical channels survive bit for
+/// bit). Any further channel (centre, LFE, surrounds) is silent: the voice stays on the front
+/// pair instead of being smeared over a subwoofer or rear speakers. Returns the
 /// number of frames written. Bytes of `destination` beyond the written frames are zeroed
 /// (silence in every supported format). Never allocates and never panics.
 pub fn write_stereo_as_frames(
@@ -71,7 +73,7 @@ pub fn write_stereo_as_frames(
                 (1, _) => mean,
                 (_, 0) => left,
                 (_, 1) => right,
-                _ => mean,
+                _ => 0.0,
             };
             let encoded = encode_sample(format, sample);
             slot.copy_from_slice(&encoded[..sample_bytes]);
@@ -180,12 +182,12 @@ mod tests {
     }
 
     #[test]
-    fn extra_channels_of_a_wide_device_carry_the_mean() {
-        let mut bytes = [0u8; 12];
-        write_stereo_as_frames(SampleFormat::Float32, 3, &[[1.0, 0.0]], &mut bytes);
+    fn extra_channels_of_a_wide_device_are_silent() {
+        let mut bytes = [0xAAu8; 24];
+        write_stereo_as_frames(SampleFormat::Float32, 6, &[[1.0, 0.5]], &mut bytes);
         assert_eq!(&bytes[..4], &1.0f32.to_le_bytes());
-        assert_eq!(&bytes[4..8], &0.0f32.to_le_bytes());
-        assert_eq!(&bytes[8..], &0.5f32.to_le_bytes());
+        assert_eq!(&bytes[4..8], &0.5f32.to_le_bytes());
+        assert!(bytes[8..].iter().all(|&byte| byte == 0));
     }
 
     #[test]

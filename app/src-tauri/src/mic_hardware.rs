@@ -77,12 +77,12 @@ fn publish(app: &AppHandle, view: MicHardwareView) -> MicHardwareView {
 
 fn follow_active_endpoint(app: &AppHandle) {
     let service = app.state::<Mutex<AudioService>>();
-    let (saved, devices) = {
-        let audio = audio::lock(&service);
-        (audio.settings().capture_device_id, audio.list_devices())
+    let saved = audio::lock(&service).settings().capture_device_id;
+    // Enumerated without the service lock. A failure keeps the current binding rather than
+    // dropping it.
+    let Ok(devices) = AudioService::list_devices() else {
+        return;
     };
-    // An enumeration failure keeps the current binding rather than dropping it.
-    let Ok(devices) = devices else { return };
     let active = active_capture_id(saved.as_deref(), &devices);
     let runtime = app.state::<MicHardwareRuntime>();
     if let Some(view) = runtime.service.follow(active.as_deref()) {

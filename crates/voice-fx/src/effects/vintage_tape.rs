@@ -24,6 +24,9 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
+use fs_dsp::util::{
+    RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate, sin_turns,
+};
 use std::f32::consts::FRAC_1_SQRT_2;
 use std::f64::consts::TAU;
 
@@ -74,7 +77,6 @@ const HISS_GAIN: f32 = 0.018;
 const SURFACE_GAIN: f32 = 0.010;
 const CRACKLE_GAIN: f32 = 0.075;
 const POP_DECAY_PER_SEC: f32 = 550.0;
-const DENORMAL_FLOOR: f32 = 1.0e-20;
 const INPUT_LIMIT: f32 = 1_000.0;
 
 const SEED_LEFT: u64 = 0x5EED_CAFE_6D2B_79F5;
@@ -153,42 +155,30 @@ impl XorShift64 {
 
 #[derive(Debug, Clone)]
 struct ModDelayLine {
-    samples: Vec<f32>,
-    mask: usize,
+    line: RingDelayLine,
     max_delay_frames: usize,
-    write_pos: usize,
 }
 
 impl ModDelayLine {
     fn new(sample_rate: f32) -> Self {
         let max_delay_frames =
             ((MAX_DELAY_MS * sample_rate / MILLISECONDS_PER_SECOND).ceil() as usize).max(4);
-        let capacity = (max_delay_frames + 4).next_power_of_two();
         Self {
-            samples: vec![0.0; capacity],
-            mask: capacity - 1,
+            line: RingDelayLine::new(max_delay_frames + 4),
             max_delay_frames,
-            write_pos: 0,
         }
     }
 
     fn reset(&mut self) {
-        self.samples.fill(0.0);
-        self.write_pos = 0;
+        self.line.reset();
     }
 
     #[inline]
     fn push_and_read(&mut self, sample: f32, delay_frames: f32) -> f32 {
-        self.samples[self.write_pos] = flush_denormal(sample.clamp(-INPUT_LIMIT, INPUT_LIMIT));
+        self.line
+            .push(flush_denormal(sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)));
         let clamped = delay_frames.clamp(1.0, self.max_delay_frames as f32);
-        let int_delay = clamped.floor() as usize;
-        let frac = clamped - int_delay as f32;
-        let idx0 = self.write_pos.wrapping_sub(int_delay) & self.mask;
-        let idx1 = self.write_pos.wrapping_sub(int_delay + 1) & self.mask;
-        let s0 = self.samples[idx0];
-        let s1 = self.samples[idx1];
-        self.write_pos = (self.write_pos + 1) & self.mask;
-        flush_denormal(s0 + frac * (s1 - s0))
+        flush_denormal(self.line.read_linear_from_latest(clamped))
     }
 }
 
@@ -301,33 +291,6 @@ impl ChannelState {
             let hiss = 0.65 * white + 0.35 * self.surface_lp;
             hiss * HISS_GAIN * noise_level
         }
-    }
-}
-
-#[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
     }
 }
 
@@ -509,9 +472,9 @@ impl Processor for VintageTape {
             self.control_countdown -= 1;
 
             // Advance wow and flutter LFOs.
-            let wow = (self.wow_phase * TAU).sin() as f32;
-            let flutter = 0.65 * (self.flutter1_phase * TAU).sin() as f32
-                + 0.35 * (self.flutter2_phase * TAU).sin() as f32;
+            let wow = sin_turns(self.wow_phase);
+            let flutter =
+                0.65 * sin_turns(self.flutter1_phase) + 0.35 * sin_turns(self.flutter2_phase);
             self.wow_phase = (self.wow_phase + WOW_RATE_HZ * inv_sr).fract();
             self.flutter1_phase = (self.flutter1_phase + FLUTTER_RATE_1_HZ * inv_sr).fract();
             self.flutter2_phase = (self.flutter2_phase + FLUTTER_RATE_2_HZ * inv_sr).fract();

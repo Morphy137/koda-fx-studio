@@ -29,6 +29,7 @@
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
 use fs_dsp::smoothing::SmoothedValue;
+use fs_dsp::util::{flush_denormal, sanitize_sample, sanitize_sample_rate};
 
 /// Minimum packet drop probability (`0.0` = no packet loss).
 pub const DROP_RATE_MIN: f32 = 0.0;
@@ -60,8 +61,6 @@ pub const SMOOTHING_SECONDS: f32 = 0.020;
 const DEFAULT_SAMPLE_RATE_HZ: f32 = 48_000.0;
 const MILLISECONDS_PER_SECOND: f32 = 1_000.0;
 const FADE_MS: f32 = 2.0;
-const DENORMAL_FLOOR: f32 = 1.0e-20;
-const INPUT_LIMIT: f32 = 1_000.0;
 const PRNG_SEED: u64 = 0xD15C_02D0_FA11_CAFE;
 
 /// Lock-free parameters for [`PacketLoss`]. Cloneable for the control thread.
@@ -134,33 +133,6 @@ enum PacketState {
     Normal,
     Dropped,
     Frozen,
-}
-
-#[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
 }
 
 #[inline]
@@ -492,6 +464,7 @@ impl Processor for PacketLoss {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fs_dsp::util::INPUT_LIMIT;
     use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;

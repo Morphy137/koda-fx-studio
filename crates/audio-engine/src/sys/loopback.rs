@@ -9,7 +9,6 @@
 //! a stream that opens elsewhere can skip ~20 ms of clock without a discontinuity flag, which
 //! only the QPC timestamps reveal.
 
-use std::marker::PhantomData;
 use std::mem::{ManuallyDrop, size_of};
 use std::ptr;
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
@@ -33,7 +32,7 @@ use windows::Win32::System::Variant::VT_BLOB;
 use windows::core::{HRESULT, IUnknown, Interface, Ref, implement};
 
 use super::com::EventHandle;
-use crate::error::{EngineError, Result, Step};
+use crate::error::{E_FAIL_BITS, EngineError, Result, Step};
 use crate::format::WAVE_FORMAT_IEEE_FLOAT_TAG;
 
 /// Activation normally completes in a few milliseconds; this only guards against a hang.
@@ -41,8 +40,6 @@ const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(5);
 /// Shared-mode buffer duration (20 ms), as in Microsoft's ApplicationLoopback sample.
 const BUFFER_DURATION_HNS: i64 = 200_000;
 const FLOAT_BITS: u16 = 32;
-/// E_FAIL, reported when activation hangs or returns nothing.
-const E_FAIL_BITS: u32 = 0x8000_4005;
 
 fn exclude_tree_params(pid: u32) -> AUDIOCLIENT_ACTIVATION_PARAMS {
     AUDIOCLIENT_ACTIVATION_PARAMS {
@@ -56,24 +53,29 @@ fn exclude_tree_params(pid: u32) -> AUDIOCLIENT_ACTIVATION_PARAMS {
     }
 }
 
-/// A `VT_BLOB` `PROPVARIANT` that borrows the activation parameters it points to.
+/// The activation parameters and the `VT_BLOB` `PROPVARIANT` that points to them, both boxed so
+/// their addresses stay fixed. They are owned by the completion handler: Windows keeps a
+/// reference to the handler until the asynchronous activation completes, so they stay alive
+/// even when we stop waiting after [`ACTIVATION_TIMEOUT`] and the activation is still pending.
 ///
-/// It must never reach `PropVariantClear`: the `windows` crate implements `Drop for PROPVARIANT`
-/// with it, which would `CoTaskMemFree` the borrowed pointer. Hence the `ManuallyDrop`.
-struct BorrowedBlobVariant<'a> {
-    variant: ManuallyDrop<PROPVARIANT>,
-    _params: PhantomData<&'a AUDIOCLIENT_ACTIVATION_PARAMS>,
+/// The variant must never reach `PropVariantClear`: the `windows` crate implements
+/// `Drop for PROPVARIANT` with it, which would `CoTaskMemFree` the boxed parameters. Hence the
+/// `ManuallyDrop`.
+struct ActivationBlob {
+    _params: Box<AUDIOCLIENT_ACTIVATION_PARAMS>,
+    variant: Box<ManuallyDrop<PROPVARIANT>>,
 }
 
-impl<'a> BorrowedBlobVariant<'a> {
-    fn new(params: &'a AUDIOCLIENT_ACTIVATION_PARAMS) -> Self {
+impl ActivationBlob {
+    fn new(params: AUDIOCLIENT_ACTIVATION_PARAMS) -> Self {
+        let params = Box::new(params);
         let blob = BLOB {
             // The struct is 12 bytes; the cast cannot truncate.
             cbSize: size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>() as u32,
             // Windows only reads the blob; the mutable pointer type is imposed by the C struct.
-            pBlobData: ptr::from_ref(params).cast::<u8>().cast_mut(),
+            pBlobData: ptr::from_ref(&*params).cast::<u8>().cast_mut(),
         };
-        let variant = ManuallyDrop::new(PROPVARIANT {
+        let variant = Box::new(ManuallyDrop::new(PROPVARIANT {
             Anonymous: PROPVARIANT_0 {
                 Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {
                     vt: VT_BLOB,
@@ -83,15 +85,16 @@ impl<'a> BorrowedBlobVariant<'a> {
                     Anonymous: PROPVARIANT_0_0_0 { blob },
                 }),
             },
-        });
+        }));
         Self {
+            _params: params,
             variant,
-            _params: PhantomData,
         }
     }
 
+    /// Stable for the blob's whole life: the variant lives in its own heap allocation.
     fn as_ptr(&self) -> *const PROPVARIANT {
-        &*self.variant
+        &**self.variant
     }
 }
 
@@ -99,6 +102,8 @@ impl<'a> BorrowedBlobVariant<'a> {
 #[implement(IActivateAudioInterfaceCompletionHandler)]
 struct ActivationCompletion {
     completed: SyncSender<()>,
+    /// Kept alive with the handler; see [`ActivationBlob`].
+    _blob: ActivationBlob,
 }
 
 impl IActivateAudioInterfaceCompletionHandler_Impl for ActivationCompletion_Impl {
@@ -123,21 +128,23 @@ fn activation_failure(step: &str) -> EngineError {
 /// Activates an `IAudioClient` capturing every process except `pid`'s tree. COM (MTA) must be
 /// initialised on the calling thread.
 fn activate_excluding(pid: u32) -> Result<IAudioClient> {
-    let params = exclude_tree_params(pid);
-    let variant = BorrowedBlobVariant::new(&params);
+    let blob = ActivationBlob::new(exclude_tree_params(pid));
+    let variant = blob.as_ptr();
     let (completed_sender, completed_receiver) = mpsc::sync_channel(1);
     let handler: IActivateAudioInterfaceCompletionHandler = ActivationCompletion {
         completed: completed_sender,
+        _blob: blob,
     }
     .into();
 
     // SAFETY: the path is a static wide string and `handler` is a live COM object (AddRef'd by
-    // the callee). `variant` and the `params` it points to outlive the call and the wait below.
+    // the callee until it completes). `variant` points into the blob the handler owns, so it
+    // outlives the call and any activation still pending after the timeout below.
     let operation = unsafe {
         ActivateAudioInterfaceAsync(
             VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
             &IAudioClient::IID,
-            Some(variant.as_ptr()),
+            Some(variant),
             &handler,
         )
     }
@@ -338,19 +345,22 @@ mod tests {
     }
 
     #[test]
-    fn blob_variant_points_at_the_params() {
-        let params = exclude_tree_params(1);
-        let variant = BorrowedBlobVariant::new(&params);
+    fn blob_variant_points_at_the_params_it_owns() {
+        let owned = ActivationBlob::new(exclude_tree_params(1));
+        let variant = owned.as_ptr();
+        // Moving the owner (into the completion handler) must not move what Windows points to.
+        let moved = owned;
+        assert_eq!(moved.as_ptr(), variant);
         // SAFETY: the variant was built with the `VT_BLOB` arm just above.
         let (vt, blob) = unsafe {
-            let inner = &variant.variant.Anonymous.Anonymous;
+            let inner = &moved.variant.Anonymous.Anonymous;
             (inner.vt, inner.Anonymous.blob)
         };
         assert_eq!(vt, VT_BLOB);
         assert_eq!(blob.cbSize, 12);
         assert_eq!(
             blob.pBlobData.cast_const(),
-            ptr::from_ref(&params).cast::<u8>()
+            ptr::from_ref(&*moved._params).cast::<u8>()
         );
     }
 

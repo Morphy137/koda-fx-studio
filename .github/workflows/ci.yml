@@ -49,6 +49,10 @@ jobs:
         working-directory: app
         run: npm run check
 
+      - name: Frontend tests
+        working-directory: app
+        run: npm test
+
       - name: Rust format
         run: cargo fmt --all --check
 
@@ -57,3 +61,13 @@ jobs:
 
       - name: Rust tests
         run: cargo test --workspace
+
+  # Licence allowlist, security advisories and dependency sources (see deny.toml).
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check

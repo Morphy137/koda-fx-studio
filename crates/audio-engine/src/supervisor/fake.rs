@@ -97,6 +97,8 @@ pub struct FakeState {
     pub start_failures: u32,
     /// Whether the cable can currently be opened exclusively.
     pub exclusive_available: bool,
+    /// Whether the voice is currently quiet (a cable retry may run).
+    pub quiet: bool,
     /// Whether the running cable is in the shared fallback.
     pub cable_in_fallback: bool,
     /// Makes the next session end lose the processor (a panicked capture thread).
@@ -119,6 +121,7 @@ impl FakeState {
             monitor_fault: None,
             start_failures: 0,
             exclusive_available: true,
+            quiet: true,
             cable_in_fallback: false,
             lose_processor: false,
             voice_starts: 0,
@@ -230,8 +233,8 @@ impl SessionBackend for FakeBackend {
         state.processor.take()
     }
 
-    fn exclusive_cable_available(&mut self) -> bool {
-        self.0.state().exclusive_available
+    fn cable_quiet(&mut self) -> bool {
+        self.0.state().quiet
     }
 
     fn restart_cable(&mut self) -> Result<VoiceOpened> {

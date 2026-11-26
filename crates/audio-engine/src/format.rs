@@ -159,6 +159,16 @@ pub fn frames_to_hns(frames: u64, sample_rate: u32) -> i64 {
 }
 
 /// 100-ns units to frames, rounded to nearest.
+/// Converts a frame count at `from_rate` into frames at `to_rate`, rounded to nearest.
+pub fn convert_frames(frames: u32, from_rate: u32, to_rate: u32) -> u32 {
+    if from_rate == 0 || from_rate == to_rate {
+        return frames;
+    }
+    let from = u64::from(from_rate);
+    let converted = (u64::from(frames) * u64::from(to_rate) + from / 2) / from;
+    u32::try_from(converted).unwrap_or(u32::MAX)
+}
+
 pub fn hns_to_frames(hns: i64, sample_rate: u32) -> u32 {
     let hns = u64::try_from(hns).unwrap_or(0);
     let frames = (hns * u64::from(sample_rate) + HNS_PER_SECOND / 2) / HNS_PER_SECOND;
@@ -167,6 +177,15 @@ pub fn hns_to_frames(hns: i64, sample_rate: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn engine_period_frames_are_converted_to_the_engine_rate() {
+        // A 44.1 kHz device engine with a 441-frame (10 ms) period is 480 frames at 48 kHz.
+        assert_eq!(convert_frames(441, 44_100, 48_000), 480);
+        assert_eq!(convert_frames(480, 48_000, 48_000), 480);
+        assert_eq!(convert_frames(960, 96_000, 48_000), 480);
+        assert_eq!(convert_frames(480, 0, 48_000), 480);
+    }
+
     use super::*;
 
     fn mix(rate: u32, channels: u16, bits: u16, kind: SampleKind) -> MixFormat {

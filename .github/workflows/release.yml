@@ -1,0 +1,65 @@
+name: Release
+
+# Pushing a version tag builds Koda FX Setup and attaches it to a DRAFT GitHub release.
+# The release notes are written by hand before publishing it. Nothing is code-signed.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write # create the draft release
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the app version
+        shell: pwsh
+        run: |
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match the app version $version"
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # Keep in sync with rust-toolchain.toml.
+      - uses: dtolnay/rust-toolchain@1.100.0
+
+      # No build cache on purpose: release binaries are always built from clean sources.
+
+      - name: Install cargo-about
+        run: cargo install --locked cargo-about@0.9.3 --features cli
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Build Koda FX Setup
+        shell: pwsh
+        run: ./scripts/build-setup.ps1
+
+      - name: Create the draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $asset = "KodaFX-Setup-$env:VERSION.exe"
+          Copy-Item -LiteralPath "target/release/bundle/setup/Koda FX Setup $env:VERSION.exe" -Destination $asset
+          gh release create $env:GITHUB_REF_NAME $asset --draft --verify-tag --title "Koda FX $env:VERSION" --notes ""
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }

@@ -134,4 +134,8 @@
     outline: none;
     box-shadow: 0 var(--lift-1) 0 var(--h-deep, var(--accent-deep));
   }
+
+  .field:focus-visible {
+    box-shadow: var(--focus-ring);
+  }
 </style>

@@ -4,10 +4,10 @@
   import { wizard } from "../wizard.svelte";
   import ScreenLayout from "./ScreenLayout.svelte";
 
-  const FEATURES: { icon: IconName; key: string; hue: string }[] = [
-    { icon: "denoise", key: "setup.welcome.feature_clean", hue: "var(--blue)" },
-    { icon: "wand", key: "setup.welcome.feature_fx", hue: "var(--purple)" },
-    { icon: "pads", key: "setup.welcome.feature_pads", hue: "var(--green)" },
+  const FEATURES: { icon: IconName; key: string; hue: "blue" | "purple" | "green" }[] = [
+    { icon: "denoise", key: "setup.welcome.feature_clean", hue: "blue" },
+    { icon: "wand", key: "setup.welcome.feature_fx", hue: "purple" },
+    { icon: "pads", key: "setup.welcome.feature_pads", hue: "green" },
   ];
 </script>
 
@@ -15,7 +15,7 @@
   <ul class="features">
     {#each FEATURES as feature (feature.key)}
       <li>
-        <span class="badge" style:background={feature.hue}><Icon name={feature.icon} size={20} /></span>
+        <span class="badge" style:background="var(--{feature.hue})" style:color="var(--on-{feature.hue})"><Icon name={feature.icon} size={20} /></span>
         <span>{t(feature.key)}</span>
       </li>
     {/each}
@@ -55,7 +55,6 @@
     width: 38px;
     height: 38px;
     border-radius: var(--r-md);
-    color: #fff;
     box-shadow: 0 var(--lift-1) 0 var(--shadow-color);
   }
 

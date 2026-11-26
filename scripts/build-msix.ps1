@@ -50,6 +50,7 @@ $identityFile = Join-Path $root "packaging/msix/identity.json"
 $iconFile = Join-Path $app "src-tauri/icons/icon.png"
 $appExe = Join-Path $root "target/release/koda-fx.exe"
 $appPdb = Join-Path $root "target/release/koda_fx.pdb"
+$licences = Join-Path $app "src-tauri/licences/THIRD-PARTY-LICENSES.txt"
 $work = Join-Path $root "target/release/msix"
 $layout = Join-Path $work "layout"
 $outDir = Join-Path $root "target/release/bundle/msix"
@@ -101,12 +102,17 @@ $makePri = Find-SdkTool "makepri.exe"
 if (-not $SkipApp) {
   Push-Location $app
   try {
+    Invoke-Step "Third-party licences" { node (Join-Path $root "scripts/generate-licences.mjs") }
     Invoke-Step "Koda FX release build (no installer)" { npm run tauri build -- --no-bundle }
   } finally {
     Pop-Location
   }
 }
 if (-not (Test-Path -LiteralPath $appExe)) { throw "Application not found: $appExe" }
+
+if (-not (Test-Path -LiteralPath $licences)) {
+  Invoke-Step "Third-party licences" { node (Join-Path $root "scripts/generate-licences.mjs") }
+}
 
 # --- 2. Layout ---------------------------------------------------------------------------------
 Write-Host "==> Package layout" -ForegroundColor Cyan
@@ -120,6 +126,8 @@ foreach ($notice in "LICENSE", "THIRD_PARTY_NOTICES.md") {
   if (Test-Path -LiteralPath $path) { Copy-Item -LiteralPath $path -Destination $layout }
   else { Write-Warning "$notice not found: the package ships without it." }
 }
+# The app opens this one from Settings > About.
+Copy-Item -LiteralPath $licences -Destination $layout
 
 $tokens = @{
   "{{IDENTITY_NAME}}"          = ConvertTo-XmlText $identity.identityName

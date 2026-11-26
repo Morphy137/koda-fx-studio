@@ -1,7 +1,7 @@
 <script lang="ts">
   // About: the app mark, its version, the quit button, "run setup again" / "replay tour", the local diagnostics (logs folder and
-  // a copyable report; nothing is sent anywhere) and, in development builds only, the
-  // component galleries.
+  // a copyable report; nothing is sent anywhere), the third-party licences and, in development
+  // builds only, the component galleries.
   import { goto } from "$app/navigation";
   import { app } from "$lib/audio";
   import { audioApi } from "$lib/audio/api";
@@ -21,6 +21,11 @@
   async function openLogs() {
     const result = await attempt(() => audioApi.diagnosticsOpenLogs());
     if (!result.ok) toast.danger(t("settings.about.diagnostics.open_logs_failed"));
+  }
+
+  async function openLicences() {
+    const result = await attempt(() => audioApi.licencesOpen());
+    if (!result.ok) toast.danger(t("settings.about.licences.open_failed"));
   }
 
   async function copyReport() {
@@ -66,6 +71,12 @@
     {#snippet actions()}
       <Button icon="folder-open" onclick={() => void openLogs()}>{t("settings.about.diagnostics.open_logs")}</Button>
       <Button icon="copy" onclick={() => void copyReport()}>{t("settings.about.diagnostics.copy_report")}</Button>
+    {/snippet}
+  </AboutCard>
+
+  <AboutCard title={t("settings.about.licences.title")} hint={t("settings.about.licences.hint")}>
+    {#snippet actions()}
+      <Button icon="info" onclick={() => void openLicences()}>{t("settings.about.licences.open")}</Button>
     {/snippet}
   </AboutCard>
 

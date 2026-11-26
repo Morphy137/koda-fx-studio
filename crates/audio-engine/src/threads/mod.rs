@@ -15,7 +15,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use crate::drift::{priming_fill_frames, target_fill_frames};
-use crate::error::{EngineError, Result};
+use crate::error::{E_FAIL_BITS, EngineError, Result};
 use crate::format::ENGINE_SAMPLE_RATE;
 use crate::shared::SharedState;
 use crate::signals::StreamSignals;
@@ -26,8 +26,6 @@ use crate::sys::{ComGuard, MmcssRegistration, flush_denormals};
 pub const EVENT_WAIT_TIMEOUT_MS: u32 = 100;
 /// Poll interval while waiting at the start gate (setup phase, not real time).
 const START_GATE_POLL: Duration = Duration::from_millis(1);
-/// Generic failure code recorded when a thread ends unexpectedly or a wait fails (E_FAIL).
-pub const E_FAIL_BITS: u32 = 0x8000_4005;
 
 /// What a thread reports to the supervisor (the monitor also reports each lazy stream open).
 #[derive(Debug)]

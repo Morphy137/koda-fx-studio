@@ -23,6 +23,7 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
+use fs_dsp::util::{sanitize_sample, sanitize_sample_rate};
 use std::f32::consts::FRAC_1_SQRT_2;
 use std::f64::consts::TAU;
 use std::sync::Arc;
@@ -74,7 +75,6 @@ const PTT_START_DURATION_S: f32 = 0.055;
 const PTT_END_FREQ_HZ: f32 = 900.0;
 const PTT_END_DURATION_S: f32 = 0.075;
 const BEEP_FADE_S: f32 = 0.005;
-const INPUT_LIMIT: f32 = 1_000.0;
 
 const SEED_LEFT: u32 = 0x6D2B_79F5;
 const SEED_RIGHT: u32 = 0x9E37_79B9;
@@ -293,24 +293,6 @@ fn apply_drive(sample: f32, drive_db: f32) -> f32 {
     sample * (1.0 - blend) + saturated * blend
 }
 
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
-}
-
 /// Radio / telephone / walkie-talkie processor implementing [`Processor`].
 ///
 /// Works on 1 or 2 channels at any block size with zero allocations on the
@@ -477,11 +459,11 @@ impl Processor for Radio {
         let has_right = !right.is_empty();
 
         for frame in 0..frames {
-            let low_hz = self.log_low_cut.next().exp();
-            let high_hz = self.log_high_cut.next().exp();
+            let log_low = self.log_low_cut.next();
+            let log_high = self.log_high_cut.next();
             if self.control_countdown == 0 {
                 self.control_countdown = CONTROL_INTERVAL_FRAMES;
-                self.apply_filter_frequencies(low_hz, high_hz);
+                self.apply_filter_frequencies(log_low.exp(), log_high.exp());
             }
             self.control_countdown -= 1;
 

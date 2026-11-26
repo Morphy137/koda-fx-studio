@@ -110,8 +110,8 @@ fn reprobe_until_settled() -> Result<ComponentReport, ServiceError> {
 }
 
 fn install_blocking(app: &AppHandle, source: &Path) -> Result<InstallResult, ServiceError> {
-    let setup = system::prepare_installer(source)?;
-    system::verify_installer(&setup)?;
+    // A private copy, held until the installer exits and removed when it goes out of scope.
+    let installer = system::verify_installer(system::prepare_installer(source)?)?;
     let cable_before = first_run::probe_components()?.cable;
     let service = app.state::<std::sync::Mutex<AudioService>>();
     lock(&service).first_run_setup_launched()?;
@@ -119,7 +119,7 @@ fn install_blocking(app: &AppHandle, source: &Path) -> Result<InstallResult, Ser
         .get_webview_window(MAIN_WINDOW)
         .and_then(|window| window.hwnd().ok())
         .map(|hwnd| hwnd.0 as isize);
-    let outcome = match system::run_elevated(&setup, owner) {
+    let outcome = match system::run_elevated(&installer, owner) {
         Ok(outcome) => outcome,
         Err(error) => {
             // Nothing ran: the next check puts the phase back to what is really there.
@@ -138,8 +138,8 @@ fn install_blocking(app: &AppHandle, source: &Path) -> Result<InstallResult, Ser
     )
 }
 
-/// Extracts the pack (or uses the folder or installer given), checks VB-Audio's signature and
-/// runs the installer elevated; resolves once it exits and the endpoints were checked again.
+/// Copies the installer from the pack, folder or file given, checks VB-Audio's signature and
+/// runs that copy elevated; resolves once it exits and the endpoints were checked again.
 #[tauri::command]
 pub async fn first_run_install(
     app: AppHandle,

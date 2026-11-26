@@ -74,6 +74,10 @@ pub(super) struct Psola {
     resampler: FormantResampler,
     grain: [Vec<f32>; 2],
     grain_valid: Vec<bool>,
+    /// Hann window of the last voiced grain radius, rebuilt only when it changes.
+    voiced_window: Vec<f32>,
+    voiced_window_radius: usize,
+    noise_window: Vec<f32>,
     input_power: [f32; 2],
     output_power: [f32; 2],
     compensation: [f32; 2],
@@ -126,6 +130,11 @@ impl Psola {
             // Also holds noise grains: 2 * noise_hop <= 2 * max_period.
             grain: [vec![0.0; 2 * max_period + 1], vec![0.0; 2 * max_period + 1]],
             grain_valid: vec![false; 2 * max_period + 1],
+            voiced_window: vec![0.0; 2 * max_period + 1],
+            voiced_window_radius: 0,
+            noise_window: (0..=2 * noise_hop)
+                .map(|offset| hann(offset, noise_hop))
+                .collect(),
             input_power: [0.0; 2],
             output_power: [0.0; 2],
             compensation: [1.0; 2],
@@ -308,6 +317,12 @@ impl Psola {
         // grain to cover the gap rather than dropping entire spans of speech.
         // The ratio is clamped by the public parameter to 0.5..=2.0.
         let radius = ((p as f32 / (2.0 * ratio.min(1.0))).ceil() as usize).clamp(1, p);
+        if self.voiced_window_radius != radius {
+            self.voiced_window_radius = radius;
+            for (offset, value) in self.voiced_window[..=2 * radius].iter_mut().enumerate() {
+                *value = hann(offset, radius);
+            }
+        }
         if self.next_center < t as f64 {
             self.next_center = t.saturating_add(radius as u64) as f64;
         }
@@ -380,7 +395,7 @@ impl Psola {
                     continue;
                 }
                 self.grain_valid[offset] = true;
-                let window = 0.5 - 0.5 * (PI * offset as f32 / radius as f32).cos();
+                let window = self.voiced_window[offset];
                 total_weight += f64::from(window);
                 for (ch, mean) in means.iter_mut().enumerate().take(self.channels) {
                     let sample = if self.formant_ratio == 1.0 {
@@ -407,7 +422,7 @@ impl Psola {
                     continue;
                 }
                 let out_time = start.saturating_add(offset as u64);
-                let window = 0.5 - 0.5 * (PI * offset as f32 / radius as f32).cos();
+                let window = self.voiced_window[offset];
                 let oi = out_time as usize % len;
                 self.weight[oi] += window;
                 for (ch, mean) in means.iter().enumerate().take(self.channels) {
@@ -484,7 +499,7 @@ impl Psola {
                     if !self.grain_valid[offset] || previous_weight <= 0.0 {
                         continue;
                     }
-                    let window = noise_window(offset, hop);
+                    let window = self.noise_window[offset];
                     let a = f64::from(self.noise_sum[ch][oi]);
                     let b = f64::from(self.grain[ch][offset] * window);
                     let (w1, w2) = (f64::from(previous_weight), f64::from(window));
@@ -501,7 +516,7 @@ impl Psola {
                     continue;
                 }
                 let oi = (start + offset as u64) as usize % len;
-                let window = noise_window(offset, hop);
+                let window = self.noise_window[offset];
                 let previous_weight = self.noise_weight[oi];
                 self.noise_weight[oi] += window;
                 self.noise_weight_squared[oi] += window * window;
@@ -545,9 +560,9 @@ impl Psola {
     }
 }
 
-/// Hann window spanning two noise hops; consecutive windows sum to one.
-fn noise_window(offset: usize, hop: usize) -> f32 {
-    0.5 - 0.5 * (PI * offset as f32 / hop as f32).cos()
+/// Hann window spanning `2 * half` frames; windows `half` frames apart sum to one.
+fn hann(offset: usize, half: usize) -> f32 {
+    0.5 - 0.5 * (PI * offset as f32 / half as f32).cos()
 }
 
 #[cfg(test)]

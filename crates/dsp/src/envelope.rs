@@ -50,11 +50,7 @@ pub fn one_pole(state: f32, input: f32, coefficient: f32) -> f32 {
 /// Flushes values of negligible magnitude to zero (see [`DENORMAL_FLOOR`]).
 #[inline]
 pub fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
+    crate::util::flush_below(value, DENORMAL_FLOOR)
 }
 
 /// Magnitude of a sample made safe for a detector: non-finite values count as
