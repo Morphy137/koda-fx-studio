@@ -104,10 +104,8 @@ fn publish_forever(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub async fn audio_list_devices(
-    service: ServiceState<'_>,
-) -> Result<Vec<AudioDevice>, ServiceError> {
-    lock(&service).list_devices()
+pub async fn audio_list_devices() -> Result<Vec<AudioDevice>, ServiceError> {
+    AudioService::list_devices()
 }
 
 #[tauri::command]

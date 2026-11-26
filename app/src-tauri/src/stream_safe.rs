@@ -212,9 +212,7 @@ pub fn spawn_publisher(app: AppHandle) {
                 last_session = Instant::now();
             }
             if last_slow.elapsed() >= Duration::from_secs(2) {
-                runtime
-                    .routing
-                    .refresh_devices(&audio::lock(&app.state::<Mutex<AudioService>>()));
+                runtime.routing.refresh_devices();
                 runtime.routing.refresh_listen();
                 runtime.routing.refresh_routes();
                 let signature = runtime.routing.routing_signature();
