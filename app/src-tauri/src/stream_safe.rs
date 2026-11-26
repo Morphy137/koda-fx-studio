@@ -3,7 +3,6 @@ use crate::audio;
 use crate::tray;
 use fs_core_service::{
     AudioService, ServiceError,
-    app_routing::{RouteTarget, RoutingView, SessionRoute},
     routing_service::{RoutingService, StreamSafeSnapshot},
 };
 use std::sync::{
@@ -132,40 +131,6 @@ pub fn stream_safe_open_recording_devices() -> Result<(), String> {
     #[cfg(not(windows))]
     Err("The Sound control panel is only available on Windows".into())
 }
-/// Whether per-app routing works here and why not, the outputs and the Stream mix option.
-#[tauri::command(async)]
-pub fn stream_safe_routing_status(
-    runtime: State<'_, StreamSafeRuntime>,
-    service: State<'_, Mutex<AudioService>>,
-) -> RoutingView {
-    runtime.routing.snapshot(&mut audio::lock(&service)).routing
-}
-
-/// Outputs an application can be sent to.
-#[tauri::command(async)]
-pub fn stream_safe_routing_targets(
-    runtime: State<'_, StreamSafeRuntime>,
-    service: State<'_, Mutex<AudioService>>,
-) -> Vec<RouteTarget> {
-    stream_safe_routing_status(runtime, service).targets
-}
-
-/// The persisted output of a process, read back from Windows on the last refresh.
-#[tauri::command(async)]
-pub fn stream_safe_routing_get(
-    runtime: State<'_, StreamSafeRuntime>,
-    service: State<'_, Mutex<AudioService>>,
-    pid: u32,
-) -> Option<SessionRoute> {
-    runtime
-        .routing
-        .snapshot(&mut audio::lock(&service))
-        .sessions
-        .into_iter()
-        .find(|s| s.pid == pid)
-        .map(|s| s.route)
-}
-
 /// Sends an application to an output; `endpoint_id: null` returns it to the Windows default.
 #[tauri::command(async)]
 pub fn stream_safe_routing_set(

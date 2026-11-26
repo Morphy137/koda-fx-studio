@@ -553,7 +553,6 @@ System:    mock backend
       audio_visual_layout: () => this.#visualLayout(),
 
       audio_presets_list: () => this.#presetEntries(),
-      audio_list_presets: () => [...FACTORY_PRESET_IDS],
       audio_apply_preset: (args) => this.#applyPreset(String(args.id)),
       audio_preset_save: (args) => this.#savePreset(String(args.name)),
       audio_preset_overwrite: (args) => this.#overwritePreset(String(args.id)),

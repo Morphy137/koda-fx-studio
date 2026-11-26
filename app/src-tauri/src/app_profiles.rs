@@ -29,16 +29,14 @@ fn runtime(state: &AppProfilesState) -> std::sync::MutexGuard<'_, AppProfilesRun
 }
 
 /// The feature switch and the rules.
-#[tauri::command]
-pub async fn app_profiles_get(
-    service: ServiceState<'_>,
-) -> Result<AppProfilesConfig, ServiceError> {
+#[tauri::command(async)]
+pub fn app_profiles_get(service: ServiceState<'_>) -> Result<AppProfilesConfig, ServiceError> {
     Ok(lock(&service).app_profiles())
 }
 
 /// Replaces the rules; returns them as stored (sanitized). Takes effect on the next poll.
-#[tauri::command]
-pub async fn app_profiles_set(
+#[tauri::command(async)]
+pub fn app_profiles_set(
     service: ServiceState<'_>,
     config: AppProfilesConfig,
 ) -> Result<AppProfilesConfig, ServiceError> {
@@ -52,8 +50,8 @@ pub fn app_profiles_status(state: State<'_, AppProfilesState>) -> Option<ActiveP
 }
 
 /// Executable names of the programs that show a window, to pick a rule's process from.
-#[tauri::command]
-pub async fn app_profiles_running_apps() -> Vec<String> {
+#[tauri::command(async)]
+pub fn app_profiles_running_apps() -> Vec<String> {
     running_apps()
 }
 

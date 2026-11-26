@@ -1,7 +1,7 @@
 //! Tauri commands and the background publisher for the audio service.
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -36,8 +36,35 @@ const TRAY_SYNC_INTERVAL: Duration = Duration::from_millis(400);
 
 pub(crate) type ServiceState<'a> = State<'a, Mutex<AudioService>>;
 
+/// Runs work that may block for seconds. On a Tokio worker (where `#[tauri::command(async)]`
+/// runs) the other tasks are first handed to another worker; elsewhere it just runs.
+pub(crate) fn blocking<T>(work: impl FnOnce() -> T) -> T {
+    tokio::task::block_in_place(work)
+}
+
+/// The service lock. It can be held for seconds (the engine opening its devices), so waiting for
+/// it goes through [`blocking`].
 pub(crate) fn lock(service: &Mutex<AudioService>) -> MutexGuard<'_, AudioService> {
-    service.lock().unwrap_or_else(PoisonError::into_inner)
+    match service.try_lock() {
+        Ok(guard) => guard,
+        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+        Err(TryLockError::WouldBlock) => {
+            blocking(|| service.lock().unwrap_or_else(PoisonError::into_inner))
+        }
+    }
+}
+
+/// Runs `action` under the service lock and, when it succeeds, brings the tray menu up to date.
+pub(crate) fn lock_then_sync_tray<T>(
+    app: &AppHandle,
+    service: &Mutex<AudioService>,
+    action: impl FnOnce(&mut AudioService) -> Result<T, ServiceError>,
+) -> Result<T, ServiceError> {
+    let result = action(&mut lock(service));
+    if result.is_ok() {
+        tray::sync(app);
+    }
+    result
 }
 
 pub(crate) fn emit_params(app: &AppHandle, values: &ParamValues) {
@@ -143,54 +170,52 @@ fn publish_forever(app: &AppHandle) {
     }
 }
 
-#[tauri::command]
-pub async fn audio_list_devices() -> Result<Vec<AudioDevice>, ServiceError> {
+#[tauri::command(async)]
+pub fn audio_list_devices() -> Result<Vec<AudioDevice>, ServiceError> {
     AudioService::list_devices()
 }
 
-#[tauri::command]
-pub async fn audio_start(
+#[tauri::command(async)]
+pub fn audio_start(
     app: AppHandle,
     service: ServiceState<'_>,
 ) -> Result<AudioSnapshot, ServiceError> {
-    let snapshot = {
-        let mut guard = lock(&service);
-        guard.start()?;
-        guard.snapshot()
-    };
-    tray::sync(&app);
-    Ok(snapshot)
+    blocking(|| {
+        lock_then_sync_tray(&app, &service, |audio| {
+            audio.start()?;
+            Ok(audio.snapshot())
+        })
+    })
 }
 
-#[tauri::command]
-pub async fn audio_stop(
+#[tauri::command(async)]
+pub fn audio_stop(
     app: AppHandle,
     service: ServiceState<'_>,
 ) -> Result<AudioSnapshot, ServiceError> {
-    let snapshot = {
-        let mut guard = lock(&service);
-        guard.stop();
-        guard.snapshot()
-    };
-    tray::sync(&app);
-    Ok(snapshot)
+    blocking(|| {
+        lock_then_sync_tray(&app, &service, |audio| {
+            audio.stop();
+            Ok(audio.snapshot())
+        })
+    })
 }
 
-#[tauri::command]
-pub async fn audio_snapshot(service: ServiceState<'_>) -> Result<AudioSnapshot, ServiceError> {
+#[tauri::command(async)]
+pub fn audio_snapshot(service: ServiceState<'_>) -> Result<AudioSnapshot, ServiceError> {
     Ok(lock(&service).snapshot())
 }
 
-#[tauri::command]
-pub async fn audio_apply_settings(
+#[tauri::command(async)]
+pub fn audio_apply_settings(
     service: ServiceState<'_>,
     settings: AudioSettings,
 ) -> Result<AudioSettings, ServiceError> {
-    lock(&service).apply_settings(settings)
+    blocking(|| lock(&service).apply_settings(settings))
 }
 
-#[tauri::command]
-pub async fn audio_set_monitor_enabled(
+#[tauri::command(async)]
+pub fn audio_set_monitor_enabled(
     service: ServiceState<'_>,
     enabled: bool,
 ) -> Result<AudioSettings, ServiceError> {
@@ -199,8 +224,8 @@ pub async fn audio_set_monitor_enabled(
     Ok(guard.settings())
 }
 
-#[tauri::command]
-pub async fn audio_set_monitor_gain_db(
+#[tauri::command(async)]
+pub fn audio_set_monitor_gain_db(
     service: ServiceState<'_>,
     gain_db: f32,
 ) -> Result<AudioSettings, ServiceError> {
@@ -209,8 +234,8 @@ pub async fn audio_set_monitor_gain_db(
     Ok(guard.settings())
 }
 
-#[tauri::command]
-pub async fn audio_set_feedback_auto_duck(
+#[tauri::command(async)]
+pub fn audio_set_feedback_auto_duck(
     service: ServiceState<'_>,
     enabled: bool,
 ) -> Result<AudioSettings, ServiceError> {
@@ -220,14 +245,14 @@ pub async fn audio_set_feedback_auto_duck(
 }
 
 /// Dismisses the live feedback warning and restores the monitored voice.
-#[tauri::command]
-pub async fn audio_acknowledge_feedback(service: ServiceState<'_>) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn audio_acknowledge_feedback(service: ServiceState<'_>) -> Result<(), ServiceError> {
     lock(&service).acknowledge_feedback();
     Ok(())
 }
 
-#[tauri::command]
-pub async fn audio_set_input_gain_db(
+#[tauri::command(async)]
+pub fn audio_set_input_gain_db(
     service: ServiceState<'_>,
     gain_db: f32,
 ) -> Result<AudioSettings, ServiceError> {
@@ -236,21 +261,21 @@ pub async fn audio_set_input_gain_db(
     Ok(guard.settings())
 }
 
-#[tauri::command]
-pub async fn audio_describe_params(
+#[tauri::command(async)]
+pub fn audio_describe_params(
     service: ServiceState<'_>,
 ) -> Result<Vec<ParamDescriptor>, ServiceError> {
     Ok(lock(&service).describe_params())
 }
 
-#[tauri::command]
-pub async fn audio_param_values(service: ServiceState<'_>) -> Result<ParamValues, ServiceError> {
+#[tauri::command(async)]
+pub fn audio_param_values(service: ServiceState<'_>) -> Result<ParamValues, ServiceError> {
     Ok(lock(&service).param_values())
 }
 
 /// Returns the value that was stored (clamped).
-#[tauri::command]
-pub async fn audio_set_param(
+#[tauri::command(async)]
+pub fn audio_set_param(
     service: ServiceState<'_>,
     id: String,
     value: ParamValue,
@@ -258,40 +283,27 @@ pub async fn audio_set_param(
     lock(&service).set_param(&id, value)
 }
 
-#[tauri::command]
-pub async fn audio_set_params(
+#[tauri::command(async)]
+pub fn audio_set_params(
     service: ServiceState<'_>,
     changes: BTreeMap<String, ParamValue>,
 ) -> Result<ParamValues, ServiceError> {
     lock(&service).set_params(&changes)
 }
 
-/// The factory preset ids (kept for the existing UI; `audio_presets_list` lists user presets too).
-#[tauri::command]
-pub async fn audio_list_presets(
-    service: ServiceState<'_>,
-) -> Result<Vec<&'static str>, ServiceError> {
-    Ok(lock(&service).list_presets())
-}
-
 /// Applies a factory (`natural`) or user (`user:my-voice`) preset.
-#[tauri::command]
-pub async fn audio_apply_preset(
+#[tauri::command(async)]
+pub fn audio_apply_preset(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
 ) -> Result<ParamValues, ServiceError> {
-    let values = lock(&service).apply_preset(&id)?;
-    tray::sync(&app);
-    Ok(values)
+    lock_then_sync_tray(&app, &service, |audio| audio.apply_preset(&id))
 }
 
 /// Starts (`learning = true`) or finishes (`false`) the noise gate's "learn silence" run.
-#[tauri::command]
-pub async fn audio_gate_learn(
-    service: ServiceState<'_>,
-    learning: bool,
-) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn audio_gate_learn(service: ServiceState<'_>, learning: bool) -> Result<(), ServiceError> {
     let mut guard = lock(&service);
     if learning {
         guard.start_gate_learning()
@@ -301,8 +313,8 @@ pub async fn audio_gate_learn(
 }
 
 /// The equaliser's response in dB at each requested frequency (hertz).
-#[tauri::command]
-pub async fn audio_eq_response(
+#[tauri::command(async)]
+pub fn audio_eq_response(
     service: ServiceState<'_>,
     frequencies: Vec<f32>,
 ) -> Result<Vec<f32>, ServiceError> {
@@ -310,8 +322,8 @@ pub async fn audio_eq_response(
 }
 
 /// Software mute of everything sent to the virtual cable and the monitor. Returns the new state.
-#[tauri::command]
-pub async fn audio_set_muted(
+#[tauri::command(async)]
+pub fn audio_set_muted(
     app: AppHandle,
     service: ServiceState<'_>,
     muted: bool,
@@ -322,15 +334,15 @@ pub async fn audio_set_muted(
 }
 
 /// The order of the seven reorderable modules, first to last.
-#[tauri::command]
-pub async fn audio_get_chain_order(service: ServiceState<'_>) -> Result<Vec<String>, ServiceError> {
+#[tauri::command(async)]
+pub fn audio_get_chain_order(service: ServiceState<'_>) -> Result<Vec<String>, ServiceError> {
     Ok(lock(&service).chain_order())
 }
 
 /// Reorders the modules live; `order` must be a permutation of exactly the seven reorderable
 /// module ids. Returns the parameter values, preset and order after the change.
-#[tauri::command]
-pub async fn audio_set_chain_order(
+#[tauri::command(async)]
+pub fn audio_set_chain_order(
     service: ServiceState<'_>,
     order: Vec<String>,
 ) -> Result<ParamValues, ServiceError> {
@@ -338,33 +350,30 @@ pub async fn audio_set_chain_order(
 }
 
 /// Switches the visualiser (`audio://visual` frames and the taps in the chain) on or off.
-#[tauri::command]
-pub async fn audio_set_visualizer(
-    service: ServiceState<'_>,
-    enabled: bool,
-) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn audio_set_visualizer(service: ServiceState<'_>, enabled: bool) -> Result<(), ServiceError> {
     lock(&service).set_visualizer_enabled(enabled);
     Ok(())
 }
 
 /// Static description of the visualiser's bands and rates.
-#[tauri::command]
-pub async fn audio_visual_layout() -> Result<VisualLayout, ServiceError> {
+#[tauri::command(async)]
+pub fn audio_visual_layout() -> Result<VisualLayout, ServiceError> {
     Ok(VisualLayout::current())
 }
 
 /// Every visible character in grid order: the built-in ones that were not deleted (`"none"`
 /// first), then the user's by name.
-#[tauri::command]
-pub async fn audio_list_characters(
+#[tauri::command(async)]
+pub fn audio_list_characters(
     service: ServiceState<'_>,
 ) -> Result<Vec<CharacterEntry>, ServiceError> {
     Ok(lock(&service).characters())
 }
 
 /// Saves the current `fx_*` values as a new user character and makes it active.
-#[tauri::command]
-pub async fn audio_character_save(
+#[tauri::command(async)]
+pub fn audio_character_save(
     service: ServiceState<'_>,
     name: String,
 ) -> Result<CharacterEntry, ServiceError> {
@@ -373,8 +382,8 @@ pub async fn audio_character_save(
 
 /// Overwrites the active character (a built-in becomes an override) with the current `fx_*`
 /// values and broadcasts `audio://params`.
-#[tauri::command]
-pub async fn audio_character_save_active(
+#[tauri::command(async)]
+pub fn audio_character_save_active(
     app: AppHandle,
     service: ServiceState<'_>,
 ) -> Result<ParamValues, ServiceError> {
@@ -384,8 +393,8 @@ pub async fn audio_character_save_active(
 }
 
 /// Renames a character, built-in or user (its id stays).
-#[tauri::command]
-pub async fn audio_character_rename(
+#[tauri::command(async)]
+pub fn audio_character_rename(
     service: ServiceState<'_>,
     id: String,
     name: String,
@@ -394,8 +403,8 @@ pub async fn audio_character_rename(
 }
 
 /// Deletes a character; a built-in is hidden. Broadcasts `audio://params`.
-#[tauri::command]
-pub async fn audio_character_delete(
+#[tauri::command(async)]
+pub fn audio_character_delete(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -407,8 +416,8 @@ pub async fn audio_character_delete(
 
 /// Removes the overrides of the built-in characters and brings back the deleted ones; user
 /// characters stay. Broadcasts `audio://params`.
-#[tauri::command]
-pub async fn audio_characters_restore_factory(
+#[tauri::command(async)]
+pub fn audio_characters_restore_factory(
     app: AppHandle,
     service: ServiceState<'_>,
 ) -> Result<ParamValues, ServiceError> {
@@ -418,8 +427,8 @@ pub async fn audio_characters_restore_factory(
 }
 
 /// Applies voice character preset `id` (`fx_*` parameters only) and broadcasts `audio://params`.
-#[tauri::command]
-pub async fn audio_apply_character(
+#[tauri::command(async)]
+pub fn audio_apply_character(
     app: AppHandle,
     service: ServiceState<'_>,
     id: String,
@@ -430,8 +439,8 @@ pub async fn audio_apply_character(
 }
 
 /// Cycles forward through character presets and broadcasts `audio://params`.
-#[tauri::command]
-pub async fn audio_next_character(
+#[tauri::command(async)]
+pub fn audio_next_character(
     app: AppHandle,
     service: ServiceState<'_>,
 ) -> Result<ParamValues, ServiceError> {
@@ -441,8 +450,8 @@ pub async fn audio_next_character(
 }
 
 /// Cycles backward through character presets and broadcasts `audio://params`.
-#[tauri::command]
-pub async fn audio_prev_character(
+#[tauri::command(async)]
+pub fn audio_prev_character(
     app: AppHandle,
     service: ServiceState<'_>,
 ) -> Result<ParamValues, ServiceError> {
@@ -453,8 +462,8 @@ pub async fn audio_prev_character(
 
 /// Switches the master FX bypass without altering individual `<fx_*>.enabled` states or the
 /// active character, and broadcasts `audio://params`.
-#[tauri::command]
-pub async fn audio_set_fx_enabled(
+#[tauri::command(async)]
+pub fn audio_set_fx_enabled(
     app: AppHandle,
     service: ServiceState<'_>,
     enabled: bool,
@@ -465,36 +474,36 @@ pub async fn audio_set_fx_enabled(
 }
 
 /// Triggers the radio PTT start chime when the audio engine is running.
-#[tauri::command]
-pub async fn audio_radio_ptt_start(service: ServiceState<'_>) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn audio_radio_ptt_start(service: ServiceState<'_>) -> Result<(), ServiceError> {
     lock(&service).trigger_radio_ptt_start();
     Ok(())
 }
 
 /// Triggers the radio PTT release chime when the audio engine is running.
-#[tauri::command]
-pub async fn audio_radio_ptt_end(service: ServiceState<'_>) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn audio_radio_ptt_end(service: ServiceState<'_>) -> Result<(), ServiceError> {
     lock(&service).trigger_radio_ptt_end();
     Ok(())
 }
 
 /// Presses the censor bleep hold when the audio engine is running.
-#[tauri::command]
-pub async fn audio_bleep_start(service: ServiceState<'_>) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn audio_bleep_start(service: ServiceState<'_>) -> Result<(), ServiceError> {
     lock(&service).trigger_bleep_start();
     Ok(())
 }
 
 /// Releases the censor bleep hold when the audio engine is running.
-#[tauri::command]
-pub async fn audio_bleep_end(service: ServiceState<'_>) -> Result<(), ServiceError> {
+#[tauri::command(async)]
+pub fn audio_bleep_end(service: ServiceState<'_>) -> Result<(), ServiceError> {
     lock(&service).trigger_bleep_end();
     Ok(())
 }
 
 /// Returns the persisted global shortcut bindings together with any OS registration warnings.
-#[tauri::command]
-pub async fn shortcuts_get(
+#[tauri::command(async)]
+pub fn shortcuts_get(
     app: AppHandle,
     service: ServiceState<'_>,
 ) -> Result<ShortcutsState, ServiceError> {
@@ -504,8 +513,8 @@ pub async fn shortcuts_get(
 
 /// Validates and saves new global shortcut bindings, re-registers them with the OS (recording
 /// per-action warnings on failure without aborting), and emits `shortcuts://changed`.
-#[tauri::command]
-pub async fn shortcuts_set(
+#[tauri::command(async)]
+pub fn shortcuts_set(
     app: AppHandle,
     service: ServiceState<'_>,
     shortcuts: ShortcutBindings,
@@ -516,8 +525,8 @@ pub async fn shortcuts_set(
 
 /// Resets global shortcut bindings to defaults, re-registers them with the OS, and emits
 /// `shortcuts://changed`.
-#[tauri::command]
-pub async fn shortcuts_reset(
+#[tauri::command(async)]
+pub fn shortcuts_reset(
     app: AppHandle,
     service: ServiceState<'_>,
 ) -> Result<ShortcutsState, ServiceError> {

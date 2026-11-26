@@ -26,7 +26,9 @@ impl Offload {
             .name("ui-offload".into())
             .spawn(move || {
                 for job in receiver {
-                    // A failing job is logged by the panic hook; the next ones still run.
+                    // Unwinding builds (dev, tests) keep the worker alive after a panicking
+                    // job. Release builds use `panic = "abort"`, where nothing catches it and
+                    // the process ends: jobs must not panic.
                     let _ = catch_unwind(AssertUnwindSafe(job));
                 }
             });
