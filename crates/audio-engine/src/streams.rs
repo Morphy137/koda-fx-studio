@@ -10,7 +10,7 @@ use windows::Win32::Media::Audio::{
 
 use crate::devices::{DeviceInfo, DeviceKind};
 use crate::drift::shared_target_padding_frames;
-use crate::error::{EngineError, Result, Step, hresult_bits};
+use crate::error::{E_FAIL_BITS, EngineError, Result, Step, hresult_bits};
 use crate::format::{
     ENGINE_SAMPLE_RATE, EXCLUSIVE_CANDIDATES, SharedStreamPlan, exclusive_waveformat,
     frames_to_hns, hns_to_frames, plan_shared_stream, shared_waveformat,
@@ -20,8 +20,6 @@ use crate::sys::{AudioClient, EventHandle, open_endpoint};
 
 /// Channel count of the cable in exclusive mode.
 const EXCLUSIVE_CHANNELS: u16 = 2;
-/// Generic failure code, used when a fallback has no HRESULT of its own (E_FAIL).
-const E_FAIL_BITS: u32 = 0x8000_4005;
 
 /// An initialised, not yet started capture stream.
 pub struct OpenedCapture {

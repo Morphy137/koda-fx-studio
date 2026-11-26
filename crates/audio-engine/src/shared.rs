@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use crate::config::{clamp_monitor_gain_db, db_to_linear};
 use crate::drift::{PullReport, producer_lead_frames};
+use crate::error::E_FAIL_BITS;
 use crate::feedback::FeedbackTap;
 use crate::format::ENGINE_SAMPLE_RATE;
 use crate::meter::AtomicMeter;
@@ -194,7 +195,7 @@ impl SharedState {
     /// Notes that the cable could not be opened exclusively; the watcher turns it into an event.
     pub fn record_cable_fallback(&self, hresult: u32) {
         // Zero means "not recorded", so a (never used) zero HRESULT is stored as E_FAIL.
-        let stored = if hresult == 0 { 0x8000_4005 } else { hresult };
+        let stored = if hresult == 0 { E_FAIL_BITS } else { hresult };
         self.cable_fallback_hresult.store(stored, Ordering::Release);
     }
 

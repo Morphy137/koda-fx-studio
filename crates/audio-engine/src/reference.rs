@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crate::error::hresult_bits;
+use crate::error::{E_FAIL_BITS, hresult_bits};
 use crate::format::ENGINE_SAMPLE_RATE;
 use crate::sys::{LoopbackStream, WaitOutcome};
 use crate::threads::{EVENT_WAIT_TIMEOUT_MS, enter_realtime_thread};
@@ -39,7 +39,6 @@ const HNS_PER_SECOND: u64 = 10_000_000;
 const GAP_TOLERANCE_HNS: u64 = 20_000;
 /// Longest gap filled with silence (1 s); a longer one is a stall, not a clock skip.
 const MAX_GAP_HNS: u64 = HNS_PER_SECOND;
-const E_FAIL_BITS: u32 = 0x8000_4005;
 
 /// Where the loopback audio goes. Implemented by the echo canceller's ring producer; called on
 /// the capture thread, so implementations must not allocate, lock or block.

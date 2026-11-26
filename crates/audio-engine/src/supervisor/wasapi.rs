@@ -16,7 +16,7 @@ use super::backend::{SessionBackend, StartFailure, StreamFault, VoiceOpened};
 use crate::device_scan::list_devices_on;
 use crate::devices::DeviceInfo;
 use crate::drift::RING_CAPACITY_FRAMES;
-use crate::error::{EngineError, Result};
+use crate::error::{E_FAIL_BITS, EngineError, Result};
 use crate::plan::{RunningDevices, VoiceTargets};
 use crate::published::StreamInfos;
 use crate::shared::SharedState;
@@ -25,7 +25,7 @@ use crate::status::{StreamMode, StreamRole};
 use crate::threads::cable::{self, CableArgs, CableThread};
 use crate::threads::capture::{self, CaptureArgs, CaptureThread};
 use crate::threads::monitor::{self, MonitorArgs, MonitorThread};
-use crate::threads::{E_FAIL_BITS, SetupMessage, SetupSender};
+use crate::threads::{SetupMessage, SetupSender};
 
 /// How long a session start waits for every stream to be opened.
 const SETUP_TIMEOUT: Duration = Duration::from_secs(10);

@@ -13,7 +13,7 @@ use super::backend::{SessionBackend, StartFailure, StreamFault, VoiceOpened};
 use super::machine::{Action, Input, Machine, MachineEvent, Timestamp};
 use super::{Wake, tracker::MuteTracker};
 use crate::config::EngineConfig;
-use crate::error::{EngineError, describe_hresult};
+use crate::error::{E_FAIL_BITS, EngineError, describe_hresult};
 use crate::events::{DEVICE_INVALIDATED_HRESULT, EngineEvent, failure_event, fallback_event};
 use crate::plan::plan_devices;
 use crate::published::{Published, PublishedState, StreamInfos, processor_lost_failure};
@@ -21,7 +21,6 @@ use crate::shared::SharedState;
 use crate::status::{
     MonitorUnavailableReason, ReconnectReason, StreamFailure, StreamMode, StreamRole,
 };
-use crate::threads::E_FAIL_BITS;
 
 pub struct Supervisor<B: SessionBackend> {
     backend: B,

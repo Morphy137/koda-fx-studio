@@ -32,7 +32,7 @@ use windows::Win32::System::Variant::VT_BLOB;
 use windows::core::{HRESULT, IUnknown, Interface, Ref, implement};
 
 use super::com::EventHandle;
-use crate::error::{EngineError, Result, Step};
+use crate::error::{E_FAIL_BITS, EngineError, Result, Step};
 use crate::format::WAVE_FORMAT_IEEE_FLOAT_TAG;
 
 /// Activation normally completes in a few milliseconds; this only guards against a hang.
@@ -40,8 +40,6 @@ const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(5);
 /// Shared-mode buffer duration (20 ms), as in Microsoft's ApplicationLoopback sample.
 const BUFFER_DURATION_HNS: i64 = 200_000;
 const FLOAT_BITS: u16 = 32;
-/// E_FAIL, reported when activation hangs or returns nothing.
-const E_FAIL_BITS: u32 = 0x8000_4005;
 
 fn exclude_tree_params(pid: u32) -> AUDIOCLIENT_ACTIVATION_PARAMS {
     AUDIOCLIENT_ACTIVATION_PARAMS {
