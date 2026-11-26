@@ -13,7 +13,8 @@ use rtrb::{Consumer, Producer, RingBuffer};
 /// Sample rate of the reference signal, equal to the engine rate.
 pub const REFERENCE_SAMPLE_RATE: u32 = 48_000;
 
-/// Ring capacity: 0.5 s of mono reference. The aligner keeps ~15 ms in it; the rest absorbs
+/// Ring capacity: 0.5 s of mono reference. The aligner keeps ~15 ms in it
+/// ([`crate::TARGET_FILL`]); the rest absorbs
 /// scheduling hiccups and the time the canceller is bypassed (the producer then drops).
 pub const REFERENCE_RING_CAPACITY: usize = REFERENCE_SAMPLE_RATE as usize / 2;
 
@@ -23,6 +24,10 @@ pub struct ReferenceStatus {
     stream_open: AtomicBool,
     dropped_frames: AtomicU64,
     underruns: AtomicU64,
+    /// Low-passed ring fill seen by the aligner (frames, `f64` bits); 0 until it first reads.
+    fill_bits: AtomicU64,
+    /// The aligner's read ratio (`f64` bits); 0 until it first reads.
+    ratio_bits: AtomicU64,
 }
 
 impl ReferenceStatus {
@@ -39,6 +44,25 @@ impl ReferenceStatus {
     /// Times the canceller found the ring empty mid-block and re-primed.
     pub fn underruns(&self) -> u64 {
         self.underruns.load(Ordering::Relaxed)
+    }
+
+    /// The aligner's low-passed ring fill, in frames, once it has started reading.
+    pub fn reference_fill_frames(&self) -> Option<f64> {
+        let fill = f64::from_bits(self.fill_bits.load(Ordering::Relaxed));
+        (self.ratio_bits.load(Ordering::Relaxed) != 0).then_some(fill)
+    }
+
+    /// The aligner's read ratio (reference frames per microphone frame), once it has started.
+    pub fn read_ratio(&self) -> Option<f64> {
+        let bits = self.ratio_bits.load(Ordering::Relaxed);
+        (bits != 0).then(|| f64::from_bits(bits))
+    }
+
+    /// Called by the aligner on the audio thread: two relaxed stores.
+    pub(crate) fn publish_alignment(&self, fill_frames: f64, ratio: f64) {
+        self.fill_bits
+            .store(fill_frames.to_bits(), Ordering::Relaxed);
+        self.ratio_bits.store(ratio.to_bits(), Ordering::Relaxed);
     }
 
     pub(crate) fn record_underrun(&self) {

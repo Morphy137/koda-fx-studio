@@ -25,11 +25,20 @@ use rtrb::Consumer;
 
 use crate::reference::{REFERENCE_SAMPLE_RATE, ReferenceStatus};
 
-/// Mean ring fill the controller aims for (20 ms): one 10 ms burst, so a packet that arrives just
-/// after the block that needed it does not starve it, plus a 10 ms burst of margin for jitter.
-/// It is also the delay the ring adds to the reference, which must stay below the playback
-/// latency for the echo to arrive after its reference.
-pub const TARGET_FILL: usize = 960;
+/// Ring fill, sampled just before each 10 ms read, that the controller aims for (15 ms).
+///
+/// The loopback delivers 10 ms packets (480 frames) and the canceller reads 480-frame frames, so
+/// in steady state one packet lands between two reads and the fill seen by a read must cover the
+/// whole frame: 480 frames is the hard floor. On top of it, 240 frames (5 ms) absorb the
+/// scheduling jitter between the loopback thread and the capture thread, which wake on
+/// independent device events. An underrun is not fatal either: the rest of the frame is silence
+/// and the debt keeps the echo path delay unchanged.
+///
+/// This is also the delay the ring adds to the reference (about the fill minus half a packet),
+/// which must stay below the playback latency for the echo to arrive after its reference. The
+/// previous 20 ms target could be later than the echo of low-latency speakers; 15 ms is the
+/// smallest value that keeps a jitter margin. Measure with [`crate::EchoCancelParams::alignment`].
+pub const TARGET_FILL: usize = 720;
 /// Fill required before reading starts: the target plus half a burst.
 pub const PRIME_FILL: usize = TARGET_FILL + 240;
 /// Above this fill the excess is discarded.
@@ -183,6 +192,8 @@ impl ReferenceAligner {
         let deviation = (self.kp * error + self.ki * self.integral)
             .clamp(-MAX_RATIO_DEVIATION, MAX_RATIO_DEVIATION);
         self.ratio = 1.0 + deviation;
+        self.status
+            .publish_alignment(self.filtered_fill, self.ratio);
     }
 
     fn discard(&mut self, frames: usize) {
@@ -273,6 +284,11 @@ mod tests {
             aligner.ratio()
         );
         assert!(aligner.fill() < RESYNC_FILL);
+        // The alignment is published for the control side.
+        let published = aligner.status.read_ratio().expect("published once reading");
+        assert!((published - aligner.ratio()).abs() < 1e-12);
+        let fill = aligner.status.reference_fill_frames().expect("published");
+        assert!((fill - TARGET_FILL as f64).abs() < BLOCK as f64, "{fill}");
     }
 
     #[test]
@@ -290,6 +306,7 @@ mod tests {
         };
         producer.push_interleaved(&ramp(PRIME_FILL), 1);
         assert!(aligner.read(&mut out));
+        producer.push_interleaved(&ramp(BLOCK), 1);
         assert!(aligner.read(&mut out));
         assert!(!aligner.read(&mut out), "the ring ran dry mid-block");
         assert_eq!(out[BLOCK - 1], 0.0);

@@ -380,3 +380,77 @@ fn build_and_frame_cost() {
     run(&mut canceller, &mut producer, &far, &mic);
     println!("per 10 ms frame: {:?}", started.elapsed() / 1000);
 }
+
+/// Lag (frames, below 1500) at which `out` best matches `input` over half a second from `start`.
+fn best_lag(input: &[f32], out: &[f32], start: usize) -> usize {
+    let length = SAMPLE_RATE / 2;
+    (0..1_500)
+        .max_by(|first, second| {
+            let correlation = |lag: usize| -> f64 {
+                (0..length)
+                    .map(|index| {
+                        f64::from(input[start + index]) * f64::from(out[start + index + lag])
+                    })
+                    .sum()
+            };
+            correlation(*first).total_cmp(&correlation(*second))
+        })
+        .expect("non-empty range")
+}
+
+/// Runs `mic` through a canceller prepared for 960-frame aligned blocks: two seconds of 480-frame
+/// blocks, then an odd block size sequence for the rest.
+fn run_with_odd_blocks(far: &[f32], mic: &[f32]) -> (Vec<f32>, usize) {
+    let (mut canceller, mut producer) = prepared_canceller();
+    canceller.prepare(&ProcessSpec {
+        sample_rate: SAMPLE_RATE as f32,
+        max_block_frames: 960,
+        channels: 1,
+    });
+    let sizes = [480, 960, 300, 181, 480, 7, 960, 512, 33];
+    let mut buffer = AudioBuffer::new(1, 960);
+    let mut out = Vec::with_capacity(mic.len());
+    let mut position = 0;
+    let mut turn = 0;
+    while position < mic.len() {
+        let size = if position < 2 * SAMPLE_RATE {
+            480
+        } else {
+            turn += 1;
+            sizes[(turn - 1) % sizes.len()]
+        };
+        let size = size.min(mic.len() - position);
+        producer.push_interleaved(&far[position..position + size], 1);
+        buffer.set_frames(size);
+        buffer
+            .channel_mut(0)
+            .copy_from_slice(&mic[position..position + size]);
+        canceller.process(&mut buffer);
+        out.extend_from_slice(buffer.channel(0));
+        position += size;
+    }
+    (out, canceller.latency_frames())
+}
+
+#[test]
+fn odd_blocks_in_aligned_mode_keep_a_constant_delay() {
+    let near = speech_like(2, 8, 3.1, 0.3);
+    let far = vec![0.0_f32; near.len()];
+    let (out, latency) = run_with_odd_blocks(&far, &near);
+    let expected = AEC3_LATENCY_FRAMES + BLOCK;
+    assert_eq!(latency, expected);
+    for start in [3 * SAMPLE_RATE, 5 * SAMPLE_RATE, 6 * SAMPLE_RATE] {
+        let lag = best_lag(&near, &out, start);
+        assert!(lag.abs_diff(expected) <= 8, "lag {lag} at {start}");
+    }
+}
+
+#[test]
+fn odd_blocks_in_aligned_mode_keep_cancelling() {
+    let far = speech_like(1, 8, 4.0, 0.5);
+    let mic = microphone(&echo_of(&far), None);
+    let (out, _) = run_with_odd_blocks(&far, &mic);
+    let removed = db(power(last_seconds(&out, 2)) / power(last_seconds(&mic, 2)));
+    println!("odd blocks: echo reduced by {removed:.1} dB");
+    assert!(removed < -15.0, "echo only reduced by {removed:.1} dB");
+}
