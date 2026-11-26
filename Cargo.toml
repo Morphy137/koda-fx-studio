@@ -6,7 +6,7 @@ members = ["crates/*", "app/src-tauri", "tools/hid-monitor", "tools/latency-prob
 default-members = ["crates/*", "app/src-tauri", "tools/setup"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 authors = ["Morphy137"]
 license = "MIT"
