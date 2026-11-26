@@ -160,8 +160,10 @@ pub fn run() {
         // Must be first: a second launch must reach the running instance before anything else.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // Koda FX Setup asks the running instance to quit before it replaces the files.
+            // This callback runs on the event loop thread and quitting waits for the service lock.
             if window::is_quit_launch(&args) {
-                window::quit(app);
+                let handle = app.clone();
+                offload::run(app, move || window::quit(&handle));
                 return;
             }
             // A sign-in launch while the application already runs must not pop the window up.
