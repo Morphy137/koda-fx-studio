@@ -30,6 +30,8 @@ pub const DEBOUNCE_QUIET: Duration = Duration::from_millis(250);
 pub const DEBOUNCE_MAX_WAIT: Duration = Duration::from_secs(1);
 /// How often the cable retries exclusive mode while it runs in the shared fallback.
 pub const EXCLUSIVE_RETRY_PERIOD: Duration = Duration::from_secs(10);
+/// How soon a cable retry postponed because the voice was audible checks again.
+pub const CABLE_QUIET_RECHECK: Duration = Duration::from_millis(250);
 
 /// Exponential wait between attempts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +153,8 @@ pub enum Input {
     ProcessorLost,
     /// Result of [`Action::RetryExclusiveCable`]; `still_fallback` when exclusive was not obtained.
     CableRetryDone { still_fallback: bool },
+    /// [`Action::RetryExclusiveCable`] was postponed (the voice is audible); check again soon.
+    CableRetryDeferred,
     /// The monitor path is running (its stream opens lazily while monitoring is on).
     MonitorStarted,
     /// There is no monitor device to start on.
@@ -311,6 +315,7 @@ impl Machine {
             Input::CableRetryDone { still_fallback } => {
                 self.on_cable_retry_done(now, still_fallback)
             }
+            Input::CableRetryDeferred => self.on_cable_retry_deferred(now),
             Input::MonitorStarted => self.on_monitor_started(),
             Input::MonitorUnavailable(reason) => self.on_monitor_unavailable(reason),
             Input::MonitorFailed(reason) => self.on_monitor_failed(now, reason),
@@ -474,6 +479,15 @@ impl Machine {
         }
         self.cable = CablePhase::Settled;
         vec![Action::Emit(MachineEvent::CableRestoredToExclusive)]
+    }
+
+    fn on_cable_retry_deferred(&mut self, now: Timestamp) -> Vec<Action> {
+        if self.cable == CablePhase::Retrying {
+            self.cable = CablePhase::Fallback {
+                retry_at: now + CABLE_QUIET_RECHECK,
+            };
+        }
+        Vec::new()
     }
 
     fn on_monitor_started(&mut self) -> Vec<Action> {
