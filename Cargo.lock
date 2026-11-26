@@ -1420,7 +1420,7 @@ dependencies = [
 
 [[package]]
 name = "fs-audio-engine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-dsp",
  "realfft",
@@ -1433,7 +1433,7 @@ dependencies = [
 
 [[package]]
 name = "fs-core-service"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-audio-engine",
  "fs-denoise-hq",
@@ -1454,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "fs-denoise-hq"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "deep-filter-rt",
  "fs-dsp",
@@ -1465,7 +1465,7 @@ dependencies = [
 
 [[package]]
 name = "fs-dsp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "criterion",
  "nnnoiseless",
@@ -1475,7 +1475,7 @@ dependencies = [
 
 [[package]]
 name = "fs-echo-cancel"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-dsp",
  "rtrb",
@@ -1484,14 +1484,14 @@ dependencies = [
 
 [[package]]
 name = "fs-hid-monitor"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hidapi",
 ]
 
 [[package]]
 name = "fs-latency-probe"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rtrb",
  "windows",
@@ -1499,7 +1499,7 @@ dependencies = [
 
 [[package]]
 name = "fs-loopback-probe"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -1507,7 +1507,7 @@ dependencies = [
 
 [[package]]
 name = "fs-mic-device"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",
@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "fs-routing"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "tracing",
@@ -1526,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "fs-soundboard"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rtrb",
  "symphonia",
@@ -1534,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "fs-system-setup"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1543,7 +1543,7 @@ dependencies = [
 
 [[package]]
 name = "fs-voice-fx"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-dsp",
  "realfft",
@@ -2543,7 +2543,7 @@ dependencies = [
 
 [[package]]
 name = "koda-fx"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fs-core-service",
  "serde",
@@ -2563,7 +2563,7 @@ dependencies = [
 
 [[package]]
 name = "koda-fx-setup"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "dirs 7.0.0",
  "serde",
