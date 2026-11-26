@@ -30,6 +30,11 @@ pub const DEBOUNCE_QUIET: Duration = Duration::from_millis(250);
 pub const DEBOUNCE_MAX_WAIT: Duration = Duration::from_secs(1);
 /// How often the cable retries exclusive mode while it runs in the shared fallback.
 pub const EXCLUSIVE_RETRY_PERIOD: Duration = Duration::from_secs(10);
+/// Longest wait between exclusive-mode retries. Every retry restarts the cable (a short gap), so
+/// while exclusive mode stays unavailable the period doubles after each failed retry up to this.
+pub const EXCLUSIVE_RETRY_MAX_PERIOD: Duration = Duration::from_secs(300);
+/// How soon a cable retry postponed because the voice was audible checks again.
+pub const CABLE_QUIET_RECHECK: Duration = Duration::from_millis(250);
 
 /// Exponential wait between attempts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +156,8 @@ pub enum Input {
     ProcessorLost,
     /// Result of [`Action::RetryExclusiveCable`]; `still_fallback` when exclusive was not obtained.
     CableRetryDone { still_fallback: bool },
+    /// [`Action::RetryExclusiveCable`] was postponed (the voice is audible); check again soon.
+    CableRetryDeferred,
     /// The monitor path is running (its stream opens lazily while monitoring is on).
     MonitorStarted,
     /// There is no monitor device to start on.
@@ -205,6 +212,8 @@ pub struct Machine {
     reason: Option<ReconnectReason>,
     monitor_announced_unavailable: bool,
     reconnections: u64,
+    /// Wait before the next exclusive-mode retry; doubles after each failed one.
+    cable_retry_period: Duration,
 }
 
 impl Machine {
@@ -220,6 +229,7 @@ impl Machine {
             reason: None,
             monitor_announced_unavailable: false,
             reconnections: 0,
+            cable_retry_period: EXCLUSIVE_RETRY_PERIOD,
         }
     }
 
@@ -311,6 +321,7 @@ impl Machine {
             Input::CableRetryDone { still_fallback } => {
                 self.on_cable_retry_done(now, still_fallback)
             }
+            Input::CableRetryDeferred => self.on_cable_retry_deferred(now),
             Input::MonitorStarted => self.on_monitor_started(),
             Input::MonitorUnavailable(reason) => self.on_monitor_unavailable(reason),
             Input::MonitorFailed(reason) => self.on_monitor_failed(now, reason),
@@ -417,6 +428,7 @@ impl Machine {
         }
         self.voice = VoicePhase::Running;
         self.voice_backoff.reset();
+        self.cable_retry_period = EXCLUSIVE_RETRY_PERIOD;
         self.cable = if cable_fallback {
             CablePhase::Fallback {
                 retry_at: now + EXCLUSIVE_RETRY_PERIOD,
@@ -467,13 +479,24 @@ impl Machine {
             return Vec::new();
         }
         if still_fallback {
+            self.cable_retry_period = (self.cable_retry_period * 2).min(EXCLUSIVE_RETRY_MAX_PERIOD);
             self.cable = CablePhase::Fallback {
-                retry_at: now + EXCLUSIVE_RETRY_PERIOD,
+                retry_at: now + self.cable_retry_period,
             };
             return Vec::new();
         }
+        self.cable_retry_period = EXCLUSIVE_RETRY_PERIOD;
         self.cable = CablePhase::Settled;
         vec![Action::Emit(MachineEvent::CableRestoredToExclusive)]
+    }
+
+    fn on_cable_retry_deferred(&mut self, now: Timestamp) -> Vec<Action> {
+        if self.cable == CablePhase::Retrying {
+            self.cable = CablePhase::Fallback {
+                retry_at: now + CABLE_QUIET_RECHECK,
+            };
+        }
+        Vec::new()
     }
 
     fn on_monitor_started(&mut self) -> Vec<Action> {
@@ -1063,7 +1086,7 @@ mod tests {
             machine.handle(EXCLUSIVE_RETRY_PERIOD, Input::Tick),
             [Action::RetryExclusiveCable]
         );
-        // Still taken by someone else: try again one period later, voice untouched.
+        // Still taken by someone else: try again after a doubled period, voice untouched.
         let after = machine.handle(
             EXCLUSIVE_RETRY_PERIOD,
             Input::CableRetryDone {
@@ -1071,7 +1094,7 @@ mod tests {
             },
         );
         assert!(after.is_empty());
-        assert_eq!(machine.next_deadline(), Some(EXCLUSIVE_RETRY_PERIOD * 2));
+        assert_eq!(machine.next_deadline(), Some(EXCLUSIVE_RETRY_PERIOD * 3));
         assert_eq!(machine.engine_state(), EngineState::Running);
     }
 

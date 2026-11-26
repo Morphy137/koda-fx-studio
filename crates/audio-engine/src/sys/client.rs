@@ -15,7 +15,7 @@ use windows::core::Interface;
 use crate::error::{EngineError, Result, Step};
 use crate::format::{
     EXTENSIBLE_EXTRA_BYTES, MixFormat, SUBTYPE_IEEE_FLOAT, SUBTYPE_PCM, SampleKind,
-    WAVE_FORMAT_EXTENSIBLE_TAG, WAVE_FORMAT_IEEE_FLOAT_TAG, WAVE_FORMAT_PCM_TAG,
+    WAVE_FORMAT_EXTENSIBLE_TAG, WAVE_FORMAT_IEEE_FLOAT_TAG, WAVE_FORMAT_PCM_TAG, convert_frames,
 };
 
 use super::com::EventHandle;
@@ -105,19 +105,23 @@ impl AudioClient {
         })
     }
 
-    /// Engine period (frames) of an initialised shared stream, if the driver reports it.
-    pub fn current_engine_period_frames(&self) -> Option<u32> {
+    /// Engine period of an initialised shared stream in frames at `stream_rate`, if the driver
+    /// reports it. Windows counts the period in frames of the engine's own format, which differs
+    /// from the stream's rate when the stream relies on automatic conversion.
+    pub fn current_engine_period_frames(&self, stream_rate: u32) -> Option<u32> {
         let client3 = self.client.cast::<IAudioClient3>().ok()?;
         let mut format: *mut WAVEFORMATEX = ptr::null_mut();
         let mut period_frames = 0u32;
         // SAFETY: both out-pointers refer to live locals.
         unsafe { client3.GetCurrentSharedModeEnginePeriod(&mut format, &mut period_frames) }
             .ok()?;
-        if !format.is_null() {
-            // SAFETY: the format returned by this call is CoTaskMem-allocated and owned by us.
-            unsafe { CoTaskMemFree(Some(format.cast::<c_void>().cast_const())) };
+        if format.is_null() {
+            return Some(period_frames);
         }
-        Some(period_frames)
+        let engine_rate = describe_waveformat(format.cast_const()).sample_rate;
+        // SAFETY: the format returned by this call is CoTaskMem-allocated and owned by us.
+        unsafe { CoTaskMemFree(Some(format.cast::<c_void>().cast_const())) };
+        Some(convert_frames(period_frames, engine_rate, stream_rate))
     }
 
     /// Event-driven shared-mode initialisation with the given buffer duration.

@@ -10,7 +10,7 @@ use windows::Win32::Media::Audio::{
 
 use crate::devices::{DeviceInfo, DeviceKind};
 use crate::drift::shared_target_padding_frames;
-use crate::error::{EngineError, Result, Step, hresult_bits};
+use crate::error::{E_FAIL_BITS, EngineError, Result, Step, hresult_bits};
 use crate::format::{
     ENGINE_SAMPLE_RATE, EXCLUSIVE_CANDIDATES, SharedStreamPlan, exclusive_waveformat,
     frames_to_hns, hns_to_frames, plan_shared_stream, shared_waveformat,
@@ -20,8 +20,6 @@ use crate::sys::{AudioClient, EventHandle, open_endpoint};
 
 /// Channel count of the cable in exclusive mode.
 const EXCLUSIVE_CHANNELS: u16 = 2;
-/// Generic failure code, used when a fallback has no HRESULT of its own (E_FAIL).
-const E_FAIL_BITS: u32 = 0x8000_4005;
 
 /// An initialised, not yet started capture stream.
 pub struct OpenedCapture {
@@ -82,7 +80,7 @@ fn open_shared_parts(
     let event = EventHandle::create()?;
     client.set_event_handle(&event)?;
     let period_frames = client
-        .current_engine_period_frames()
+        .current_engine_period_frames(plan.sample_rate)
         .unwrap_or_else(|| hns_to_frames(periods.default_hns, plan.sample_rate));
     let buffer_frames = client.buffer_size_frames()?;
     Ok(SharedParts {
@@ -268,13 +266,6 @@ pub fn fallback_code(error: &EngineError) -> u32 {
 /// the Windows audio engine, so it is only attempted on a recognised virtual cable.
 pub fn may_open_exclusive(endpoint: &DeviceInfo) -> bool {
     endpoint.kind == DeviceKind::VirtualCable
-}
-
-/// Whether the cable can be opened exclusively right now. The probe stream is opened and
-/// released immediately, never started: it is used to decide whether restarting a cable that
-/// runs in the shared fallback is worth interrupting it. Nothing is changed when it fails.
-pub fn probe_exclusive_cable(enumerator: &IMMDeviceEnumerator, endpoint: &DeviceInfo) -> bool {
-    may_open_exclusive(endpoint) && open_exclusive_cable(enumerator, endpoint).is_ok()
 }
 
 /// Opens the cable: exclusive when possible, otherwise shared with the failure recorded.

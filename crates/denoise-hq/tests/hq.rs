@@ -178,3 +178,36 @@ fn the_selector_stays_on_standard_if_the_model_never_loads() {
     assert!(output[0].iter().all(|sample| sample.is_finite()));
     assert_eq!(selector.latency_frames(), BLOCK);
 }
+
+#[test]
+fn a_new_session_with_the_same_layout_keeps_the_loaded_model() {
+    let mut engine = ready_engine(1);
+    engine.prepare(&spec(1));
+    // No reload: the model is usable right away and the output stays clean.
+    assert!(engine.is_ready());
+    assert_eq!(engine.handle().status(), HqStatus::Ready);
+    let output = run(&mut engine, &[sine(40 * BLOCK, 200.0, 0.2)]);
+    assert!(output[0].iter().all(|sample| sample.is_finite()));
+}
+
+#[test]
+fn a_new_channel_layout_loads_a_new_model_without_blocking() {
+    let mut engine = ready_engine(1);
+    let started = std::time::Instant::now();
+    engine.prepare(&spec(2));
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(100),
+        "prepare waited {:?}",
+        started.elapsed()
+    );
+    assert!(
+        !engine.is_ready(),
+        "a two-channel model must be loaded first"
+    );
+    wait_until_ready(&engine.handle());
+    let output = run(
+        &mut engine,
+        &[sine(30 * BLOCK, 220.0, 0.1), sine(30 * BLOCK, 330.0, 0.1)],
+    );
+    assert!(output.iter().flatten().all(|sample| sample.is_finite()));
+}

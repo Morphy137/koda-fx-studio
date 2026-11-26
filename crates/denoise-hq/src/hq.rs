@@ -12,7 +12,14 @@
 //!
 //! If a result is not back in time the dry signal plays for that frame (a short burst of the
 //! unprocessed sound rather than a dropout) and the late result is discarded on arrival, so the
-//! timeline never shifts.
+//! timeline never shifts. Switching between the model's output and that dry fallback crossfades
+//! over [`FALLBACK_CROSSFADE_FRAMES`] instead of jumping (a click).
+//!
+//! # Session restarts
+//!
+//! `prepare` keeps the worker, and so the loaded model, when the channel count is unchanged and
+//! the rate is still supported: the timeline is only resynchronised. A worker that must go is
+//! stopped without waiting for it, so a model load in progress never blocks the caller.
 
 use crate::worker::{HOP_FRAMES, Shared, Worker, frame_len};
 use fs_dsp::denoise::{DenoiserParams, MIX_RAMP_SECONDS};
@@ -39,6 +46,9 @@ const RING_FRAMES: usize = 8;
 const SUPPORTED_SAMPLE_RATE_HZ: f32 = 48_000.0;
 const SAMPLE_RATE_TOLERANCE_HZ: f32 = 0.5;
 const DENORMAL_FLOOR: f32 = 1.0e-20;
+
+/// Length of the crossfade between the model's output and the dry fallback (2.5 ms).
+pub const FALLBACK_CROSSFADE_FRAMES: usize = 120;
 
 /// Local SNR range (dB) mapped to the 0..1 voice-activity meter.
 const METER_SNR_FLOOR_DB: f32 = -5.0;
@@ -121,9 +131,30 @@ impl DelayLine {
     }
 }
 
+/// Share of the model's output against the dry fallback, moving linearly towards 1 (model) or 0
+/// (fallback) by one [`FALLBACK_CROSSFADE_FRAMES`]-th per sample.
+#[derive(Debug, Clone, Copy)]
+struct WetShare(f32);
+
+impl WetShare {
+    const FULL: Self = Self(1.0);
+    const STEP: f32 = 1.0 / FALLBACK_CROSSFADE_FRAMES as f32;
+
+    #[inline]
+    fn next(&mut self, fallback: bool) -> f32 {
+        self.0 = if fallback {
+            (self.0 - Self::STEP).max(0.0)
+        } else {
+            (self.0 + Self::STEP).min(1.0)
+        };
+        self.0
+    }
+}
+
 /// Audio-thread end of the frame transport.
 struct Pipeline {
     worker: Worker,
+    channels: usize,
     input: Producer<f32>,
     output: Consumer<f32>,
     in_frame: Vec<f32>,
@@ -152,6 +183,7 @@ impl Pipeline {
         )?;
         Some(Self {
             worker,
+            channels,
             input: input_producer,
             output: output_consumer,
             in_frame: vec![0.0; floats],
@@ -242,6 +274,7 @@ pub struct HqDenoiser {
     supported_rate: bool,
     /// The pipeline has a live timeline (the model was ready when the last frame was cut).
     synced: bool,
+    wet_share: WetShare,
 }
 
 impl HqDenoiser {
@@ -255,6 +288,7 @@ impl HqDenoiser {
             dry_weight,
             supported_rate: false,
             synced: false,
+            wet_share: WetShare::FULL,
         }
     }
 
@@ -286,10 +320,17 @@ impl Processor for HqDenoiser {
         self.dry_delay = (0..channels)
             .map(|_| DelayLine::new(LATENCY_FRAMES))
             .collect();
-        // Dropping the old pipeline stops and joins its worker (this is the control thread).
-        self.pipeline = None;
         self.synced = false;
-        if self.supported_rate {
+        self.wet_share = WetShare::FULL;
+        let reusable = self
+            .pipeline
+            .as_ref()
+            .is_some_and(|pipeline| pipeline.channels == channels);
+        if !self.supported_rate {
+            self.pipeline = None;
+        } else if !reusable {
+            // Dropping the old pipeline stops its worker without waiting for it.
+            self.pipeline = None;
             self.pipeline = Pipeline::new(&self.shared, channels);
         }
         self.dry_weight.set_target(self.params.target_dry_weight());
@@ -313,12 +354,15 @@ impl Processor for HqDenoiser {
         self.dry_weight.set_target(self.params.target_dry_weight());
         let generation = self.shared.generation();
         let start_weight = self.dry_weight;
+        let mut wet_share = self.wet_share;
         let mut done = 0;
         while done < frames {
             let span = (frames - done).min(HOP_FRAMES - pipeline.position);
+            let span_share = wet_share;
             for (channel, delay) in self.dry_delay.iter_mut().enumerate().take(channels) {
                 let mut ramp = start_weight;
                 ramp.skip(done);
+                let mut share = span_share;
                 let offset = 1 + channel * HOP_FRAMES + pipeline.position;
                 let range = offset..offset + span;
                 let (Some(collected), Some(results)) = (
@@ -332,10 +376,12 @@ impl Processor for HqDenoiser {
                     let input = finite_or_zero(*sample);
                     let dry = delay.process(input);
                     *slot = input;
-                    let wet = if pipeline.fallback { dry } else { *result };
+                    let model_share = share.next(pipeline.fallback);
+                    let wet = *result * model_share + dry * (1.0 - model_share);
                     let dry_share = ramp.next();
                     *sample = flush_denormal(dry * dry_share + wet * (1.0 - dry_share));
                 }
+                wet_share = share;
             }
             pipeline.position += span;
             done += span;
@@ -345,6 +391,7 @@ impl Processor for HqDenoiser {
             }
         }
         self.dry_weight.skip(frames);
+        self.wet_share = wet_share;
         let snr = self.shared.local_snr_db.load();
         self.params
             .report_voice_probability((snr - METER_SNR_FLOOR_DB) / METER_SNR_SPAN_DB);
@@ -352,6 +399,7 @@ impl Processor for HqDenoiser {
 
     fn reset(&mut self) {
         self.dry_delay.iter_mut().for_each(DelayLine::reset);
+        self.wet_share = WetShare::FULL;
         if self.synced
             && let Some(pipeline) = self.pipeline.as_mut()
         {
@@ -376,5 +424,29 @@ fn flush_denormal(sample: f32) -> f32 {
         0.0
     } else {
         sample
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_fallback_crossfade_is_linear_and_bounded() {
+        let mut share = WetShare::FULL;
+        let down: Vec<f32> = (0..FALLBACK_CROSSFADE_FRAMES + 10)
+            .map(|_| share.next(true))
+            .collect();
+        assert!(
+            down.windows(2)
+                .all(|pair| pair[0] - pair[1] <= WetShare::STEP + 1e-6)
+        );
+        assert!(down[0] > 0.99, "no jump at the start: {}", down[0]);
+        assert_eq!(down.last().copied(), Some(0.0));
+        let up: Vec<f32> = (0..FALLBACK_CROSSFADE_FRAMES + 10)
+            .map(|_| share.next(false))
+            .collect();
+        assert!(up[0] < 0.01, "no jump back: {}", up[0]);
+        assert_eq!(up.last().copied(), Some(1.0));
     }
 }

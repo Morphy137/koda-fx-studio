@@ -378,7 +378,11 @@ impl Processor for ProcessorChain {
     }
 
     /// Real-time safe: applies pending commands, then runs the slots in order.
+    ///
+    /// Non-finite input (a misbehaving driver) is replaced by silence first: a single NaN or
+    /// infinity would otherwise poison the state of every recursive filter after it for good.
     fn process(&mut self, buffer: &mut AudioBuffer) {
+        sanitize(buffer);
         self.apply_pending_commands();
         let fade_step = self.fade_step;
         for slot in &mut self.slots {
@@ -394,6 +398,17 @@ impl Processor for ProcessorChain {
 
     fn latency_frames(&self) -> usize {
         self.latency.load(Ordering::Relaxed)
+    }
+}
+
+/// Replaces every non-finite sample with 0, in place.
+fn sanitize(buffer: &mut AudioBuffer) {
+    for channel in 0..buffer.channel_count() {
+        for sample in buffer.channel_mut(channel) {
+            if !sample.is_finite() {
+                *sample = 0.0;
+            }
+        }
     }
 }
 
@@ -610,6 +625,43 @@ mod tests {
 
     fn expected(ops: &[Op], input: f32) -> f32 {
         ops.iter().fold(input, |value, op| op.apply(value))
+    }
+
+    /// A one-pole integrator: like a biquad, one non-finite input poisons it for good.
+    struct Integrator {
+        state: f32,
+    }
+
+    impl Processor for Integrator {
+        fn prepare(&mut self, _spec: &ProcessSpec) {}
+
+        fn process(&mut self, buffer: &mut AudioBuffer) {
+            for sample in buffer.channel_mut(0) {
+                self.state = 0.5 * self.state + *sample;
+                *sample = self.state;
+            }
+        }
+
+        fn reset(&mut self) {
+            self.state = 0.0;
+        }
+    }
+
+    #[test]
+    fn non_finite_input_is_silenced_before_it_reaches_any_state() {
+        let (mut chain, mut controller) = ProcessorChain::new(SPEC);
+        controller
+            .insert(id(1), 0, Box::new(Integrator { state: 0.0 }))
+            .unwrap();
+        let mut buffer = AudioBuffer::for_spec(&SPEC);
+        buffer.channel_mut(0).fill(0.25);
+        buffer.channel_mut(0)[3] = f32::NAN;
+        buffer.channel_mut(0)[7] = f32::INFINITY;
+        buffer.channel_mut(0)[9] = f32::NEG_INFINITY;
+        chain.process(&mut buffer);
+        assert!(buffer.channel(0).iter().all(|sample| sample.is_finite()));
+        // The state recovers: the next clean block settles on the steady value again.
+        assert!((run_value(&mut chain, 0.25) - 0.5).abs() < 1e-6);
     }
 
     #[test]

@@ -13,7 +13,7 @@ use crate::devices::MicProfile;
 use crate::format::ENGINE_SAMPLE_RATE;
 use crate::mute_gate::{GateOutcome, VoiceMuteGate};
 use crate::post_chain::{PostChainSource, PostMixer};
-use crate::shared::SharedState;
+use crate::shared::{SharedState, VOICE_ACTIVITY_PEAK};
 use crate::silence::DigitalSilenceDetector;
 
 /// Channel that carries the signal of a microphone known to be mono (the K688 is physically
@@ -172,7 +172,9 @@ impl CapturePipeline {
         }
 
         let output = self.buffer.channel(0);
-        self.shared.output_meter.record(output);
+        if self.shared.output_meter.record(output).peak > VOICE_ACTIVITY_PEAK {
+            self.shared.mark_voice_activity();
+        }
 
         let settings = self.shared.post_mix_settings();
         let feed_monitor = self.shared.monitor_feed() && self.monitor.is_some();

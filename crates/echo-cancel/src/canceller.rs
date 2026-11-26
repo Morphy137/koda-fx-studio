@@ -6,9 +6,15 @@
 //! mode is chosen in `prepare` from `max_block_frames`:
 //!
 //! * **Frame-aligned** (a multiple of 480, the engine's case): whole frames are processed in
-//!   place. An unexpected odd block is passed through untouched while the reference is still
-//!   consumed, so both streams stay in step.
+//!   place.
 //! * **FIFO** (any other size): samples are collected into frames, adding [`FRAME_SIZE`].
+//!
+//! An unexpected block that is not a multiple of 480 in frame-aligned mode switches the
+//! canceller to the FIFO for the rest of the session (until the next `prepare`), so every block
+//! keeps going through AEC3 with one constant delay instead of passing through raw (which would
+//! jump in time and let the echo through). The switch adds [`FRAME_SIZE`] of delay once: the
+//! FIFO's output starts with the last processed frame, so 10 ms are repeated instead of a gap of
+//! silence being inserted.
 //!
 //! AEC3 itself delays the signal by [`AEC3_LATENCY_FRAMES`] (~9 ms): WebRTC's three-band
 //! analysis/synthesis filter bank plus its 64-sample block framing. The response is not a pure
@@ -237,9 +243,59 @@ impl EchoCancelParams {
         finite(self.shared.delay_ms.load())
     }
 
+    /// Everything needed to judge the reference timing, for logging and diagnostics on the
+    /// control side: AEC3's delay estimate and how the aligner keeps the reference.
+    pub fn alignment(&self) -> AlignmentStats {
+        let reference = &self.shared.reference;
+        AlignmentStats {
+            delay_ms: self.delay_ms(),
+            erle_db: self.erle_db(),
+            reference_fill_ms: reference
+                .reference_fill_frames()
+                .map(|frames| (frames * 1_000.0 / f64::from(REFERENCE_SAMPLE_RATE)) as f32),
+            read_ratio: reference.read_ratio(),
+            underruns: reference.underruns(),
+            dropped_frames: reference.dropped_frames(),
+        }
+    }
+
     /// The reference path status (stream open, drops, underruns).
     pub fn reference_status(&self) -> &Arc<ReferenceStatus> {
         &self.shared.reference
+    }
+}
+
+/// A snapshot of the echo canceller's timing, read on the control side.
+///
+/// `delay_ms` is AEC3's estimate of the delay between the reference and the echo in the
+/// microphone. It should stay well above zero: a value near zero with the far end playing means
+/// the reference arrives about when the echo does, and lowering [`crate::TARGET_FILL`] further is
+/// the only knob left. `reference_fill_ms` is the delay the ring itself adds to the reference.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AlignmentStats {
+    pub delay_ms: Option<f32>,
+    pub erle_db: Option<f32>,
+    pub reference_fill_ms: Option<f32>,
+    pub read_ratio: Option<f64>,
+    pub underruns: u64,
+    pub dropped_frames: u64,
+}
+
+impl std::fmt::Display for AlignmentStats {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let optional =
+            |value: Option<f32>| value.map_or_else(|| "-".to_owned(), |v| format!("{v:.1}"));
+        write!(
+            formatter,
+            "aec3 delay {} ms, erle {} dB, reference fill {} ms, read ratio {}, underruns {},              dropped frames {}",
+            optional(self.delay_ms),
+            optional(self.erle_db),
+            optional(self.reference_fill_ms),
+            self.read_ratio
+                .map_or_else(|| "-".to_owned(), |ratio| format!("{ratio:.5}")),
+            self.underruns,
+            self.dropped_frames,
+        )
     }
 }
 
@@ -262,16 +318,6 @@ struct Core {
 impl Core {
     fn publish_state(&self, state: EchoCancelState) {
         self.shared.state.store(state.as_u8(), Ordering::Relaxed);
-    }
-
-    /// Keeps the reference in step with `frames` microphone frames without cancelling.
-    fn skip_reference(&mut self, frames: usize) {
-        let mut remaining = frames;
-        while remaining > 0 {
-            let chunk = remaining.min(FRAME_SIZE);
-            self.aligner.read(&mut self.reference[..chunk]);
-            remaining -= chunk;
-        }
     }
 
     /// Runs one 10 ms frame from `sources` into `destinations`.
@@ -434,7 +480,10 @@ impl EchoCanceller {
     fn process_aligned(&mut self, buffer: &mut AudioBuffer) {
         let frames = buffer.frames();
         if !frames.is_multiple_of(FRAME_SIZE) {
-            self.core.skip_reference(frames);
+            // `self.output` holds the last processed frame: the FIFO plays it first.
+            self.aligned = false;
+            self.fifo_fill = 0;
+            self.process_fifo(buffer);
             return;
         }
         let channels = self.core.channels;
@@ -453,6 +502,9 @@ impl EchoCanceller {
                     &self.input,
                     &mut [&mut first[start..end], &mut second[start..end]],
                 );
+            }
+            for channel in 0..channels {
+                self.output[channel].copy_from_slice(&buffer.channel(channel)[start..end]);
             }
             start = end;
         }

@@ -64,10 +64,13 @@ pub trait SessionBackend {
     /// lost (the capture thread panicked).
     fn stop_voice(&mut self) -> Option<Box<dyn Processor>>;
 
-    /// Whether the cable could be opened exclusively right now, without disturbing it otherwise.
-    fn exclusive_cable_available(&mut self) -> bool;
+    /// Whether the voice has been quiet long enough that a short cable gap would not be heard.
+    fn cable_quiet(&mut self) -> bool;
 
-    /// Restarts only the cable path; capture keeps running.
+    /// Restarts only the cable path; capture keeps running. The new stream tries exclusive mode
+    /// first and falls back to shared again when exclusive mode is still unavailable. Our own
+    /// stream must be closed before trying: an exclusive `Initialize` next to it always fails
+    /// with `AUDCLNT_E_DEVICE_IN_USE`, so exclusive mode cannot be probed while it runs.
     fn restart_cable(&mut self) -> Result<VoiceOpened>;
 
     /// Starts the monitor path on `device` (its stream opens while monitoring is on).

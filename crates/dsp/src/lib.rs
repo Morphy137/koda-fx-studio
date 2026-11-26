@@ -7,6 +7,7 @@ pub mod chain;
 pub mod compressor;
 pub mod deesser;
 pub mod denoise;
+pub mod denormals;
 pub mod envelope;
 pub mod eq;
 pub mod gain;

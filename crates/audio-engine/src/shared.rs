@@ -9,11 +9,15 @@ use std::time::Instant;
 
 use crate::config::{clamp_monitor_gain_db, db_to_linear};
 use crate::drift::{PullReport, producer_lead_frames};
+use crate::error::E_FAIL_BITS;
 use crate::feedback::FeedbackTap;
 use crate::format::ENGINE_SAMPLE_RATE;
 use crate::meter::AtomicMeter;
 use crate::post_chain::{DuckSettings, PostChainConfig, PostMixSettings, PostSourceSlot};
 use crate::status::{EngineState, PathStatus};
+
+/// Peak above which a processed voice block counts as audible (about -50 dBFS).
+pub const VOICE_ACTIVITY_PEAK: f32 = 0.003;
 
 /// Counters and gauges of one output path, written by that path's thread.
 #[derive(Debug, Default)]
@@ -100,6 +104,8 @@ pub struct SharedState {
     capture_period_frames: AtomicU32,
     processor_latency_frames: AtomicU32,
     captured_frames: AtomicU64,
+    /// `captured_frames` when the processed voice was last above [`VOICE_ACTIVITY_PEAK`].
+    voice_activity_frame: AtomicU64,
     capture_discontinuities: AtomicU64,
     /// Reference point of the capture burst timestamps.
     capture_epoch: Instant,
@@ -147,6 +153,7 @@ impl SharedState {
             capture_period_frames: AtomicU32::new(0),
             processor_latency_frames: AtomicU32::new(0),
             captured_frames: AtomicU64::new(0),
+            voice_activity_frame: AtomicU64::new(0),
             capture_discontinuities: AtomicU64::new(0),
             capture_epoch: Instant::now(),
             capture_burst_nanos: AtomicU64::new(0),
@@ -188,7 +195,7 @@ impl SharedState {
     /// Notes that the cable could not be opened exclusively; the watcher turns it into an event.
     pub fn record_cable_fallback(&self, hresult: u32) {
         // Zero means "not recorded", so a (never used) zero HRESULT is stored as E_FAIL.
-        let stored = if hresult == 0 { 0x8000_4005 } else { hresult };
+        let stored = if hresult == 0 { E_FAIL_BITS } else { hresult };
         self.cable_fallback_hresult.store(stored, Ordering::Release);
     }
 
@@ -391,6 +398,18 @@ impl SharedState {
 
     pub fn captured_frames(&self) -> u64 {
         self.captured_frames.load(Ordering::Relaxed)
+    }
+
+    /// Notes that the processed voice was audible in the block just captured.
+    pub fn mark_voice_activity(&self) {
+        self.voice_activity_frame
+            .store(self.captured_frames(), Ordering::Relaxed);
+    }
+
+    /// Captured frames since the processed voice was last audible.
+    pub fn quiet_frames(&self) -> u64 {
+        self.captured_frames()
+            .saturating_sub(self.voice_activity_frame.load(Ordering::Relaxed))
     }
 
     pub fn record_capture_discontinuity(&self) {

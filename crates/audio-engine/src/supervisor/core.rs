@@ -13,7 +13,7 @@ use super::backend::{SessionBackend, StartFailure, StreamFault, VoiceOpened};
 use super::machine::{Action, Input, Machine, MachineEvent, Timestamp};
 use super::{Wake, tracker::MuteTracker};
 use crate::config::EngineConfig;
-use crate::error::{EngineError, describe_hresult};
+use crate::error::{E_FAIL_BITS, EngineError, describe_hresult};
 use crate::events::{DEVICE_INVALIDATED_HRESULT, EngineEvent, failure_event, fallback_event};
 use crate::plan::plan_devices;
 use crate::published::{Published, PublishedState, StreamInfos, processor_lost_failure};
@@ -21,7 +21,6 @@ use crate::shared::SharedState;
 use crate::status::{
     MonitorUnavailableReason, ReconnectReason, StreamFailure, StreamMode, StreamRole,
 };
-use crate::threads::E_FAIL_BITS;
 
 pub struct Supervisor<B: SessionBackend> {
     backend: B,
@@ -35,7 +34,13 @@ pub struct Supervisor<B: SessionBackend> {
     mute: MuteTracker,
     failure: Option<StreamFailure>,
     finished: bool,
+    /// Exclusive-mode retries postponed in a row because the voice was not quiet.
+    cable_deferrals: u32,
 }
+
+/// Retries postponed while the voice is audible before one runs anyway (about 30 s, see
+/// [`super::machine::CABLE_QUIET_RECHECK`]).
+pub const MAX_CABLE_RETRY_DEFERRALS: u32 = 120;
 
 impl<B: SessionBackend> Supervisor<B> {
     pub fn new(
@@ -57,6 +62,7 @@ impl<B: SessionBackend> Supervisor<B> {
             mute: MuteTracker::default(),
             failure: None,
             finished: false,
+            cable_deferrals: 0,
         }
     }
 
@@ -225,12 +231,16 @@ impl<B: SessionBackend> Supervisor<B> {
 
     // --- cable -------------------------------------------------------------------------------
 
+    /// Restarts the cable so it can try exclusive mode again. The restart leaves a short gap on
+    /// the cable, so it waits for the voice to be quiet, but not forever: past
+    /// [`MAX_CABLE_RETRY_DEFERRALS`] it runs anyway, since exclusive mode is what keeps the voice
+    /// out of a screen share.
     fn retry_exclusive_cable(&mut self) -> Vec<Input> {
-        if !self.backend.exclusive_cable_available() {
-            return vec![Input::CableRetryDone {
-                still_fallback: true,
-            }];
+        if self.cable_deferrals < MAX_CABLE_RETRY_DEFERRALS && !self.backend.cable_quiet() {
+            self.cable_deferrals += 1;
+            return vec![Input::CableRetryDeferred];
         }
+        self.cable_deferrals = 0;
         match self.backend.restart_cable() {
             Ok(opened) => vec![Input::CableRetryDone {
                 still_fallback: opened.cable_mode == StreamMode::SharedFallback,

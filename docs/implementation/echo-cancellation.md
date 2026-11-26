@@ -62,8 +62,11 @@ flowchart LR
 The reference and the microphone run on independent clocks and both arrive in 10 ms bursts. The
 aligner reads the ring once per 10 ms frame with the design of the engine's drift compensator:
 
-* target fill **960 frames (20 ms)**: one burst, so a packet arriving just after the frame that
-  needed it does not starve it, plus a burst of margin; priming at 1200;
+* target fill **720 frames (15 ms)**, sampled just before each read: one 10 ms packet lands
+  between two 10 ms reads, so a read must find a whole frame (480, the hard floor), plus 240
+  frames (5 ms) for the scheduling jitter between the loopback and capture threads; priming at
+  960. It was 960 (20 ms) until the robustness audit: that could make the reference later than
+  the echo of low-latency speakers, and AEC3 cannot cancel an echo that precedes its reference;
 * PI loop on the low-passed fill (τ = 0.25 s), critically damped (`ωn = 0.5 rad/s`):
   `r = 1 + kp·e + ki·∫e`, `kp = 2ζωn/fs`, `ki = ωn²/fs`, clamped to ±0.5 %;
 * 4-point Hermite interpolation at ratio `r`, so the echo path delay stays constant instead of
@@ -73,17 +76,26 @@ aligner reads the ring once per 10 ms frame with the design of the engine's drif
   the stream stopped and the aligner primes again;
 * **overrun** over 4× target (the module was bypassed, so nobody read): resync to the target.
 
-The ring adds ~20 ms to the reference. The echo must reach the microphone after its reference
+The ring adds ~15 ms to the reference. The echo must reach the microphone after its reference
 reaches AEC3; with shared-mode playback latency (render buffer + device) plus the capture period
 this holds in practice, and AEC3's delay estimator absorbs the rest.
+
+**Measuring it:** `EchoCancelParams::alignment()` returns an `AlignmentStats` snapshot (AEC3's
+delay estimate and ERLE, the aligner's low-passed fill in ms and read ratio, underruns, dropped
+frames) with a one-line `Display` for logs. The aligner publishes its fill and ratio through two
+relaxed atomic stores per frame; the snapshot and any logging happen on the control side. An
+AEC3 delay that stays near zero while the far end plays means the reference is too late.
 
 ## The canceller (`canceller.rs`)
 
 * `sonora::AudioProcessing` with only the echo canceller (AEC3 + its enforced 80 Hz high-pass),
   capture 48 kHz mono (stereo supported), render 48 kHz mono, frames of 480. AEC3 estimates the
   delay itself, so no `set_stream_delay_ms` is given.
-* **Frame-aligned mode** (engine blocks are 480): frames are processed in place. An unexpected
-  block size passes through and still consumes the reference. **FIFO mode** for other sizes.
+* **Frame-aligned mode** (engine blocks are 480): frames are processed in place. **FIFO mode**
+  for other sizes. An unexpected block that is not a multiple of 480 in aligned mode switches to
+  the FIFO until the next `prepare` (the FIFO starts with the last processed frame, so 10 ms
+  repeat once instead of a silent gap): every block keeps going through AEC3 with one constant
+  delay, where the old raw pass-through jumped in time and let the echo through.
 * **Latency:** AEC3's three-band filter bank and 64-sample block framing delay the voice by
   **432 frames (9 ms)**; the response is a short dispersive filter centred there (impulse peak at
   430–437, energy spread over a few samples). Declared through `latency_frames` so the chain's
@@ -151,7 +163,9 @@ Verified live on the owner's PC (ignored tests, run by hand):
 * Echo from sources outside the PC (a TV, another device) cannot be cancelled: there is no
   reference for it.
 * If playback latency is unusually short and the reference arrives after the echo, AEC3 cannot
-  cancel it; lowering `TARGET_FILL` is the knob. Not observed yet.
+  cancel it; `TARGET_FILL` was lowered to 15 ms for this, and `alignment()` exposes AEC3's delay
+  estimate to check it. Still to measure on hardware with speakers (the delay estimate and the
+  underrun count at 15 ms).
 * A live end-to-end measurement with speakers (ERLE on the real room, in a call) is still to be
   recorded; the owner uses headphones, and the installed Koda FX was running, so the full app
   was not started from this branch.
