@@ -116,14 +116,25 @@
     margin: 0;
   }
 
-  /* A neutral dark settings window, drawn with plain shapes. */
+  /* A neutral dark settings window, drawn with plain shapes. These colours intentionally
+     imitate Discord's own UI, so they stay the same in every Koda FX theme. */
   .window {
+    --mock-window: #2b2d33;
+    --mock-sidebar: #232428;
+    --mock-field: #1e1f22;
+    --mock-text: #e3e5e8;
+    --mock-label: #b5bac1;
+    --mock-bar: #44474f;
+    --mock-focus: #7a8cff;
+    --mock-switch: #72767d;
+    --mock-level: #3ba55d;
+    --mock-handle: #fff;
     display: grid;
     grid-template-columns: 90px 1fr;
     overflow: visible;
     border-radius: var(--r-lg);
-    background: #2b2d33;
-    color: #e3e5e8;
+    background: var(--mock-window);
+    color: var(--mock-text);
     font-size: var(--fs-xs);
     box-shadow: 0 var(--lift-3) 0 var(--shadow-color);
   }
@@ -134,7 +145,7 @@
     gap: 10px;
     padding: 14px 10px;
     border-radius: var(--r-lg) 0 0 var(--r-lg);
-    background: #232428;
+    background: var(--mock-sidebar);
   }
 
   .bar {
@@ -142,11 +153,11 @@
     display: block;
     height: 8px;
     border-radius: 4px;
-    background: #44474f;
+    background: var(--mock-bar);
   }
 
   .bar.active {
-    background: #7a8cff;
+    background: var(--mock-focus);
   }
 
   .w50 { width: 50%; }
@@ -171,7 +182,7 @@
   }
 
   .mlabel {
-    color: #b5bac1;
+    color: var(--mock-label);
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
@@ -185,9 +196,9 @@
 
   .select {
     padding: 6px 8px;
-    border: 2px solid #7a8cff;
+    border: 2px solid var(--mock-focus);
     border-radius: 6px;
-    background: #1e1f22;
+    background: var(--mock-field);
   }
 
   .switch {
@@ -195,7 +206,7 @@
     width: 30px;
     height: 16px;
     border-radius: 8px;
-    background: #72767d;
+    background: var(--mock-switch);
   }
 
   .switch::after {
@@ -205,27 +216,27 @@
     height: 12px;
     margin: 2px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--mock-handle);
   }
 
   .chip {
     padding: 1px 8px;
     border-radius: 999px;
-    background: #1e1f22;
+    background: var(--mock-field);
   }
 
   .slider {
     position: relative;
     height: 6px;
     border-radius: 3px;
-    background: #44474f;
+    background: var(--mock-bar);
   }
 
   .fill {
     position: absolute;
     inset: 0 70% 0 0;
     border-radius: 3px;
-    background: #3ba55d;
+    background: var(--mock-level);
   }
 
   .knob {
@@ -235,6 +246,6 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--mock-handle);
   }
 </style>
