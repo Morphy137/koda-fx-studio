@@ -24,7 +24,9 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
-use fs_dsp::util::{RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate};
+use fs_dsp::util::{
+    RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate, sin_turns,
+};
 use std::f32::consts::FRAC_1_SQRT_2;
 use std::f64::consts::TAU;
 
@@ -470,9 +472,9 @@ impl Processor for VintageTape {
             self.control_countdown -= 1;
 
             // Advance wow and flutter LFOs.
-            let wow = (self.wow_phase * TAU).sin() as f32;
-            let flutter = 0.65 * (self.flutter1_phase * TAU).sin() as f32
-                + 0.35 * (self.flutter2_phase * TAU).sin() as f32;
+            let wow = sin_turns(self.wow_phase);
+            let flutter =
+                0.65 * sin_turns(self.flutter1_phase) + 0.35 * sin_turns(self.flutter2_phase);
             self.wow_phase = (self.wow_phase + WOW_RATE_HZ * inv_sr).fract();
             self.flutter1_phase = (self.flutter1_phase + FLUTTER_RATE_1_HZ * inv_sr).fract();
             self.flutter2_phase = (self.flutter2_phase + FLUTTER_RATE_2_HZ * inv_sr).fract();

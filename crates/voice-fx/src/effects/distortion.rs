@@ -400,10 +400,10 @@ impl Processor for Distortion {
         let has_right = !right.is_empty();
 
         for frame in 0..frames {
-            let tone_hz = self.log_tone_hz.next().exp();
+            let log_tone = self.log_tone_hz.next();
             if self.control_countdown == 0 {
                 self.control_countdown = CONTROL_INTERVAL_FRAMES;
-                self.apply_tone_frequency(tone_hz);
+                self.apply_tone_frequency(log_tone.exp());
             }
             self.control_countdown -= 1;
 

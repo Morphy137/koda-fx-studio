@@ -17,8 +17,9 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
-use fs_dsp::util::{cutoff_to_alpha, flush_denormal, sanitize_sample, sanitize_sample_rate};
-use std::f64::consts::TAU;
+use fs_dsp::util::{
+    cos_turns, cutoff_to_alpha, flush_denormal, sanitize_sample, sanitize_sample_rate, sin_turns,
+};
 
 use fs_dsp::biquad::{Biquad, BiquadCoefficients};
 use fs_dsp::param::FloatParam;
@@ -244,7 +245,7 @@ impl BubbleGenerator {
             // Upward pitch chirp typical of rising air bubbles in water.
             let freq = self.start_freq_hz + (self.end_freq_hz - self.start_freq_hz) * (p * p);
             // Smooth Hann window over the bubble life `[0, 1)`.
-            let window = 0.5 * (1.0 - (p * std::f32::consts::TAU).cos());
+            let window = 0.5 * (1.0 - cos_turns(f64::from(p)));
             return (freq, window);
         }
 
@@ -472,8 +473,8 @@ impl Processor for Underwater {
             self.current_bubble_freq_hz = bubble_freq;
             self.current_bubble_win = bubble_win;
 
-            let swell = 0.7 * (self.swell_phase_1 * TAU).sin() as f32
-                + 0.3 * (self.swell_phase_2 * TAU).sin() as f32;
+            // The swell only steers the filters, so it is evaluated at control rate.
+            let (swell_turns_1, swell_turns_2) = (self.swell_phase_1, self.swell_phase_2);
             self.swell_phase_1 += swell_step_1;
             if self.swell_phase_1 >= 1.0 {
                 self.swell_phase_1 -= self.swell_phase_1.floor();
@@ -485,12 +486,13 @@ impl Processor for Underwater {
 
             if self.control_countdown == 0 {
                 self.control_countdown = CONTROL_INTERVAL_FRAMES;
+                let swell = 0.7 * sin_turns(swell_turns_1) + 0.3 * sin_turns(swell_turns_2);
                 self.update_dynamic_filters(depth, swell, self.current_bubble_freq_hz);
             }
             self.control_countdown -= 1;
 
             // Bubble warble oscillator modulated by voice envelope + resonant bandpass filter.
-            let bubble_osc = (self.bubble_osc_phase * TAU).sin() as f32;
+            let bubble_osc = sin_turns(self.bubble_osc_phase);
             self.bubble_osc_phase += f64::from(self.current_bubble_freq_hz) * inv_sr;
             if self.bubble_osc_phase >= 1.0 {
                 self.bubble_osc_phase -= self.bubble_osc_phase.floor();
@@ -581,6 +583,7 @@ impl Processor for Underwater {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

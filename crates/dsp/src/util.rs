@@ -63,6 +63,64 @@ pub fn cutoff_to_alpha(cutoff_hz: f32, sample_rate: f32, min_cutoff_hz: f32) -> 
     (1.0 - (-omega).exp()).clamp(0.0, 1.0) as f32
 }
 
+/// `sin(2 * pi * turns)` through a polynomial, accurate to `f32` precision (error below
+/// `5e-7`) and far cheaper than the libm call. Meant for LFOs and windows, where `turns`
+/// is a phase with a magnitude well inside the `i64` range.
+#[inline]
+pub fn sin_turns(turns: f64) -> f32 {
+    // Nearest whole turn without a libm `round` call.
+    let nearest = (turns + 0.5_f64.copysign(turns)) as i64;
+    let mut fraction = (turns - nearest as f64) as f32;
+    // Fold onto the first quadrant pair: sin(pi - a) == sin(a).
+    if fraction > 0.25 {
+        fraction = 0.5 - fraction;
+    } else if fraction < -0.25 {
+        fraction = -0.5 - fraction;
+    }
+    let angle = fraction * std::f32::consts::TAU;
+    let square = angle * angle;
+    let series = -1.666_666_7e-1
+        + square
+            * (8.333_333e-3
+                + square * (-1.984_127e-4 + square * (2.755_732e-6 - square * 2.505_21e-8)));
+    angle + angle * square * series
+}
+
+/// `cos(2 * pi * turns)`, see [`sin_turns`].
+#[inline]
+pub fn cos_turns(turns: f64) -> f32 {
+    sin_turns(turns + 0.25)
+}
+
+/// Linear interpolation of a value that is only computed once per control interval.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LinearSegment {
+    value: f32,
+    step: f32,
+}
+
+impl LinearSegment {
+    /// Jumps to `value` and holds it.
+    pub fn snap(&mut self, value: f32) {
+        self.value = value;
+        self.step = 0.0;
+    }
+
+    /// Heads for `target`, reaching it after `frames` calls to [`advance`](Self::advance).
+    #[inline]
+    pub fn aim(&mut self, target: f32, frames: usize) {
+        self.step = (target - self.value) / frames.max(1) as f32;
+    }
+
+    /// Returns the value for the current frame and moves to the next one.
+    #[inline]
+    pub fn advance(&mut self) -> f32 {
+        let value = self.value;
+        self.value += self.step;
+        value
+    }
+}
+
 /// Circular delay line with a power-of-two capacity and fractional reads.
 ///
 /// It stores exactly what is pushed: callers sanitize or flush their input and clamp
@@ -204,6 +262,27 @@ mod tests {
         assert_eq!(line.read_linear_from_latest(0.0), 9.0);
         assert_eq!(line.read_linear_from_latest(2.25), 6.75);
         assert!((line.read_cubic_from_latest(2.25) - 6.75).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn polynomial_sine_matches_libm() {
+        for index in -40_000..=40_000 {
+            let turns = f64::from(index) * 1.0e-4 + 1.3e-6;
+            let exact = (turns * TAU).sin() as f32;
+            assert!((sin_turns(turns) - exact).abs() < 5.0e-7, "{turns}");
+            let exact = (turns * TAU).cos() as f32;
+            assert!((cos_turns(turns) - exact).abs() < 5.0e-7, "{turns}");
+        }
+    }
+
+    #[test]
+    fn linear_segment_lands_on_its_target() {
+        let mut segment = LinearSegment::default();
+        segment.snap(1.0);
+        assert_eq!(segment.advance(), 1.0);
+        segment.aim(3.0, 4);
+        let values: Vec<f32> = (0..5).map(|_| segment.advance()).collect();
+        assert_eq!(values, [1.0, 1.5, 2.0, 2.5, 3.0]);
     }
 
     #[test]

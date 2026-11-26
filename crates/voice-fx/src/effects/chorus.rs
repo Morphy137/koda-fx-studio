@@ -17,8 +17,9 @@
 //! * **Click-free:** `voices`, `depth_ms`, `rate_hz` and `mix` glide linearly
 //!   over [`SMOOTHING_SECONDS`].
 
-use fs_dsp::util::{RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate};
-use std::f64::consts::TAU;
+use fs_dsp::util::{
+    RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate, sin_turns,
+};
 
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
@@ -268,8 +269,8 @@ impl Processor for Chorus {
                     // relative to Left taps for natural stereo width.
                     let phase_r = (phase_l + 0.25).fract();
 
-                    let mod_l = (TAU * phase_l).sin() as f32;
-                    let mod_r = (TAU * phase_r).sin() as f32;
+                    let mod_l = sin_turns(phase_l);
+                    let mod_r = sin_turns(phase_r);
 
                     let delay_l_frames =
                         (VOICE_BASE_DELAY_MS[v] + half_depth_ms * (1.0 + mod_l)) * frames_per_ms;
@@ -312,7 +313,7 @@ impl Processor for Chorus {
                         continue;
                     }
                     let voice_phase = (phase + VOICE_PHASE_OFFSETS[v]).fract();
-                    let lfo = (TAU * voice_phase).sin() as f32;
+                    let lfo = sin_turns(voice_phase);
                     let delay_frames =
                         (VOICE_BASE_DELAY_MS[v] + half_depth_ms * (1.0 + lfo)) * frames_per_ms;
                     let tap = self.lines[0].read_cubic(delay_frames);
@@ -349,6 +350,7 @@ impl Processor for Chorus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

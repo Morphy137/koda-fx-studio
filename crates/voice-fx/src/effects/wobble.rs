@@ -19,8 +19,10 @@
 //! * **Click-free:** `mode`, `speed_hz`, `intensity` and `mix` glide linearly
 //!   over [`SMOOTHING_SECONDS`].
 
-use fs_dsp::util::{RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate};
-use std::f64::consts::{FRAC_1_PI, SQRT_2, TAU};
+use fs_dsp::util::{
+    RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate, sin_turns,
+};
+use std::f64::consts::{FRAC_1_PI, SQRT_2};
 
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
@@ -185,9 +187,9 @@ impl Wobble {
 
     #[inline]
     fn step_lfo(&mut self, mode: f32, speed_hz: f32, inv_sample_rate: f64) -> f32 {
-        let s0 = (self.phases[0] * TAU).sin() as f32;
-        let s1 = (self.phases[1] * TAU).sin() as f32;
-        let s2 = (self.phases[2] * TAU).sin() as f32;
+        let s0 = sin_turns(self.phases[0]);
+        let s1 = sin_turns(self.phases[1]);
+        let s2 = sin_turns(self.phases[2]);
 
         for (phase, &ratio) in self.phases.iter_mut().zip(&DRUNK_RATIOS) {
             *phase += f64::from(speed_hz) * ratio * inv_sample_rate;
@@ -306,6 +308,7 @@ impl Processor for Wobble {
 mod tests {
     use super::*;
     use fs_dsp::util::INPUT_LIMIT;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

@@ -18,8 +18,7 @@
 //! * **Click-free:** `shape`, `rate_hz`, `depth` and `mix` glide linearly over
 //!   [`SMOOTHING_SECONDS`].
 
-use fs_dsp::util::{sanitize_sample, sanitize_sample_rate};
-use std::f64::consts::TAU;
+use fs_dsp::util::{sanitize_sample, sanitize_sample_rate, sin_turns};
 
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, ProcessSpec, Processor};
@@ -50,6 +49,8 @@ pub const SMOOTHING_SECONDS: f32 = 0.020;
 
 const DEFAULT_SAMPLE_RATE_HZ: f32 = 48_000.0;
 const FAN_SHARPNESS: f32 = 4.0;
+/// `FAN_SHARPNESS.tanh()`, which cannot be evaluated in a constant.
+const FAN_SHARPNESS_TANH: f32 = 0.999_329_3;
 
 /// Lock-free parameters for [`Tremolo`]. Cloneable for the control thread.
 #[derive(Debug, Clone)]
@@ -143,8 +144,8 @@ impl Default for Tremolo {
 /// `shape` in `0.0..=1.0` (`0.0` = smoothed soft-square fan chop, `1.0` = sine).
 #[inline]
 fn evaluate_lfo(phase: f64, shape: f32) -> f32 {
-    let sine_bipolar = (phase * TAU).sin() as f32;
-    let fan_bipolar = (sine_bipolar * FAN_SHARPNESS).tanh() / FAN_SHARPNESS.tanh();
+    let sine_bipolar = sin_turns(phase);
+    let fan_bipolar = (sine_bipolar * FAN_SHARPNESS).tanh() / FAN_SHARPNESS_TANH;
     let shape = shape.clamp(0.0, 1.0);
     let bipolar = fan_bipolar + (sine_bipolar - fan_bipolar) * shape;
     (0.5 * (1.0 + bipolar)).clamp(0.0, 1.0)
@@ -233,6 +234,7 @@ impl Processor for Tremolo {
 mod tests {
     use super::*;
     use fs_dsp::util::INPUT_LIMIT;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;
@@ -272,6 +274,11 @@ mod tests {
                 peak * phase.sin() as f32
             })
             .collect()
+    }
+
+    #[test]
+    fn fan_sharpness_normaliser_matches_tanh() {
+        assert!((FAN_SHARPNESS_TANH - FAN_SHARPNESS.tanh()).abs() <= f32::EPSILON);
     }
 
     #[test]

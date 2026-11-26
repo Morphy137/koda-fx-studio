@@ -459,11 +459,11 @@ impl Processor for Radio {
         let has_right = !right.is_empty();
 
         for frame in 0..frames {
-            let low_hz = self.log_low_cut.next().exp();
-            let high_hz = self.log_high_cut.next().exp();
+            let log_low = self.log_low_cut.next();
+            let log_high = self.log_high_cut.next();
             if self.control_countdown == 0 {
                 self.control_countdown = CONTROL_INTERVAL_FRAMES;
-                self.apply_filter_frequencies(low_hz, high_hz);
+                self.apply_filter_frequencies(log_low.exp(), log_high.exp());
             }
             self.control_countdown -= 1;
 

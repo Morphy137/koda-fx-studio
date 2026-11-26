@@ -31,8 +31,10 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
-use fs_dsp::util::{RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate};
-use std::f64::consts::{PI, TAU};
+use fs_dsp::util::{
+    LinearSegment, RingDelayLine, cos_turns, flush_denormal, sanitize_sample, sanitize_sample_rate,
+};
+use std::f64::consts::PI;
 
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
@@ -81,6 +83,8 @@ const PHASER_MIN_FREQ_HZ: f32 = 220.0;
 const PHASER_MAX_FREQ_HZ: f32 = 3_800.0;
 const STEREO_PHASE_OFFSET: f64 = 0.25;
 const STATE_LIMIT: f32 = 8_000.0;
+/// Frames between two evaluations of the sweep; values in between are interpolated.
+const MODULATION_INTERVAL_FRAMES: usize = 16;
 
 /// Lock-free parameters for [`CyberSweep`]. Cloneable for the control thread.
 #[derive(Debug, Clone)]
@@ -232,6 +236,23 @@ fn allpass_coeff(frequency_hz: f32, sample_rate: f32) -> f32 {
     ((tan_w - 1.0) / (tan_w + 1.0)).clamp(-0.995, 0.995) as f32
 }
 
+/// Per-channel modulation value at `lfo_turns`: the all-pass coefficient in phaser
+/// mode, or the delay in frames in flanger mode.
+fn sweep_target(is_phaser: bool, lfo_turns: f64, depth: f32, sample_rate: f32) -> f32 {
+    // Unipolar LFO in [0.0, 1.0].
+    let lfo = 0.5 * (1.0 - cos_turns(lfo_turns));
+    // Depth blends around a musical center point when depth == 0.0.
+    let sweep = 0.25 * (1.0 - depth) + lfo * depth;
+    if is_phaser {
+        let log_min_freq = PHASER_MIN_FREQ_HZ.ln();
+        let log_freq_span = PHASER_MAX_FREQ_HZ.ln() - log_min_freq;
+        allpass_coeff((log_min_freq + sweep * log_freq_span).exp(), sample_rate)
+    } else {
+        let delay_ms = FLANGER_MIN_DELAY_MS + sweep * (FLANGER_MAX_DELAY_MS - FLANGER_MIN_DELAY_MS);
+        delay_ms * (sample_rate / MILLISECONDS_PER_SECOND)
+    }
+}
+
 /// Flanger and 6-stage phaser processor implementing [`Processor`].
 ///
 /// Works on 1 or 2 channels at any block size with zero allocations on the
@@ -246,6 +267,10 @@ pub struct CyberSweep {
     depth: SmoothedValue,
     feedback: SmoothedValue,
     mix: SmoothedValue,
+    modulation: [LinearSegment; MAX_CHANNELS],
+    modulation_countdown: usize,
+    /// Mode the segments were computed for; `None` until the first frame.
+    modulation_mode: Option<bool>,
 }
 
 impl CyberSweep {
@@ -273,6 +298,9 @@ impl CyberSweep {
             depth: SmoothedValue::new(depth, SMOOTHING_SECONDS),
             feedback: SmoothedValue::new(feedback, SMOOTHING_SECONDS),
             mix: SmoothedValue::new(mix, SMOOTHING_SECONDS),
+            modulation: [LinearSegment::default(); MAX_CHANNELS],
+            modulation_countdown: 0,
+            modulation_mode: None,
         }
     }
 
@@ -334,9 +362,11 @@ impl Processor for CyberSweep {
 
         let is_phaser = self.params.mode.get() >= 0.5;
         let inv_sr = 1.0 / f64::from(self.sample_rate);
-        let frames_per_ms = self.sample_rate / MILLISECONDS_PER_SECOND;
-        let log_min_freq = PHASER_MIN_FREQ_HZ.ln();
-        let log_freq_span = PHASER_MAX_FREQ_HZ.ln() - log_min_freq;
+        if self.modulation_mode != Some(is_phaser) {
+            // A mode change swaps the meaning of the segments: recompute at once.
+            self.modulation_mode = None;
+            self.modulation_countdown = 0;
+        }
 
         let (left, right) = buffer.split_stereo_mut();
         let has_right = !right.is_empty();
@@ -347,25 +377,34 @@ impl Processor for CyberSweep {
             let feedback = self.feedback.next().clamp(FEEDBACK_MIN, FEEDBACK_MAX);
             let mix = self.mix.next();
 
-            // Unipolar LFO in [0.0, 1.0] for left and quadrature right channel.
-            let lfo_left = 0.5 * (1.0 - (self.lfo_phase * TAU).cos() as f32);
-            let lfo_right =
-                0.5 * (1.0 - ((self.lfo_phase + STEREO_PHASE_OFFSET) * TAU).cos() as f32);
+            if self.modulation_countdown == 0 {
+                let ahead = self.lfo_phase
+                    + MODULATION_INTERVAL_FRAMES as f64 * f64::from(rate_hz) * inv_sr;
+                // The right channel runs in quadrature.
+                let offsets = [0.0, STEREO_PHASE_OFFSET];
+                for (segment, offset) in self.modulation.iter_mut().zip(offsets) {
+                    if self.modulation_mode.is_none() {
+                        let now = self.lfo_phase + offset;
+                        segment.snap(sweep_target(is_phaser, now, depth, self.sample_rate));
+                    }
+                    segment.aim(
+                        sweep_target(is_phaser, ahead + offset, depth, self.sample_rate),
+                        MODULATION_INTERVAL_FRAMES,
+                    );
+                }
+                self.modulation_mode = Some(is_phaser);
+                self.modulation_countdown = MODULATION_INTERVAL_FRAMES;
+            }
+            self.modulation_countdown -= 1;
+            let modulation_left = self.modulation[0].advance();
+            let modulation_right = self.modulation[1].advance();
             self.lfo_phase = (self.lfo_phase + f64::from(rate_hz) * inv_sr).fract();
-
-            // Depth blends around a musical center point when depth == 0.0.
-            let sweep_left = 0.25 * (1.0 - depth) + lfo_left * depth;
-            let sweep_right = 0.25 * (1.0 - depth) + lfo_right * depth;
 
             let dry_left = sanitize_sample(left[frame]);
             let wet_left = if is_phaser {
-                let freq = (log_min_freq + sweep_left * log_freq_span).exp();
-                let coeff = allpass_coeff(freq, self.sample_rate);
-                self.channels[0].process_phaser(dry_left, coeff, feedback)
+                self.channels[0].process_phaser(dry_left, modulation_left, feedback)
             } else {
-                let delay_ms = FLANGER_MIN_DELAY_MS
-                    + sweep_left * (FLANGER_MAX_DELAY_MS - FLANGER_MIN_DELAY_MS);
-                self.channels[0].process_flanger(dry_left, delay_ms * frames_per_ms, feedback)
+                self.channels[0].process_flanger(dry_left, modulation_left, feedback)
             };
 
             if mix > 0.0 {
@@ -379,13 +418,9 @@ impl Processor for CyberSweep {
             if has_right {
                 let dry_right = sanitize_sample(right[frame]);
                 let wet_right = if is_phaser {
-                    let freq = (log_min_freq + sweep_right * log_freq_span).exp();
-                    let coeff = allpass_coeff(freq, self.sample_rate);
-                    self.channels[1].process_phaser(dry_right, coeff, feedback)
+                    self.channels[1].process_phaser(dry_right, modulation_right, feedback)
                 } else {
-                    let delay_ms = FLANGER_MIN_DELAY_MS
-                        + sweep_right * (FLANGER_MAX_DELAY_MS - FLANGER_MIN_DELAY_MS);
-                    self.channels[1].process_flanger(dry_right, delay_ms * frames_per_ms, feedback)
+                    self.channels[1].process_flanger(dry_right, modulation_right, feedback)
                 };
 
                 if mix > 0.0 {
@@ -404,6 +439,8 @@ impl Processor for CyberSweep {
             channel.reset();
         }
         self.lfo_phase = 0.0;
+        self.modulation_countdown = 0;
+        self.modulation_mode = None;
         self.rate_hz.snap_to_target();
         self.depth.snap_to_target();
         self.feedback.snap_to_target();
@@ -418,6 +455,7 @@ impl Processor for CyberSweep {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;
