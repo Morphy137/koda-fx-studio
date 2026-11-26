@@ -39,6 +39,13 @@ body {
   overflow-wrap: break-word;
 }
 
+/* A desktop app: links and images are never dragged out as URLs (the webview's native drag). */
+a,
+img,
+svg {
+  -webkit-user-drag: none;
+}
+
 img,
 svg,
 canvas,

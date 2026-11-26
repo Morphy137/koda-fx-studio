@@ -1,6 +1,7 @@
 <script lang="ts">
   // The one pattern for an info button's description: a Popover whose content is the informational
-  // Callout. The popover chrome is made transparent so the callout is the only visible surface.
+  // Callout. The popover chrome is made transparent so the callout is the only visible surface. It uses
+  // the dark ink fill, never a hue, so it stands apart from the coloured components it opens over.
   import type { Snippet } from "svelte";
   import type { Anchor } from "../layer/floating";
   import type { Placement } from "../layer/position";
@@ -22,8 +23,8 @@
   let { open = $bindable(false), anchor, placement = "bottom-end", label, title, children }: Props = $props();
 </script>
 
-<Popover bind:open {anchor} {placement} arrow {label} class="info-popover" style={hueStyle("info")}>
-  <Callout variant="info" {title} class="info-callout">{@render children()}</Callout>
+<Popover bind:open {anchor} {placement} arrow {label} class="info-popover" style={hueStyle("ink")}>
+  <Callout variant="ink" icon="info" {title} class="info-callout">{@render children()}</Callout>
 </Popover>
 
 <style>

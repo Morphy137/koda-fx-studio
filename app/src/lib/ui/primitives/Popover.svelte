@@ -23,6 +23,8 @@
   }
 
   const DEFAULT_OFFSET = 12;
+  /** Matches `--arrow-inset` below: the --r-lg corner radius (20px) plus half the arrow's diagonal. */
+  const ARROW_INSET = 31;
 
   let {
     open = $bindable(false),
@@ -64,7 +66,7 @@
     tabindex="-1"
     class={["popover", arrow && "has-arrow", className]}
     use:portal
-    use:floating={{ anchor, placement, offset, matchWidth }}
+    use:floating={{ anchor, placement, offset, matchWidth, arrowInset: arrow ? ARROW_INSET : 0 }}
     use:layer={{ kind: "popover", anchor: anchorElement, onDismiss: dismiss }}
     use:focusTrap={{ restoreFocus: () => restoreFocusOnDestroy }}
     transition:popIn
@@ -109,6 +111,9 @@
   }
 
   .arrow {
+    /* Closest the arrow's centre may get to a corner: past the corner radius plus half the
+       rotated square's diagonal, so it always joins a straight edge and never the curve. */
+    --arrow-inset: calc(var(--r-lg) + 11px);
     position: absolute;
     width: 14px;
     height: 14px;
@@ -118,22 +123,22 @@
   }
 
   .popover[data-side="top"] .arrow {
-    left: clamp(var(--s-4), var(--arrow-x), calc(100% - var(--s-4)));
+    left: clamp(var(--arrow-inset), var(--arrow-x), calc(100% - var(--arrow-inset)));
     top: 100%;
   }
 
   .popover[data-side="bottom"] .arrow {
-    left: clamp(var(--s-4), var(--arrow-x), calc(100% - var(--s-4)));
+    left: clamp(var(--arrow-inset), var(--arrow-x), calc(100% - var(--arrow-inset)));
     top: 0;
   }
 
   .popover[data-side="left"] .arrow {
     left: 100%;
-    top: clamp(var(--s-4), var(--arrow-y), calc(100% - var(--s-4)));
+    top: clamp(var(--arrow-inset), var(--arrow-y), calc(100% - var(--arrow-inset)));
   }
 
   .popover[data-side="right"] .arrow {
     left: 0;
-    top: clamp(var(--s-4), var(--arrow-y), calc(100% - var(--s-4)));
+    top: clamp(var(--arrow-inset), var(--arrow-y), calc(100% - var(--arrow-inset)));
   }
 </style>
