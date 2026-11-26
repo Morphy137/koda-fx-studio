@@ -22,6 +22,7 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
+use fs_dsp::util::{RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate};
 use std::f64::consts::TAU;
 
 use fs_dsp::param::FloatParam;
@@ -76,8 +77,6 @@ const DAMPING_DARK_HZ: f32 = 800.0;
 const MAX_FEEDBACK_GAIN: f64 = 0.9995;
 const INPUT_INJECT_GAIN: f32 = 0.5 * std::f32::consts::FRAC_1_SQRT_2 * 0.5; // 0.5 / sqrt(8)
 const OUTPUT_TAP_GAIN: f32 = std::f32::consts::FRAC_1_SQRT_2 * 0.5; // 1 / sqrt(8)
-const DENORMAL_FLOOR: f32 = 1.0e-20;
-const INPUT_LIMIT: f32 = 1_000.0;
 const STATE_LIMIT: f32 = 25_000.0;
 
 /// Snapshot of [`Reverb`] parameters, used for factory presets.
@@ -196,46 +195,34 @@ impl Default for ReverbParams {
 
 #[derive(Debug, Clone)]
 struct RingDelay {
-    samples: Vec<f32>,
-    mask: usize,
+    line: RingDelayLine,
     max_delay_frames: usize,
-    write_pos: usize,
 }
 
 impl RingDelay {
     fn new(max_delay_frames: usize) -> Self {
         let max_delay_frames = max_delay_frames.max(2);
-        let capacity = (max_delay_frames + 2).next_power_of_two();
         Self {
-            samples: vec![0.0; capacity],
-            mask: capacity - 1,
+            line: RingDelayLine::new(max_delay_frames + 2),
             max_delay_frames,
-            write_pos: 0,
         }
     }
 
     fn reset(&mut self) {
-        self.samples.fill(0.0);
-        self.write_pos = 0;
+        self.line.reset();
     }
 
     #[inline]
     fn read_interpolated(&self, delay_frames: f32) -> f32 {
         let clamped = delay_frames.clamp(1.0, self.max_delay_frames as f32);
-        let int_delay = clamped.floor() as usize;
-        let frac = clamped - int_delay as f32;
-        let idx0 = self.write_pos.wrapping_sub(int_delay) & self.mask;
-        let idx1 = self.write_pos.wrapping_sub(int_delay + 1) & self.mask;
-        let s0 = self.samples[idx0];
-        let s1 = self.samples[idx1];
-        s0 + frac * (s1 - s0)
+        self.line.read_linear(clamped)
     }
 
     #[inline]
     fn process_pre_delay(&mut self, input: f32, delay_frames: f32) -> f32 {
         let clamped = delay_frames.clamp(0.0, self.max_delay_frames as f32);
         let delayed = if clamped < 1.0 {
-            let prev = self.samples[self.write_pos.wrapping_sub(1) & self.mask];
+            let prev = self.line.tap(1);
             input + clamped * (prev - input)
         } else {
             self.read_interpolated(clamped)
@@ -246,8 +233,8 @@ impl RingDelay {
 
     #[inline]
     fn push(&mut self, sample: f32) {
-        self.samples[self.write_pos] = flush_denormal(sample.clamp(-STATE_LIMIT, STATE_LIMIT));
-        self.write_pos = (self.write_pos + 1) & self.mask;
+        self.line
+            .push(flush_denormal(sample.clamp(-STATE_LIMIT, STATE_LIMIT)));
     }
 }
 
@@ -294,33 +281,6 @@ impl OnePoleLowPass {
     fn process(&mut self, input: f32, alpha: f32) -> f32 {
         self.state = flush_denormal(self.state + alpha * (input - self.state));
         self.state
-    }
-}
-
-#[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
     }
 }
 

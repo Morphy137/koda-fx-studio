@@ -17,6 +17,7 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
+use fs_dsp::util::{cutoff_to_alpha, flush_denormal, sanitize_sample, sanitize_sample_rate};
 use std::f64::consts::TAU;
 
 use fs_dsp::biquad::{Biquad, BiquadCoefficients};
@@ -67,8 +68,6 @@ const REFL_GAIN: f32 = 0.36;
 const REFL_DAMPING_HZ: f32 = 950.0;
 
 const PRNG_SEED: u32 = 0xA341_316C;
-const DENORMAL_FLOOR: f32 = 1.0e-20;
-const INPUT_LIMIT: f32 = 1_000.0;
 const STATE_LIMIT: f32 = 25_000.0;
 
 /// Lock-free parameters for [`Underwater`]. Cloneable for the control thread.
@@ -279,42 +278,6 @@ impl BubbleGenerator {
 }
 
 #[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
-}
-
-#[inline]
-fn cutoff_to_alpha(cutoff_hz: f32, sample_rate: f32) -> f32 {
-    if cutoff_hz >= sample_rate * 0.49 {
-        return 1.0;
-    }
-    let omega = TAU * f64::from(cutoff_hz.max(20.0)) / f64::from(sample_rate);
-    (1.0 - (-omega).exp()).clamp(0.0, 1.0) as f32
-}
-
-#[inline]
 fn depth_to_cutoff_hz(depth: f32) -> f32 {
     let d = depth.clamp(DEPTH_MIN, DEPTH_MAX);
     SHALLOW_CUTOFF_HZ * (DEEP_CUTOFF_HZ / SHALLOW_CUTOFF_HZ).powf(d)
@@ -364,9 +327,9 @@ impl Underwater {
             swell_phase_1: 0.0,
             swell_phase_2: 0.25,
             voice_env: 0.0,
-            env_attack_alpha: cutoff_to_alpha(90.0, DEFAULT_SAMPLE_RATE_HZ),
-            env_release_alpha: cutoff_to_alpha(12.0, DEFAULT_SAMPLE_RATE_HZ),
-            refl_damp_alpha: cutoff_to_alpha(REFL_DAMPING_HZ, DEFAULT_SAMPLE_RATE_HZ),
+            env_attack_alpha: cutoff_to_alpha(90.0, DEFAULT_SAMPLE_RATE_HZ, 20.0),
+            env_release_alpha: cutoff_to_alpha(12.0, DEFAULT_SAMPLE_RATE_HZ, 20.0),
+            refl_damp_alpha: cutoff_to_alpha(REFL_DAMPING_HZ, DEFAULT_SAMPLE_RATE_HZ, 20.0),
             bubble_gen: BubbleGenerator::new(PRNG_SEED),
             bubble_osc_phase: 0.0,
             current_bubble_freq_hz: 700.0,
@@ -438,9 +401,9 @@ impl Default for Underwater {
 impl Processor for Underwater {
     fn prepare(&mut self, spec: &ProcessSpec) {
         self.sample_rate = sanitize_sample_rate(spec.sample_rate);
-        self.env_attack_alpha = cutoff_to_alpha(90.0, self.sample_rate);
-        self.env_release_alpha = cutoff_to_alpha(12.0, self.sample_rate);
-        self.refl_damp_alpha = cutoff_to_alpha(REFL_DAMPING_HZ, self.sample_rate);
+        self.env_attack_alpha = cutoff_to_alpha(90.0, self.sample_rate, 20.0);
+        self.env_release_alpha = cutoff_to_alpha(12.0, self.sample_rate, 20.0);
+        self.refl_damp_alpha = cutoff_to_alpha(REFL_DAMPING_HZ, self.sample_rate, 20.0);
         self.reflections = [
             ReflectionLine::new(REFL_TAP_LEFT_MS, REFL_MAX_MS, self.sample_rate),
             ReflectionLine::new(REFL_TAP_RIGHT_MS, REFL_MAX_MS, self.sample_rate),

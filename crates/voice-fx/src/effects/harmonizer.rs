@@ -20,6 +20,7 @@
 //! * **Dry alignment:** when `mix == 0.0` and no ramp is active, the output is
 //!   the bit-exact input delayed by [`Processor::latency_frames`].
 
+use fs_dsp::util::sanitize_sample_within;
 use std::fmt;
 
 use fs_dsp::param::FloatParam;
@@ -192,15 +193,6 @@ impl DryDelayLine {
 }
 
 #[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
 fn sanitize_sample_rate(sample_rate: f32) -> f32 {
     if sample_rate.is_finite() && (8_000.0..=192_000.0).contains(&sample_rate) {
         sample_rate
@@ -316,7 +308,7 @@ impl Harmonizer {
             let dst_a = self.scratch_a.channel_mut(ch);
             let dst_b = self.scratch_b.channel_mut(ch);
             for i in 0..len {
-                let clean = sanitize_sample(src[i]);
+                let clean = sanitize_sample_within(src[i], INPUT_LIMIT);
                 dst_a[i] = clean;
                 dst_b[i] = clean;
             }

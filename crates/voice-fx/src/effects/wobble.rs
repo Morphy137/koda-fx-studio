@@ -19,6 +19,7 @@
 //! * **Click-free:** `mode`, `speed_hz`, `intensity` and `mix` glide linearly
 //!   over [`SMOOTHING_SECONDS`].
 
+use fs_dsp::util::{RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate};
 use std::f64::consts::{FRAC_1_PI, SQRT_2, TAU};
 
 use fs_dsp::param::FloatParam;
@@ -55,8 +56,6 @@ const BASE_DELAY_MS: f32 = 1.5;
 const DRUNK_MAX_EXCURSION_MS: f32 = 9.0;
 const VIBRATO_MAX_EXCURSION_MS: f32 = 3.5;
 const MAX_DELAY_MS: f32 = 24.0;
-const DENORMAL_FLOOR: f32 = 1.0e-20;
-const INPUT_LIMIT: f32 = 1_000.0;
 
 /// Incommensurate frequency ratios for the 3-sine `drunk` modulator.
 const DRUNK_RATIOS: [f64; 3] = [1.0, SQRT_2 - 1.0, FRAC_1_PI];
@@ -96,82 +95,35 @@ impl Default for WobbleParams {
 
 #[derive(Debug, Clone)]
 struct FractionalDelayLine {
-    samples: Vec<f32>,
-    mask: usize,
+    line: RingDelayLine,
     max_delay_frames: usize,
-    write_pos: usize,
 }
 
 impl FractionalDelayLine {
     fn new(sample_rate: f32) -> Self {
         let max_delay_frames =
             ((MAX_DELAY_MS * sample_rate / MILLISECONDS_PER_SECOND).ceil() as usize).max(4);
-        let capacity = (max_delay_frames + 4).next_power_of_two();
         Self {
-            samples: vec![0.0; capacity],
-            mask: capacity - 1,
+            line: RingDelayLine::new(max_delay_frames + 4),
             max_delay_frames,
-            write_pos: 0,
         }
     }
 
     fn reset(&mut self) {
-        self.samples.fill(0.0);
-        self.write_pos = 0;
+        self.line.reset();
+    }
+
+    /// Reads `delay_frames` before the most recently pushed sample using 4-point cubic
+    /// Hermite interpolation.
+    #[inline]
+    fn read_cubic(&self, delay_frames: f32) -> f32 {
+        let clamped = delay_frames.clamp(1.0, (self.max_delay_frames - 2) as f32);
+        flush_denormal(self.line.read_cubic_from_latest(clamped))
     }
 
     #[inline]
     fn push(&mut self, sample: f32) {
-        self.samples[self.write_pos] = flush_denormal(sample);
-        self.write_pos = (self.write_pos + 1) & self.mask;
-    }
-
-    /// Reads at `delay_frames` before the most recently pushed sample (`write_pos - 1`)
-    /// using 4-point cubic Hermite interpolation.
-    #[inline]
-    fn read_cubic(&self, delay_frames: f32) -> f32 {
-        let latest = self.write_pos.wrapping_sub(1);
-        let clamped = delay_frames.clamp(1.0, (self.max_delay_frames - 2) as f32);
-        let int_delay = clamped.floor() as usize;
-        let frac = clamped - int_delay as f32;
-
-        let xm1 = self.samples[latest.wrapping_sub(int_delay - 1) & self.mask];
-        let x0 = self.samples[latest.wrapping_sub(int_delay) & self.mask];
-        let x1 = self.samples[latest.wrapping_sub(int_delay + 1) & self.mask];
-        let x2 = self.samples[latest.wrapping_sub(int_delay + 2) & self.mask];
-
-        let c0 = x0;
-        let c1 = 0.5 * (x1 - xm1);
-        let c2 = xm1 - 2.5 * x0 + 2.0 * x1 - 0.5 * x2;
-        let c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1);
-        flush_denormal(((c3 * frac + c2) * frac + c1) * frac + c0)
-    }
-}
-
-#[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
+        self.line.push(flush_denormal(sample));
     }
 }
 
@@ -353,6 +305,7 @@ impl Processor for Wobble {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fs_dsp::util::INPUT_LIMIT;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

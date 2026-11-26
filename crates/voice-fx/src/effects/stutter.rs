@@ -23,6 +23,7 @@ use fs_dsp::envelope::{flush_denormal, linked_level, one_pole, time_constant_coe
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
 use fs_dsp::smoothing::SmoothedValue;
+use fs_dsp::util::{sanitize_sample, sanitize_sample_rate};
 
 /// Minimum stutter trigger probability per candidate slice window (`0.0` = never).
 pub const CHANCE_MIN: f32 = 0.0;
@@ -55,7 +56,6 @@ const MILLISECONDS_PER_SECOND: f32 = 1_000.0;
 const SPEECH_THRESHOLD: f32 = 0.015;
 const ENVELOPE_ATTACK_MS: f32 = 2.0;
 const ENVELOPE_RELEASE_MS: f32 = 20.0;
-const INPUT_LIMIT: f32 = 1_000.0;
 const RNG_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// Lock-free parameters for [`Stutter`]. Cloneable for the control thread.
@@ -352,24 +352,6 @@ fn fade_frames_for_rate(sample_rate: f32) -> usize {
     ((CROSSFADE_MS * sample_rate / MILLISECONDS_PER_SECOND).round() as usize).max(1)
 }
 
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
-}
-
 impl Processor for Stutter {
     fn prepare(&mut self, spec: &ProcessSpec) {
         self.sample_rate = sanitize_sample_rate(spec.sample_rate);
@@ -449,6 +431,7 @@ impl Processor for Stutter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fs_dsp::util::INPUT_LIMIT;
     use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;

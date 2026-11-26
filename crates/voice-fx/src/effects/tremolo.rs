@@ -18,6 +18,7 @@
 //! * **Click-free:** `shape`, `rate_hz`, `depth` and `mix` glide linearly over
 //!   [`SMOOTHING_SECONDS`].
 
+use fs_dsp::util::{sanitize_sample, sanitize_sample_rate};
 use std::f64::consts::TAU;
 
 use fs_dsp::param::FloatParam;
@@ -48,7 +49,6 @@ pub const DEFAULT_MIX: f32 = 1.0;
 pub const SMOOTHING_SECONDS: f32 = 0.020;
 
 const DEFAULT_SAMPLE_RATE_HZ: f32 = 48_000.0;
-const INPUT_LIMIT: f32 = 1_000.0;
 const FAN_SHARPNESS: f32 = 4.0;
 
 /// Lock-free parameters for [`Tremolo`]. Cloneable for the control thread.
@@ -136,24 +136,6 @@ impl Tremolo {
 impl Default for Tremolo {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
     }
 }
 
@@ -250,6 +232,7 @@ impl Processor for Tremolo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fs_dsp::util::INPUT_LIMIT;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

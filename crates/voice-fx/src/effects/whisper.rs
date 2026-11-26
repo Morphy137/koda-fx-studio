@@ -23,6 +23,7 @@
 //! * **Silence guarantee:** breath noise is strictly gated by the per-band
 //!   voice RMS envelopes, so silence in always produces exact silence out.
 
+use fs_dsp::util::{flush_below, sanitize_sample, sanitize_sample_rate};
 use std::f32::consts::{FRAC_1_SQRT_2, PI};
 
 use fs_dsp::biquad::{Biquad, BiquadCoefficients};
@@ -67,7 +68,6 @@ const POWER_TIME_SCALE: f32 = 0.5;
 const DEVOICE_HP_HZ: f32 = 750.0;
 const WHISPER_LEVEL_GAIN: f32 = 0.85;
 const DENORMAL_FLOOR: f32 = 1.0e-24;
-const INPUT_LIMIT: f32 = 1_000.0;
 
 const SEED_LEFT: u32 = 0x517C_C1B7;
 const SEED_RIGHT: u32 = 0x27D4_EB2F;
@@ -219,29 +219,7 @@ impl ChannelState {
 
 #[inline]
 fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
+    flush_below(value, DENORMAL_FLOOR)
 }
 
 /// Formant-tracking whisper processor implementing [`Processor`].

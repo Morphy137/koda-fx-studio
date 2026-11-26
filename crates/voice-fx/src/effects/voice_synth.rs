@@ -20,7 +20,7 @@
 //! * **Silence:** silence in drives the envelope follower to `0.0`, yielding
 //!   exact silence out.
 
-use std::f64::consts::TAU;
+use fs_dsp::util::{cutoff_to_alpha, sanitize_sample, sanitize_sample_rate};
 
 use fs_dsp::envelope::{flush_denormal, linked_level, one_pole, time_constant_coefficient};
 use fs_dsp::param::FloatParam;
@@ -102,33 +102,6 @@ fn poly_blep(phase: f32, increment: f32) -> f32 {
     }
 }
 
-#[inline]
-fn one_pole_lp_alpha(cutoff_hz: f32, sample_rate: f32) -> f32 {
-    if cutoff_hz >= sample_rate * 0.49 {
-        return 1.0;
-    }
-    let omega = TAU * f64::from(cutoff_hz) / f64::from(sample_rate);
-    (1.0 - (-omega).exp()).clamp(0.0, 1.0) as f32
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
-}
-
 /// Retro chiptune voice synthesizer implementing [`Processor`].
 ///
 /// Works on 1 or 2 channels at any block size with zero allocations on the
@@ -175,7 +148,7 @@ impl VoiceSynth {
             attack_coeff: time_constant_coefficient(ENVELOPE_ATTACK_MS, DEFAULT_SAMPLE_RATE_HZ),
             release_coeff: time_constant_coefficient(ENVELOPE_RELEASE_MS, DEFAULT_SAMPLE_RATE_HZ),
             lp_state: 0.0,
-            lp_alpha: one_pole_lp_alpha(LOW_PASS_CUTOFF_HZ, DEFAULT_SAMPLE_RATE_HZ),
+            lp_alpha: cutoff_to_alpha(LOW_PASS_CUTOFF_HZ, DEFAULT_SAMPLE_RATE_HZ, 0.0),
             waveform: SmoothedValue::new(initial_waveform, SMOOTHING_SECONDS),
             octave: SmoothedValue::new(initial_octave, SMOOTHING_SECONDS),
             mix: SmoothedValue::new(initial_mix, SMOOTHING_SECONDS),
@@ -236,7 +209,7 @@ impl Processor for VoiceSynth {
         self.pitch_glide_coeff = time_constant_coefficient(PITCH_GLIDE_MS, self.sample_rate);
         self.attack_coeff = time_constant_coefficient(ENVELOPE_ATTACK_MS, self.sample_rate);
         self.release_coeff = time_constant_coefficient(ENVELOPE_RELEASE_MS, self.sample_rate);
-        self.lp_alpha = one_pole_lp_alpha(LOW_PASS_CUTOFF_HZ, self.sample_rate);
+        self.lp_alpha = cutoff_to_alpha(LOW_PASS_CUTOFF_HZ, self.sample_rate, 0.0);
 
         self.waveform.prepare(self.sample_rate);
         self.octave.prepare(self.sample_rate);
@@ -353,6 +326,7 @@ impl Processor for VoiceSynth {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

@@ -78,6 +78,7 @@ use crate::gain::db_to_linear;
 use crate::param::{AtomicF32, BoolParam, FloatParam};
 use crate::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
 use crate::smoothing::SmoothedValue;
+use crate::util::flush_denormal;
 use nnnoiseless::DenoiseState;
 use std::sync::Arc;
 
@@ -113,9 +114,6 @@ const PCM16_FULL_SCALE: f32 = 32_768.0;
 
 /// Tolerance when comparing the stream rate with [`SUPPORTED_SAMPLE_RATE_HZ`], in hertz.
 const SAMPLE_RATE_TOLERANCE_HZ: f32 = 0.5;
-
-/// Magnitudes below this are flushed to zero so denormals never reach the output.
-const DENORMAL_FLOOR: f32 = 1.0e-20;
 
 /// Lock-free parameter and status handles of a [`Denoiser`], cloneable for the
 /// control thread and the UI.
@@ -369,15 +367,6 @@ impl ChannelState {
 #[inline]
 fn finite_or_zero(sample: f32) -> f32 {
     if sample.is_finite() { sample } else { 0.0 }
-}
-
-#[inline]
-fn flush_denormal(sample: f32) -> f32 {
-    if sample.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        sample
-    }
 }
 
 /// Makes the calling thread ready to run RNNoise without heap allocation.

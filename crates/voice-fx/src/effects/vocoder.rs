@@ -28,6 +28,7 @@
 //! * **Level:** [`LEVEL_BASE_GAIN`] was calibrated on a synthetic vowel so the
 //!   output RMS is close to the input RMS (see `docs/research/phase-4-vocoder-autotune.md`).
 
+use fs_dsp::util::{flush_denormal, sanitize_sample_within};
 use std::f32::consts::FRAC_PI_2;
 
 use fs_dsp::biquad::{Biquad, BiquadCoefficients};
@@ -395,7 +396,7 @@ impl Vocoder {
         let mut output = samples;
         let mut high_share = None::<f32>;
         for (channel, out) in output.iter_mut().enumerate().take(self.channels) {
-            let dry = sanitize(samples[channel]);
+            let dry = sanitize_sample_within(samples[channel], INPUT_LIMIT);
             let Some(analysis) = self.analysis.get_mut(channel) else {
                 continue;
             };
@@ -419,7 +420,7 @@ impl Vocoder {
                 } else {
                     self.release_coefficient
                 };
-                *envelope = flush(one_pole(*envelope, power, coefficient));
+                *envelope = flush_denormal(one_pole(*envelope, power, coefficient));
                 wet += carrier_band * envelope.sqrt();
                 let energy = *envelope;
                 total += energy;
@@ -431,14 +432,15 @@ impl Vocoder {
                 let share = high / total;
                 high_share = Some(high_share.map_or(share, |other| other.max(share)));
             }
-            let wet = sanitize(wet * self.level_gain);
+            let wet = sanitize_sample_within(wet * self.level_gain, INPUT_LIMIT);
             *out = dry + (wet - dry) * mix;
         }
         if let Some(share) = high_share {
             let target = ((share - UNVOICED_SHARE_START)
                 / (UNVOICED_SHARE_FULL - UNVOICED_SHARE_START))
                 .clamp(0.0, 1.0);
-            self.unvoiced = flush(one_pole(self.unvoiced, target, self.unvoiced_coefficient));
+            self.unvoiced =
+                flush_denormal(one_pole(self.unvoiced, target, self.unvoiced_coefficient));
         }
         output
     }
@@ -548,20 +550,6 @@ fn poly_blep(phase: f32, increment: f32) -> f32 {
     } else {
         0.0
     }
-}
-
-#[inline]
-fn sanitize(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn flush(value: f32) -> f32 {
-    if value.abs() < 1.0e-20 { 0.0 } else { value }
 }
 
 #[cfg(test)]

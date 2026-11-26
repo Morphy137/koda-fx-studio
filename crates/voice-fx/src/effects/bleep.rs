@@ -18,6 +18,7 @@
 //!   (`5 ms`), while `frequency_hz` and `level_db` glide over
 //!   [`SMOOTHING_SECONDS`].
 
+use fs_dsp::util::{sanitize_sample, sanitize_sample_rate};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -52,7 +53,6 @@ pub const CROSSFADE_SECONDS: f32 = 0.005;
 pub const SMOOTHING_SECONDS: f32 = 0.020;
 
 const DEFAULT_SAMPLE_RATE_HZ: f32 = 48_000.0;
-const INPUT_LIMIT: f32 = 1_000.0;
 
 /// Lock-free parameters and moment-hold state for [`Bleep`].
 #[derive(Debug, Clone)]
@@ -153,24 +153,6 @@ impl Default for Bleep {
     }
 }
 
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
-}
-
 impl Processor for Bleep {
     fn prepare(&mut self, spec: &ProcessSpec) {
         self.sample_rate = sanitize_sample_rate(spec.sample_rate);
@@ -245,6 +227,7 @@ impl Processor for Bleep {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fs_dsp::util::INPUT_LIMIT;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;
