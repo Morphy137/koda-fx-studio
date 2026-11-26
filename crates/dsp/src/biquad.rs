@@ -167,6 +167,10 @@ impl BiquadCoefficients {
         a2: 0.0,
     };
 
+    fn widened(self) -> [f64; 5] {
+        [self.b0, self.b1, self.b2, self.a1, self.a2].map(f64::from)
+    }
+
     /// Normalises by `a0` in `f64` and narrows to `f32`. Falls back to the
     /// identity if the result is not finite (cannot happen with clamped inputs).
     fn from_raw(b: [f64; 3], a: [f64; 3]) -> Self {
@@ -363,11 +367,19 @@ impl Default for BiquadCoefficients {
 /// State is kept in `f64` (cheap on x86-64, and keeps low-frequency sections
 /// accurate) and tiny values are flushed to zero so long silence never leaves
 /// denormals behind. All methods are real-time safe.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub struct Biquad {
     coefficients: BiquadCoefficients,
+    /// `coefficients` widened once, in `b0, b1, b2, a1, a2` order.
+    wide: [f64; 5],
     state1: f64,
     state2: f64,
+}
+
+impl Default for Biquad {
+    fn default() -> Self {
+        Self::new(BiquadCoefficients::IDENTITY)
+    }
 }
 
 impl Biquad {
@@ -375,6 +387,7 @@ impl Biquad {
     pub fn new(coefficients: BiquadCoefficients) -> Self {
         Self {
             coefficients,
+            wide: coefficients.widened(),
             state1: 0.0,
             state2: 0.0,
         }
@@ -384,6 +397,7 @@ impl Biquad {
     /// the design parameters to avoid discontinuities).
     pub fn set_coefficients(&mut self, coefficients: BiquadCoefficients) {
         self.coefficients = coefficients;
+        self.wide = coefficients.widened();
     }
 
     /// Coefficients currently in use.
@@ -400,11 +414,11 @@ impl Biquad {
     /// Filters one sample.
     #[inline]
     pub fn process_sample(&mut self, input: f32) -> f32 {
-        let c = &self.coefficients;
+        let [b0, b1, b2, a1, a2] = self.wide;
         let x = f64::from(input);
-        let y = f64::from(c.b0) * x + self.state1;
-        self.state1 = flush_denormal(f64::from(c.b1) * x - f64::from(c.a1) * y + self.state2);
-        self.state2 = flush_denormal(f64::from(c.b2) * x - f64::from(c.a2) * y);
+        let y = b0 * x + self.state1;
+        self.state1 = flush_denormal(b1 * x - a1 * y + self.state2);
+        self.state2 = flush_denormal(b2 * x - a2 * y);
         y as f32
     }
 
@@ -462,6 +476,13 @@ mod tests {
             }
         }
         (10.0 * (output_energy / input_energy).log10()) as f32
+    }
+
+    #[test]
+    fn default_section_passes_audio_through() {
+        let mut section = Biquad::default();
+        assert_eq!(section.process_sample(0.5), 0.5);
+        assert_eq!(section.process_sample(-0.25), -0.25);
     }
 
     #[test]
