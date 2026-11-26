@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::archive;
 use crate::pack::{self, PackCandidate, PackSource};
 use crate::staging::{self, PrivateDir, StagedInstaller, VerifiedInstaller};
 use crate::{ElevatedOutcome, SetupError};
@@ -67,6 +68,44 @@ fn files_under(root: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// Rejects a zip whose directory is over the limits or names paths outside the target.
+fn check_archive(zip: &Path) -> Result<(), SetupError> {
+    let bytes = fs::read(zip).map_err(|error| SetupError::ExtractFailed(error.to_string()))?;
+    archive::check_zip(&bytes).map_err(|error| SetupError::ExtractFailed(error.to_string()))
+}
+
+/// How many entries are under `root` and what their files add up to, giving up once either
+/// is over its limit.
+fn extracted_usage(root: &Path) -> (usize, u64) {
+    let (mut entries, mut bytes) = (0usize, 0u64);
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let Ok(listing) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in listing.flatten() {
+            entries += 1;
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => pending.push(entry.path()),
+                // Asked of the file itself: a directory listing lags behind a file that is
+                // still being written.
+                _ => bytes += fs::symlink_metadata(entry.path()).map_or(0, |data| data.len()),
+            }
+            if archive::within_limits(entries, bytes).is_err() {
+                return (entries, bytes);
+            }
+        }
+    }
+    (entries, bytes)
+}
+
+/// Fails once what was really extracted is over the limits, whatever the zip claimed.
+fn check_extracted(dir: &Path) -> Result<(), SetupError> {
+    let (entries, bytes) = extracted_usage(dir);
+    archive::within_limits(entries, bytes)
+        .map_err(|error| SetupError::ExtractFailed(error.to_string()))
+}
+
 /// Turns what the user pointed at (or the pack found in Downloads) into a private, locked
 /// copy of the installer and its files. A zip is first copied and extracted in a temporary
 /// folder of its own, which is removed before returning.
@@ -84,10 +123,12 @@ pub fn prepare_installer(source: &Path) -> Result<StagedInstaller, SetupError> {
             let scratch = PrivateDir::create()?;
             let archive = scratch.path().join("pack.zip");
             staging::copy_capped(&zip, &archive, pack::MAX_PACK_BYTES)?;
+            check_archive(&archive)?;
             let unpacked = scratch.path().join("files");
             fs::create_dir(&unpacked)
                 .map_err(|error| SetupError::ExtractFailed(error.to_string()))?;
-            imp::extract_zip(&archive, &unpacked)?;
+            imp::extract_zip(&archive, &unpacked, &|| check_extracted(&unpacked))?;
+            check_extracted(&unpacked)?;
             StagedInstaller::copy_of(&find(&unpacked)?)
         }
     }
@@ -140,7 +181,8 @@ mod imp {
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
-    use std::process::Command;
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
 
     use windows::Win32::Devices::DeviceAndDriverInstallation::{
         CM_DEVNODE_STATUS_FLAGS, CM_DRP_HARDWAREID, CM_GETIDLIST_FILTER_PRESENT,
@@ -167,6 +209,8 @@ mod imp {
 
     /// Keeps helper tools (tar, shutdown) from flashing a console window.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    /// How often the extracted data is measured against its limits.
+    const EXTRACT_CHECK_INTERVAL: Duration = Duration::from_millis(25);
     const UNINSTALL_KEY: PCWSTR = w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall");
     /// Longest registry key name, plus the terminator.
     const MAX_KEY_NAME: usize = 256;
@@ -328,21 +372,43 @@ mod imp {
         None
     }
 
-    pub fn extract_zip(zip: &Path, dest: &Path) -> Result<(), SetupError> {
+    /// Runs the extraction, calling `check` while it goes and stopping it when that fails.
+    pub fn extract_zip(
+        zip: &Path,
+        dest: &Path,
+        check: &dyn Fn() -> Result<(), SetupError>,
+    ) -> Result<(), SetupError> {
+        let failed = |error: std::io::Error| SetupError::ExtractFailed(error.to_string());
+        // To a file, not a pipe: nobody drains a pipe while the loop below runs.
+        let log = zip.with_extension("log");
         // Windows' bsdtar reads zip archives and refuses absolute and `..` member paths.
-        let output = Command::new(system32("tar.exe"))
+        let mut child = Command::new(system32("tar.exe"))
             .arg("-xf")
             .arg(zip)
             .arg("-C")
             .arg(dest)
+            .stdout(Stdio::null())
+            .stderr(std::fs::File::create(&log).map_err(failed)?)
             .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|error| SetupError::ExtractFailed(error.to_string()))?;
-        if output.status.success() {
+            .spawn()
+            .map_err(failed)?;
+        let status = loop {
+            if let Some(status) = child.try_wait().map_err(failed)? {
+                break status;
+            }
+            if let Err(error) = check() {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+            std::thread::sleep(EXTRACT_CHECK_INTERVAL);
+        };
+        if status.success() {
             Ok(())
         } else {
+            let output = std::fs::read(&log).unwrap_or_default();
             Err(SetupError::ExtractFailed(
-                String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+                String::from_utf8_lossy(&output).trim().to_owned(),
             ))
         }
     }
@@ -427,7 +493,11 @@ mod imp {
         None
     }
 
-    pub fn extract_zip(_zip: &Path, _dest: &Path) -> Result<(), SetupError> {
+    pub fn extract_zip(
+        _zip: &Path,
+        _dest: &Path,
+        _check: &dyn Fn() -> Result<(), SetupError>,
+    ) -> Result<(), SetupError> {
         Err(SetupError::Unsupported)
     }
 
@@ -541,6 +611,56 @@ mod tests {
             verify_installer(prepare_installer(&dir).unwrap()),
             Err(SetupError::UntrustedInstaller(_))
         ));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn extracted_data_is_measured_against_the_limits() {
+        let dir = scratch("usage");
+        fs::create_dir(dir.join("inner")).unwrap();
+        fs::write(dir.join("inner").join("a"), [0u8; 10]).unwrap();
+        fs::write(dir.join("b"), [0u8; 5]).unwrap();
+        assert_eq!(extracted_usage(&dir), (3, 15));
+        assert!(check_extracted(&dir).is_ok());
+        let huge = fs::File::create(dir.join("huge")).unwrap();
+        huge.set_len(pack::MAX_UNPACKED_BYTES + 1).unwrap();
+        assert!(matches!(
+            check_extracted(&dir),
+            Err(SetupError::ExtractFailed(_))
+        ));
+        drop(huge);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_zip_that_climbs_out_of_its_folder_is_refused() {
+        let dir = scratch("traversal");
+        // One stored, empty entry named `../x`.
+        let name = b"../x";
+        let mut zip = b"PK\x03\x04".to_vec();
+        zip.extend([0u8; 22]);
+        zip.extend((name.len() as u16).to_le_bytes());
+        zip.extend([0u8; 2]);
+        zip.extend(name);
+        let offset = zip.len() as u32;
+        zip.extend(b"PK\x01\x02");
+        zip.extend([0u8; 24]);
+        zip.extend((name.len() as u16).to_le_bytes());
+        zip.extend([0u8; 16]);
+        zip.extend(name);
+        let size = zip.len() as u32 - offset;
+        zip.extend(b"PK\x05\x06");
+        zip.extend([0, 0, 0, 0, 1, 0, 1, 0]);
+        zip.extend(size.to_le_bytes());
+        zip.extend(offset.to_le_bytes());
+        zip.extend([0u8; 2]);
+        let path = dir.join("VBCABLE_Driver_Pack98.zip");
+        fs::write(&path, zip).unwrap();
+        let error = prepare_installer(&path).unwrap_err();
+        assert!(
+            matches!(&error, SetupError::ExtractFailed(reason) if reason.contains("leaves its folder")),
+            "{error}"
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 

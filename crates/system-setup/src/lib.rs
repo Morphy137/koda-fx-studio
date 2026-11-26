@@ -8,6 +8,7 @@
 //! The decisions (which file is a driver pack, which signer is trusted, whether Windows has
 //! restarted) are pure functions in [`pack`]; the operating system calls live in [`system`].
 
+pub mod archive;
 pub mod pack;
 pub mod packaging;
 #[cfg(windows)]

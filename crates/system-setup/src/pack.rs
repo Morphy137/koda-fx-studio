@@ -32,6 +32,8 @@ pub const MAX_PACK_BYTES: u64 = 64 * 1024 * 1024;
 /// Most the installer's files may take once unpacked or copied (the real pack is a few
 /// megabytes).
 pub const MAX_UNPACKED_BYTES: u64 = 128 * 1024 * 1024;
+/// Most entries (files and folders) a pack may unpack to.
+pub const MAX_ARCHIVE_ENTRIES: usize = 512;
 /// Most files copied to run the installer (the real pack holds a few dozen at most).
 pub const MAX_STAGED_FILES: usize = 64;
 /// Lower-case start of the executables that belong to the pack.
