@@ -54,8 +54,12 @@
   }
 
   function scheduleMeasure() {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(measure);
+    // At most one pending frame; a steady stream of mutations cannot keep postponing it.
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      measure();
+    });
   }
 
   async function findTarget(name: string): Promise<Element | null> {
@@ -109,6 +113,7 @@
       for (const name of events) window.removeEventListener(name, scheduleMeasure, true);
       window.removeEventListener("resize", scheduleMeasure);
       cancelAnimationFrame(frame);
+      frame = 0;
     };
   });
 
