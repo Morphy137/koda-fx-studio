@@ -396,8 +396,9 @@ impl RoutingService {
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         cache.listen = Some(readings);
     }
-    pub fn refresh_devices(&self, audio: &AudioService) {
-        let result = audio.list_devices();
+    /// Re-reads the endpoints. Needs no service, so it never holds the service lock.
+    pub fn refresh_devices(&self) {
+        let result = AudioService::list_devices();
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         match result {
             Ok(devices) => {
@@ -895,7 +896,7 @@ mod tests {
         let routing = RoutingService::platform();
         let mut audio = AudioService::new();
         routing.refresh_sessions();
-        routing.refresh_devices(&audio);
+        routing.refresh_devices();
         let snapshot = routing.snapshot(&mut audio);
         println!(
             "console={:?} virtual={:?} error={:?}; communications={:?} virtual={:?} error={:?}",
@@ -1214,7 +1215,7 @@ mod tests {
         }
         let routing = RoutingService::platform();
         let mut audio = AudioService::new();
-        routing.refresh_devices(&audio);
+        routing.refresh_devices();
         routing.refresh_sessions();
         routing.refresh_routes();
         let snapshot = routing.snapshot(&mut audio);

@@ -161,8 +161,10 @@ pub fn run() {
         // Must be first: a second launch must reach the running instance before anything else.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // Koda FX Setup asks the running instance to quit before it replaces the files.
+            // This callback runs on the event loop thread and quitting waits for the service lock.
             if window::is_quit_launch(&args) {
-                window::quit(app);
+                let handle = app.clone();
+                offload::run(app, move || window::quit(&handle));
                 return;
             }
             // A sign-in launch while the application already runs must not pop the window up.
@@ -218,9 +220,6 @@ pub fn run() {
             stream_safe::stream_safe_communications_set,
             stream_safe::stream_safe_toggle_mode,
             stream_safe::stream_safe_open_recording_devices,
-            stream_safe::stream_safe_routing_status,
-            stream_safe::stream_safe_routing_targets,
-            stream_safe::stream_safe_routing_get,
             stream_safe::stream_safe_routing_set,
             stream_safe::stream_safe_routing_clear,
             stream_safe::stream_safe_routing_clear_all,
@@ -241,7 +240,6 @@ pub fn run() {
             audio::audio_param_values,
             audio::audio_set_param,
             audio::audio_set_params,
-            audio::audio_list_presets,
             audio::audio_apply_preset,
             audio::audio_gate_learn,
             audio::audio_eq_response,

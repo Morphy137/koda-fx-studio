@@ -49,7 +49,10 @@ pub use error::ServiceError;
 pub use fs_audio_engine::PostChainConfig;
 /// Package identity (MSIX / Microsoft Store build): startup task, data folders, launch kind.
 pub use fs_system_setup::packaging;
-pub use impulse_response::{IR_PARAM_ID, ImpulseResponseInfo, ImpulseResponseStatus, NO_IR_ID};
+pub use impulse_response::{
+    IR_PARAM_ID, ImpulseResponseImporter, ImpulseResponseInfo, ImpulseResponseStatus, NO_IR_ID,
+    PreparedImpulseResponse,
+};
 pub use last_session::{LastSession, WindowGeometry};
 pub use meters::{ChainMeters, DenoiseMeter, GainReductionMeter, GateMeter, frames_to_ms};
 pub use modules::{
@@ -71,10 +74,10 @@ pub use shortcuts::{
 };
 pub use snapshot::{AudioDevice, AudioEvent, AudioSnapshot};
 pub use soundboard::{
-    AddOutcome, LONG_SOUND_IDLE_RELEASE, MAX_LIBRARY_SOUNDS, MAX_SOUND_NAME_CHARS,
-    MAX_SOUND_VOLUME, OVERVIEW_POINTS, PlaybackInfo, PlaybackMonitor, PlaybackState, RejectedSound,
-    SOUND_COLOURS, SOUND_EXTENSIONS, SoundInfo, SoundMode, SoundShortcut, SoundState,
-    SoundboardMix,
+    AddOutcome, CheckedSoundFile, LONG_SOUND_IDLE_RELEASE, MAX_LIBRARY_SOUNDS,
+    MAX_SOUND_NAME_CHARS, MAX_SOUND_VOLUME, OVERVIEW_POINTS, PlaybackInfo, PlaybackMonitor,
+    PlaybackState, RejectedSound, SOUND_COLOURS, SOUND_EXTENSIONS, SoundInfo, SoundMode,
+    SoundShortcut, SoundState, SoundboardMix,
 };
 pub use storage::{PendingSave, StorageNotice};
 pub use ui_prefs::{LOCALE_KEY, MAX_UI_PREFS_BYTES};

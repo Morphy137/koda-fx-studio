@@ -21,7 +21,12 @@ const VARIANTS: Record<string, ToastVariant> = {
   launch_at_login_failed: "warn",
   action_failed: "danger",
 };
-const PERSISTENT_CODES = new Set(["settings_recovered", "settings_newer_version", "settings_unavailable"]);
+const PERSISTENT_CODES = new Set([
+  "settings_recovered",
+  "settings_newer_version",
+  "settings_unavailable",
+  "settings_unreadable",
+]);
 
 export class NoticeStore {
   #seen = new Set<number>();

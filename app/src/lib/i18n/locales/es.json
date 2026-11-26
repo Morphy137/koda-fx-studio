@@ -183,6 +183,7 @@
       "ir_empty": "El archivo de respuesta al impulso no tiene sonido utilizable."
     },
     "notice": {
+      "settings_unreadable": "No se pudo leer tu archivo de configuración y se cargaron los valores predeterminados. El archivo no se modificó y los cambios que hagas ahora no se guardarán. Reinicia Koda FX para volver a intentarlo.",
       "settings_recovered": "Tu archivo de configuración estaba dañado. Se guardó como copia de seguridad y se cargaron los valores predeterminados.",
       "settings_newer_version": "Tu configuración fue guardada por una versión más reciente de Koda FX. Se conservó una copia de seguridad y se cargó lo que se pudo leer.",
       "settings_unavailable": "La carpeta de configuración no está disponible, así que los cambios no se guardarán.",

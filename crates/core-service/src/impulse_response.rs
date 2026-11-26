@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use fs_soundboard::{DecodeError, decode_file};
 use fs_voice_fx::effects::ir_reverb::{IrKernel, trim_silence};
@@ -78,14 +79,53 @@ struct Index {
     items: Vec<StoredIr>,
 }
 
-/// Decoded and validated source file ready to be stored in the library.
-struct PreparedImport {
+/// Prefix of a staged copy: a file already written next to the library but not registered yet.
+const STAGING_PREFIX: &str = ".import-";
+
+/// A source file already decoded, validated and copied into the library folder, waiting to be
+/// registered. Dropping it unregistered deletes the staged copy.
+#[derive(Debug)]
+pub struct PreparedImpulseResponse {
     stem: String,
     name: String,
     extension: String,
-    bytes: Vec<u8>,
+    staged: StagedCopy,
     mono: Vec<f32>,
     duration_s: f32,
+}
+
+#[derive(Debug)]
+struct StagedCopy(PathBuf);
+
+impl StagedCopy {
+    /// Gives the staged file its final name, replacing what is there.
+    fn commit(&self, destination: &Path) -> std::io::Result<()> {
+        fs::rename(&self.0, destination)
+    }
+}
+
+impl Drop for StagedCopy {
+    fn drop(&mut self) {
+        // After `commit` there is nothing left under the staging name.
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// The slow half of an import: reads, decodes and copies the file. It borrows nothing from the
+/// service, so it runs without the service lock.
+#[derive(Debug, Clone)]
+pub struct ImpulseResponseImporter {
+    dir: Option<PathBuf>,
+}
+
+impl ImpulseResponseImporter {
+    pub fn prepare(&self, source: &Path) -> Result<PreparedImpulseResponse, ServiceError> {
+        let dir = self
+            .dir
+            .as_deref()
+            .ok_or_else(|| ServiceError::storage_unavailable("add the impulse response"))?;
+        prepare_import(dir, source)
+    }
 }
 
 /// The imported impulse responses. Without a data directory (a service made with `new`) the
@@ -152,13 +192,40 @@ impl ImpulseResponses {
             .collect()
     }
 
-    /// Appends a copy of `source` to the library with a generated unique id.
+    pub(crate) fn importer(&self) -> ImpulseResponseImporter {
+        ImpulseResponseImporter {
+            dir: self.dir.clone(),
+        }
+    }
+
+    /// [`ImpulseResponseImporter::prepare`] and [`register`](Self::register) in one step.
+    #[cfg(test)]
     pub(crate) fn add(&mut self, source: &Path) -> Result<ImpulseResponseInfo, ServiceError> {
+        let prepared = self.importer().prepare(source)?;
+        self.register(prepared)
+    }
+
+    /// [`ImpulseResponseImporter::prepare`] and
+    /// [`register_replacement`](Self::register_replacement) in one step.
+    #[cfg(test)]
+    pub(crate) fn replace(
+        &mut self,
+        id: &str,
+        source: &Path,
+    ) -> Result<ImpulseResponseInfo, ServiceError> {
+        let prepared = self.importer().prepare(source)?;
+        self.register_replacement(id, prepared)
+    }
+
+    /// Appends a prepared import to the library with a generated unique id.
+    pub(crate) fn register(
+        &mut self,
+        prepared: PreparedImpulseResponse,
+    ) -> Result<ImpulseResponseInfo, ServiceError> {
         let dir = self
             .dir
             .clone()
             .ok_or_else(|| ServiceError::storage_unavailable("add the impulse response"))?;
-        let prepared = prepare_import(source)?;
         let id = self.unique_id(&prepared.stem);
         let file = format!("{id}.{}", prepared.extension);
         let name = if prepared.name.is_empty() {
@@ -168,7 +235,9 @@ impl ImpulseResponses {
         };
 
         let copy_path = dir.join(&file);
-        write_atomic(&copy_path, &prepared.bytes)
+        prepared
+            .staged
+            .commit(&copy_path)
             .map_err(|error| ServiceError::io("keep a copy of the impulse response", &error))?;
 
         let stored = StoredIr {
@@ -192,11 +261,11 @@ impl ImpulseResponses {
         })
     }
 
-    /// Replaces `id` in place with a copy of `source`, keeping its id and list position.
-    pub(crate) fn replace(
+    /// Replaces `id` in place with a prepared import, keeping its id and list position.
+    pub(crate) fn register_replacement(
         &mut self,
         id: &str,
-        source: &Path,
+        prepared: PreparedImpulseResponse,
     ) -> Result<ImpulseResponseInfo, ServiceError> {
         let index = self
             .items
@@ -207,7 +276,6 @@ impl ImpulseResponses {
             .dir
             .clone()
             .ok_or_else(|| ServiceError::storage_unavailable("replace the impulse response"))?;
-        let prepared = prepare_import(source)?;
         let file = format!("{id}.{}", prepared.extension);
         let name = if prepared.name.is_empty() {
             id.to_owned()
@@ -216,7 +284,9 @@ impl ImpulseResponses {
         };
 
         let copy_path = dir.join(&file);
-        write_atomic(&copy_path, &prepared.bytes)
+        prepared
+            .staged
+            .commit(&copy_path)
             .map_err(|error| ServiceError::io("keep a copy of the impulse response", &error))?;
 
         let updated = StoredIr {
@@ -330,7 +400,7 @@ impl ImpulseResponses {
     }
 }
 
-fn prepare_import(source: &Path) -> Result<PreparedImport, ServiceError> {
+fn prepare_import(dir: &Path, source: &Path) -> Result<PreparedImpulseResponse, ServiceError> {
     let metadata = fs::metadata(source).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => ServiceError::IrFileMissing,
         _ => ServiceError::IrFileUnreadable,
@@ -360,12 +430,20 @@ fn prepare_import(source: &Path) -> Result<PreparedImport, ServiceError> {
         .unwrap_or_default();
     let name: String = stem.chars().take(MAX_NAME_CHARS).collect();
     let bytes = fs::read(source).map_err(|_| ServiceError::IrFileUnreadable)?;
+    static STAGED: AtomicU64 = AtomicU64::new(0);
+    let staged = StagedCopy(dir.join(format!(
+        "{STAGING_PREFIX}{}-{}",
+        std::process::id(),
+        STAGED.fetch_add(1, Ordering::Relaxed)
+    )));
+    write_atomic(&staged.0, &bytes)
+        .map_err(|error| ServiceError::io("keep a copy of the impulse response", &error))?;
 
-    Ok(PreparedImport {
+    Ok(PreparedImpulseResponse {
         stem,
         name,
         extension,
-        bytes,
+        staged,
         mono,
         duration_s: kernel.duration_s(),
     })

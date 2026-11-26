@@ -30,6 +30,7 @@ import type {
   SoundboardMix,
   ShortcutBindings,
   ShortcutsState,
+  SnapshotUpdate,
   VisualFrame,
   VisualLayout,
 } from "./types";
@@ -170,8 +171,8 @@ export const soundboardApi = {
   mixSet: (mix: SoundboardMix) => invoke<SoundboardMix>("soundboard_mix_set", { mix }),
 };
 
-export function onSnapshot(handler: (snapshot: AudioSnapshot) => void): Promise<UnlistenFn> {
-  return listen<AudioSnapshot>(SNAPSHOT_EVENT, handler);
+export function onSnapshot(handler: (snapshot: SnapshotUpdate) => void): Promise<UnlistenFn> {
+  return listen<SnapshotUpdate>(SNAPSHOT_EVENT, handler);
 }
 
 /** Parameter values changed by something other than the UI's own `setParam` calls. */

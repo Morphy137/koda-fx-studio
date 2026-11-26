@@ -30,6 +30,8 @@ tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
+# Already in the tree through Tauri; used for `block_in_place` around blocking calls.
+tokio = { version = "1", features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true

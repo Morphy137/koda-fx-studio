@@ -22,6 +22,7 @@ import {
   type AudioEvent,
   type AudioSettings,
   type AudioSnapshot,
+  type SnapshotUpdate,
   type StreamMode,
 } from "./types";
 import { visual } from "./visual.svelte";
@@ -264,7 +265,13 @@ export class EngineStore {
     if (snapshot) this.#accept(snapshot);
   }
 
-  #accept(snapshot: AudioSnapshot): void {
+  #accept(update: SnapshotUpdate): void {
+    // Periodic events omit what has not changed; keep what is already here.
+    const settings = update.settings ?? this.#snapshot?.settings;
+    const chain_order = update.chain_order ?? this.#snapshot?.chain_order;
+    // A partial event that beat the first full snapshot: that one is on its way.
+    if (!settings || !chain_order) return;
+    const snapshot: AudioSnapshot = { ...update, settings, chain_order };
     this.#snapshot = snapshot;
     this.#deviceMuteHold.push(snapshot.engine?.hardware_muted ?? false);
     this.loaded = true;
