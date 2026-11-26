@@ -29,7 +29,7 @@ jobs:
           cache-dependency-path: app/package-lock.json
 
       # Keep in sync with rust-toolchain.toml.
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.120.0
         with:
           components: rustfmt, clippy
 

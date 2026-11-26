@@ -53,7 +53,7 @@ jobs:
           node-version: 26
 
       # Keep in sync with rust-toolchain.toml.
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.120.0
         if: env.SKIP != 'true'
 
       # No build cache on purpose: release binaries are always built from clean sources.
