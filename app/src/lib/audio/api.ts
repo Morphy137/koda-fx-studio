@@ -52,6 +52,7 @@ export const audioApi = {
   appQuit: () => invoke<void>("app_quit"),
   diagnosticsReport: () => invoke<string>("diagnostics_report"),
   diagnosticsOpenLogs: () => invoke<void>("diagnostics_open_logs"),
+  licencesOpen: () => invoke<void>("licences_open"),
 
   listDevices: () => invoke<AudioDevice[]>("audio_list_devices"),
   start: () => invoke<AudioSnapshot>("audio_start"),

@@ -6,7 +6,8 @@ Instalador NSIS generado por el bundler de Tauri 2 (tarea 9.6). Solo Windows 10 
 
 ## Compilar
 
-Un solo comando compila los dos instaladores (la primera vez: `npm ci` en `app/`):
+Un solo comando compila los dos instaladores (la primera vez: `npm ci` en `app/` y
+`cargo install --locked cargo-about --features cli`):
 
 ```powershell
 # Desde la raíz del repo
@@ -20,6 +21,17 @@ Salidas:
   (artefacto propio y carga útil del setup).
 - `target/release/bundle/setup/Koda FX Setup <versión>.exe`: el instalador con la marca de
   Koda FX (ver «Koda FX Setup» más abajo). Es el que se reparte.
+
+El script comprueba que la versión coincide en `Cargo.toml`, `tauri.conf.json` y
+`app/package.json`, y genera el archivo de licencias de terceros
+(`scripts/generate-licences.mjs`), que el NSIS incluye mediante
+`app/src-tauri/tauri.licences.conf.json` (ver `THIRD_PARTY_NOTICES.md`). El asistente se compila
+con el perfil `release-setup` (LTO `thin`, salida en `target/release-setup/`); la app sigue en
+`release`.
+
+Al subir una etiqueta `vA.B.C`, `.github/workflows/release.yml` ejecuta este script y crea un
+**borrador** de release en GitHub con `KodaFX-Setup-A.B.C.exe`; las notas se escriben a mano
+antes de publicarlo. No se firma nada.
 
 Solo el NSIS (sin el asistente con marca), desde `app/`: `npm run tauri build`.
 

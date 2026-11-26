@@ -17,7 +17,7 @@ Project-specific rules for any AI agent working in this repository. Global user 
 
 ## Architecture constraints
 - `crates/dsp`, `crates/voice-fx`: pure DSP, no I/O, no OS calls. Unit-test every module.
-- Anything that does I/O gets its own crate, created when its phase starts: `crates/soundboard` (file decoding, Phase 5) and `crates/voice-ai` (ONNX inference, model loading, worker threads, Phase 8). Rust tools under `tools/` are binary crates added to the workspace `members`.
+- Anything that does I/O gets its own crate, for example `crates/soundboard` (file decoding). (Voice AI was dropped on 2026-11-19: there is no inference crate; see `docs/research/phase-8-rvc.md`.) Rust tools under `tools/` are binary crates added to the workspace `members`; research probes stay out of `default-members`.
 - **Real-time audio thread rules**: no allocation, no locks/mutexes, no blocking I/O, no logging, no panics in the audio callback. Use preallocated buffers, lock-free SPSC ring buffers and atomics for parameter changes. Flush denormals.
 - `crates/audio-engine`: WASAPI only (via the `windows` crate). Audio thread registered with MMCSS "Pro Audio". Stream modes (measured in Phase 0, see `docs/research/phase-0.md`):
   - **Capture (K688 or any microphone) and monitoring output: shared mode.** The microphone and the owner's headphones must stay usable by other apps; never open them in exclusive mode.
@@ -34,7 +34,9 @@ Project-specific rules for any AI agent working in this repository. Global user 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo deny check   # licences, advisories, sources (deny.toml)
 # From app/
+npm test           # frontend unit tests (node --test)
 npm run check      # svelte-check (types)
 npm run tauri dev  # run the app
 ```

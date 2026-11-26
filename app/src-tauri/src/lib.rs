@@ -6,6 +6,7 @@ mod diagnostics;
 mod first_run;
 mod impulse_response;
 mod installer_handoff;
+mod licences;
 mod logging;
 mod mic_hardware;
 mod notices;
@@ -201,6 +202,7 @@ pub fn run() {
             app_profiles::app_profiles_running_apps,
             diagnostics::diagnostics_open_logs,
             diagnostics::diagnostics_report,
+            licences::licences_open,
             device_info::device_mic_info,
             first_run::first_run_status,
             first_run::first_run_update,

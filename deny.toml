@@ -1,0 +1,36 @@
+# cargo-deny policy: `cargo deny check` (CI job `deny`).
+
+[graph]
+# Koda FX ships for Windows x64 only.
+targets = ["x86_64-pc-windows-msvc"]
+all-features = true
+
+[advisories]
+version = 2
+ignore = []
+
+[licenses]
+version = 2
+# An allowed licence that no dependency uses today is not worth a warning.
+unused-allowed-license = "allow"
+# Permissive licences, plus MPL-2.0 used unmodified. No GPL/LGPL/AGPL (see AGENTS.md).
+# Keep in sync with `accepted` in about.toml.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "MPL-2.0",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
