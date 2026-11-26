@@ -10,7 +10,7 @@ use ndarray::Array2;
 use rtrb::{Consumer, Producer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::thread::{self, JoinHandle, Thread};
+use std::thread::{self, Thread};
 use std::time::Duration;
 
 /// DeepFilterNet's hop: one 10 ms frame at 48 kHz.
@@ -77,11 +77,12 @@ pub(crate) const fn frame_len(channels: usize) -> usize {
     1 + channels * HOP_FRAMES
 }
 
-/// A running worker; dropping it stops and joins the thread.
+/// A running worker; dropping it asks the thread to stop without waiting for it (it may be in
+/// the middle of a model load that takes a while). A stopped thread never touches the shared
+/// ready/failed flags again, so a replacement worker owns them.
 pub(crate) struct Worker {
     stop: Arc<AtomicBool>,
     thread: Thread,
-    handle: Option<JoinHandle<()>>,
 }
 
 impl Worker {
@@ -102,7 +103,6 @@ impl Worker {
         Some(Self {
             stop,
             thread: handle.thread().clone(),
-            handle: Some(handle),
         })
     }
 
@@ -117,9 +117,6 @@ impl Drop for Worker {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         self.thread.unpark();
-        if let Some(handle) = self.handle.take() {
-            let _ = handle.join();
-        }
     }
 }
 
@@ -137,6 +134,8 @@ fn run(
     mut output: Producer<f32>,
 ) {
     let _priority = priority::raise();
+    // The model's recurrent layers and filter tails decay into denormals, which are slow on x86.
+    fs_dsp::denormals::flush_denormals();
     let frame_floats = frame_len(channels);
     let mut model: Option<DfTract> = None;
     let mut frame = vec![0.0_f32; frame_floats];
@@ -149,7 +148,12 @@ fn run(
                 thread::park_timeout(IDLE_POLL);
                 continue;
             }
-            match load_model(channels) {
+            let loaded = load_model(channels);
+            // Replaced while loading: the flags belong to the new worker now.
+            if stop.load(Ordering::Acquire) {
+                break;
+            }
+            match loaded {
                 Some(loaded) => {
                     model = Some(loaded);
                     shared.ready.store(true, Ordering::Release);
