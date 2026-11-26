@@ -105,7 +105,7 @@ impl Processor for PitchFormantShifter {
             let formant = self.formant_ratio.next();
             let active = requested_active || effect_active(ratio, formant);
             let left_input = sanitize(*left_sample);
-            let left_estimate = detectors[0].process_sample(left_input);
+            let left_estimate = detect_if(&mut detectors[0], left_input, active);
             let left_output = shift_sample(
                 left_input,
                 left_estimate,
@@ -117,7 +117,7 @@ impl Processor for PitchFormantShifter {
             );
             if let Some(right_sample) = right.get_mut(n) {
                 let right_input = sanitize(*right_sample);
-                let right_estimate = detectors[1].process_sample(right_input);
+                let right_estimate = detect_if(&mut detectors[1], right_input, active);
                 let right_output = shift_sample(
                     right_input,
                     right_estimate,
@@ -179,6 +179,16 @@ impl Processor for PitchFormantShifter {
         self.psola
             .as_ref()
             .map_or(0, |channels| channels[0].latency())
+    }
+}
+
+/// Pitch analysis is only paid for while the pitch or formant control is in use.
+fn detect_if(detector: &mut PitchDetector, sample: f32, active: bool) -> PitchEstimate {
+    if active {
+        detector.process_sample(sample)
+    } else {
+        detector.track_sample(sample);
+        detector.estimate()
     }
 }
 

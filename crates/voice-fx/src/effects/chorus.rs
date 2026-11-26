@@ -17,7 +17,9 @@
 //! * **Click-free:** `voices`, `depth_ms`, `rate_hz` and `mix` glide linearly
 //!   over [`SMOOTHING_SECONDS`].
 
-use std::f64::consts::TAU;
+use fs_dsp::util::{
+    RingDelayLine, flush_denormal, sanitize_sample, sanitize_sample_rate, sin_turns,
+};
 
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
@@ -51,8 +53,6 @@ const MAX_VOICES: usize = 4;
 const DEFAULT_SAMPLE_RATE_HZ: f32 = 48_000.0;
 const MILLISECONDS_PER_SECOND: f32 = 1_000.0;
 const MAX_TOTAL_DELAY_MS: f32 = 36.0;
-const DENORMAL_FLOOR: f32 = 1.0e-20;
-const INPUT_LIMIT: f32 = 1_000.0;
 
 /// Staggered base centre delays per voice (in milliseconds) so voices never
 /// collapse onto identical delay times.
@@ -93,94 +93,38 @@ impl Default for ChorusParams {
     }
 }
 
-/// Circular fractional delay line with 4-point cubic Hermite interpolation.
+/// Circular fractional delay line with cubic interpolation.
 #[derive(Debug, Clone)]
 struct FractionalDelayLine {
-    samples: Vec<f32>,
-    mask: usize,
+    line: RingDelayLine,
     max_delay_frames: usize,
-    write_pos: usize,
 }
 
 impl FractionalDelayLine {
     fn new(sample_rate: f32) -> Self {
         let max_delay_frames =
             ((MAX_TOTAL_DELAY_MS * sample_rate / MILLISECONDS_PER_SECOND).ceil() as usize).max(4);
-        // +4 frames headroom for 4-point cubic Hermite interpolation.
-        let capacity = (max_delay_frames + 4).next_power_of_two();
         Self {
-            samples: vec![0.0; capacity],
-            mask: capacity - 1,
+            line: RingDelayLine::new(max_delay_frames + 4),
             max_delay_frames,
-            write_pos: 0,
         }
     }
 
     fn reset(&mut self) {
-        self.samples.fill(0.0);
-        self.write_pos = 0;
+        self.line.reset();
     }
 
-    /// Reads an interpolated sample `delay_frames` before the most recently
-    /// pushed sample (`write_pos - 1`).
+    /// Reads `delay_frames` before the most recently pushed sample using 4-point cubic
+    /// Hermite interpolation.
     #[inline]
     fn read_cubic(&self, delay_frames: f32) -> f32 {
         let clamped = delay_frames.clamp(1.0, (self.max_delay_frames - 2) as f32);
-        let int_delay = clamped.floor() as usize;
-        let frac = clamped - int_delay as f32;
-
-        // `write_pos` points to the next slot to be written, so `write_pos - 1`
-        // is 0 frames of delay, and `write_pos - 1 - int_delay` is `int_delay`.
-        let latest = self.write_pos.wrapping_sub(1);
-        let idx_m1 = latest.wrapping_sub(int_delay.saturating_sub(1)) & self.mask;
-        let idx_0 = latest.wrapping_sub(int_delay) & self.mask;
-        let idx_1 = latest.wrapping_sub(int_delay + 1) & self.mask;
-        let idx_2 = latest.wrapping_sub(int_delay + 2) & self.mask;
-
-        let ym1 = self.samples[idx_m1];
-        let y0 = self.samples[idx_0];
-        let y1 = self.samples[idx_1];
-        let y2 = self.samples[idx_2];
-
-        let c0 = y0;
-        let c1 = 0.5 * (y1 - ym1);
-        let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
-        let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
-
-        flush_denormal(((c3 * frac + c2) * frac + c1) * frac + c0)
+        flush_denormal(self.line.read_cubic_from_latest(clamped))
     }
 
     #[inline]
     fn push(&mut self, sample: f32) {
-        self.samples[self.write_pos] = flush_denormal(sample);
-        self.write_pos = (self.write_pos + 1) & self.mask;
-    }
-}
-
-#[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
+        self.line.push(flush_denormal(sample));
     }
 }
 
@@ -325,8 +269,8 @@ impl Processor for Chorus {
                     // relative to Left taps for natural stereo width.
                     let phase_r = (phase_l + 0.25).fract();
 
-                    let mod_l = (TAU * phase_l).sin() as f32;
-                    let mod_r = (TAU * phase_r).sin() as f32;
+                    let mod_l = sin_turns(phase_l);
+                    let mod_r = sin_turns(phase_r);
 
                     let delay_l_frames =
                         (VOICE_BASE_DELAY_MS[v] + half_depth_ms * (1.0 + mod_l)) * frames_per_ms;
@@ -369,7 +313,7 @@ impl Processor for Chorus {
                         continue;
                     }
                     let voice_phase = (phase + VOICE_PHASE_OFFSETS[v]).fract();
-                    let lfo = (TAU * voice_phase).sin() as f32;
+                    let lfo = sin_turns(voice_phase);
                     let delay_frames =
                         (VOICE_BASE_DELAY_MS[v] + half_depth_ms * (1.0 + lfo)) * frames_per_ms;
                     let tap = self.lines[0].read_cubic(delay_frames);
@@ -406,6 +350,7 @@ impl Processor for Chorus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

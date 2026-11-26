@@ -12,6 +12,9 @@ const VOICED_DIFFERENCE_LIMIT: f32 = 0.30;
 /// taken as the period.
 const NEAR_BEST_MARGIN: f32 = 0.05;
 
+/// Independent accumulators of the difference function, so it can be vectorised.
+const DIFFERENCE_LANES: usize = 8;
+
 /// Latest fundamental-frequency estimate.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PitchEstimate {
@@ -91,6 +94,28 @@ impl PitchDetector {
 
     /// Feed one sample and return the latest estimate without allocating.
     pub fn process_sample(&mut self, sample: f32) -> PitchEstimate {
+        if self.push_sample(sample)
+            && self.filled == self.ring.len()
+            && self.since_analysis >= self.hop
+        {
+            self.since_analysis = 0;
+            self.analyze();
+        }
+        self.estimate
+    }
+
+    /// Keeps the analysis history current without paying for the analysis, while
+    /// nobody needs a pitch. The estimate reads as unvoiced meanwhile, and the
+    /// first [`process_sample`](Self::process_sample) calls analyse right away.
+    pub(super) fn track_sample(&mut self, sample: f32) {
+        if self.push_sample(sample) {
+            self.since_analysis = self.since_analysis.min(self.hop);
+            self.estimate = PitchEstimate::default();
+        }
+    }
+
+    /// Adds one input sample; true when it completed a decimated sample.
+    fn push_sample(&mut self, sample: f32) -> bool {
         // Signals below -160 dBFS are irrelevant to the energy threshold and
         // can produce subnormals after decimation, even when inputs are normal.
         // A finite upper bound also prevents overflow in the analysis.
@@ -102,22 +127,19 @@ impl PitchDetector {
         self.decimation_sum += sample;
         self.decimation_power += sample * sample;
         self.decimation_count += 1;
-        if self.decimation_count == self.decimation {
-            let value = self.decimation_sum / self.decimation as f32;
-            self.input_power[self.write] = self.decimation_power / self.decimation as f32;
-            self.decimation_sum = 0.0;
-            self.decimation_power = 0.0;
-            self.decimation_count = 0;
-            self.ring[self.write] = value;
-            self.write = (self.write + 1) % self.ring.len();
-            self.filled = (self.filled + 1).min(self.ring.len());
-            self.since_analysis += 1;
-            if self.filled == self.ring.len() && self.since_analysis >= self.hop {
-                self.since_analysis = 0;
-                self.analyze();
-            }
+        if self.decimation_count != self.decimation {
+            return false;
         }
-        self.estimate
+        let value = self.decimation_sum / self.decimation as f32;
+        self.input_power[self.write] = self.decimation_power / self.decimation as f32;
+        self.decimation_sum = 0.0;
+        self.decimation_power = 0.0;
+        self.decimation_count = 0;
+        self.ring[self.write] = value;
+        self.write = (self.write + 1) % self.ring.len();
+        self.filled = (self.filled + 1).min(self.ring.len());
+        self.since_analysis += 1;
+        true
     }
 
     /// Current estimate, initially unvoiced and cleared by reset.
@@ -175,11 +197,7 @@ impl PitchDetector {
         self.difference[0] = 1.0;
         let mut cumulative = 0.0;
         for lag in 1..=self.max_lag + 1 {
-            let mut sum = 0.0;
-            for i in 0..count {
-                let delta = self.window[i] - self.window[i + lag];
-                sum += delta * delta;
-            }
+            let sum = squared_difference(&self.window[..count], &self.window[lag..lag + count]);
             cumulative += sum;
             self.difference[lag] = if cumulative > 1.0e-20 {
                 sum * lag as f32 / cumulative
@@ -239,6 +257,26 @@ impl PitchDetector {
             }
         }
     }
+}
+
+/// Sum of squared differences of two equally long slices.
+#[inline]
+fn squared_difference(first: &[f32], second: &[f32]) -> f32 {
+    let (first_chunks, first_tail) = first.as_chunks::<DIFFERENCE_LANES>();
+    let (second_chunks, second_tail) = second.as_chunks::<DIFFERENCE_LANES>();
+    let mut lanes = [0.0_f32; DIFFERENCE_LANES];
+    for (a, b) in first_chunks.iter().zip(second_chunks) {
+        for ((lane, x), y) in lanes.iter_mut().zip(a).zip(b) {
+            let delta = x - y;
+            *lane += delta * delta;
+        }
+    }
+    let tail: f32 = first_tail
+        .iter()
+        .zip(second_tail)
+        .map(|(x, y)| (x - y) * (x - y))
+        .sum();
+    lanes.iter().sum::<f32>() + tail
 }
 
 #[cfg(test)]
@@ -394,6 +432,33 @@ mod tests {
         let result = detector.process(&tone(48_000.0, 220.0, 4800));
         assert!(result.voiced && result.confidence.is_finite(), "{result:?}");
         assert!((result.frequency_hz - 220.0).abs() < 2.0, "{result:?}");
+    }
+
+    #[test]
+    fn vectorised_difference_matches_the_scalar_sum() {
+        let signal = tone(12_000.0, 173.0, 420);
+        for (lag, count) in [(1, 201), (37, 200), (200, 7), (5, 8)] {
+            let scalar: f64 = (0..count)
+                .map(|i| f64::from(signal[i] - signal[i + lag]).powi(2))
+                .sum();
+            let fast = squared_difference(&signal[..count], &signal[lag..lag + count]);
+            assert!((f64::from(fast) - scalar).abs() <= scalar * 1.0e-5 + 1.0e-9);
+        }
+    }
+
+    #[test]
+    fn tracked_history_gives_a_pitch_as_soon_as_analysis_resumes() {
+        let input = tone(48_000.0, 220.0, 4_800);
+        let mut detector = PitchDetector::new(48_000.0);
+        for &sample in &input[..4_000] {
+            detector.track_sample(sample);
+            assert!(!detector.estimate().voiced);
+        }
+        // No new window is needed: one decimated sample is enough.
+        let resume = &input[4_000..4_000 + detector.decimation];
+        let estimate = detector.process(resume);
+        assert!(estimate.voiced, "{estimate:?}");
+        assert!((estimate.frequency_hz - 220.0).abs() < 2.0, "{estimate:?}");
     }
 
     #[test]

@@ -17,7 +17,9 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
-use std::f64::consts::TAU;
+use fs_dsp::util::{
+    cos_turns, cutoff_to_alpha, flush_denormal, sanitize_sample, sanitize_sample_rate, sin_turns,
+};
 
 use fs_dsp::biquad::{Biquad, BiquadCoefficients};
 use fs_dsp::param::FloatParam;
@@ -67,8 +69,6 @@ const REFL_GAIN: f32 = 0.36;
 const REFL_DAMPING_HZ: f32 = 950.0;
 
 const PRNG_SEED: u32 = 0xA341_316C;
-const DENORMAL_FLOOR: f32 = 1.0e-20;
-const INPUT_LIMIT: f32 = 1_000.0;
 const STATE_LIMIT: f32 = 25_000.0;
 
 /// Lock-free parameters for [`Underwater`]. Cloneable for the control thread.
@@ -245,7 +245,7 @@ impl BubbleGenerator {
             // Upward pitch chirp typical of rising air bubbles in water.
             let freq = self.start_freq_hz + (self.end_freq_hz - self.start_freq_hz) * (p * p);
             // Smooth Hann window over the bubble life `[0, 1)`.
-            let window = 0.5 * (1.0 - (p * std::f32::consts::TAU).cos());
+            let window = 0.5 * (1.0 - cos_turns(f64::from(p)));
             return (freq, window);
         }
 
@@ -276,42 +276,6 @@ impl BubbleGenerator {
 
         (self.end_freq_hz, 0.0)
     }
-}
-
-#[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
-}
-
-#[inline]
-fn cutoff_to_alpha(cutoff_hz: f32, sample_rate: f32) -> f32 {
-    if cutoff_hz >= sample_rate * 0.49 {
-        return 1.0;
-    }
-    let omega = TAU * f64::from(cutoff_hz.max(20.0)) / f64::from(sample_rate);
-    (1.0 - (-omega).exp()).clamp(0.0, 1.0) as f32
 }
 
 #[inline]
@@ -364,9 +328,9 @@ impl Underwater {
             swell_phase_1: 0.0,
             swell_phase_2: 0.25,
             voice_env: 0.0,
-            env_attack_alpha: cutoff_to_alpha(90.0, DEFAULT_SAMPLE_RATE_HZ),
-            env_release_alpha: cutoff_to_alpha(12.0, DEFAULT_SAMPLE_RATE_HZ),
-            refl_damp_alpha: cutoff_to_alpha(REFL_DAMPING_HZ, DEFAULT_SAMPLE_RATE_HZ),
+            env_attack_alpha: cutoff_to_alpha(90.0, DEFAULT_SAMPLE_RATE_HZ, 20.0),
+            env_release_alpha: cutoff_to_alpha(12.0, DEFAULT_SAMPLE_RATE_HZ, 20.0),
+            refl_damp_alpha: cutoff_to_alpha(REFL_DAMPING_HZ, DEFAULT_SAMPLE_RATE_HZ, 20.0),
             bubble_gen: BubbleGenerator::new(PRNG_SEED),
             bubble_osc_phase: 0.0,
             current_bubble_freq_hz: 700.0,
@@ -438,9 +402,9 @@ impl Default for Underwater {
 impl Processor for Underwater {
     fn prepare(&mut self, spec: &ProcessSpec) {
         self.sample_rate = sanitize_sample_rate(spec.sample_rate);
-        self.env_attack_alpha = cutoff_to_alpha(90.0, self.sample_rate);
-        self.env_release_alpha = cutoff_to_alpha(12.0, self.sample_rate);
-        self.refl_damp_alpha = cutoff_to_alpha(REFL_DAMPING_HZ, self.sample_rate);
+        self.env_attack_alpha = cutoff_to_alpha(90.0, self.sample_rate, 20.0);
+        self.env_release_alpha = cutoff_to_alpha(12.0, self.sample_rate, 20.0);
+        self.refl_damp_alpha = cutoff_to_alpha(REFL_DAMPING_HZ, self.sample_rate, 20.0);
         self.reflections = [
             ReflectionLine::new(REFL_TAP_LEFT_MS, REFL_MAX_MS, self.sample_rate),
             ReflectionLine::new(REFL_TAP_RIGHT_MS, REFL_MAX_MS, self.sample_rate),
@@ -509,8 +473,8 @@ impl Processor for Underwater {
             self.current_bubble_freq_hz = bubble_freq;
             self.current_bubble_win = bubble_win;
 
-            let swell = 0.7 * (self.swell_phase_1 * TAU).sin() as f32
-                + 0.3 * (self.swell_phase_2 * TAU).sin() as f32;
+            // The swell only steers the filters, so it is evaluated at control rate.
+            let (swell_turns_1, swell_turns_2) = (self.swell_phase_1, self.swell_phase_2);
             self.swell_phase_1 += swell_step_1;
             if self.swell_phase_1 >= 1.0 {
                 self.swell_phase_1 -= self.swell_phase_1.floor();
@@ -522,12 +486,13 @@ impl Processor for Underwater {
 
             if self.control_countdown == 0 {
                 self.control_countdown = CONTROL_INTERVAL_FRAMES;
+                let swell = 0.7 * sin_turns(swell_turns_1) + 0.3 * sin_turns(swell_turns_2);
                 self.update_dynamic_filters(depth, swell, self.current_bubble_freq_hz);
             }
             self.control_countdown -= 1;
 
             // Bubble warble oscillator modulated by voice envelope + resonant bandpass filter.
-            let bubble_osc = (self.bubble_osc_phase * TAU).sin() as f32;
+            let bubble_osc = sin_turns(self.bubble_osc_phase);
             self.bubble_osc_phase += f64::from(self.current_bubble_freq_hz) * inv_sr;
             if self.bubble_osc_phase >= 1.0 {
                 self.bubble_osc_phase -= self.bubble_osc_phase.floor();
@@ -618,6 +583,7 @@ impl Processor for Underwater {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;

@@ -42,6 +42,7 @@
 use crate::envelope::{TimeConstant, gain_to_reduction_db, one_pole};
 use crate::param::{AtomicF32, FloatParam};
 use crate::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
+use crate::util::sanitize_sample;
 use std::sync::Arc;
 
 /// Lowest ceiling in dBFS.
@@ -342,16 +343,6 @@ impl Default for Limiter {
 /// Look-ahead in whole frames (at least one).
 fn lookahead_frames(lookahead_ms: f32, sample_rate: f32) -> usize {
     ((lookahead_ms * sample_rate / MILLISECONDS_PER_SECOND).round() as usize).max(1)
-}
-
-/// Non-finite input becomes silence; magnitude is limited to [`INPUT_LIMIT`].
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
 }
 
 /// Gain that brings `peak` down to `ceiling`; exactly `1.0` when it fits.

@@ -15,8 +15,8 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
 use crate::error::DecodeError;
-use crate::resample::to_engine_rate;
-use crate::{MAX_FILE_BYTES, MAX_SOUND_SECONDS};
+use crate::resample::Resampler;
+use crate::{BYTES_PER_FRAME, MAX_DECODED_BYTES, MAX_FILE_BYTES, MAX_SOUND_SECONDS};
 
 type Frame = [f32; 2];
 
@@ -103,7 +103,19 @@ pub fn decode_file(path: impl AsRef<Path>) -> Result<DecodedAudio, DecodeError> 
             other => unreadable(other),
         })?;
 
+    // Source frames are resampled as they arrive, so the only full-length buffer is the
+    // result. The header's frame count, when present, sizes it once instead of letting it
+    // double while it grows.
+    let mut resampler = Resampler::new(rate);
     let mut frames: Vec<Frame> = Vec::new();
+    if let Some(source_frames) = track.codec_params.n_frames {
+        let expected = resampler.output_frames(source_frames);
+        frames
+            .try_reserve_exact(expected.min(max_decoded_frames() as u64) as usize)
+            .map_err(unreadable)?;
+    }
+    let mut source_frames = 0_usize;
+    let mut chunk: Vec<Frame> = Vec::new();
     let mut scratch: Option<SampleBuffer<f32>> = None;
     let mut skipped = 0u32;
     let mut last_decode_failed = false;
@@ -139,7 +151,8 @@ pub fn decode_file(path: impl AsRef<Path>) -> Result<DecodedAudio, DecodeError> 
         if !(1..=2).contains(&channels) || spec.rate != rate {
             return Err(DecodeError::Unsupported);
         }
-        if frames.len().saturating_add(decoded.frames()) > max_source_frames {
+        source_frames = source_frames.saturating_add(decoded.frames());
+        if source_frames > max_source_frames {
             return Err(DecodeError::TooLong);
         }
         let capacity = decoded.capacity() as u64;
@@ -148,19 +161,26 @@ pub fn decode_file(path: impl AsRef<Path>) -> Result<DecodedAudio, DecodeError> 
             slot => slot.insert(SampleBuffer::<f32>::new(capacity, spec)),
         };
         buffer.copy_interleaved_ref(decoded);
-        push_frames(&mut frames, buffer.samples(), channels)?;
+        chunk.clear();
+        push_frames(&mut chunk, buffer.samples(), channels)?;
+        resampler.push(&chunk, &mut frames);
+        if frames.len() > max_decoded_frames() {
+            return Err(DecodeError::TooLong);
+        }
     }
     if last_decode_failed {
         return Err(DecodeError::Unreadable("truncated stream".into()));
     }
-    if frames.is_empty() {
-        return Err(DecodeError::Empty);
-    }
-    let frames = to_engine_rate(frames, rate);
+    resampler.finish(&mut frames);
     if frames.is_empty() {
         return Err(DecodeError::Empty);
     }
     Ok(DecodedAudio { frames })
+}
+
+/// Frames that fit the byte limit of one decoded sound.
+const fn max_decoded_frames() -> usize {
+    MAX_DECODED_BYTES / BYTES_PER_FRAME
 }
 
 fn push_frames(

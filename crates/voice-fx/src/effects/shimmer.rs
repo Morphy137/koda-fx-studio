@@ -14,7 +14,9 @@
 //! * **Bypass:** when `mix == 0.0` and no ramp is active, the buffer is left
 //!   untouched (bit-exact bypass).
 
-use std::f64::consts::TAU;
+use fs_dsp::util::{
+    RingDelayLine, cutoff_to_alpha, flush_denormal, sanitize_sample, sanitize_sample_rate,
+};
 
 use fs_dsp::param::FloatParam;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
@@ -64,8 +66,6 @@ const MAX_FEEDBACK_GAIN: f64 = 0.985;
 const INPUT_INJECT_GAIN: f32 = 0.5 * std::f32::consts::FRAC_1_SQRT_2 * 0.5; // 0.5 / sqrt(8)
 const OUTPUT_TAP_GAIN: f32 = std::f32::consts::FRAC_1_SQRT_2 * 0.5; // 1 / sqrt(8)
 
-const DENORMAL_FLOOR: f32 = 1.0e-20;
-const INPUT_LIMIT: f32 = 1_000.0;
 const STATE_LIMIT: f32 = 25_000.0;
 
 /// Lock-free parameters for [`ShimmerReverb`]. Cloneable for the control thread.
@@ -101,39 +101,32 @@ impl Default for ShimmerReverbParams {
 
 #[derive(Debug, Clone)]
 struct FixedDelay {
-    samples: Vec<f32>,
-    mask: usize,
+    line: RingDelayLine,
     delay_frames: usize,
-    write_pos: usize,
 }
 
 impl FixedDelay {
     fn new(delay_frames: usize) -> Self {
         let delay_frames = delay_frames.max(2);
-        let capacity = (delay_frames + 2).next_power_of_two();
         Self {
-            samples: vec![0.0; capacity],
-            mask: capacity - 1,
+            line: RingDelayLine::new(delay_frames + 2),
             delay_frames,
-            write_pos: 0,
         }
     }
 
     fn reset(&mut self) {
-        self.samples.fill(0.0);
-        self.write_pos = 0;
+        self.line.reset();
     }
 
     #[inline]
     fn read(&self) -> f32 {
-        let idx = self.write_pos.wrapping_sub(self.delay_frames) & self.mask;
-        self.samples[idx]
+        self.line.tap(self.delay_frames)
     }
 
     #[inline]
     fn push(&mut self, sample: f32) {
-        self.samples[self.write_pos] = flush_denormal(sample.clamp(-STATE_LIMIT, STATE_LIMIT));
-        self.write_pos = (self.write_pos + 1) & self.mask;
+        self.line
+            .push(flush_denormal(sample.clamp(-STATE_LIMIT, STATE_LIMIT)));
     }
 }
 
@@ -173,51 +166,38 @@ impl AllPassDiffuser {
 /// Hann windows `0.5 * (1 - cos(2*pi*p))` sum to constant unity window gain (`w_0 + w_1 == 1.0`).
 #[derive(Debug, Clone)]
 struct DualGrainOctaveShifter {
-    buffer: Vec<f32>,
-    mask: usize,
+    line: RingDelayLine,
     grain_len: f32,
     phase_step: f64,
     phase: f64,
-    write_pos: usize,
 }
 
 impl DualGrainOctaveShifter {
     fn new(sample_rate: f32) -> Self {
         let grain_frames = ((GRAIN_WINDOW_SECONDS * sample_rate).round() as usize).max(64);
-        let capacity = (grain_frames * 2 + 8).next_power_of_two();
         Self {
-            buffer: vec![0.0; capacity],
-            mask: capacity - 1,
+            line: RingDelayLine::new(grain_frames * 2 + 8),
             grain_len: grain_frames as f32,
             phase_step: 1.0 / (grain_frames as f64),
             phase: 0.0,
-            write_pos: 0,
         }
     }
 
     fn reset(&mut self) {
-        self.buffer.fill(0.0);
+        self.line.reset();
         self.phase = 0.0;
-        self.write_pos = 0;
     }
 
     #[inline]
     fn read_fractional(&self, delay_frames: f32) -> f32 {
         let clamped = delay_frames.clamp(0.0, self.grain_len);
-        let int_delay = clamped.floor() as usize;
-        let frac = clamped - int_delay as f32;
-        let latest = self.write_pos.wrapping_sub(1);
-        let idx0 = latest.wrapping_sub(int_delay) & self.mask;
-        let idx1 = latest.wrapping_sub(int_delay + 1) & self.mask;
-        let s0 = self.buffer[idx0];
-        let s1 = self.buffer[idx1];
-        s0 + frac * (s1 - s0)
+        self.line.read_linear_from_latest(clamped)
     }
 
     #[inline]
     fn process(&mut self, input: f32) -> f32 {
-        self.buffer[self.write_pos] = flush_denormal(input.clamp(-STATE_LIMIT, STATE_LIMIT));
-        self.write_pos = (self.write_pos + 1) & self.mask;
+        self.line
+            .push(flush_denormal(input.clamp(-STATE_LIMIT, STATE_LIMIT)));
 
         let p0 = self.phase as f32;
         let mut p1 = p0 + 0.5;
@@ -274,42 +254,6 @@ impl OnePoleHighPass {
         self.lp_state = flush_denormal(self.lp_state + alpha * (input - self.lp_state));
         flush_denormal(input - self.lp_state)
     }
-}
-
-#[inline]
-fn flush_denormal(value: f32) -> f32 {
-    if value.abs() < DENORMAL_FLOOR {
-        0.0
-    } else {
-        value
-    }
-}
-
-#[inline]
-fn sanitize_sample(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-INPUT_LIMIT, INPUT_LIMIT)
-    } else {
-        0.0
-    }
-}
-
-#[inline]
-fn sanitize_sample_rate(sample_rate: f32) -> f32 {
-    if sample_rate.is_finite() && sample_rate > 0.0 {
-        sample_rate
-    } else {
-        DEFAULT_SAMPLE_RATE_HZ
-    }
-}
-
-#[inline]
-fn cutoff_to_alpha(cutoff_hz: f32, sample_rate: f32) -> f32 {
-    if cutoff_hz >= sample_rate * 0.49 {
-        return 1.0;
-    }
-    let omega = TAU * f64::from(cutoff_hz.max(20.0)) / f64::from(sample_rate);
-    (1.0 - (-omega).exp()).clamp(0.0, 1.0) as f32
 }
 
 /// Fast Walsh-Hadamard transform of order 8, normalized by `1 / sqrt(8)`.
@@ -401,7 +345,7 @@ impl ShimmerReverb {
                 DualGrainOctaveShifter::new(DEFAULT_SAMPLE_RATE_HZ),
             ],
             shifter_dampers: [OnePoleLowPass::default(); MAX_CHANNELS],
-            hp_alpha: cutoff_to_alpha(FEEDBACK_HP_HZ, DEFAULT_SAMPLE_RATE_HZ),
+            hp_alpha: cutoff_to_alpha(FEEDBACK_HP_HZ, DEFAULT_SAMPLE_RATE_HZ, 20.0),
             shimmer: SmoothedValue::new(shimmer, SMOOTHING_SECONDS),
             decay_s: SmoothedValue::new(decay, SMOOTHING_SECONDS),
             tone_hz: SmoothedValue::new(tone, SMOOTHING_SECONDS),
@@ -442,8 +386,11 @@ impl ShimmerReverb {
     fn update_tone_cache(&mut self, tone_hz: f32) -> f32 {
         if (tone_hz - self.applied_tone_hz).abs() > 1.0 {
             self.applied_tone_hz = tone_hz;
-            self.cached_tone_alpha =
-                cutoff_to_alpha(tone_hz.clamp(TONE_MIN_HZ, TONE_MAX_HZ), self.sample_rate);
+            self.cached_tone_alpha = cutoff_to_alpha(
+                tone_hz.clamp(TONE_MIN_HZ, TONE_MAX_HZ),
+                self.sample_rate,
+                20.0,
+            );
         }
         self.cached_tone_alpha
     }
@@ -487,7 +434,7 @@ impl Processor for ShimmerReverb {
             DualGrainOctaveShifter::new(self.sample_rate),
             DualGrainOctaveShifter::new(self.sample_rate),
         ];
-        self.hp_alpha = cutoff_to_alpha(FEEDBACK_HP_HZ, self.sample_rate);
+        self.hp_alpha = cutoff_to_alpha(FEEDBACK_HP_HZ, self.sample_rate, 20.0);
 
         self.shimmer.prepare(self.sample_rate);
         self.decay_s.prepare(self.sample_rate);
@@ -655,6 +602,7 @@ impl Processor for ShimmerReverb {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::TAU;
 
     const SAMPLE_RATE_HZ: f32 = 48_000.0;
     const MAX_FRAMES: usize = 480;
