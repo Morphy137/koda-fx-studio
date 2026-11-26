@@ -160,18 +160,11 @@ mod imp {
     use crate::pack::{self, DevNodeStatus};
     use crate::{ElevatedOutcome, SetupError};
 
-    /// Keeps helper tools (tar, PowerShell, shutdown) from flashing a console window.
+    /// Keeps helper tools (tar, shutdown) from flashing a console window.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const UNINSTALL_KEY: PCWSTR = w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall");
     /// Longest registry key name, plus the terminator.
     const MAX_KEY_NAME: usize = 256;
-    /// Environment variable that carries the installer's path to PowerShell, so the path is
-    /// never parsed as part of the command.
-    const VERIFY_PATH_VAR: &str = "KODA_FX_VERIFY_PATH";
-    const VERIFY_SCRIPT: &str = "$s = Get-AuthenticodeSignature -LiteralPath $env:KODA_FX_VERIFY_PATH; \
-         Write-Output (\"{0}|{1}\" -f $s.Status, $s.SignerCertificate.Subject)";
-    const VALID_SIGNATURE: &str = "Valid";
-
     fn system32(tool: &str) -> PathBuf {
         let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
         PathBuf::from(root).join("System32").join(tool)
@@ -350,22 +343,9 @@ mod imp {
     }
 
     pub fn verify_installer(setup: &Path) -> Result<(), SetupError> {
-        let output = Command::new(system32(r"WindowsPowerShell\v1.0\powershell.exe"))
-            .args(["-NoProfile", "-NonInteractive", "-Command", VERIFY_SCRIPT])
-            .env(VERIFY_PATH_VAR, setup)
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
+        let file = std::fs::File::open(setup)
             .map_err(|error| SetupError::UntrustedInstaller(error.to_string()))?;
-        let text = String::from_utf8_lossy(&output.stdout);
-        let line = text.trim();
-        let (status, subject) = line.split_once('|').unwrap_or((line, ""));
-        if status == VALID_SIGNATURE && pack::is_trusted_signer(subject) {
-            Ok(())
-        } else {
-            Err(SetupError::UntrustedInstaller(format!(
-                "{status} {subject}"
-            )))
-        }
+        crate::signature::verify(setup, &file)
     }
 
     pub fn run_elevated(setup: &Path, owner: Option<isize>) -> Result<ElevatedOutcome, SetupError> {

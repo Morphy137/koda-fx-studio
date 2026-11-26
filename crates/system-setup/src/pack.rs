@@ -13,8 +13,20 @@ const PACK_NAME_PREFIX: &str = "vbcable_driver_pack";
 const ZIP_EXTENSION: &str = ".zip";
 /// Lower-case start of the installer's entry under `...\CurrentVersion\Uninstall`.
 const UNINSTALL_KEY_PREFIX: &str = "vb:vbcable";
-/// Lower-case markers of the certificate subject that signs VB-Audio's installers.
-const TRUSTED_SIGNER_MARKERS: [&str; 3] = ["burel vincent", "vincent burel", "vb-audio"];
+/// VB-Audio signs as Vincent Burel's sole proprietorship, with an EV code signing certificate.
+/// These subject fields were read from the installer of a real VB-Cable install (certificate
+/// SHA-1 `A77952D93229D0EC36E2543081EEA7D125732B9C`, issued by "GlobalSign GCC R45 EV
+/// CodeSigning CA 2020"). The thumbprint is deliberately not pinned: that certificate expired
+/// in 2025 (the signature stays valid through its timestamp) and a renewal changes it. The
+/// legal name and business registration number identify the publisher across renewals, and an
+/// EV issuer only certifies them after validating the registered business. A different
+/// publisher name or certificate authority fails closed and needs an update here.
+const SIGNER_NAME: &str = "BUREL VINCENT Entrepreneur individuel";
+const SIGNER_COUNTRY: &str = "FR";
+/// French business registration number (the subject's `serialNumber` attribute).
+const SIGNER_REGISTRATION: &str = "423 734 177";
+const ISSUER_ORGANIZATION: &str = "GlobalSign nv-sa";
+const ISSUER_COUNTRY: &str = "BE";
 /// Packs are a few megabytes; anything empty or this large is not one.
 pub const MAX_PACK_BYTES: u64 = 64 * 1024 * 1024;
 /// Two boot-time estimates closer than this belong to the same Windows session. The estimate
@@ -63,12 +75,26 @@ pub fn is_cable_uninstall_key(name: &str) -> bool {
     name.to_lowercase().starts_with(UNINSTALL_KEY_PREFIX)
 }
 
-/// Whether the certificate subject of a signed installer is VB-Audio's.
-pub fn is_trusted_signer(subject: &str) -> bool {
-    let lower = subject.to_lowercase();
-    TRUSTED_SIGNER_MARKERS
-        .iter()
-        .any(|marker| lower.contains(marker))
+/// The attributes of a signing certificate that identify its publisher and issuer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SignerIdentity {
+    pub common_name: String,
+    pub organization: String,
+    pub country: String,
+    pub serial_number: String,
+    pub issuer_organization: String,
+    pub issuer_country: String,
+}
+
+/// Whether a signing certificate is VB-Audio's: every field must match exactly. The caller
+/// must already have verified the signature and its chain.
+pub fn is_trusted_signer(signer: &SignerIdentity) -> bool {
+    signer.common_name == SIGNER_NAME
+        && signer.organization == SIGNER_NAME
+        && signer.country == SIGNER_COUNTRY
+        && signer.serial_number == SIGNER_REGISTRATION
+        && signer.issuer_organization == ISSUER_ORGANIZATION
+        && signer.issuer_country == ISSUER_COUNTRY
 }
 
 /// Whether Windows has restarted between two boot-time estimates.
@@ -195,17 +221,43 @@ mod tests {
     }
 
     #[test]
-    fn uninstall_key_and_signer_are_recognised() {
+    fn the_uninstall_key_is_recognised() {
         assert!(is_cable_uninstall_key("VB:VBCABLE {87459874-1236-4469}"));
         assert!(!is_cable_uninstall_key(
             "VB:VoiceMeeter {17359A74-1236-5467}"
         ));
-        assert!(is_trusted_signer(
-            "CN=BUREL VINCENT Entrepreneur individuel, O=BUREL VINCENT Entrepreneur individuel, C=FR"
-        ));
-        assert!(is_trusted_signer("CN=VB-Audio Software"));
-        assert!(!is_trusted_signer("CN=Someone Else"));
-        assert!(!is_trusted_signer(""));
+    }
+
+    fn vb_audio_signer() -> SignerIdentity {
+        SignerIdentity {
+            common_name: "BUREL VINCENT Entrepreneur individuel".into(),
+            organization: "BUREL VINCENT Entrepreneur individuel".into(),
+            country: "FR".into(),
+            serial_number: "423 734 177".into(),
+            issuer_organization: "GlobalSign nv-sa".into(),
+            issuer_country: "BE".into(),
+        }
+    }
+
+    #[test]
+    fn only_the_exact_signer_identity_is_trusted() {
+        assert!(is_trusted_signer(&vb_audio_signer()));
+        assert!(!is_trusted_signer(&SignerIdentity::default()));
+        // Names that merely contain the publisher's belong to other publishers.
+        let impostors: [fn(&mut SignerIdentity); 7] = [
+            |s| s.common_name.push_str(" Ltd"),
+            |s| s.common_name = "VB-Audio Software".into(),
+            |s| s.organization.insert_str(0, "Not "),
+            |s| s.country = "US".into(),
+            |s| s.serial_number = "423 734 178".into(),
+            |s| s.issuer_organization = "Some Other CA".into(),
+            |s| s.issuer_country = "US".into(),
+        ];
+        for change in impostors {
+            let mut signer = vb_audio_signer();
+            change(&mut signer);
+            assert!(!is_trusted_signer(&signer), "{signer:?}");
+        }
     }
 
     #[test]
