@@ -8,7 +8,8 @@
 // Requires `cargo install --locked cargo-about --features cli` and `npm ci` in app/.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,11 +37,20 @@ function attributions() {
 function rustLicences(manifests) {
   const texts = new Map();
   for (const manifest of manifests) {
-    const report = execFileSync(
-      "cargo",
-      ["about", "generate", "--frozen", "--fail", "--all-features", "--format", "json", "--config", "about.toml", "--manifest-path", manifest],
-      { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"] },
-    );
+    // cargo-about refuses to write to stdout when launched from PowerShell, so it writes a file.
+    const scratch = mkdtempSync(join(tmpdir(), "koda-licences-"));
+    const output = join(scratch, "report.json");
+    let report;
+    try {
+      execFileSync(
+        "cargo",
+        ["about", "generate", "--frozen", "--fail", "--all-features", "--format", "json", "--config", "about.toml", "--manifest-path", manifest, "--output-file", output],
+        { cwd: root, stdio: ["ignore", "inherit", "inherit"] },
+      );
+      report = readFileSync(output, "utf8");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
     for (const licence of JSON.parse(report).licenses) {
       const text = licence.text.replace(/\r\n/g, "\n").trim();
       const key = `${licence.id}\n${text}`;
