@@ -489,6 +489,7 @@ Version:   ${APP_VERSION}
 System:    mock backend
 `,
       diagnostics_open_logs: () => console.info("[mock] diagnostics_open_logs"),
+      licences_open: () => console.info("[mock] licences_open"),
 
       ...this.#micHardware,
       ...this.#appProfiles,

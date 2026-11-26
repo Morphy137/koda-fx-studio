@@ -1011,6 +1011,12 @@
         "copy_report": "Copiar informe de diagnóstico",
         "copied": "Informe de diagnóstico copiado",
         "copy_failed": "No se pudo copiar el informe de diagnóstico"
+      },
+      "licences": {
+        "title": "Licencias de terceros",
+        "hint": "Koda FX es de código abierto bajo la licencia MIT. Incluye software de otros autores.",
+        "open": "Ver licencias de terceros",
+        "open_failed": "No se pudo abrir el archivo de licencias. Las compilaciones de desarrollo no lo incluyen."
       }
     }
   },

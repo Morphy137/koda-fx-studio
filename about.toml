@@ -1,0 +1,22 @@
+# cargo-about configuration for the third-party licence file (scripts/generate-licences.mjs).
+# Keep `accepted` in sync with `[licenses].allow` in deny.toml.
+# Order is priority: for "MIT OR Apache-2.0" crates the Apache text is used, which is complete as is,
+# whereas many crate packages lack the MIT file with their copyright line.
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "MPL-2.0",
+]
+
+targets = ["x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Our own crates are covered by the repository's LICENSE.
+private = { ignore = true }
