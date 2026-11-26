@@ -34,27 +34,46 @@ jobs:
           }
           "VERSION=$version" >> $env:GITHUB_ENV
 
+      # A release published by hand (with a locally tested installer) is left as it is.
+      - name: Skip when the release already exists
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "Release $env:GITHUB_REF_NAME already exists; nothing to build."
+            "SKIP=true" >> $env:GITHUB_ENV
+          }
+          exit 0
+
       - uses: actions/setup-node@v7
+        if: env.SKIP != 'true'
         with:
           node-version: 26
 
       # Keep in sync with rust-toolchain.toml.
       - uses: dtolnay/rust-toolchain@1.100.0
+        if: env.SKIP != 'true'
 
       # No build cache on purpose: release binaries are always built from clean sources.
 
       - name: Install cargo-about
+        if: env.SKIP != 'true'
         run: cargo install --locked cargo-about@0.9.3 --features cli
 
       - name: Install frontend dependencies
+        if: env.SKIP != 'true'
         working-directory: app
         run: npm ci
 
       - name: Build Koda FX Setup
+        if: env.SKIP != 'true'
         shell: pwsh
         run: ./scripts/build-setup.ps1
 
       - name: Create the draft release
+        if: env.SKIP != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
