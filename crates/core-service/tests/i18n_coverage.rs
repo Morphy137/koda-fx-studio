@@ -56,7 +56,8 @@ const ERROR_KEYS: [&str; 42] = [
     "ir_empty",
 ];
 /// Notices the application raises at startup (`audio.notice.*`).
-const NOTICE_KEYS: [&str; 6] = [
+const NOTICE_KEYS: [&str; 7] = [
+    "settings_unreadable",
     "settings_recovered",
     "settings_newer_version",
     "settings_unavailable",

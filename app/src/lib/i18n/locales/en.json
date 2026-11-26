@@ -183,6 +183,7 @@
       "ir_empty": "The impulse response file has no usable sound in it."
     },
     "notice": {
+      "settings_unreadable": "Your settings file could not be read, so the defaults were loaded. The file was left untouched and changes made now will not be saved. Restart Koda FX to try again.",
       "settings_recovered": "Your settings file was damaged. It was set aside as a backup and the defaults were loaded.",
       "settings_newer_version": "Your settings were saved by a newer version of Koda FX. A backup was kept and what could be read was loaded.",
       "settings_unavailable": "The settings folder is not available, so changes will not be saved.",

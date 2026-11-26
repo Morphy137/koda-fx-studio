@@ -299,6 +299,7 @@ export interface AppNotice {
   code: Open<
     | "settings_recovered"
     | "settings_newer_version"
+    | "settings_unreadable"
     | "settings_unavailable"
     | "engine_autostart_failed"
     | "launch_at_login_failed"
