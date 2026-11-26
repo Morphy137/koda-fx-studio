@@ -82,7 +82,7 @@ fn open_shared_parts(
     let event = EventHandle::create()?;
     client.set_event_handle(&event)?;
     let period_frames = client
-        .current_engine_period_frames()
+        .current_engine_period_frames(plan.sample_rate)
         .unwrap_or_else(|| hns_to_frames(periods.default_hns, plan.sample_rate));
     let buffer_frames = client.buffer_size_frames()?;
     Ok(SharedParts {
