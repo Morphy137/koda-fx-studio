@@ -4,10 +4,12 @@ import { MODULE_VISUALS } from "$lib/audio";
 import type { Hue as UiHue } from "$lib/ui";
 import { HUES, type Hue as ControlHue } from "$lib/ui/audio";
 
+/** The echo canceller: first in the chain (it needs the raw microphone), switchable, never moved. */
+export const ECHO_MODULE = "echo_cancel";
 export const INPUT_MODULE = "input_gain";
 export const OUTPUT_MODULE = "output_gain";
 /** Modules that stay at the ends of the chain; the others can be reordered. */
-export const FIXED_MODULES: readonly string[] = [INPUT_MODULE, OUTPUT_MODULE];
+export const FIXED_MODULES: readonly string[] = [ECHO_MODULE, INPUT_MODULE, OUTPUT_MODULE];
 /** Every module id the screen can select (the keys of the shared visuals table). */
 export const MODULE_IDS: readonly string[] = Object.keys(MODULE_VISUALS);
 export const DEFAULT_MODULE = INPUT_MODULE;
@@ -28,7 +30,7 @@ export function controlHue(hue: UiHue): ControlHue {
 /** The clipping protection: removable like any filter, but taking it out earns a warning. */
 export const LIMITER_MODULE = "limiter";
 
-/** Every module but the fixed gain stages can be removed from the chain. */
+/** Every module but the fixed ones (echo canceller and gain stages) can be removed from the chain. */
 export function isRemovableModule(moduleId: string): boolean {
   return !isFixedModule(moduleId);
 }
@@ -40,6 +42,7 @@ export const MODULE_GROUP_ORDER: readonly ModuleGroupId[] = ["cleanup", "tone", 
 
 /** Which group each module belongs to; a module missing here lands in "other". */
 const MODULE_GROUPS: Record<string, ModuleGroupId> = {
+  echo_cancel: "cleanup",
   denoise: "cleanup",
   gate: "cleanup",
   eq: "tone",

@@ -423,6 +423,20 @@ name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+dependencies = [
+ "bytemuck_derive",
+]
+
+[[package]]
+name = "bytemuck_derive"
+version = "1.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
 
 [[package]]
 name = "byteorder"
@@ -1004,6 +1018,7 @@ dependencies = [
  "quote",
  "rustc_version",
  "syn 2.0.119",
+ "unicode-xid",
 ]
 
 [[package]]
@@ -1405,7 +1420,7 @@ dependencies = [
 
 [[package]]
 name = "fs-audio-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fs-dsp",
  "realfft",
@@ -1418,11 +1433,12 @@ dependencies = [
 
 [[package]]
 name = "fs-core-service"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fs-audio-engine",
  "fs-denoise-hq",
  "fs-dsp",
+ "fs-echo-cancel",
  "fs-mic-device",
  "fs-routing",
  "fs-soundboard",
@@ -1438,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "fs-denoise-hq"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "deep-filter-rt",
  "fs-dsp",
@@ -1449,7 +1465,7 @@ dependencies = [
 
 [[package]]
 name = "fs-dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "criterion",
  "nnnoiseless",
@@ -1458,15 +1474,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs-echo-cancel"
+version = "0.2.0"
+dependencies = [
+ "fs-dsp",
+ "rtrb",
+ "sonora",
+]
+
+[[package]]
 name = "fs-hid-monitor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hidapi",
 ]
 
 [[package]]
 name = "fs-latency-probe"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rtrb",
  "windows",
@@ -1474,7 +1499,7 @@ dependencies = [
 
 [[package]]
 name = "fs-loopback-probe"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -1482,7 +1507,7 @@ dependencies = [
 
 [[package]]
 name = "fs-mic-device"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",
@@ -1492,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "fs-routing"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "tracing",
@@ -1501,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "fs-soundboard"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rtrb",
  "symphonia",
@@ -1509,7 +1534,7 @@ dependencies = [
 
 [[package]]
 name = "fs-system-setup"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1518,7 +1543,7 @@ dependencies = [
 
 [[package]]
 name = "fs-voice-fx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fs-dsp",
  "realfft",
@@ -2518,7 +2543,7 @@ dependencies = [
 
 [[package]]
 name = "koda-fx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fs-core-service",
  "serde",
@@ -2537,7 +2562,7 @@ dependencies = [
 
 [[package]]
 name = "koda-fx-setup"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs 6.0.0",
  "serde",
@@ -4230,6 +4255,82 @@ dependencies = [
 ]
 
 [[package]]
+name = "sonora"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d461e6c9ad112f8728919387a4bc5639fd28631f2070171efad38676e907edd8"
+dependencies = [
+ "sonora-aec3",
+ "sonora-agc2",
+ "sonora-common-audio",
+ "sonora-ns",
+ "sonora-simd",
+ "tracing",
+]
+
+[[package]]
+name = "sonora-aec3"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2809c3fda13f71deac22d0ddb6c02c493f254d3da2afe59a7e256a8f15bcffe"
+dependencies = [
+ "sonora-common-audio",
+ "sonora-fft",
+ "sonora-simd",
+]
+
+[[package]]
+name = "sonora-agc2"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "501b5dd3f8bdc8c983dc64a131cef22a429f3ff879d6f0007b8bfe46ec7b96aa"
+dependencies = [
+ "bytemuck",
+ "derive_more",
+ "sonora-common-audio",
+ "sonora-fft",
+ "sonora-simd",
+ "tracing",
+]
+
+[[package]]
+name = "sonora-common-audio"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c05dfa300c14dc8498751ce2c5b87aad2acf1892d4f9d66b92ae2f372a83410"
+dependencies = [
+ "derive_more",
+ "sonora-simd",
+]
+
+[[package]]
+name = "sonora-fft"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec3529f2cf748f1acc85d9403ffa08a3fe69dec6bf22383910b3bd21aca2fd26"
+dependencies = [
+ "sonora-simd",
+]
+
+[[package]]
+name = "sonora-ns"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31c0a62e78419a174dbf9c9c01943c1ecd8c298a68d15c4fb4906cb19f0428b9"
+dependencies = [
+ "sonora-fft",
+]
+
+[[package]]
+name = "sonora-simd"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f939d8e63a2a0baa7555294d7b09c5e3d382f28358755b920e13ad527658c8fa"
+dependencies = [
+ "cpufeatures 0.3.1",
+]
+
+[[package]]
 name = "soup3"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5553,6 +5654,12 @@ name = "unicode-segmentation"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
+
+[[package]]
+name = "unicode-xid"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
 name = "url"

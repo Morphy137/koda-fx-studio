@@ -2,7 +2,7 @@
 // ones pinned open (just added or just switched off). Reads reactive
 // state, so it can be called from templates and deriveds.
 import { chain } from "$lib/audio";
-import { INPUT_MODULE, OUTPUT_MODULE, isFixedModule } from "./modules";
+import { ECHO_MODULE, INPUT_MODULE, OUTPUT_MODULE, isFixedModule } from "./modules";
 import { selection } from "./selection.svelte";
 
 export function isModuleShown(moduleId: string): boolean {
@@ -17,5 +17,5 @@ export function visibleOrder(): string[] {
 
 /** The strip from input to output. */
 export function visibleStrip(): string[] {
-  return [INPUT_MODULE, ...visibleOrder(), OUTPUT_MODULE];
+  return [ECHO_MODULE, INPUT_MODULE, ...visibleOrder(), OUTPUT_MODULE];
 }

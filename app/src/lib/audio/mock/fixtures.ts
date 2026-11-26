@@ -96,6 +96,9 @@ function eqBandDescriptors(index: number): ParamDescriptor[] {
 /** Descriptors in the backend's registration order (module by module, switch first). */
 export function buildDescriptors(): ParamDescriptor[] {
   return [
+    enabledSwitch("echo_cancel"),
+    descriptor("echo_cancel", null, "strength", "choice", "none", 0, 0, "normal", ["low", "normal", "high"]),
+
     float("input_gain", "gain_db", "db", -GAIN_LIMIT_DB, GAIN_LIMIT_DB, 0),
 
     enabledSwitch("denoise"),
@@ -327,6 +330,8 @@ export const PRESERVED_PARAM_IDS = ["input_gain.gain_db"];
 /** The values each factory preset changes from the defaults (copied from `presets.rs`). */
 export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
   natural: {
+    "echo_cancel.enabled": true,
+    "echo_cancel.strength": "normal",
     "denoise.enabled": true,
     "denoise.attenuation_limit_db": 30,
     "gate.enabled": false,
@@ -344,6 +349,7 @@ export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
     "limiter.ceiling_db": -1,
   },
   podcast: {
+    "echo_cancel.enabled": false,
     "denoise.enabled": true,
     "denoise.attenuation_limit_db": 40,
     "gate.enabled": false,
@@ -372,6 +378,8 @@ export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
     "limiter.ceiling_db": -1.5,
   },
   radio: {
+    "echo_cancel.enabled": true,
+    "echo_cancel.strength": "normal",
     "denoise.enabled": true,
     "denoise.attenuation_limit_db": 40,
     "gate.enabled": false,
@@ -406,6 +414,8 @@ export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
     "limiter.release_ms": 60,
   },
   gaming: {
+    "echo_cancel.enabled": true,
+    "echo_cancel.strength": "high",
     "denoise.enabled": true,
     "denoise.attenuation_limit_db": 100,
     "gate.enabled": true,
@@ -437,6 +447,8 @@ export const FACTORY_PRESETS: Record<string, Record<string, ParamValue>> = {
     "limiter.release_ms": 60,
   },
   warm: {
+    "echo_cancel.enabled": true,
+    "echo_cancel.strength": "normal",
     "denoise.enabled": true,
     "denoise.attenuation_limit_db": 30,
     "gate.enabled": false,

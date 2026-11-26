@@ -10,6 +10,7 @@
   import CompressorEditor from "./editors/CompressorEditor.svelte";
   import DeesserEditor from "./editors/DeesserEditor.svelte";
   import DenoiseEditor from "./editors/DenoiseEditor.svelte";
+  import EchoCancelEditor from "./editors/EchoCancelEditor.svelte";
   import GainEditor from "./editors/GainEditor.svelte";
   import GateEditor from "./editors/GateEditor.svelte";
   import LimiterEditor from "./editors/LimiterEditor.svelte";
@@ -18,7 +19,7 @@
   import EqEditor from "./eq/EqEditor.svelte";
   import { removeModule, resetModule, switchModule } from "./module-actions";
   import { moduleInfo } from "./ModuleInfoModal.svelte";
-  import { controlHue, INPUT_MODULE, isRemovableModule, OUTPUT_MODULE } from "./modules";
+  import { controlHue, ECHO_MODULE, INPUT_MODULE, isRemovableModule, OUTPUT_MODULE } from "./modules";
 
   interface Props {
     moduleId: string;
@@ -75,6 +76,8 @@
 
   {#if moduleId === INPUT_MODULE || moduleId === OUTPUT_MODULE}
     <GainEditor {moduleId} />
+  {:else if moduleId === ECHO_MODULE}
+    <EchoCancelEditor />
   {:else if moduleId === "denoise"}
     <DenoiseEditor />
   {:else if moduleId === "gate"}

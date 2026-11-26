@@ -16,6 +16,7 @@ use crate::chain::{ChainHandles, build_default_chain};
 use crate::chain_order::ChainOrder;
 use crate::characters::{self, CharacterEntry, NONE_ID};
 use crate::diagnostics::{GlitchWatch, ReportData, ReportDevice, glitch_total, render_report};
+use crate::echo_reference::EchoReference;
 use crate::error::ServiceError;
 use crate::impulse_response::{IR_DIR_NAME, IR_PARAM_ID, ImpulseResponses};
 use crate::last_session::{LastSession, WindowGeometry};
@@ -63,6 +64,8 @@ const FACTORY_EXPORT_LOCALE: &str = "en";
 struct Session {
     engine: Engine,
     handles: ChainHandles,
+    /// What the PC plays (minus this app), the echo canceller's reference.
+    echo_reference: EchoReference,
 }
 
 /// Where the settings and the user presets live (the soundboard library has its own file,
@@ -275,7 +278,12 @@ impl AudioService {
         engine.set_feedback_auto_duck(self.settings.feedback_auto_duck);
         engine.set_software_muted(self.muted);
         engine.set_silence_source_when_muted(self.behavior.silence_soundboard_when_muted);
-        self.session = Some(Session { engine, handles });
+        let echo_reference = EchoReference::start(handles.take_echo_reference());
+        self.session = Some(Session {
+            engine,
+            handles,
+            echo_reference,
+        });
         Ok(())
     }
 
@@ -284,6 +292,7 @@ impl AudioService {
         self.glitch_watch.reset();
         if let Some(session) = self.session.take() {
             session.engine.stop();
+            session.echo_reference.stop();
             tracing::info!("audio engine stopped");
         }
     }
@@ -344,9 +353,10 @@ impl AudioService {
     }
 
     fn watch_glitches(&mut self, now: Instant) {
-        let Some(session) = &self.session else {
+        let Some(session) = &mut self.session else {
             return;
         };
+        session.echo_reference.watch();
         if !self.glitch_watch.should_sample(now) {
             return;
         }

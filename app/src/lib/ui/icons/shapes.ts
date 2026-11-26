@@ -69,6 +69,8 @@ export const ICONS = {
   pause: { fill: `${rect(7, 6, 3, 12, 1)}${rect(14, 6, 3, 12, 1)}` },
   "volume-off": { fill: SPEAKER, stroke: "M16 9.5l5 5M21 9.5l-5 5" },
   volume: { fill: SPEAKER, stroke: "M15.5 9a4 4 0 0 1 0 6M18.3 6.3a8 8 0 0 1 0 11.4" },
+  // The sound coming back from the speaker, cut: echo cancellation.
+  "echo-cancel": { fill: SPEAKER, stroke: "M15.5 9a4 4 0 0 1 0 6M18.3 6.3a8 8 0 0 1 0 11.4M14.5 20.5l7-17" },
   headphones: {
     stroke: "M4 15v-3a8 8 0 0 1 16 0v3",
     fill: `${rect(4, 14.5, 4, 6, 1.5)}${rect(16, 14.5, 4, 6, 1.5)}`,

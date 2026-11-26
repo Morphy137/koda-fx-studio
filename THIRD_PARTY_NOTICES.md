@@ -19,6 +19,7 @@ it from the About screen.
 |---|---|---|---|
 | [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet) model and inference code, via [`deep-filter-rt`](https://crates.io/crates/deep-filter-rt) | High-quality noise suppression; the ONNX model is embedded in the binary | MIT OR Apache-2.0 (code and weights) | Copyright (c) Hendrik Schröter. Weights licensed like the code since upstream commit `7b14b89`; see the crate's `NOTICE.md`. |
 | [RNNoise](https://github.com/xiph/rnnoise) via [`nnnoiseless`](https://github.com/jneem/nnnoiseless) | Light noise suppression; model weights embedded | BSD-3-Clause | Copyright (c) 2005-2017 Xiph.Org Foundation, (c) 2007-2017 Jean-Marc Valin, (c) 2017 Mozilla, (c) 2003-2004 Mark Borgerding, (c) 2020 Joe Neeman (see the crate's `COPYING`). |
+| [WebRTC](https://webrtc.org) audio processing (AEC3) via [`sonora`](https://github.com/dignifiedquire/sonora) (`sonora*` 0.3.0, pure-Rust port) | Acoustic echo cancellation | BSD-3-Clause | Copyright (c) 2011, The WebRTC project authors; Rust port copyright (c) the Sonora contributors (see the crates' `LICENSE`). |
 | [Symphonia](https://github.com/pdeljanov/Symphonia) (`symphonia*` 0.5.5) | Soundboard / impulse-response decoding (WAV, MP3, OGG Vorbis, FLAC) | MPL-2.0 | Used unmodified. MPL-2.0 requires telling recipients where the source is: <https://github.com/pdeljanov/Symphonia> (tag `v0.5.5`). |
 | `cssparser`, `selectors`, `dtoa-short`, `option-ext` (Tauri dependencies) | WebView/HTML utilities inside Tauri | MPL-2.0 | Used unmodified; source on crates.io. |
 | [ICU4X](https://github.com/unicode-org/icu4x) crates (`icu_*`, `zerovec`, `yoke`, …) and `unicode-ident` | URL/Unicode handling | Unicode-3.0 | Copyright © Unicode, Inc. Include the Unicode licence text in the bundle. |
@@ -33,7 +34,7 @@ dependencies are not listed: `criterion`, `ciborium`, `minijinja`, `winapi` (bui
 [`hidapi`](https://github.com/ruabmbua/hidapi-rs) (MIT; its bundled C library is used under the
 BSD-style/original HIDAPI licence, not GPL-3.0), which only `tools/hid-monitor` uses.
 
-348 crates.
+356 crates.
 
 | Licence (SPDX) | Crates |
 |---|---|
@@ -44,11 +45,11 @@ BSD-style/original HIDAPI licence, not GPL-3.0), which only `tools/hid-monitor` 
 | MPL-2.0 | `cssparser-macros` 0.7.1, `cssparser` 0.37.0, `dtoa-short` 0.3.5, `option-ext` 0.2.0, `selectors` 0.38.0, `symphonia-bundle-flac` 0.5.5, `symphonia-bundle-mp3` 0.5.5, `symphonia-codec-pcm` 0.5.5, `symphonia-codec-vorbis` 0.5.5, `symphonia-core` 0.5.5, `symphonia-format-ogg` 0.5.5, `symphonia-format-riff` 0.5.5, `symphonia-metadata` 0.5.5, `symphonia-utils-xiph` 0.5.5, `symphonia` 0.5.5 |
 | Unlicense OR MIT | `aho-corasick` 1.1.5, `byteorder` 1.5.0, `jiff-core` 0.1.2, `jiff-tzdb-platform` 0.1.3, `jiff-tzdb` 0.1.9, `jiff` 0.2.39, `memchr` 2.8.3, `same-file` 1.0.6, `walkdir` 2.5.0, `winapi-util` 0.1.11 |
 | Apache-2.0 | `borsh-derive` 1.8.1, `prost-derive` 0.14.6, `prost` 0.14.6, `tao` 0.37.2 |
-| BSD-3-Clause | `alloc-no-stdlib` 3.0.0, `alloc-stdlib` 0.3.0, `nnnoiseless` 0.5.2 |
+| BSD-3-Clause | `alloc-no-stdlib` 3.0.0, `alloc-stdlib` 0.3.0, `nnnoiseless` 0.5.2, `sonora-aec3` 0.3.0, `sonora-agc2` 0.3.0, `sonora-common-audio` 0.3.0, `sonora-fft` 0.3.0, `sonora-ns` 0.3.0, `sonora-simd` 0.3.0, `sonora` 0.3.0 |
 | BSD-2-Clause OR Apache-2.0 OR MIT | `zerocopy-derive` 0.8.63, `zerocopy` 0.8.63 |
 | MIT OR Zlib OR Apache-2.0 | `miniz_oxide` 0.8.9, `miniz_oxide` 0.9.1 |
 | Zlib | `foldhash` 0.2.0, `zlib-rs` 0.6.8 |
-| Zlib OR Apache-2.0 OR MIT | `bytemuck` 1.25.2, `tinyvec` 1.13.3 |
+| Zlib OR Apache-2.0 OR MIT | `bytemuck_derive` 1.12.1, `bytemuck` 1.25.2, `tinyvec` 1.13.3 |
 | (Apache-2.0 OR MIT) AND BSD-3-Clause | `encoding_rs` 0.8.44 |
 | (MIT OR Apache-2.0) AND Unicode-3.0 | `unicode-ident` 1.0.27 |
 | 0BSD OR MIT OR Apache-2.0 | `adler2` 2.0.1 |

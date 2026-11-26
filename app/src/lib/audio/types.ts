@@ -142,8 +142,19 @@ export interface DenoiseMeter {
   hq_status: "idle" | "loading" | "ready" | "failed";
 }
 
+export interface EchoCancelMeter {
+  /** `cancelling`: the PC plays something and it is removed; `idle`: the PC is silent;
+   * `no_reference`: what the PC plays cannot be captured; `unsupported`: wrong stream format. */
+  state: "cancelling" | "idle" | "no_reference" | "unsupported";
+  /** Echo removed (ERLE) in dB, once AEC3 has an estimate. */
+  erle_db: number | null;
+  /** Estimated echo path delay in ms, once AEC3 has an estimate. */
+  delay_ms: number | null;
+}
+
 /** Voice chain meters; sent only while the engine runs. */
 export interface ChainMeters {
+  echo_cancel: EchoCancelMeter;
   gate: GateMeter;
   compressor: GainReductionMeter;
   deesser: GainReductionMeter;

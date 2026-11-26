@@ -207,6 +207,7 @@
       "module_on": "Activar {module}"
     },
     "module": {
+      "echo_cancel": "Cancelación de eco",
       "input_gain": "Ganancia de entrada",
       "denoise": "Supresión de ruido",
       "gate": "Puerta de ruido",
@@ -291,6 +292,9 @@
       "tuned": "Auto-tune duro pensado para cantar, ajustado a la escala pentatónica de Do mayor. Al hablar convierte la entonación en escalones robóticos."
     },
     "param": {
+      "echo_cancel": {
+        "strength": "Intensidad"
+      },
       "input_gain": {
         "gain_db": "Ganancia de entrada"
       },
@@ -493,6 +497,13 @@
       }
     },
     "option": {
+      "echo_cancel": {
+        "strength": {
+          "low": "Baja",
+          "normal": "Normal",
+          "high": "Alta"
+        }
+      },
       "eq": {
         "kind": {
           "low_pass": "Paso bajo",
@@ -616,6 +627,11 @@
       "denoise_inactive": "Inactiva (requiere 48 kHz)",
       "denoise_loading": "Cargando el modelo de alta calidad…",
       "denoise_failed": "Modelo de alta calidad no disponible"
+    },
+    "echo_cancel_strength_hint": {
+      "low": "Mantiene tu voz más natural cuando tú y los demás hablan a la vez. Con parlantes fuertes puede quedar un eco leve.",
+      "normal": "Equilibrada, como la cancelación de eco de las apps de chat de voz. Sirve para la mayoría de los casos.",
+      "high": "Para parlantes cerca del micrófono o juegos con sonido fuerte. Tu voz puede bajar un poco mientras hablan los demás."
     },
     "denoise_engine_hint": {
       "standard": "Menor retardo (unos 10 ms) y casi nada de CPU.",
@@ -770,6 +786,7 @@
       "title": "Cadena de voz",
       "open": "Abrir {module} en Voz",
       "short": {
+        "echo_cancel": "Eco",
         "input_gain": "Entrada",
         "denoise": "Ruido",
         "gate": "Puerta",
@@ -1061,6 +1078,7 @@
         "other": "Otros"
       },
       "desc": {
+        "echo_cancel": "Quita lo que suena en tu PC (otras personas en una llamada, el sonido del juego) cuando tu micrófono lo capta desde los parlantes o audífonos.",
         "denoise": "Elimina el ruido de fondo constante, como siseo, ventiladores y zumbido de la sala, parecido a la supresión de ruido de las apps de chat de voz.",
         "gate": "Cierra el micrófono cuando dejas de hablar, para que los clics del teclado y los sonidos de la sala no se cuelen entre frases.",
         "eq": "Da forma al tono con ocho bandas, con un filtro paso alto que corta los graves molestos.",
@@ -1087,6 +1105,24 @@
           "meter": {
             "label": "Medidor de entrada y Señal",
             "desc": "Observa el medidor y la forma de onda en vivo mientras hablas para comprobar que los picos fuertes no saturen."
+          }
+        }
+      },
+      "echo_cancel": {
+        "what": "Escucha lo que suena en tu PC y lo quita de tu micrófono, para que en una llamada nadie se oiga a sí mismo de vuelta por tus parlantes o audífonos. Ignora los sonidos de Koda FX (monitoreo, soundboard), así que nunca quita tu voz.",
+        "when": "Déjala encendida cuando estés en una llamada o transmitiendo, sobre todo con parlantes o audífonos abiertos. Con audífonos cerrados casi no hay nada que cancelar y no estorba. Con ella encendida puedes apagar la cancelación de eco de Discord y de otras apps.",
+        "controls": {
+          "strength": {
+            "label": "Intensidad",
+            "desc": "Cuánto se suprime el eco que queda después del filtro principal. Baja mantiene más natural la conversación cruzada; Alta quita más eco de parlantes fuertes."
+          },
+          "status": {
+            "label": "Estado",
+            "desc": "Cancelando mientras tu PC reproduce sonido; Sin sonido cuando está en silencio. «Sin acceso al audio del PC» significa que Windows no dejó a Koda FX escuchar la salida del PC, así que no se quita nada."
+          },
+          "headphones": {
+            "label": "Audífonos",
+            "desc": "Los audífonos siguen siendo el mejor remedio contra el eco: lo que oyes nunca llega al micrófono."
           }
         }
       },
@@ -1254,6 +1290,26 @@
           }
         }
       }
+    },
+    "echo": {
+      "status": "Estado",
+      "state": {
+        "cancelling": "Cancelando",
+        "idle": "Sin sonido",
+        "no_reference": "Sin acceso al audio del PC",
+        "unsupported": "No disponible"
+      },
+      "state_hint": {
+        "cancelling": "Quitando de tu micrófono lo que suena en tu PC.",
+        "idle": "Tu PC está en silencio, así que no hay eco que quitar.",
+        "no_reference": "Windows no dejó a Koda FX capturar lo que suena en el PC. Tu voz pasa sin cambios; Koda FX lo sigue intentando.",
+        "unsupported": "El formato de audio no permite cancelar el eco. Tu voz pasa sin cambios."
+      },
+      "stopped": "Inicia el motor para ver qué hace el cancelador de eco.",
+      "off": "La cancelación de eco está apagada.",
+      "removed": "Eco quitado",
+      "delay": "Retardo del eco",
+      "headphones_tip": "Los audífonos evitan el eco por completo. Con parlantes, déjala encendida en Normal o Alta."
     },
     "gain": {
       "signal": "Señal"
@@ -2257,7 +2313,7 @@
       "step_1": "Abre los ajustes de voz o audio de la aplicación.",
       "step_2": "Elige como dispositivo de entrada (micrófono) «CABLE Output (VB-Audio Virtual Cable)».",
       "step_3": "Ajusta la sensibilidad de entrada a mano y baja: la puerta de ruido de Koda hace el resto.",
-      "step_4": "Si la aplicación los tiene, desactiva supresión de ruido, cancelación de eco y control automático de ganancia: Koda FX ya se encarga de ello.",
+      "step_4": "Si la app las tiene, apaga la supresión de ruido, la cancelación de eco y el control automático de ganancia: Koda FX ya hace las tres. Los audífonos evitan el eco por completo; con parlantes, deja encendida la cancelación de eco de Koda FX.",
       "no_cable": "Sin VB-Cable tus aplicaciones todavía no pueden escuchar a Koda FX. Instálalo desde Ajustes › Acerca de › Repetir configuración.",
       "mock_label": "Ilustración de los ajustes de voz de una aplicación",
       "mock_title": "Ajustes de voz",

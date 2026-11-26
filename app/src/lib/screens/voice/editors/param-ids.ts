@@ -1,5 +1,9 @@
 // The parameters each module editor lays out as large controls. Everything else a module has
 // is offered in its Advanced fold, so the two lists together cover every parameter.
+export const ECHO_CANCEL = {
+  strength: "echo_cancel.strength",
+} as const;
+
 export const DENOISE = {
   engine: "denoise.engine",
   mix: "denoise.mix",
@@ -45,6 +49,7 @@ export const GAIN = {
 export const ESSENTIAL_IDS: Record<string, string[]> = {
   input_gain: [GAIN.input],
   output_gain: [GAIN.output],
+  echo_cancel: Object.values(ECHO_CANCEL),
   denoise: Object.values(DENOISE),
   gate: Object.values(GATE),
   compressor: Object.values(COMPRESSOR),

@@ -102,12 +102,13 @@ Los pasos son los mismos en casi todas las aplicaciones:
 1. Abre los ajustes de **voz**, **audio** o **micrófono** de la aplicación.
 2. Elige como **dispositivo de entrada** (micrófono) **CABLE Output (VB-Audio Virtual Cable)**.
 3. Si la aplicación ajusta la sensibilidad de entrada automáticamente, desactívalo y deja la sensibilidad baja: la puerta de ruido de Koda FX ya se encarga.
-4. Desactiva la **supresión de ruido**, la **cancelación de eco** y el **control automático de ganancia** de la aplicación, si los tiene. Koda FX ya hace ese trabajo, y hacerlo dos veces empeora tu voz.
+4. Desactiva la **supresión de ruido**, la **cancelación de eco** y el **control automático de ganancia** de la aplicación, si los tiene. Koda FX ya hace ese trabajo (también la cancelación de eco, mira más abajo), y hacerlo dos veces empeora tu voz.
 5. Deja la **salida** de la aplicación (parlantes o audífonos) como está.
 
 Algunas indicaciones:
 - **Discord:** Ajustes de usuario › Voz y video › Dispositivo de entrada.
 - **OBS Studio:** agrega una fuente *Captura de entrada de audio* con **CABLE Output** como dispositivo (y desactiva la fuente de tu micrófono real, para que tu voz no se grabe dos veces).
+- **Eco:** si en una llamada los demás se oyen a sí mismos por tu micrófono, el sonido vuelve desde tus parlantes o audífonos. La **cancelación de eco** de Koda FX (encendida en los presets Natural, Gaming, Locutor y Cálido) escucha lo que suena en tu PC y lo quita de tu voz; nunca quita el monitoreo ni el soundboard de Koda FX. Los **audífonos** evitan el eco por completo. Con parlantes, déjala encendida y prueba la intensidad **Alta**.
 - **Juegos:** la mayoría usa el micrófono predeterminado de Windows. Elige **CABLE Output** en los ajustes de audio del juego o, si el juego no tiene esa opción, pon **CABLE Output** como dispositivo de grabación predeterminado en la configuración de sonido de Windows.
 
 ## Stream Safe
@@ -143,6 +144,9 @@ Sí. Koda FX es una aplicación normal y VB-Cable es un controlador firmado digi
 
 **Mi voz suena duplicada, robótica o con altibajos en una llamada.**
 Probablemente la aplicación está procesando tu voz por segunda vez. Desactiva su supresión de ruido, su cancelación de eco y su control automático de ganancia (ver [Úsalo en otras aplicaciones](#úsalo-en-discord-obs-juegos-y-otras-aplicaciones)).
+
+**Los demás se oyen a sí mismos (eco) cuando uso parlantes.**
+Abre la pantalla **Voz** y comprueba que la **cancelación de eco** esté encendida y muestre **Cancelando** mientras hablan los demás. Si dice **Sin acceso al audio del PC**, Windows no dejó a Koda FX capturar lo que suena en el PC (necesita Windows 10 2004 o posterior); Koda FX lo sigue intentando. Subir la intensidad a **Alta** o usar audífonos también ayuda.
 
 **Otro problema.**
 Abre **Ajustes › Acerca de › Copiar informe de diagnóstico** y revisa los avisos, o abre la carpeta de registros desde la misma pantalla.
