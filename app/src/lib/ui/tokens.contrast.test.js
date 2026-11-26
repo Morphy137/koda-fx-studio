@@ -35,10 +35,11 @@ function contrast(tokens, foreground, background) {
 for (const theme of THEMES) {
   const tokens = themeTokens(theme);
 
-  test(`${theme}: text on every solid hue reaches 4.5:1`, () => {
+  // Owner's rule: text and icons on a coloured fill are always light, in every theme, even where
+  // that falls short of WCAG 4.5:1 (yellow, orange and green fills).
+  test(`${theme}: text on every solid hue is light`, () => {
     for (const hue of HUES) {
-      const ratio = contrast(tokens, `on-${hue}`, hue);
-      assert.ok(ratio >= 4.5, `--on-${hue} on --${hue} is ${ratio.toFixed(2)}:1`);
+      assert.ok(luminance(tokens[`on-${hue}`]) > 0.8, `--on-${hue} must be white or cream`);
     }
   });
 
@@ -47,10 +48,3 @@ for (const theme of THEMES) {
     assert.ok(ratio >= 3, `--ink-faint on --surface is ${ratio.toFixed(2)}:1`);
   });
 }
-
-test('purple keeps light text in every theme', () => {
-  for (const theme of THEMES) {
-    const tokens = themeTokens(theme);
-    assert.ok(luminance(tokens['on-purple']) > luminance(tokens.purple), theme);
-  }
-});
