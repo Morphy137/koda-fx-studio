@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::pack::{self, PackCandidate, PackSource};
+use crate::staging::{self, PrivateDir, StagedInstaller, VerifiedInstaller};
 use crate::{ElevatedOutcome, SetupError};
 
 /// How deep an extracted pack or a picked folder is searched for the installer.
@@ -66,33 +67,28 @@ fn files_under(root: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// A new, empty folder for one extraction.
-fn fresh_extract_dir() -> Result<PathBuf, SetupError> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_nanos());
-    let dir = std::env::temp_dir().join(format!("KodaFX-vbcable-{}-{nanos}", std::process::id()));
-    fs::create_dir_all(&dir).map_err(|error| SetupError::ExtractFailed(error.to_string()))?;
-    Ok(dir)
-}
-
-/// Turns what the user pointed at (or the pack found in Downloads) into the installer to run:
-/// a zip is extracted to a fresh temporary folder first.
-pub fn prepare_installer(source: &Path) -> Result<PathBuf, SetupError> {
+/// Turns what the user pointed at (or the pack found in Downloads) into a private, locked
+/// copy of the installer and its files. A zip is first copied and extracted in a temporary
+/// folder of its own, which is removed before returning.
+pub fn prepare_installer(source: &Path) -> Result<StagedInstaller, SetupError> {
     let metadata = fs::metadata(source).map_err(|_| SetupError::PackNotFound)?;
     let kind = pack::classify_source(source, metadata.is_dir()).ok_or(SetupError::SetupMissing)?;
+    let find = |dir: &Path| pack::find_setup_in(files_under(dir)).ok_or(SetupError::SetupMissing);
     match kind {
-        PackSource::Setup(path) => Ok(path),
-        PackSource::Folder(dir) => {
-            pack::find_setup_in(files_under(&dir)).ok_or(SetupError::SetupMissing)
-        }
+        PackSource::Setup(path) => StagedInstaller::copy_of(&path),
+        PackSource::Folder(dir) => StagedInstaller::copy_of(&find(&dir)?),
         PackSource::Zip(zip) => {
             if metadata.len() == 0 || metadata.len() > pack::MAX_PACK_BYTES {
                 return Err(SetupError::ExtractFailed("unexpected file size".into()));
             }
-            let dir = fresh_extract_dir()?;
-            imp::extract_zip(&zip, &dir)?;
-            pack::find_setup_in(files_under(&dir)).ok_or(SetupError::SetupMissing)
+            let scratch = PrivateDir::create()?;
+            let archive = scratch.path().join("pack.zip");
+            staging::copy_capped(&zip, &archive, pack::MAX_PACK_BYTES)?;
+            let unpacked = scratch.path().join("files");
+            fs::create_dir(&unpacked)
+                .map_err(|error| SetupError::ExtractFailed(error.to_string()))?;
+            imp::extract_zip(&archive, &unpacked)?;
+            StagedInstaller::copy_of(&find(&unpacked)?)
         }
     }
 }
@@ -115,15 +111,23 @@ pub fn boot_time_unix() -> u64 {
     unix_secs(SystemTime::now()).saturating_sub(imp::uptime_secs())
 }
 
-/// Checks that the installer carries a valid signature from VB-Audio.
-pub fn verify_installer(setup: &Path) -> Result<(), SetupError> {
-    imp::verify_installer(setup)
+/// Checks that the staged installer, and every other executable copied with it, carries a
+/// valid signature from VB-Audio and that nothing else is in its folder.
+pub fn verify_installer(staged: StagedInstaller) -> Result<VerifiedInstaller, SetupError> {
+    imp::verify_installer(&staged)?;
+    staged.ensure_nothing_added()?;
+    Ok(VerifiedInstaller(staged))
 }
 
 /// Runs the installer elevated (the UAC prompt) and waits for it to exit. `owner` is the window
-/// handle the prompt belongs to, so it comes to the front.
-pub fn run_elevated(setup: &Path, owner: Option<isize>) -> Result<ElevatedOutcome, SetupError> {
-    imp::run_elevated(setup, owner)
+/// handle the prompt belongs to, so it comes to the front. The private copy is removed when
+/// `installer` is dropped.
+pub fn run_elevated(
+    installer: &VerifiedInstaller,
+    owner: Option<isize>,
+) -> Result<ElevatedOutcome, SetupError> {
+    installer.0.ensure_nothing_added()?;
+    imp::run_elevated(installer.0.setup_path(), owner)
 }
 
 /// Asks Windows to restart now.
@@ -158,6 +162,7 @@ mod imp {
     use windows::core::{HRESULT, PCWSTR, PWSTR, w};
 
     use crate::pack::{self, DevNodeStatus};
+    use crate::staging::StagedInstaller;
     use crate::{ElevatedOutcome, SetupError};
 
     /// Keeps helper tools (tar, shutdown) from flashing a console window.
@@ -342,10 +347,16 @@ mod imp {
         }
     }
 
-    pub fn verify_installer(setup: &Path) -> Result<(), SetupError> {
-        let file = std::fs::File::open(setup)
-            .map_err(|error| SetupError::UntrustedInstaller(error.to_string()))?;
-        crate::signature::verify(setup, &file)
+    pub fn verify_installer(staged: &StagedInstaller) -> Result<(), SetupError> {
+        for (path, file) in staged.files() {
+            let is_executable = path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
+            if is_executable || path == staged.setup_path() {
+                crate::signature::verify(path, file)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn run_elevated(setup: &Path, owner: Option<isize>) -> Result<ElevatedOutcome, SetupError> {
@@ -401,6 +412,7 @@ mod imp {
 mod imp {
     use std::path::Path;
 
+    use crate::staging::StagedInstaller;
     use crate::{ElevatedOutcome, SetupError};
 
     pub fn uptime_secs() -> u64 {
@@ -419,7 +431,7 @@ mod imp {
         Err(SetupError::Unsupported)
     }
 
-    pub fn verify_installer(_setup: &Path) -> Result<(), SetupError> {
+    pub fn verify_installer(_staged: &StagedInstaller) -> Result<(), SetupError> {
         Err(SetupError::Unsupported)
     }
 
@@ -466,11 +478,11 @@ mod tests {
     fn an_extracted_folder_yields_its_installer() {
         let dir = scratch("folder");
         fs::create_dir_all(dir.join("pack")).unwrap();
-        fs::write(dir.join("pack").join(pack::SETUP_EXE_NAME), b"MZ").unwrap();
-        assert_eq!(
-            prepare_installer(&dir).unwrap(),
-            dir.join("pack").join(pack::SETUP_EXE_NAME)
-        );
+        let original = dir.join("pack").join(pack::SETUP_EXE_NAME);
+        fs::write(&original, b"MZ").unwrap();
+        let staged = prepare_installer(&dir).unwrap();
+        assert_ne!(staged.setup_path(), original);
+        assert_eq!(fs::read(staged.setup_path()).unwrap(), b"MZ");
         let empty = scratch("empty");
         assert!(matches!(
             prepare_installer(&empty),
@@ -515,13 +527,21 @@ mod tests {
     #[test]
     #[ignore = "depends on the machine: run where VB-Cable is installed"]
     fn the_signature_check_accepts_vb_audio_only() {
-        let installed = Path::new(r"C:\Program Files\VB\CABLE").join(pack::SETUP_EXE_NAME);
-        assert!(verify_installer(&installed).is_ok());
-        let own = std::env::current_exe().unwrap();
+        let installed = Path::new(r"C:\Program Files\VB\CABLE");
+        let staged = prepare_installer(installed).unwrap();
+        verify_installer(staged).unwrap();
+
+        let dir = scratch("unsigned");
+        fs::copy(
+            std::env::current_exe().unwrap(),
+            dir.join(pack::SETUP_EXE_NAME),
+        )
+        .unwrap();
         assert!(matches!(
-            verify_installer(&own),
+            verify_installer(prepare_installer(&dir).unwrap()),
             Err(SetupError::UntrustedInstaller(_))
         ));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Extracts a real zip made with Windows' own tar.
@@ -548,10 +568,10 @@ mod tests {
             .status()
             .unwrap();
         assert!(status.success());
-        let setup = prepare_installer(&zip).unwrap();
-        assert!(setup.ends_with(PathBuf::from("inner").join(pack::SETUP_EXE_NAME)));
-        assert!(setup.starts_with(std::env::temp_dir()));
-        fs::remove_dir_all(setup.parent().unwrap().parent().unwrap()).unwrap();
+        let staged = prepare_installer(&zip).unwrap();
+        assert!(staged.setup_path().ends_with(pack::SETUP_EXE_NAME));
+        assert!(staged.setup_path().starts_with(std::env::temp_dir()));
+        assert_eq!(fs::read(staged.setup_path()).unwrap(), b"MZ");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

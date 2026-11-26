@@ -29,6 +29,18 @@ const ISSUER_ORGANIZATION: &str = "GlobalSign nv-sa";
 const ISSUER_COUNTRY: &str = "BE";
 /// Packs are a few megabytes; anything empty or this large is not one.
 pub const MAX_PACK_BYTES: u64 = 64 * 1024 * 1024;
+/// Most the installer's files may take once unpacked or copied (the real pack is a few
+/// megabytes).
+pub const MAX_UNPACKED_BYTES: u64 = 128 * 1024 * 1024;
+/// Most files copied to run the installer (the real pack holds a few dozen at most).
+pub const MAX_STAGED_FILES: usize = 64;
+/// Lower-case start of the executables that belong to the pack.
+const PACK_EXE_PREFIX: &str = "vbcable";
+const EXE_EXTENSION: &str = ".exe";
+/// Lower-case endings of the data files the installer reads from its own folder. DLLs,
+/// manifests and `.local` files are left out on purpose: Windows would load them into the
+/// elevated process.
+const PAYLOAD_DATA_EXTENSIONS: [&str; 5] = [".sys", ".inf", ".cat", ".ico", ".txt"];
 /// Two boot-time estimates closer than this belong to the same Windows session. The estimate
 /// (now minus uptime) drifts by seconds, a restart moves it by minutes at least.
 const SAME_BOOT_TOLERANCE_SECS: u64 = 90;
@@ -57,6 +69,20 @@ fn lower_file_name(path: &Path) -> Option<String> {
 pub fn is_driver_pack_name(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower.starts_with(PACK_NAME_PREFIX) && lower.ends_with(ZIP_EXTENSION)
+}
+
+/// Whether a file beside the installer is copied along with it. Every executable among
+/// these must carry VB-Audio's signature; Windows itself enforces the signature of the
+/// driver files when it installs them.
+pub fn is_installer_payload(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    if lower.ends_with(EXE_EXTENSION) {
+        lower.starts_with(PACK_EXE_PREFIX)
+    } else {
+        PAYLOAD_DATA_EXTENSIONS
+            .iter()
+            .any(|extension| lower.ends_with(extension))
+    }
 }
 
 /// The most recently downloaded pack of a plausible size.
@@ -204,6 +230,30 @@ mod tests {
         assert!(!is_driver_pack_name("VBCABLE_Driver_Pack45.zip.crdownload"));
         assert!(!is_driver_pack_name("VoicemeeterSetup.zip"));
         assert!(!is_driver_pack_name("my VBCABLE_Driver_Pack45.zip"));
+    }
+
+    #[test]
+    fn only_driver_files_and_pack_executables_travel_with_the_installer() {
+        for name in [
+            "VBCABLE_Setup_x64.exe",
+            "VBCABLE_ControlPanel.exe",
+            "vbaudio_cable64_win10.sys",
+            "vbMmeCable64_win10.INF",
+            "vbaudio_cable64_win10.cat",
+            "pin_in.ico",
+            "readme.txt",
+        ] {
+            assert!(is_installer_payload(name), "{name}");
+        }
+        for name in [
+            "version.dll",
+            "VBCABLE_Setup_x64.exe.manifest",
+            "VBCABLE_Setup_x64.exe.local",
+            "other_setup.exe",
+            "script.bat",
+        ] {
+            assert!(!is_installer_payload(name), "{name}");
+        }
     }
 
     #[test]

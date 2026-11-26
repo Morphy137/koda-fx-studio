@@ -2,8 +2,8 @@
 //!
 //! VB-Cable is never bundled or downloaded by the app: the user downloads the official driver
 //! pack from VB-Audio's site, the app finds it (Downloads folder or a file the user picks),
-//! extracts it to a fresh temporary folder, checks the installer's signature and launches it
-//! elevated, so the user confirms UAC and clicks Install in VB-Audio's own dialog.
+//! copies the installer into a private temporary folder, checks the signature of that copy and
+//! launches it elevated, so the user confirms UAC and clicks Install in VB-Audio's own dialog.
 //!
 //! The decisions (which file is a driver pack, which signer is trusted, whether Windows has
 //! restarted) are pure functions in [`pack`]; the operating system calls live in [`system`].
@@ -12,6 +12,7 @@ pub mod pack;
 pub mod packaging;
 #[cfg(windows)]
 mod signature;
+pub mod staging;
 pub mod system;
 
 use serde::Serialize;
@@ -21,6 +22,7 @@ pub use pack::{
     exit_code_requests_restart, is_cable_uninstall_key, is_driver_pack_name, is_trusted_signer,
     newest_pack, rebooted_since,
 };
+pub use staging::{StagedInstaller, VerifiedInstaller};
 pub use system::{
     boot_time_unix, cable_needs_restart, driver_installed, find_driver_packs, prepare_installer,
     restart_windows, run_elevated, verify_installer,
