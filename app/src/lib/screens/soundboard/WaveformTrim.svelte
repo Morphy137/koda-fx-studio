@@ -258,9 +258,7 @@
 
   .handle:focus-visible .grip {
     background: var(--on-sunken);
-    box-shadow:
-      0 0 0 2px var(--sunken),
-      0 0 0 4px var(--c);
+    box-shadow: var(--focus-ring);
   }
 
   .disabled {
