@@ -76,10 +76,17 @@ BSD-style/original HIDAPI licence, not GPL-3.0), which only `tools/hid-monitor` 
 |---|---|---|
 | App icon (`app/src-tauri/icons/*`, `app/static/favicon.png`), generated from `icons/source.svg` | Original work for this project (commits `aa44248`, `9803567`) | MIT (this repo) |
 | Installer bitmaps (`app/src-tauri/installer/*.bmp`) | Generated from the app icon by `installer/make_images.py` | MIT (this repo) |
-| Test fixtures `crates/soundboard/tests/fixtures/tone.{mp3,ogg,flac}` | Short synthetic sine tones, test-only, not shipped | MIT (this repo); see review item 3 |
+| Test fixtures `crates/soundboard/tests/fixtures/tone.{mp3,ogg,flac}` | 0.1 s 440 Hz sine tones generated for this project (see below), test-only, not shipped | MIT (this repo) |
 | Fonts | None bundled. The UI uses Windows system fonts (Bahnschrift, Segoe UI, Cascadia Mono, Consolas) by name | Not redistributed |
 | Impulse responses, soundboard sounds, voice models | None bundled; the user imports their own files | User's responsibility |
 | UI icons | Inline SVG drawn in the Svelte components | MIT (this repo) |
+
+The test fixtures were generated with ffmpeg's synthetic `sine` source, run for each of `mp3`,
+`ogg` and `flac` from the fixtures folder (no third-party audio involved):
+
+```sh
+ffmpeg -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=0.1" -ac 1 -map_metadata -1 -fflags +bitexact -flags:a +bitexact tone.<ext>
+```
 
 ## External software the app uses but does not bundle
 
@@ -100,10 +107,6 @@ BSD-style/original HIDAPI licence, not GPL-3.0), which only `tools/hid-monitor` 
    voice models that imitate real people or copyrighted characters; users bring their own. If
    ONNX Runtime with DirectML is added, record `onnxruntime` (MIT) and `DirectML.dll` (Microsoft
    redistributable licence) here.
-3. **Soundboard test fixtures.** Their origin is not recorded in the commit (`7fd5bf8`); the test
-   asserts they are tiny decodable tones. Confirm they were generated locally (for example with
-   ffmpeg's `sine` source) or regenerate them, then note the command here.
-
 ## Trademarks
 
 Fifine and K688, Elgato and Wave Link, VB-Audio and VB-Cable, Discord, Microsoft, Windows and
