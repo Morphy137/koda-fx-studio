@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use fs_core_service::locale::{SOUND_FILTER_KEY, translate};
 use fs_core_service::{
-    AddOutcome, AudioService, PlaybackMonitor, PlaybackState, SOUND_EXTENSIONS, ServiceError,
-    SoundInfo, SoundMode, SoundboardMix,
+    AddOutcome, AudioService, CheckedSoundFile, PlaybackMonitor, PlaybackState, SOUND_EXTENSIONS,
+    ServiceError, SoundInfo, SoundMode, SoundboardMix,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -144,9 +144,14 @@ pub async fn soundboard_add(
     service: ServiceState<'_>,
     paths: Vec<String>,
 ) -> Result<AddOutcome, ServiceError> {
+    // Metadata of a network path can take seconds: read it before taking the lock.
+    let files = paths
+        .into_iter()
+        .map(|path| CheckedSoundFile::check(PathBuf::from(path)))
+        .collect();
     let (outcome, sounds) = {
         let mut guard = lock(&service);
-        let outcome = guard.soundboard_add(paths.into_iter().map(PathBuf::from).collect());
+        let outcome = guard.soundboard_add_checked(files);
         (outcome, guard.soundboard_list())
     };
     if !outcome.added.is_empty() {

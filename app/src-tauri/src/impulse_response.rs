@@ -1,8 +1,8 @@
 //! Commands for the convolution reverb's impulse responses: listing the library, adding or
 //! replacing a file through the native file dialog, and removing an entry.
 //!
-//! The dialog runs here, outside the service lock; the import itself (decode, copy, kernel check)
-//! runs on the command's worker thread and takes the lock only for its own duration.
+//! The dialog and the slow half of an import (decode, kernel check, copy) run outside the
+//! service lock, which is taken only to register the prepared file.
 
 use std::path::PathBuf;
 
@@ -54,7 +54,9 @@ pub async fn ir_add(
     let Some(path) = pick_ir_file(&app, &window, &service)? else {
         return Ok(None);
     };
-    let info = lock(&service).add_impulse_response(&path)?;
+    let importer = lock(&service).impulse_response_importer();
+    let prepared = importer.prepare(&path)?;
+    let info = lock(&service).add_impulse_response(prepared)?;
     Ok(Some(info))
 }
 
@@ -70,7 +72,9 @@ pub async fn ir_replace(
     let Some(path) = pick_ir_file(&app, &window, &service)? else {
         return Ok(None);
     };
-    let info = lock(&service).replace_impulse_response(&id, &path)?;
+    let importer = lock(&service).impulse_response_importer();
+    let prepared = importer.prepare(&path)?;
+    let info = lock(&service).replace_impulse_response(&id, prepared)?;
     Ok(Some(info))
 }
 

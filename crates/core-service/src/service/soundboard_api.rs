@@ -4,7 +4,6 @@
 //! and `soundboard_toggle` return `audio.not_running` when it is stopped (nothing is queued), and
 //! `soundboard_stop` / `soundboard_stop_all` are then no-ops that succeed.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -12,7 +11,8 @@ use super::AudioService;
 use crate::error::ServiceError;
 use crate::shortcuts::{ShortcutBindings, canonical_binding_key};
 use crate::soundboard::{
-    AddOutcome, PlaybackMonitor, SoundInfo, SoundMode, SoundShortcut, SoundboardMix,
+    AddOutcome, CheckedSoundFile, PlaybackMonitor, SoundInfo, SoundMode, SoundShortcut,
+    SoundboardMix,
 };
 use crate::storage::PendingSave;
 
@@ -22,12 +22,20 @@ impl AudioService {
         self.soundboard.list()
     }
 
-    /// Adds the sound files at `paths` and returns at once: the new entries are `loading` and are
-    /// decoded on a worker thread (see [`soundboard_drain`](Self::soundboard_drain)). Paths that
+    /// [`CheckedSoundFile::check`] and [`soundboard_add_checked`](Self::soundboard_add_checked)
+    /// in one step.
+    #[cfg(test)]
+    pub(crate) fn soundboard_add(&mut self, paths: Vec<std::path::PathBuf>) -> AddOutcome {
+        self.soundboard_add_checked(paths.into_iter().map(CheckedSoundFile::check).collect())
+    }
+
+    /// Adds the checked sound files and returns at once: the new entries are `loading` and are
+    /// decoded on a worker thread (see [`soundboard_drain`](Self::soundboard_drain)). Files that
     /// are missing, too large, of an unsupported type or beyond the library limit are rejected
-    /// with a code; the others are still added.
-    pub fn soundboard_add(&mut self, paths: Vec<PathBuf>) -> AddOutcome {
-        self.soundboard.add(paths)
+    /// with a code; the others are still added. Check them with [`CheckedSoundFile::check`]
+    /// before taking the service lock.
+    pub fn soundboard_add_checked(&mut self, files: Vec<CheckedSoundFile>) -> AddOutcome {
+        self.soundboard.add_checked(files)
     }
 
     /// Removes a sound from the library and from the player (it fades out if it plays).

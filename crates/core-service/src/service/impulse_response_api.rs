@@ -1,13 +1,13 @@
 //! The convolution reverb's impulse responses on [`AudioService`]: listing, adding, replacing,
 //! removing, and keeping the running chain in step with the selected impulse response id.
 
-use std::path::Path;
-
 use fs_voice_fx::effects::IrKernel;
 
 use super::AudioService;
 use crate::error::ServiceError;
-use crate::impulse_response::{IR_PARAM_ID, ImpulseResponseInfo, NO_IR_ID};
+use crate::impulse_response::{
+    IR_PARAM_ID, ImpulseResponseImporter, ImpulseResponseInfo, NO_IR_ID, PreparedImpulseResponse,
+};
 use crate::params::ParamValue;
 
 impl AudioService {
@@ -17,28 +17,34 @@ impl AudioService {
         self.impulse_responses.list()
     }
 
-    /// Imports the audio file at `source` as a new impulse response in the library. Decodes on the
-    /// calling thread, so call it from a worker, not the audio thread.
+    /// The slow half of an import (decode, check and copy a file). Take it under the service
+    /// lock, run [`ImpulseResponseImporter::prepare`] without it, then register the result with
+    /// [`add_impulse_response`](Self::add_impulse_response) or
+    /// [`replace_impulse_response`](Self::replace_impulse_response).
+    pub fn impulse_response_importer(&self) -> ImpulseResponseImporter {
+        self.impulse_responses.importer()
+    }
+
+    /// Adds a prepared file to the library as a new impulse response.
     pub fn add_impulse_response(
         &mut self,
-        source: &Path,
+        prepared: PreparedImpulseResponse,
     ) -> Result<ImpulseResponseInfo, ServiceError> {
-        let info = self.impulse_responses.add(source)?;
+        let info = self.impulse_responses.register(prepared)?;
         if self.selected_impulse_response() == info.id {
             self.sync_impulse_response();
         }
         Ok(info)
     }
 
-    /// Replaces impulse response `id` in place with the audio file at `source`, and reloads the
-    /// chain when `id` is currently selected. Decodes on the calling thread, so call it from a
-    /// worker, not the audio thread.
+    /// Replaces impulse response `id` in place with a prepared file, and reloads the chain when
+    /// `id` is currently selected.
     pub fn replace_impulse_response(
         &mut self,
         id: &str,
-        source: &Path,
+        prepared: PreparedImpulseResponse,
     ) -> Result<ImpulseResponseInfo, ServiceError> {
-        let info = self.impulse_responses.replace(id, source)?;
+        let info = self.impulse_responses.register_replacement(id, prepared)?;
         if self.selected_impulse_response() == id {
             self.sync_impulse_response();
         }
@@ -93,6 +99,8 @@ impl AudioService {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
     use crate::impulse_response::ImpulseResponseStatus;
     use crate::storage::atomic_file::test_support::TempDir;
@@ -136,7 +144,8 @@ mod tests {
         let (mut service, _) = AudioService::open(dir.path());
         let mut added = Vec::new();
         for source in &sources {
-            let info = service.add_impulse_response(source).unwrap();
+            let prepared = service.impulse_response_importer().prepare(source).unwrap();
+            let info = service.add_impulse_response(prepared).unwrap();
             assert_eq!(info.status, ImpulseResponseStatus::Ready);
             added.push(info);
         }
@@ -153,8 +162,12 @@ mod tests {
 
         // Replace in place preserves id, order, and selection.
         let replacement = write_ir_wav(dir.path(), "Longer Hall.wav", 36_000);
+        let prepared = service
+            .impulse_response_importer()
+            .prepare(&replacement)
+            .unwrap();
         let replaced = service
-            .replace_impulse_response(&selected_id, &replacement)
+            .replace_impulse_response(&selected_id, prepared)
             .unwrap();
         assert_eq!(replaced.id, selected_id);
         assert_eq!(replaced.name, "Longer Hall");

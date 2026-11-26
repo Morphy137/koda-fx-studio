@@ -17,6 +17,7 @@ pub(crate) mod test_support;
 use fs_soundboard::PlaybackReader;
 use serde::Serialize;
 
+pub use library::CheckedSoundFile;
 pub(crate) use library::Soundboard;
 pub use mix::SoundboardMix;
 pub use model::{
