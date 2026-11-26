@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crate::level::{MicLevel, VolumeRange};
@@ -71,10 +72,14 @@ enum Command {
     SetMuted(bool, Reply<MicLevel>),
     /// Posted by the backend's notifier; the number discards notifications of an old binding.
     External(u64),
+    /// Sent on drop. The channel never closes by itself: the worker keeps a sender for the
+    /// notifiers it hands out.
+    Shutdown(Sender<()>),
 }
 
 pub struct VolumeWorker {
     sender: Sender<Command>,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl VolumeWorker {
@@ -83,11 +88,16 @@ impl VolumeWorker {
         let (sender, receiver) = channel::<Command>();
         let (events, events_rx) = channel();
         let loopback = sender.clone();
-        std::thread::spawn(move || {
+        let thread = std::thread::spawn(move || {
             let mut bound: Option<(String, VolumeRange)> = None;
             let mut generation = 0_u64;
+            let mut stopped = None;
             while let Ok(command) = receiver.recv() {
                 match command {
+                    Command::Shutdown(reply) => {
+                        stopped = Some(reply);
+                        break;
+                    }
                     Command::Bind(id, reply) => {
                         generation += 1;
                         bound = None;
@@ -154,8 +164,17 @@ impl VolumeWorker {
                 }
             }
             backend.unbind();
+            if let Some(reply) = stopped {
+                let _ = reply.send(());
+            }
         });
-        (Self { sender }, events_rx)
+        (
+            Self {
+                sender,
+                thread: Some(thread),
+            },
+            events_rx,
+        )
     }
 
     fn ask<T>(&self, build: impl FnOnce(Sender<T>) -> Command) -> Result<T, MicVolumeError> {
@@ -193,6 +212,19 @@ impl VolumeWorker {
     }
 }
 
+impl Drop for VolumeWorker {
+    /// Unbinds and ends the thread. A worker stuck in a driver call is left behind after
+    /// [`COMMAND_TIMEOUT`] rather than blocking the caller.
+    fn drop(&mut self) {
+        let stopped = self.ask(Command::Shutdown);
+        if stopped != Err(MicVolumeError::Timeout)
+            && let Some(thread) = self.thread.take()
+        {
+            let _ = thread.join();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +243,22 @@ mod tests {
         assert_eq!(worker.read(), Err(MicVolumeError::NotBound));
         assert_eq!(worker.set_db(1.0), Err(MicVolumeError::NotBound));
         assert_eq!(worker.set_muted(true), Err(MicVolumeError::NotBound));
+    }
+
+    #[test]
+    fn dropping_the_worker_unbinds_and_ends_the_thread() {
+        let (worker, events, handle) = spawn();
+        worker.bind("mic").unwrap();
+        // A notifier that outlives the worker must not keep the thread alive.
+        let notifier = handle.notifier().unwrap();
+        drop(worker);
+        assert!(handle.notifier().is_none(), "the backend was unbound");
+        assert_eq!(
+            events.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Disconnected),
+            "the thread is gone"
+        );
+        notifier();
     }
 
     #[test]
