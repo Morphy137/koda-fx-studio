@@ -27,6 +27,8 @@ export interface PositionInput {
   alignOffset: number;
   padding: number;
   flip: boolean;
+  /** Minimum distance from the layer's corners to the anchor centre, so an arrow lands on a straight edge. */
+  arrowInset?: number;
 }
 
 export interface PositionResult {
@@ -72,6 +74,7 @@ function alignedStart(align: Align, anchorStart: number, anchorSize: number, siz
 
 export function computePosition(input: PositionInput): PositionResult {
   const { anchor, size, viewport, offset, alignOffset, padding } = input;
+  const inset = Math.min(input.arrowInset ?? 0, Math.min(size.width, size.height) / 2);
   const { side: preferred, align } = parsePlacement(input.placement);
   const needed = (preferred === "top" || preferred === "bottom" ? size.height : size.width) + offset;
   const preferredSpace = spaceOn(preferred, anchor, viewport, padding);
@@ -86,15 +89,17 @@ export function computePosition(input: PositionInput): PositionResult {
   let y: number;
   if (isVertical) {
     y = side === "top" ? anchor.top - offset - size.height : anchor.top + anchor.height + offset;
+    const centre = anchor.left + anchor.width / 2;
     x = clamp(
-      alignedStart(align, anchor.left, anchor.width, size.width) + alignOffset,
+      clamp(alignedStart(align, anchor.left, anchor.width, size.width) + alignOffset, centre + inset - size.width, centre - inset),
       padding,
       viewport.width - padding - size.width,
     );
   } else {
     x = side === "left" ? anchor.left - offset - size.width : anchor.left + anchor.width + offset;
+    const centre = anchor.top + anchor.height / 2;
     y = clamp(
-      alignedStart(align, anchor.top, anchor.height, size.height) + alignOffset,
+      clamp(alignedStart(align, anchor.top, anchor.height, size.height) + alignOffset, centre + inset - size.height, centre - inset),
       padding,
       viewport.height - padding - size.height,
     );

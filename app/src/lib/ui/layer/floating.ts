@@ -18,6 +18,8 @@ export interface FloatingOptions {
   /** Make the layer at least as wide as the anchor. */
   matchWidth?: boolean;
   flip?: boolean;
+  /** Keeps the anchor centre this far from the layer's corners (see `PositionInput.arrowInset`). */
+  arrowInset?: number;
 }
 
 const DEFAULT_OFFSET = 8;
@@ -56,6 +58,7 @@ export const floating: Action<HTMLElement, FloatingOptions> = (node, initial) =>
       alignOffset: options.alignOffset ?? 0,
       padding: options.padding ?? DEFAULT_PADDING,
       flip: options.flip ?? true,
+      arrowInset: options.arrowInset ?? 0,
     });
     node.style.translate = `${Math.round(position.x)}px ${Math.round(position.y)}px`;
     node.dataset.side = position.side;
