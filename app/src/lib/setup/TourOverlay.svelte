@@ -23,6 +23,7 @@
 
   let rect = $state<Rect | null>(null);
   let card: HTMLElement | undefined = $state();
+  let tourRoot: HTMLElement | undefined = $state();
   let cardSize = $state({ width: 320, height: 180 });
   let viewport = $state({ width: 1200, height: 800 });
   let tried = $state(false);
@@ -41,12 +42,15 @@
       return;
     }
     const box = target.getBoundingClientRect();
-    rect = {
+    const next = {
       top: box.top - SPOT_PADDING,
       left: box.left - SPOT_PADDING,
       width: box.width + SPOT_PADDING * 2,
       height: box.height + SPOT_PADDING * 2,
     };
+    // Live meters mutate the DOM every frame: only a real move re-renders the spotlight.
+    if (rect && rect.top === next.top && rect.left === next.left && rect.width === next.width && rect.height === next.height) return;
+    rect = next;
   }
 
   function scheduleMeasure() {
@@ -87,16 +91,23 @@
   // Follow scrolling, resizing and layout changes while the tour runs.
   $effect(() => {
     if (!step) return;
-    const observer = new ResizeObserver(scheduleMeasure);
-    observer.observe(document.body);
-    window.addEventListener("scroll", scheduleMeasure, true);
+    const resize = new ResizeObserver(scheduleMeasure);
+    resize.observe(document.body);
+    // Content can move the target without resizing the body (inner scroll areas, late data).
+    const mutation = new MutationObserver((records) => {
+      // The tour's own spotlight and card are ignored, or measuring would feed itself.
+      if (records.some((record) => !tourRoot?.contains(record.target))) scheduleMeasure();
+    });
+    mutation.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    // Capture phase: events of any element. Transitions and animations move boxes without mutations.
+    const events = ["scroll", "transitionend", "animationend"];
+    for (const name of events) window.addEventListener(name, scheduleMeasure, true);
     window.addEventListener("resize", scheduleMeasure);
-    const timer = setInterval(scheduleMeasure, 500);
     return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", scheduleMeasure, true);
+      resize.disconnect();
+      mutation.disconnect();
+      for (const name of events) window.removeEventListener(name, scheduleMeasure, true);
       window.removeEventListener("resize", scheduleMeasure);
-      clearInterval(timer);
       cancelAnimationFrame(frame);
     };
   });
@@ -148,7 +159,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if step}
-  <div class="tour" use:portal>
+  <div class="tour" use:portal bind:this={tourRoot}>
     {#if rect}
       <div
         class="spot"
