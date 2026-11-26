@@ -7,7 +7,7 @@ use fs_core_service::{
     routing_service::{RoutingService, StreamSafeSnapshot},
 };
 use std::sync::{
-    Mutex,
+    Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
@@ -15,19 +15,42 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Every snapshot while the mixer is visible, and on any routing change.
 const SNAPSHOT_EVENT: &str = "stream-safe://snapshot";
+/// Publisher period while the mixer is visible (meters).
+const VISIBLE_TICK: Duration = Duration::from_millis(40);
+/// How often devices and routes are re-read, and sessions while the mixer is hidden. A hidden
+/// publisher sleeps this long unless it is woken.
+const SLOW_INTERVAL: Duration = Duration::from_secs(2);
 /// A route, the routing support state or the list of outputs changed. Payload: `RoutingView`.
 const ROUTING_EVENT: &str = "stream-safe://routing-changed";
 
 pub struct StreamSafeRuntime {
     routing: RoutingService,
     visible: Mutex<bool>,
+    /// Wakes the sleeping publisher when `visible` or `stopped` changes.
+    wake: Condvar,
     stopped: AtomicBool,
+}
+
+impl StreamSafeRuntime {
+    /// Waits for the next tick. Showing the mixer or shutting down ends the wait at once.
+    fn sleep(&self, was_visible: bool) {
+        let tick = if was_visible {
+            VISIBLE_TICK
+        } else {
+            SLOW_INTERVAL
+        };
+        let visible = self.visible.lock().unwrap_or_else(|e| e.into_inner());
+        drop(self.wake.wait_timeout_while(visible, tick, |visible| {
+            *visible == was_visible && !self.stopped.load(Ordering::Acquire)
+        }));
+    }
 }
 impl Default for StreamSafeRuntime {
     fn default() -> Self {
         Self {
             routing: RoutingService::platform(),
             visible: Mutex::new(false),
+            wake: Condvar::new(),
             stopped: AtomicBool::new(false),
         }
     }
@@ -37,6 +60,7 @@ pub fn stream_safe_set_visible(runtime: State<'_, StreamSafeRuntime>, visible: b
     let mut current = runtime.visible.lock().unwrap_or_else(|e| e.into_inner());
     runtime.routing.set_visible(visible);
     *current = visible;
+    runtime.wake.notify_all();
 }
 #[tauri::command(async)]
 pub fn stream_safe_snapshot(
@@ -188,12 +212,17 @@ fn publish_routing(app: &AppHandle, runtime: &StreamSafeRuntime, service: &Mutex
 
 pub fn shutdown(app: &AppHandle) {
     let runtime = app.state::<StreamSafeRuntime>();
-    runtime.stopped.store(true, Ordering::Release);
+    {
+        // Under the mutex the publisher waits on, so the wake-up cannot be missed.
+        let _visible = runtime.visible.lock().unwrap_or_else(|e| e.into_inner());
+        runtime.stopped.store(true, Ordering::Release);
+        runtime.wake.notify_all();
+    }
     runtime.routing.set_visible(false);
 }
 pub fn spawn_publisher(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut last_slow = Instant::now() - Duration::from_secs(2);
+        let mut last_slow = Instant::now() - SLOW_INTERVAL;
         let mut last_session = last_slow;
         let mut last_routing = None;
         loop {
@@ -202,16 +231,12 @@ pub fn spawn_publisher(app: AppHandle) {
                 break;
             }
             let visible = *runtime.visible.lock().unwrap_or_else(|e| e.into_inner());
-            let interval = if visible {
-                Duration::from_millis(40)
-            } else {
-                Duration::from_secs(2)
-            };
+            let interval = if visible { VISIBLE_TICK } else { SLOW_INTERVAL };
             if last_session.elapsed() >= interval {
                 runtime.routing.refresh_sessions();
                 last_session = Instant::now();
             }
-            if last_slow.elapsed() >= Duration::from_secs(2) {
+            if last_slow.elapsed() >= SLOW_INTERVAL {
                 runtime.routing.refresh_devices();
                 runtime.routing.refresh_listen();
                 runtime.routing.refresh_routes();
@@ -231,7 +256,7 @@ pub fn spawn_publisher(app: AppHandle) {
                     .snapshot(&mut audio::lock(&app.state::<Mutex<AudioService>>()));
                 let _ = app.emit(SNAPSHOT_EVENT, snapshot);
             }
-            std::thread::sleep(Duration::from_millis(40));
+            runtime.sleep(visible);
         }
     });
 }
