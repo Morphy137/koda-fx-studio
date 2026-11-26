@@ -9,7 +9,7 @@
     icon: IconName;
     title: string;
     hint: string;
-    color: string;
+    hue: "blue" | "yellow" | "green" | "accent" | "red";
     run: () => void;
   }
 
@@ -26,7 +26,7 @@
           icon: "refresh",
           title: t("setup.maintenance.repair"),
           hint: t("setup.maintenance.repair_hint", { version }),
-          color: "var(--blue)",
+          hue: "blue",
           run,
         };
       case "downgrade":
@@ -35,7 +35,7 @@
           icon: "arrow-down",
           title: t("setup.maintenance.downgrade", { version }),
           hint: t("setup.maintenance.downgrade_hint"),
-          color: "var(--yellow)",
+          hue: "yellow",
           run,
         };
       default:
@@ -44,7 +44,7 @@
           icon: "arrow-up",
           title: t("setup.maintenance.update", { version }),
           hint: t("setup.maintenance.update_hint"),
-          color: "var(--green)",
+          hue: "green",
           run,
         };
     }
@@ -57,7 +57,7 @@
       icon: "play",
       title: t("setup.maintenance.open"),
       hint: t("setup.maintenance.open_hint"),
-      color: "var(--accent)",
+      hue: "accent",
       run: () => void wizard.launchAndQuit(),
     },
     {
@@ -65,7 +65,7 @@
       icon: "trash",
       title: t("setup.maintenance.uninstall"),
       hint: t("setup.maintenance.uninstall_hint"),
-      color: "var(--red)",
+      hue: "red",
       run: () => wizard.go("uninstall"),
     },
   ]);
@@ -78,7 +78,7 @@
   <div class="cards">
     {#each actions as action (action.id)}
       <button class="card slab" use:press onclick={action.run}>
-        <span class="icon" style:background={action.color}><Icon name={action.icon} size={22} /></span>
+        <span class="icon" style:background="var(--{action.hue})" style:color="var(--on-{action.hue})"><Icon name={action.icon} size={22} /></span>
         <span class="text">
           <span class="title">{action.title}</span>
           <span class="hint">{action.hint}</span>
@@ -117,7 +117,6 @@
     width: 42px;
     height: 42px;
     border-radius: var(--r-md);
-    color: #fff;
   }
 
   .text {

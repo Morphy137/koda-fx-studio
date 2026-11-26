@@ -99,7 +99,7 @@
   li.done .dot {
     border-color: var(--ok);
     background: var(--ok);
-    color: #fff;
+    color: var(--on-ok);
   }
 
   li.active .dot {

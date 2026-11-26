@@ -93,7 +93,7 @@
   --on-sunken-soft: #9fb0c6;
   --ink: #1d2a3d;
   --ink-soft: #58637a;
-  --ink-faint: #9a9a8c;
+  --ink-faint: #797d77;
   --line: #dcc594;
   --shadow-color: #d6bd88;
   --scrim: rgb(29 42 61 / 0.35);
@@ -103,7 +103,7 @@
   --thumb: #fdf6e6;
   --thumb-deep: #d9c9a3;
 
-  --red: #e8472b;
+  --red: #cd3f26;
   --red-deep: #b9321c;
   --red-soft: #f6c9bb;
   --on-red: #fff7ea;
@@ -111,22 +111,22 @@
   --orange: #f57c1f;
   --orange-deep: #c45d0d;
   --orange-soft: #fbd6b0;
-  --on-orange: #fff7ea;
+  --on-orange: #1d2a3d;
 
   --yellow: #f9c22e;
   --yellow-deep: #c99511;
   --yellow-soft: #fce9a9;
-  --on-yellow: #fff7ea;
+  --on-yellow: #1d2a3d;
 
   --green: #1dbf8e;
   --green-deep: #12906a;
   --green-soft: #b5ead8;
-  --on-green: #fff7ea;
+  --on-green: #1d2a3d;
 
   --blue: #1fa3d9;
   --blue-deep: #1379a6;
   --blue-soft: #b9e1f3;
-  --on-blue: #fff7ea;
+  --on-blue: #1d2a3d;
 
   --purple: #8b4fc4;
   --purple-deep: #673797;
@@ -147,7 +147,7 @@
   --on-sunken-soft: #8f8fb3;
   --ink: #f2efe9;
   --ink-soft: #b3b1cc;
-  --ink-faint: #74729a;
+  --ink-faint: #7f7da1;
   --line: #45456a;
   --shadow-color: #1a1a2e;
   --scrim: rgb(10 10 22 / 0.55);
@@ -157,7 +157,7 @@
   --thumb: #f2efe9;
   --thumb-deep: #b9b6cf;
 
-  --red: #f0325f;
+  --red: #dd2e57;
   --red-deep: #b61f43;
   --red-soft: #5a2540;
   --on-red: #ffffff;
@@ -165,24 +165,24 @@
   --orange: #ff7a45;
   --orange-deep: #c9542a;
   --orange-soft: #5a3530;
-  --on-orange: #ffffff;
+  --on-orange: #1a1a2e;
 
   --yellow: #f7c948;
   --yellow-deep: #c49a22;
   --yellow-soft: #575033;
-  --on-yellow: #ffffff;
+  --on-yellow: #1a1a2e;
 
   --green: #2fd3a3;
   --green-deep: #1d9f79;
   --green-soft: #26504e;
-  --on-green: #ffffff;
+  --on-green: #1a1a2e;
 
   --blue: #4a9fdd;
   --blue-deep: #2f77ae;
   --blue-soft: #2b4264;
-  --on-blue: #ffffff;
+  --on-blue: #1a1a2e;
 
-  --purple: #7d6fd6;
+  --purple: #7668c9;
   --purple-deep: #564aa6;
   --purple-soft: #3b3768;
   --on-purple: #ffffff;
@@ -201,7 +201,7 @@
   --on-sunken-soft: #8fbdb3;
   --ink: #173a3a;
   --ink-soft: #4d6f6a;
-  --ink-faint: #8aa69e;
+  --ink-faint: #66857f;
   --line: #a9d0bd;
   --shadow-color: #a5ccb8;
   --scrim: rgb(23 58 58 / 0.35);
@@ -211,7 +211,7 @@
   --thumb: #f8fffb;
   --thumb-deep: #c2dccf;
 
-  --red: #ef5d60;
+  --red: #c64d50;
   --red-deep: #bd3e41;
   --red-soft: #f8cfcf;
   --on-red: #ffffff;
@@ -219,22 +219,22 @@
   --orange: #f6923a;
   --orange-deep: #c46c1c;
   --orange-soft: #fbdcbc;
-  --on-orange: #ffffff;
+  --on-orange: #0c2222;
 
   --yellow: #f5cb45;
   --yellow-deep: #c29c1d;
   --yellow-soft: #fbedb9;
-  --on-yellow: #ffffff;
+  --on-yellow: #0c2222;
 
   --green: #12a67c;
   --green-deep: #0b7d5c;
   --green-soft: #a9e2cf;
-  --on-green: #ffffff;
+  --on-green: #0c2222;
 
   --blue: #2c8fd0;
   --blue-deep: #1b6c9f;
   --blue-soft: #bcdcf1;
-  --on-blue: #ffffff;
+  --on-blue: #0c2222;
 
   --purple: #7e5bc2;
   --purple-deep: #5c3f95;
@@ -255,7 +255,7 @@
   --on-sunken-soft: #b38f86;
   --ink: #fbe9d0;
   --ink-soft: #d1ad9c;
-  --ink-faint: #8d6a63;
+  --ink-faint: #916f67;
   --line: #5b3a40;
   --shadow-color: #1c0f12;
   --scrim: rgb(12 5 7 / 0.6);
@@ -265,7 +265,7 @@
   --thumb: #fbe9d0;
   --thumb-deep: #c9ab8c;
 
-  --red: #f2553c;
+  --red: #c44531;
   --red-deep: #b93a26;
   --red-soft: #5c2a26;
   --on-red: #fff4e4;
@@ -273,24 +273,24 @@
   --orange: #ff8a3d;
   --orange-deep: #c9621f;
   --orange-soft: #5e3824;
-  --on-orange: #fff4e4;
+  --on-orange: #1c0f12;
 
   --yellow: #ffc94a;
   --yellow-deep: #c99a22;
   --yellow-soft: #5b4a26;
-  --on-yellow: #fff4e4;
+  --on-yellow: #1c0f12;
 
   --green: #47c29a;
   --green-deep: #2d9173;
   --green-soft: #26463d;
-  --on-green: #fff4e4;
+  --on-green: #1c0f12;
 
   --blue: #5aa9d6;
   --blue-deep: #3a7ea6;
   --blue-soft: #29404e;
-  --on-blue: #fff4e4;
+  --on-blue: #1c0f12;
 
-  --purple: #b06fc9;
+  --purple: #905ba5;
   --purple-deep: #84499b;
   --purple-soft: #4a2f52;
   --on-purple: #fff4e4;
@@ -310,7 +310,7 @@
   --on-sunken-soft: #a6a39b;
   --ink: #151515;
   --ink-soft: #46443f;
-  --ink-faint: #8b877d;
+  --ink-faint: #827e75;
   --line: #c4bfb1;
   --shadow-color: #bdb8aa;
   --scrim: rgb(0 0 0 / 0.45);
@@ -328,14 +328,14 @@
   --orange: #d9670f;
   --orange-deep: #a34b07;
   --orange-soft: #f2d3b6;
-  --on-orange: #ffffff;
+  --on-orange: #151515;
 
   --yellow: #e0a800;
   --yellow-deep: #a87e00;
   --yellow-soft: #f3e2a6;
-  --on-yellow: #ffffff;
+  --on-yellow: #151515;
 
-  --green: #0f8f66;
+  --green: #0e8660;
   --green-deep: #086a4b;
   --green-soft: #b9e0d1;
   --on-green: #ffffff;
