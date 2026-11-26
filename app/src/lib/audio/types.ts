@@ -185,6 +185,10 @@ export interface AudioSnapshot {
   recovery?: RecoveryStatus | null;
 }
 
+/** An `audio://snapshot` payload: `settings` and `chain_order` are omitted while unchanged. */
+export type SnapshotUpdate = Omit<AudioSnapshot, "settings" | "chain_order"> &
+  Partial<Pick<AudioSnapshot, "settings" | "chain_order">>;
+
 /** A pending automatic rebuild of an engine that died. */
 export interface RecoveryStatus {
   /** The attempt that comes next (1 for the first). */

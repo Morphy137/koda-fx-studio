@@ -14,8 +14,12 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::shortcuts::{self, ShortcutsState};
 use crate::tray;
 
-/// Event carrying an `AudioSnapshot`.
+/// Event carrying an `AudioSnapshot`. The periodic ones omit `settings` and `chain_order` while
+/// they are unchanged.
 const SNAPSHOT_EVENT: &str = "audio://snapshot";
+/// The periodic snapshot is sent whole at least this often, so a listener that started late or
+/// holds something stale catches up.
+const FULL_SNAPSHOT_INTERVAL: Duration = Duration::from_secs(1);
 /// Event carrying one engine event.
 const ENGINE_EVENT: &str = "audio://event";
 /// Event carrying `ParamValues`, emitted when parameters changed by something other than the
@@ -44,6 +48,37 @@ pub(crate) fn emit_snapshot(app: &AppHandle, snapshot: &AudioSnapshot) {
     let _ = app.emit(SNAPSHOT_EVENT, snapshot);
 }
 
+/// The parts of the snapshot that rarely change, as the publisher last sent them.
+#[derive(Default)]
+struct SentStatic {
+    last: Option<(AudioSettings, Vec<String>, Instant)>,
+}
+
+impl SentStatic {
+    /// True when `snapshot` has to go out whole; remembers it as sent.
+    fn needs_full(&mut self, snapshot: &AudioSnapshot, now: Instant) -> bool {
+        let fresh = self.last.as_ref().is_some_and(|(settings, order, at)| {
+            *settings == snapshot.settings
+                && *order == snapshot.chain_order
+                && now.duration_since(*at) < FULL_SNAPSHOT_INTERVAL
+        });
+        if !fresh {
+            self.last = Some((snapshot.settings.clone(), snapshot.chain_order.clone(), now));
+        }
+        !fresh
+    }
+}
+
+/// `snapshot` without the fields the listener already has.
+fn live_part(snapshot: &AudioSnapshot) -> serde_json::Result<serde_json::Value> {
+    let mut value = serde_json::to_value(snapshot)?;
+    if let Some(fields) = value.as_object_mut() {
+        fields.remove("settings");
+        fields.remove("chain_order");
+    }
+    Ok(value)
+}
+
 /// Stops the engine and writes any unsaved settings; used when the application exits.
 pub fn shutdown(service: &Mutex<AudioService>) {
     let mut guard = lock(service);
@@ -62,6 +97,7 @@ pub fn spawn_publisher(app: AppHandle) {
 fn publish_forever(app: &AppHandle) {
     let service = app.state::<Mutex<AudioService>>();
     let mut last_tray_sync = Instant::now();
+    let mut sent = SentStatic::default();
     loop {
         let (snapshot, events, changed_params, visual, save) = {
             let mut guard = lock(&service);
@@ -82,7 +118,11 @@ fn publish_forever(app: &AppHandle) {
         if let Some(frame) = &visual {
             let _ = app.emit(VISUAL_EVENT, frame);
         }
-        emit_snapshot(app, &snapshot);
+        if sent.needs_full(&snapshot, Instant::now()) {
+            emit_snapshot(app, &snapshot);
+        } else if let Ok(live) = live_part(&snapshot) {
+            let _ = app.emit(SNAPSHOT_EVENT, live);
+        }
         // The file is written without the service lock; a failed write is retried.
         if let Some(save) = save
             && let Err(error) = save.write()
@@ -489,4 +529,35 @@ fn apply_and_emit_shortcuts(app: &AppHandle, bindings: ShortcutBindings) -> Shor
     let state = shortcuts::apply(app, bindings);
     shortcuts::emit_changed(app, &state);
     state
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn static_fields_are_sent_on_change_and_periodically() {
+        let mut service = AudioService::new();
+        let mut snapshot = service.snapshot();
+        let mut sent = SentStatic::default();
+        let start = Instant::now();
+        let soon = start + RUNNING_PUBLISH_INTERVAL;
+        assert!(sent.needs_full(&snapshot, start), "the first one is whole");
+        assert!(!sent.needs_full(&snapshot, soon));
+        snapshot.chain_order.reverse();
+        assert!(sent.needs_full(&snapshot, soon), "a new order");
+        snapshot.settings.monitor_gain_db -= 1.0;
+        assert!(sent.needs_full(&snapshot, soon), "new settings");
+        assert!(!sent.needs_full(&snapshot, soon));
+        assert!(sent.needs_full(&snapshot, soon + FULL_SNAPSHOT_INTERVAL));
+    }
+
+    #[test]
+    fn the_live_part_omits_only_the_static_fields() {
+        let value = live_part(&AudioService::new().snapshot()).unwrap();
+        let fields = value.as_object().unwrap();
+        assert!(!fields.contains_key("settings"));
+        assert!(!fields.contains_key("chain_order"));
+        assert!(fields.contains_key("meters") && fields.contains_key("running"));
+    }
 }
