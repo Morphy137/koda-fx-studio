@@ -10,8 +10,8 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ICON = HERE.parent / "icons" / "icon.png"
-TOP = (240, 50, 95)  # #f0325f, icon face
-BOTTOM = (182, 31, 67)  # #b61f43, icon shadow
+TOP = (247, 235, 211)  # #f7ebd3, icon face
+BOTTOM = (217, 196, 156)  # #d9c49c, icon shadow
 
 
 def vertical_gradient(size: tuple[int, int]) -> Image.Image:
