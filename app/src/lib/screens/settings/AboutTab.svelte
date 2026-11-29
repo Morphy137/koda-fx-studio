@@ -8,10 +8,10 @@
   import { attempt } from "$lib/audio/errors";
   import { t } from "$lib/i18n/index.svelte";
   import { firstRun } from "$lib/setup/first-run.svelte";
-  import { Button, Icon, toast } from "$lib/ui";
+  import { BrandMark, Button, toast } from "$lib/ui";
   import AboutCard from "./AboutCard.svelte";
 
-  const MARK_SIZE = 40;
+  const MARK_SIZE = 88;
   const GALLERIES = [
     { href: "/dev/primitives", labelKey: "settings.about.gallery_primitives" },
     { href: "/dev/audio", labelKey: "settings.about.gallery_audio" },
@@ -47,7 +47,7 @@
   <AboutCard>
     {#snippet header()}
       <div class="identity">
-        <span class="mark" aria-hidden="true"><Icon name="microphone" size={MARK_SIZE} /></span>
+        <span class="mark" aria-hidden="true"><BrandMark size={MARK_SIZE} /></span>
         <div>
           <h2 class="display-lg">{t("app.title")}</h2>
           <p class="text-soft">{t("app.subtitle")}</p>
@@ -105,15 +105,7 @@
   }
 
   .mark {
-    display: grid;
     flex: none;
-    place-items: center;
-    width: 88px;
-    height: 88px;
-    border-radius: var(--r-xl);
-    background: var(--accent);
-    color: var(--on-accent);
-    box-shadow: 0 var(--lift-3) 0 var(--accent-deep);
     transform: rotate(-5deg);
   }
 
