@@ -104,8 +104,13 @@ AEC3 delay that stays near zero while the far end plays means the reference is t
   second), `idle`, `no_reference` (loopback closed), `unsupported`. Without a reference AEC3 keeps
   running against silence: it removes nothing, and the voice does not jump by 9 ms whenever the
   loopback comes and goes (a delayed dry bypass would have been a different filter, i.e. a click).
-* **Strength** (`low` / `normal` / `high`) scales the suppressor's ENR masks (×2 / ×1 / ×0.5) and
-  `ep_strength.default_gain` (0.75 / 1 / 1.5). A change builds a new instance on the control
+* **Configuration:** AEC3 runs at a 48 kHz internal rate (`MaxProcessingRate::Rate48kHz`; sonora's
+  32 kHz default band-limited the voice to 16 kHz) and uses the HMM transparent mode, which detects
+  within a few seconds that there is no echo path (headphones) and stops suppressing the voice;
+  the Legacy mode needed about 6–10 s of playback and muffled the voice until then ("underwater").
+* **Strength** (`low` / `normal` / `high`) scales only the suppressor's normal-tuning ENR masks
+  (×2 / ×1 / ×0.5). The near-end tuning, which protects the voice while the user talks, and
+  `ep_strength.default_gain` stay at WebRTC's defaults at every level. A change builds a new instance on the control
   thread (32 ms), sends it through an SPSC queue and gets the old one back through a second
   queue; the control side bounds the in-flight count so the audio thread can always retire.
 * **Real-time:** zero allocations *and* zero frees in `process` (counting allocator,
@@ -125,7 +130,7 @@ non-draggable tile with a switch.
 | Preset | AEC | Why |
 |---|---|---|
 | Natural (default) | on, normal | everyday chat and calls |
-| Gaming | on, **high** | loud game audio; a residual that slips past would open the gate |
+| Gaming | on, normal | loud game audio; High is left to the user because it also ducks the voice more while both sides talk |
 | Broadcast (`radio`) | on, normal | streaming voice |
 | Warm | on, normal | chat character |
 | Podcast | **off** | recording with closed headphones: nothing to cancel, cleanest path (no 9 ms, no extra high-pass) |
