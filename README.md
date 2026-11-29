@@ -106,7 +106,7 @@ The steps are the same in almost every app:
 A few pointers:
 - **Discord:** User Settings › Voice & Video › Input Device.
 - **OBS Studio:** add an *Audio Input Capture* source with **CABLE Output** as its device (and turn off your raw microphone source, so your voice is not recorded twice).
-- **Echo:** if people in a call hear themselves through your microphone, it is coming back from your speakers or headphones. Koda FX's **Echo cancellation** (on in the Natural, Gaming, Broadcast and Warm presets) listens to what your PC plays and removes it from your voice; it never removes Koda FX's own monitor or soundboard. **Headphones** avoid echo altogether. With speakers, keep it on and try the **High** strength.
+- **Echo:** if people in a call hear themselves through your microphone, it is coming back from your speakers or headphones. Koda FX's **Echo cancellation** (on in the Natural, Gaming, Broadcast and Warm presets) listens to what your PC plays and removes it from your voice; it never removes Koda FX's own monitor or soundboard. **Headphones** avoid echo altogether, so with headphones you can turn it off. With speakers, keep it on and try the **High** strength only if some echo still gets through.
 - **Games:** most use the Windows default microphone. Either pick **CABLE Output** in the game's audio settings or, if the game has no option, set **CABLE Output** as the default recording device in Windows sound settings.
 
 ## Stream Safe

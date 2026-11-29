@@ -46,7 +46,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use fs_dsp::param::AtomicF32;
 use fs_dsp::processor::{AudioBuffer, MAX_CHANNELS, ProcessSpec, Processor};
 use rtrb::{Consumer, Producer, RingBuffer};
-use sonora::config::{EchoCanceller as EchoCancellerConfig, TransparentModeType};
+use sonora::config::{
+    EchoCanceller as EchoCancellerConfig, MaxProcessingRate, Pipeline, TransparentModeType,
+};
 use sonora::{AudioProcessing, Config, StreamConfig};
 
 use crate::aligner::ReferenceAligner;
@@ -129,9 +131,18 @@ struct Engine {
 impl Engine {
     fn build(strength: Strength, channels: usize) -> Box<Self> {
         let config = Config {
+            // sonora defaults to 32 kHz internally, which would band-limit the voice to 16 kHz
+            // whenever echo cancellation is on.
+            pipeline: Pipeline {
+                maximum_internal_processing_rate: MaxProcessingRate::Rate48kHz,
+                ..Pipeline::default()
+            },
             echo_canceller: Some(EchoCancellerConfig {
                 enforce_high_pass_filtering: true,
-                transparent_mode: TransparentModeType::Legacy,
+                // The HMM detector notices within a few seconds that there is no echo path
+                // (headphones) and lets the voice through; Legacy needs ~6-10 s of playback and
+                // suppresses the voice per band until then.
+                transparent_mode: TransparentModeType::Hmm,
             }),
             ..Config::default()
         };

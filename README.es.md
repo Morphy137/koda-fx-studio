@@ -108,7 +108,7 @@ Los pasos son los mismos en casi todas las aplicaciones:
 Algunas indicaciones:
 - **Discord:** Ajustes de usuario › Voz y video › Dispositivo de entrada.
 - **OBS Studio:** agrega una fuente *Captura de entrada de audio* con **CABLE Output** como dispositivo (y desactiva la fuente de tu micrófono real, para que tu voz no se grabe dos veces).
-- **Eco:** si en una llamada los demás se oyen a sí mismos por tu micrófono, el sonido vuelve desde tus parlantes o audífonos. La **cancelación de eco** de Koda FX (encendida en los presets Natural, Gaming, Locutor y Cálido) escucha lo que suena en tu PC y lo quita de tu voz; nunca quita el monitoreo ni el soundboard de Koda FX. Los **audífonos** evitan el eco por completo. Con parlantes, déjala encendida y prueba la intensidad **Alta**.
+- **Eco:** si en una llamada los demás se oyen a sí mismos por tu micrófono, el sonido vuelve desde tus parlantes o audífonos. La **cancelación de eco** de Koda FX (encendida en los presets Natural, Gaming, Locutor y Cálido) escucha lo que suena en tu PC y lo quita de tu voz; nunca quita el monitoreo ni el soundboard de Koda FX. Los **audífonos** evitan el eco por completo, así que con audífonos puedes apagarla. Con parlantes, déjala encendida y prueba la intensidad **Alta** solo si todavía se cuela algo de eco.
 - **Juegos:** la mayoría usa el micrófono predeterminado de Windows. Elige **CABLE Output** en los ajustes de audio del juego o, si el juego no tiene esa opción, pon **CABLE Output** como dispositivo de grabación predeterminado en la configuración de sonido de Windows.
 
 ## Stream Safe

@@ -206,7 +206,7 @@ const GAMING: Preset = Preset {
     id: "gaming",
     values: &[
         ("echo_cancel.enabled", Bool(true)),
-        ("echo_cancel.strength", Choice("high")),
+        ("echo_cancel.strength", Choice("normal")),
         ("denoise.enabled", Bool(true)),
         ("denoise.attenuation_limit_db", Float(100.0)),
         ("gate.enabled", Bool(true)),
@@ -519,7 +519,7 @@ mod tests {
         let gaming = resolve("gaming", &registry().defaults()).expect("gaming");
         assert_eq!(
             gaming.get("echo_cancel.strength"),
-            Some(&ParamValue::Choice("high".to_owned()))
+            Some(&ParamValue::Choice("normal".to_owned()))
         );
     }
 
