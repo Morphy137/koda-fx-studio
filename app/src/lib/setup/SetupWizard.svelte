@@ -3,7 +3,7 @@
   // the quick setup in the body, and "later" / "skip setup" in the footer. It never closes on a
   // stray Escape or click outside: leaving is always an explicit choice that is persisted.
   import { t } from "$lib/i18n/index.svelte";
-  import { Button, Icon, Modal, confirmDialog } from "$lib/ui";
+  import { BrandMark, Button, Icon, Modal, confirmDialog } from "$lib/ui";
   import ComponentsStep from "./ComponentsStep.svelte";
   import QuickSetup from "./QuickSetup.svelte";
   import { firstRun } from "./first-run.svelte";
@@ -35,7 +35,7 @@
 >
   {#snippet header()}
     <div class="head">
-      <span class="mark" aria-hidden="true"><Icon name="microphone" size={22} /></span>
+      <span class="mark" aria-hidden="true"><BrandMark size={40} /></span>
       <h2 class="display title">{t("setup.title")}</h2>
       <ol class="stages" aria-label={t("setup.progress_label")}>
         {#each STAGES as id, index (id)}
@@ -76,14 +76,6 @@
   }
 
   .mark {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: var(--r-md);
-    background: var(--accent);
-    color: var(--on-accent);
-    box-shadow: 0 var(--lift-2) 0 var(--accent-deep);
     transform: rotate(-6deg);
   }
 
