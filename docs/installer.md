@@ -43,6 +43,13 @@ Las imágenes del asistente (`app/src-tauri/installer/header.bmp` 150×57 y `sid
 `python app/src-tauri/installer/make_images.py` (Pillow). Solo hace falta volver a ejecutarlo si
 cambia el icono.
 
+El icono (perilla de efectos en crema y naranja) sale de `app/src-tauri/icons/source.svg`. Para
+regenerarlo: desde `app/`, `npx tauri icon src-tauri/icons/source.svg` (borrar las carpetas
+`android/` e `ios/` que crea); luego, desde la raíz, `python app/src-tauri/icons/make_small.py`,
+que quita el riel de fondo y la forma de onda de las versiones de 32 px o menos.
+`app/static/favicon.png` es una copia de `icons/128x128.png`, y `app/src/setup/Mascot.svelte`
+repite la geometría del SVG.
+
 ## Qué hace el instalador
 
 | Aspecto | Configuración |

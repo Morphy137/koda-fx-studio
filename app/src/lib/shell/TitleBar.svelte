@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import { streamSafeUi } from "$lib/audio/stream-safe.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { Icon } from "$lib/ui";
+  import { BrandMark } from "$lib/ui";
   import AppProfileIndicator from "./AppProfileIndicator.svelte";
   import IssuesButton from "./IssuesButton.svelte";
   import MuteButton from "./MuteButton.svelte";
@@ -14,7 +14,7 @@
   import WindowControls from "./WindowControls.svelte";
   import { isDesktop } from "./desktop-window";
 
-  const MARK_ICON_SIZE = 18;
+  const MARK_SIZE = 28;
   onMount(() => streamSafeUi.background());
 
   // Easter egg: the mark shakes when clicked, and after enough quick clicks it stays tilted.
@@ -44,7 +44,7 @@
 <header class="titlebar" data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region>
     <button type="button" class="mark" class:tilted aria-label={t("app.title")} onclick={shake}>
-      <Icon name="microphone" size={MARK_ICON_SIZE} />
+      <BrandMark size={MARK_SIZE} />
     </button>
     <span class="name display" data-tauri-drag-region>{t("app.title")}</span>
   </div>
@@ -80,12 +80,7 @@
   .mark {
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--r-sm);
-    background: var(--accent);
-    color: var(--on-accent);
-    box-shadow: 0 var(--lift-1) 0 var(--accent-deep);
+    background: none;
     border: 0;
     padding: 0;
     cursor: inherit;

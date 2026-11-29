@@ -59,6 +59,7 @@ export { default as Chip } from "./primitives/Chip.svelte";
 export { default as ProgressBar } from "./primitives/ProgressBar.svelte";
 export { default as Spinner } from "./primitives/Spinner.svelte";
 export { default as Skeleton } from "./primitives/Skeleton.svelte";
+export { default as BrandMark } from "./primitives/BrandMark.svelte";
 export { default as Divider } from "./primitives/Divider.svelte";
 export { default as EmptyState } from "./primitives/EmptyState.svelte";
 export { default as Kbd } from "./primitives/Kbd.svelte";

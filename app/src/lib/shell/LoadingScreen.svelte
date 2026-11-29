@@ -1,13 +1,13 @@
 <script lang="ts">
   // Shown while the stores initialise: the brand mark wobbling over a spinner.
   import { t } from "$lib/i18n/index.svelte";
-  import { Icon, Spinner } from "$lib/ui";
+  import { BrandMark, Spinner } from "$lib/ui";
 
-  const MARK_SIZE = 44;
+  const MARK_SIZE = 96;
 </script>
 
 <div class="loading" role="status" aria-live="polite">
-  <span class="mark" aria-hidden="true"><Icon name="microphone" size={MARK_SIZE} /></span>
+  <span class="mark" aria-hidden="true"><BrandMark size={MARK_SIZE} /></span>
   <p class="display name">{t("app.title")}</p>
   <Spinner size={22} label={t("shell.loading")} />
 </div>
@@ -23,14 +23,6 @@
   }
 
   .mark {
-    display: grid;
-    place-items: center;
-    width: 96px;
-    height: 96px;
-    border-radius: var(--r-xl);
-    background: var(--accent);
-    color: var(--on-accent);
-    box-shadow: 0 var(--lift-3) 0 var(--accent-deep);
     animation: wobble calc(var(--dur-loop) * 1.5) var(--ease-in-out) infinite alternate;
   }
 

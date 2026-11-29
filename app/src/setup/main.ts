@@ -5,8 +5,8 @@ import { mount } from "svelte";
 import { setAppearance } from "$lib/ui";
 import Setup from "./Setup.svelte";
 
-// The setup wears the brand colours: the icon's red on the default cream theme.
-setAppearance({ theme: "retro-cream", accent: "red" });
+// The setup wears the brand colours: the icon's orange on the default cream theme.
+setAppearance({ theme: "retro-cream", accent: "orange" });
 
 const target = document.getElementById("setup");
 if (target) mount(Setup, { target });

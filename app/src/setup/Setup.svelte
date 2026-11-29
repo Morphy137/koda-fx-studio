@@ -2,7 +2,7 @@
   // The wizard window: a custom title bar, Koda on the left and the current screen on the right.
   import { onMount } from "svelte";
   import { getLocale, setLocale, t, type Locale } from "$lib/i18n/index.svelte";
-  import { Icon, SegmentedControl, Spinner, press } from "$lib/ui";
+  import { BrandMark, Icon, SegmentedControl, Spinner, press } from "$lib/ui";
   import * as api from "./api";
   import Dialogs from "./Dialogs.svelte";
   import Mascot, { type Mood } from "./Mascot.svelte";
@@ -53,7 +53,7 @@
 <div class="window">
   <header class="titlebar" data-tauri-drag-region>
     <span class="brand" data-tauri-drag-region>
-      <Icon name="microphone" size={16} />
+      <BrandMark size={20} />
       <span class="display-sm" data-tauri-drag-region>{t("setup.window.title")}</span>
     </span>
     <SegmentedControl

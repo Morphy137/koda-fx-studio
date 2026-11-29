@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  // Koda, the app icon come to life: the microphone slab with eyes. Its mood follows the screen.
+  // Koda, the app icon come to life: the FX knob with eyes. Its mood follows the screen.
 
   interface Props {
     mood?: Mood;
@@ -17,28 +17,33 @@
   <svg viewBox="0 0 256 256" width={size} height={size}>
     <!-- The depth layer moves with the face, so every tilt keeps the same 3D edge. -->
     <g class="body">
-      <rect class="shadow" x="20" y="36" width="216" height="206" rx="56" />
-      <rect class="face" x="20" y="20" width="216" height="206" rx="56" />
-      <g transform="translate(38 28) scale(7.5)" class="mic">
-        <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" class="capsule" />
-        <path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" class="stand" />
+      <!-- Same geometry as icons/source.svg, drawn on its 128 px grid. -->
+      <g transform="scale(2)">
+        <rect class="shadow" x="10" y="18" width="108" height="102" rx="28" />
+        <rect class="face" x="10" y="10" width="108" height="102" rx="28" />
+        <path d="M40 86A34 34 0 1 1 88 86" class="track" />
+        <path d="M40 86A34 34 0 0 1 81 32.6" class="level" />
+        <circle cx="64" cy="62" r="23" class="knob-side" />
+        <circle cx="64" cy="60" r="19" class="knob-top" />
+        <path d="M64 53l4.5-8" class="pointer" />
+        <path d="M52 100h4M60 96v8M64 94v12M68 96v8M72 100h4" class="wave" />
       </g>
       <g class="eyes">
         {#if mood === "party" || mood === "wave"}
-          <path d="M110 84 q7 -9 14 0" class="eye-arc" />
-          <path d="M132 84 q7 -9 14 0" class="eye-arc" />
+          <path d="M109 119 q7 -9 14 0" class="eye-arc" />
+          <path d="M133 119 q7 -9 14 0" class="eye-arc" />
         {:else if mood === "sad"}
-          <path d="M108 79 l14 -5" class="eye-arc" />
-          <path d="M148 79 l-14 -5" class="eye-arc" />
-          <circle cx="117" cy="86" r="5" class="eye" />
-          <circle cx="139" cy="86" r="5" class="eye" />
+          <path d="M107 112 l14 -5" class="eye-arc" />
+          <path d="M149 112 l-14 -5" class="eye-arc" />
+          <circle cx="116" cy="121" r="5" class="eye" />
+          <circle cx="140" cy="121" r="5" class="eye" />
         {:else}
-          <ellipse cx="117" cy="82" rx="5" ry="7" class="eye blink" />
-          <ellipse cx="139" cy="82" rx="5" ry="7" class="eye blink" />
+          <ellipse cx="116" cy="117" rx="5" ry="7" class="eye blink" />
+          <ellipse cx="140" cy="117" rx="5" ry="7" class="eye blink" />
         {/if}
       </g>
-      <ellipse cx="112" cy="100" rx="5" ry="3" class="cheek" />
-      <ellipse cx="144" cy="100" rx="5" ry="3" class="cheek" />
+      <ellipse cx="111" cy="135" rx="5" ry="3" class="cheek" />
+      <ellipse cx="145" cy="135" rx="5" ry="3" class="cheek" />
     </g>
   </svg>
   {#if mood === "party"}
@@ -66,37 +71,59 @@
     overflow: visible;
   }
 
+  /* The icon keeps its own colours in every theme. */
   .shadow {
-    fill: #b61f43;
+    fill: #d9c49c;
   }
 
   .face {
-    fill: #f0325f;
+    fill: #f7ebd3;
   }
 
-  .capsule {
-    fill: #fff;
-    stroke: #fff;
-    stroke-width: 1.5;
-    stroke-linejoin: round;
-  }
-
-  .stand {
+  .track,
+  .level,
+  .pointer,
+  .wave {
     fill: none;
-    stroke: #fff;
-    stroke-width: 2;
     stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
-  /* The face sits on the white capsule. */
-  .eye {
+  .track {
+    stroke: #e6d5b3;
+    stroke-width: 7;
+  }
+
+  .level {
+    stroke: #d9670f;
+    stroke-width: 7;
+  }
+
+  .knob-side {
+    fill: #2e3d55;
+  }
+
+  .knob-top {
     fill: #1d2a3d;
+  }
+
+  .pointer {
+    stroke: #f7ebd3;
+    stroke-width: 5;
+  }
+
+  .wave {
+    stroke: #d9670f;
+    stroke-width: 3;
+  }
+
+  /* The face sits on the knob. */
+  .eye {
+    fill: #f7ebd3;
   }
 
   .eye-arc {
     fill: none;
-    stroke: #1d2a3d;
+    stroke: #f7ebd3;
     stroke-width: 4;
     stroke-linecap: round;
   }
