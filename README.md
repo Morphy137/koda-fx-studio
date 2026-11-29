@@ -4,7 +4,7 @@
 
 **Make your microphone sound great in every app.** Koda FX cleans up your voice, adds fun voice effects and plays sounds from a soundboard, then hands the result to Discord, OBS, Zoom, your games or any other app as a virtual microphone.
 
-![Koda FX home screen](docs/images/home.png)
+![Koda FX home screen](docs/screenshots/v0.3.2/06-home.png)
 
 Koda FX is a free Windows app for people who talk into a microphone: gamers, streamers, podcasters, people who spend the day in calls, or anyone who wants to sound better without learning audio software. It works with **any microphone**. The Fifine K688 gets a few extras (see [Features](#features)), but it is not required.
 
@@ -28,17 +28,17 @@ Koda FX is a free Windows app for people who talk into a microphone: gamers, str
 
 **Clean voice.** One click on a preset (Natural, Podcast, Broadcast, Gaming, Warm) and your voice goes through a full studio chain: noise removal (including a high-quality AI-based noise remover that runs on your computer), a noise gate that keeps the mic quiet between sentences, an equalizer, a compressor that evens out loud and soft parts, a de-esser for harsh "s" sounds and a limiter that prevents clipping. You can open any step and fine-tune it, or just leave the presets alone.
 
-![Voice chain with the equalizer open](docs/images/voice-chain.png)
+![Voice chain with the equalizer open](docs/screenshots/v0.3.2/08-voice-equalizer.png)
 
 **Voice effects.** Turn into a robot, a giant, a chipmunk, a demon, a radio host and more with ready-made character voices, or build your own from a catalog of 25 effects (auto-tune, harmonizer, reverb, 8D audio, vintage tape, walkie-talkie, 8-bit synth, a "bleep" censor and others). Every effect has a short description and you can listen before adding it.
 
 | Character voices | Effects catalog |
 | --- | --- |
-| ![Character voices and the effect chain](docs/images/effects.png) | ![Effects catalog](docs/images/effects-catalog.png) |
+| ![Character voices and the effect chain](docs/screenshots/v0.3.2/09-effects-characters.png) | ![Effects catalog](docs/screenshots/v0.3.2/10-effects-catalog.png) |
 
 **Soundboard.** Drop in WAV, MP3, OGG or FLAC files and play them into your calls and streams with a click or a keyboard shortcut. You choose how loud they are for your audience and for your own headphones, and Koda FX can lower your voice automatically while a sound plays.
 
-![Soundboard](docs/images/soundboard.png)
+![Soundboard](docs/screenshots/v0.3.2/11-soundboard.png)
 
 **Stream Safe.** Share your screen with sound without echo or a doubled voice. See [Stream Safe](#stream-safe) below.
 
@@ -49,7 +49,7 @@ Koda FX is a free Windows app for people who talk into a microphone: gamers, str
 - **Starts with Windows** (optional) and lives in the system tray.
 - **Themes and accent colors**, English and Spanish interface.
 
-![Settings with the themes](docs/images/settings-themes.png)
+![Settings with the themes](docs/screenshots/v0.3.2/14-settings-look.png)
 
 **Fifine K688 extras (optional).** If you own a Fifine K688, Koda FX recognizes it, uses the right settings for it and shows when its touch-mute button is on. Every other microphone gets the same audio features.
 
@@ -80,7 +80,7 @@ Your real microphone stays available to other apps, and your headphones keep wor
 
    | Welcome | Done |
    | --- | --- |
-   | ![Koda FX Setup welcome screen](docs/images/installer-welcome.png) | ![Koda FX Setup finished](docs/images/installer-done.png) |
+   | ![Koda FX Setup welcome screen](docs/screenshots/v0.3.2/installer-01-welcome.png) | ![Koda FX Setup finished](docs/screenshots/v0.3.2/installer-05-finish.png) |
 
    > **Windows SmartScreen:** the installer is not code-signed yet, so Windows may show "Windows protected your PC". Click **More info**, then **Run anyway**. Only do this with a copy you downloaded from this project.
 
@@ -89,7 +89,7 @@ Your real microphone stays available to other apps, and your headphones keep wor
    - **Quick setup:** pick your microphone (say something and watch the meter), tell it about your room, choose a starting sound and see how to set up your apps.
    - **Tour:** a short guided tour of the main screens.
 
-   ![First-run guide: picking the microphone](docs/images/first-run.png)
+   ![First-run guide: picking the microphone](docs/screenshots/v0.3.2/01-first-run-microphone.png)
 
    You can skip the guide or leave it for later. Run it again any time from **Settings › About › Run setup again**.
 
@@ -117,7 +117,7 @@ Koda FX avoids this by design: it sends your voice to the virtual cable in a way
 
 On top of that, the **Stream Safe** screen checks your Windows audio setup and explains, in plain words, anything that could still put unwanted audio into your stream and how to fix it. It also lists which apps are playing sound and where. It never changes Windows settings on its own. Turn on **Stream mode** while you share your screen: Koda FX mutes its own monitoring, so your headphones can't leak your voice back into the share.
 
-![Stream Safe with Stream mode on](docs/images/stream-safe.png)
+![Stream Safe with Stream mode on](docs/screenshots/v0.3.2/12-stream-safe.png)
 
 ## Privacy
 
