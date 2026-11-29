@@ -246,7 +246,7 @@ Risks, highest first:
 
 ## 7. Store listing draft
 
-Screenshots (1920×1080 PNG, 4–8; files produced in `docs/images/`):
+Screenshots (1920×1080 PNG, 4–8). The README captures in `docs/screenshots/v0.3.2/` are 1266×793, so retake them at 1920×1080 for the Store:
 
 1. Mixer with the voice chain running (meters active).
 2. Voice FX / characters.
