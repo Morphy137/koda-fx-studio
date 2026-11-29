@@ -5,7 +5,6 @@
 //! near-end signal per band (the "ENR"): below `enr_transparent` it lets the band through, above
 //! `enr_suppress` it suppresses it. Scaling those masks moves the balance between leaving
 //! residual echo (low) and ducking the user's own voice during double talk (high).
-//! `ep_strength.default_gain` scales the residual echo estimate itself.
 
 use sonora::config::EchoCanceller3Config;
 
@@ -41,23 +40,22 @@ impl Strength {
     }
 
     /// The AEC3 configuration for this level.
+    ///
+    /// Only the suppressor's normal tuning is scaled. The near-end tuning, which protects the
+    /// user's voice while they talk, and the default echo gain stay at WebRTC's defaults, so a
+    /// stronger level never muffles the voice more.
     pub fn config(self) -> EchoCanceller3Config {
         let mut config = EchoCanceller3Config::default();
-        let (mask_scale, echo_gain) = match self {
-            Self::Low => (2.0, 0.75),
+        let mask_scale = match self {
+            Self::Low => 2.0,
             Self::Normal => return config,
-            Self::High => (0.5, 1.5),
+            Self::High => 0.5,
         };
-        for tuning in [
-            &mut config.suppressor.normal_tuning,
-            &mut config.suppressor.nearend_tuning,
-        ] {
-            for mask in [&mut tuning.mask_lf, &mut tuning.mask_hf] {
-                mask.enr_transparent *= mask_scale;
-                mask.enr_suppress *= mask_scale;
-            }
+        let tuning = &mut config.suppressor.normal_tuning;
+        for mask in [&mut tuning.mask_lf, &mut tuning.mask_hf] {
+            mask.enr_transparent *= mask_scale;
+            mask.enr_suppress *= mask_scale;
         }
-        config.ep_strength.default_gain = echo_gain;
         config
     }
 }
