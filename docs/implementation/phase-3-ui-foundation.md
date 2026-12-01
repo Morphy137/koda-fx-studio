@@ -2,20 +2,20 @@
 
 **Status:** tasks 3.1–3.8 done (2026-11-14), branch `feature/ui-foundation`. The acceptance
 criterion's idle-CPU measurement (< 2 %) is not recorded; much of the visual review was done in a
-browser against the mock backend, and several items were later checked in the real window by the
-owner during Phases 4–9.
+browser against the mock backend, and several items were later checked by hand in the real window
+during Phases 4–9.
 
 **Goal:** a branded, visual app where everything is configured with knobs, faders, curves and
 meters rather than lists and paragraphs, plus persistence, tray and i18n.
 
-## Owner requirements (2026-11-11)
+## Design requirements (2026-11-11)
 
 Very visual, little text, uncluttered; icons with tooltips instead of long labels; advanced
 settings folded away; **prevent two instances** (they would compete for the exclusive cable).
 
 ## Design decisions
 
-* **Style "Retro-Mod Flat"** chosen by the owner: flat borderless blocks of solid colour, hard
+* **Style "Retro-Mod Flat"** chosen by hand: flat borderless blocks of solid colour, hard
   offset shadows, condensed uppercase type. Light text on orange, green and blue (as in the
   references).
 * **No Mica** (`window-vibrancy` not used): translucency clashed with the flat opaque style.
@@ -101,5 +101,5 @@ preferences or the system, switchable in Settings.
 
 * Recorded as unverified in the roadmap at the end of the phase: idle CPU, keyboard focus order,
   and a number of real-window behaviours (tray language, export/import dialogs, settings reload
-  after restart); several of these were exercised later by the owner, but the CPU figure was
+  after restart); several of these were exercised later by hand, but the CPU figure was
   never measured (it belongs to the open task 9.5).

@@ -15,7 +15,7 @@ Primary source: [`../research/phase-6-routing.md`](../research/phase-6-routing.m
 The voice to the virtual microphone was already solved in Phase 1: `CABLE Input` is written in
 **exclusive** mode, which Discord does not capture when sharing the full screen (confirmed in a
 real call). What remained: the **monitor** goes to the headphones in shared mode and *is*
-captured. The owner always shares the full screen, so "share a window" is not a solution.
+captured. Stream Safe must work when the full screen is shared, so "share a window" is not a solution.
 
 ## Pieces
 

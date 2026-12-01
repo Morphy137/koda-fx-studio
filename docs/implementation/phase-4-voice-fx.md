@@ -5,13 +5,13 @@ quality passes until 2026-11-16). The roadmap notes the effects were tuned again
 measurements and only partly checked by ear with a real voice. Branches: `feature/voice-fx`
 (rounds 1–3), `feature/voice-fx-pitch`, `feature/voice-fx-effects`, `feature/voice-ux`.
 
-**Goal:** replace Voicemod for fun with friends: pitch and formant shifting, robot, radio, echo,
+**Goal:** voice effects for fun with friends: pitch and formant shifting, robot, radio, echo,
 reverb, vocoder, auto-tune, character presets, global shortcuts and an Effects screen.
 
 Primary sources: [`../research/phase-4-pitch.md`](../research/phase-4-pitch.md),
 [`../research/phase-4-vocoder-autotune.md`](../research/phase-4-vocoder-autotune.md) (Spanish).
 
-## Owner decisions (2026-11-14)
+## Decisions (2026-11-14)
 
 * **Pitch in pure Rust with an own PSOLA** (no C++ dependency): latency and CPU preferred over
   quality at extreme shifts. Signalsmith Stretch stayed as plan B.

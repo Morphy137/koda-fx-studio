@@ -75,7 +75,7 @@ explore unless another output is chosen on the Device screen; a monitor-only mod
 
 ## 9.1b First-run polish
 
-Found during the owner's real test (`docs/roadmap.md`, 2026-11-25):
+Found during the first real test (`docs/roadmap.md`, 2026-11-25):
 
 * **Freeze / "Not responding" (and a "Later" that seemed to close the app).** Window callbacks
   (moved, resized, close requested), tray menu, global shortcuts and synchronous commands ran on the
