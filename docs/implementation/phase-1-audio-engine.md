@@ -1,6 +1,6 @@
 # Phase 1 — Audio engine (`crates/audio-engine`)
 
-**Status:** all tasks implemented (2026-11-11). Owner-verified on hardware: exclusive cable
+**Status:** all tasks implemented (2026-11-11). Verified on hardware: exclusive cable
 output with no glitches, ~24 ms latency, headphone monitoring and touch-mute detection. Manual
 tests still listed as pending in the roadmap: 30-minute Discord session, unplug/replug with the
 `passthrough` example. Branch: `feature/audio-engine`.

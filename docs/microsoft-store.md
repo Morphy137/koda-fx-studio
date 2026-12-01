@@ -1,6 +1,6 @@
 # Microsoft Store distribution — Koda FX
 
-How Koda FX is packaged for the Microsoft Store, why, and what the owner does by hand. The
+How Koda FX is packaged for the Microsoft Store, why, and what the maintainer does by hand. The
 installer build (`docs/installer.md`) keeps working unchanged next to it.
 
 ## 1. Decision: MSIX
@@ -15,7 +15,7 @@ submission.
 | Install | Clean install/uninstall, no admin | Must install silently, no UI [^req-msi] |
 | Data on uninstall | Removed with the package [^behind] | Left behind unless the uninstaller removes it |
 
-The owner wants Store-delivered updates without buying a certificate or hosting binaries, so
+The project wants Store-delivered updates without buying a certificate or hosting binaries, so
 MSIX is the only option that fits. The installer build stays the way to distribute outside the
 Store (GitHub releases).
 
@@ -148,7 +148,7 @@ Get-ChildItem Cert:\LocalMachine\TrustedPeople, Cert:\CurrentUser\My | Where-Obj
 Also run the **Windows App Certification Kit** on the `.msix` before uploading (Start › Windows
 App Cert Kit, installed with the SDK) [^req-msix].
 
-## 5. Publishing — step by step for the owner
+## 5. Publishing — step by step for the maintainer
 
 1. **Partner Center account.** Sign up as an *Individual* developer at
    <https://storedeveloper.microsoft.com>. There is no registration fee; identity is verified

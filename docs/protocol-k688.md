@@ -89,7 +89,7 @@ Medido con `IAudioEndpointVolume::GetVolumeRange` sobre el endpoint de captura d
 
 ## Mute táctil
 
-Verificado el 2026-11-11 con `latency-probe mute-watch` mientras el dueño tocaba el botón (4 ciclos de mute).
+Verificado el 2026-11-11 con `latency-probe mute-watch` mientras se tocaba el botón (4 ciclos de mute).
 
 | Señal | ¿Cambia? | Notas |
 |---|---|---|
@@ -151,7 +151,7 @@ El descriptor no describe ningún campo: es un túnel de bytes sin estructura. E
 
 **Hipótesis (sin confirmar):** el fabricante USB es `MV-SILICON` (Shanghai Mountain View Silicon), que fabrica SoC de audio con DSP. Ese fabricante tiene una herramienta de PC para ajustar los efectos del chip por USB HID (ACPWorkbench). Si este canal es ese protocolo, serviría para configurar el DSP interno más que para actualizar firmware, y podría existir documentación o un SDK de referencia. Es una pista para la tarea 0.3, no un permiso para escribir.
 
-_Pendiente: leer el feature report (solo lectura, con `--read-feature 0`) cuando el dueño lo autorice._
+_Pendiente: leer el feature report (solo lectura, con `--read-feature 0`) cuando se autorice._
 
 **Software oficial de referencia:** _pendiente (0.3): anotar si existe alguna utilidad de Fifine para el K688. Si no existe, este canal queda en solo lectura de forma definitiva._
 

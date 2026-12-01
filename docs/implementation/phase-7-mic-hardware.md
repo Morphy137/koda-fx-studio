@@ -1,6 +1,6 @@
 # Phase 7 — Microphone hardware (`crates/mic-device`)
 
-**Status:** done (2026-11-18), owner-verified with the real K688. 7.1, 7.3 and 7.4 implemented;
+**Status:** done (2026-11-18), verified with the real K688. 7.1, 7.3 and 7.4 implemented;
 7.2, 7.5 and 7.6 closed as discarded with reasons. The Discord check of the acceptance criterion
 (mute never desyncs between microphone, app and Discord) has a written procedure
 ([`../research/mute-sync-verification.md`](../research/mute-sync-verification.md)) but is not
@@ -81,7 +81,7 @@ report. So the app **reflects** the physical mute but cannot control it or its L
 * Engine tests for silence detection and the voice gate (`silence.rs`, `mute_gate.rs`: ramp step
   bounded by `1/480` per sample at 48 kHz).
 * `core-service/src/mute_stage.rs` tests (bit-exact idle path, ramp bounds).
-* Owner check with the real K688: details, controls test, level and mute in both directions.
+* Manual check with the real K688: details, controls test, level and mute in both directions.
 
 ## Known limitations
 

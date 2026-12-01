@@ -1,7 +1,7 @@
 # Phase 8.2 — DeepFilterNet 3 as the "High quality" denoise engine
 
 Evaluation of DeepFilterNet 3 (DFN3) inference on the CPU as an alternative to RNNoise for the
-denoise module. Measured on the owner's PC (Windows 11, release build, 48 kHz mono) with the
+denoise module. Measured on a Windows 11 development PC (Windows 11, release build, 48 kHz mono) with the
 throw-away benchmark described at the end.
 
 ## Verdict
@@ -56,7 +56,7 @@ compensated:
 | RNNoise | −57.6 dBFS (−16.6 dB) | 17.7 dB | −27.8 dBFS |
 | DFN3 | −67.7 dBFS (**−26.8 dB**) | −5.7 dB | −35.9 dBFS |
 
-DFN3 removes about 10 dB more steady hiss than RNNoise, which is what the owner hears as residual
+DFN3 removes about 10 dB more steady hiss than RNNoise, which is what is heard as residual
 hiss. **The speech columns must not be read as a verdict:** a synthetic buzz is not speech, so the
 model partly treats it as noise (level −8 dB, SI-SDR drops). Only listening to real voice settles
 how natural it sounds; the A/B below is the way to do it.
@@ -79,7 +79,7 @@ how natural it sounds; the A/B below is the way to do it.
 * **Switching is click-free**: the incoming engine is reset and fed the live signal while the old
   one is still heard; once it has produced real output (its latency plus one hop) the two are
   cross-faded over 30 ms. If the model is still loading, the old engine keeps playing until it is
-  ready. Nothing is loaded and no CPU is used until the owner picks "High quality".
+  ready. Nothing is loaded and no CPU is used until the user picks "High quality".
 * The chain now re-publishes its total latency every block, since an engine switch changes it
   without any bypass/insert command.
 * **Presets**: `denoise.engine` is an additive parameter. Older presets and settings simply lack

@@ -265,7 +265,7 @@ real.
 En la versión anterior, el código mezclaba directamente la entrada retardada
 cuando el detector no clasificaba voz, y el ruido no sonoro salió idéntico a la
 entrada retardada en la prueba sintética. Eso confirma la existencia de la ruta
-directa, no que sea la única causa de la percepción del propietario.
+directa, no que sea la única causa de la percepción al escucharlo.
 
 Se comparó la misma vocal sintética de 160 Hz tras 200 ms de silencio en la
 versión anterior y la actual, mono y estéreo, pitch ±7 y formantes a cero. La

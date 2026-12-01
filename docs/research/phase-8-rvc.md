@@ -1,8 +1,8 @@
 # Fase 8 — Riesgo RVC (tarea 0.8)
 
-> **Descartado (2026-11-19).** Tras escuchar las conversiones corregidas, el dueño las juzgó metálicas, robóticas y poco parecidas al personaje, además de unos 230 ms de retraso en tiempo real. La voz IA (8.3–8.5) se descarta y el proyecto apuesta por efectos ajustables. El código (`tools/rvc-bench`, `tools/rvc-export`, rama `feature/rvc-bench`) no se fusionó; este informe queda como registro de las mediciones y del diagnóstico.
+> **Descartado (2026-11-19).** Tras escuchar las conversiones corregidas, se juzgaron metálicas, robóticas y poco parecidas al personaje, además de unos 230 ms de retraso en tiempo real. La voz IA (8.3–8.5) se descarta y el proyecto apuesta por efectos ajustables. El código (`tools/rvc-bench`, `tools/rvc-export`, rama `feature/rvc-bench`) no se fusionó; este informe queda como registro de las mediciones y del diagnóstico.
 
-Estado: **mediciones reales en reposo completas** (modelos RVC v2 reales, voz real del dueño). Falta solo la medición con un juego abierto (comando al final); el GO es firme para reposo y provisional bajo carga.
+Estado: **mediciones reales en reposo completas** (modelos RVC v2 reales, voz real). Falta solo la medición con un juego abierto (comando al final); el GO es firme para reposo y provisional bajo carga.
 
 ## Pregunta
 
@@ -24,7 +24,7 @@ juego usando la GPU? Si no, ¿qué plan B toma la tarea 8.3?
   inferencia** (calentamiento / compilación DML) aparte de la estadística en régimen.
 - DML: `HighPerformance`, ejecución secuencial, sin memory pattern, sin caer a CPU en silencio (`error_on_failure`).
   CPU: ORT con optimización completa.
-- `--load`: repite la medición a ritmo de tiempo real durante `--duration-secs` mientras el dueño juega
+- `--load`: repite la medición a ritmo de tiempo real durante `--duration-secs` mientras se juega
   (`--label "Juego"`); cuenta bloques que no llegan a tiempo (*misses*).
 - Estimación de latencia: `bloque + p95(total) + 40 ms` (captura, reproducción, crossfade; parámetro `--io-overhead-ms`).
   No incluye el buffer WASAPI de salida real: se mide en 8.3.
@@ -38,7 +38,7 @@ Los tiempos (≈1 ms/bloque) no dicen nada del rendimiento real.
 ## Resultados reales (reposo)
 
 Modelos: HuBERT base (`hubert_base.pt`) + RMVPE + voz RVC v2 40k "Vegeta" (comunitaria), exportados con
-`tools/rvc-export` (Python 3.12, torch 2.5.1; sin fairseq). Entrada: grabación real del dueño (42 s, 48 kHz estéreo,
+`tools/rvc-export` (Python 3.12, torch 2.5.1; sin fairseq). Entrada: grabación de voz real (42 s, 48 kHz estéreo,
 bajada a 16 kHz mono). Contexto 400 ms, 100 bloques medidos por configuración, PC en reposo.
 Tiempos en ms (media / p95); creación y 1.ª inferencia en ms. Latencia est. = bloque + p95 + 40.
 
@@ -63,12 +63,12 @@ Observaciones:
 
 ### Calidad: el primer render sonaba mal (diagnóstico)
 
-El dueño escuchó `out-vegeta-200ms.wav` y sonaba "bastante mal". Se separó pipeline de ajustes de streaming con una
+Al escuchar `out-vegeta-200ms.wav` y sonaba "bastante mal". Se separó pipeline de ajustes de streaming con una
 **referencia**: el `Pipeline` offline del propio RVC WebUI (PyTorch, CPU, `tools/rvc-export/reference_infer.py`;
 índice 0.66, rmvpe, protect 0.33, transposición 0, rms_mix 0.25) → `models/rvc/ref-webui.wav`.
 Como no se puede evaluar a oído desde aquí, se usa una métrica proxy (`tools/rvc-export/compare_wav.py`): distancia
 log-mel (dB, menor = más cercano a la referencia) tras alinear y normalizar nivel. **No es una nota de calidad**: el
-veredicto final es la escucha del dueño. Ruido de la propia métrica ≈ ±0.3 dB entre configuraciones de streaming
+veredicto final es la escucha. Ruido de la propia métrica ≈ ±0.3 dB entre configuraciones de streaming
 parecidas; entre dos renders one-pass del mismo pipeline, 0.07 dB.
 
 **Export verificado** (`tools/rvc-export/verify_onnx.py`, misma entrada en PyTorch y ONNX Runtime): content max |Δ| = 2e-5,
@@ -154,7 +154,7 @@ Presupuesto (extremo a extremo ≈ bloque + p95 + 40 ms de cruce + 40 ms de E/S)
 - Si un bloque no llega a tiempo: repetir el último audio o *bypass* a voz seca, nunca bloquear el hilo de audio.
 - Plan B si con juego hay *misses*: reducir contexto (200–300 ms), subir bloque a 300 ms, pitch con el detector propio
   del proyecto en lugar de RMVPE, FP16. La CPU solo como degradado (RTF 1.03 a 200 ms: no llega).
-- Pendiente de validar: escucha del dueño de los WAV anteriores y el coste al compartir GPU con un juego. En 8.3 hay que
+- Pendiente de validar: escucha de los WAV anteriores y el coste al compartir GPU con un juego. En 8.3 hay que
   exportar un `synth_tail<N>.onnx` por tamaño de bloque (o un modelo con `skip_head` dinámico) y mover el kNN a GPU si hace falta.
 
 ## Para reproducir
