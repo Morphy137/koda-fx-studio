@@ -44,7 +44,7 @@ frontend build and `npm run check`, `cargo fmt --check`, `cargo clippy -D warnin
 
 ### Discord and Stream Safe (task 0.6)
 
-1. With the voice played into `CABLE Input` in **shared** mode and the owner muted in Discord,
+1. With the voice played into `CABLE Input` in **shared** mode and the user muted in Discord,
    friends heard the voice through a full-screen share: Discord's capture includes whatever the
    app renders in shared mode.
 2. `loopback-probe` confirmed the mechanism: per-process loopback captures a process's audio
@@ -88,8 +88,8 @@ borrowed activation blob must be wrapped in `ManuallyDrop`.
 
 ### Environment (task 0.7)
 
-VB-Cable installed (`CABLE Input`, `CABLE In 16ch`, `CABLE Output`, all 48 kHz) and Elgato Wave
-Link uninstalled; the app replaces it and depends on no overlapping software.
+VB-Cable installed (`CABLE Input`, `CABLE In 16ch`, `CABLE Output`, all 48 kHz); the app depends on
+no overlapping software.
 
 ## Trade-offs
 

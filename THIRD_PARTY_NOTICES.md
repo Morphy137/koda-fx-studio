@@ -121,6 +121,6 @@ ffmpeg -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=0.1" -ac 1 -ma
    redistributable licence) here.
 ## Trademarks
 
-Fifine and K688, Elgato and Wave Link, VB-Audio and VB-Cable, Discord, Microsoft, Windows and
+Fifine and K688, VB-Audio and VB-Cable, Discord, Microsoft, Windows and
 DirectML are trademarks of their respective owners. They are named only to describe compatibility;
 Koda FX is not affiliated with or endorsed by them.

@@ -23,5 +23,5 @@ Para que Discord, OBS o los juegos vean el micrófono procesado hace falta un en
 - El ajuste *Max Latency* del panel de VB-Cable se dejó en `3x 512`. No produjo un cambio medible del retardo (medido sin reiniciar el equipo).
 
 ## Actualización (2026-11-10)
-- **Wave Link se desinstala** y sus dispositivos (*Elgato Virtual Audio*) dejan de ser una alternativa: la app reemplaza a Wave Link y solo depende de drivers de VB-Audio.
+- La app no usa dispositivos virtuales de otros mezcladores: solo depende de los drivers de VB-Audio.
 - La consecuencia original decía que Stream Safe se resolvía con "monitoreo fuera de la salida principal". Ese supuesto **ya no vale**: no hay audífonos en el jack del K688, así que el monitoreo sale por los audífonos del PC, que son la salida principal. Si Discord captura o no ese audio al compartir pantalla se mide en la Fase 0 (tarea 0.6), y de eso depende que Stream Safe necesite el segundo cable.

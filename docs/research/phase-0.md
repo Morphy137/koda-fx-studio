@@ -12,7 +12,7 @@
 | 0.4 Prototipo WASAPI | Hecho | 22,6 ms hasta `CABLE Input`; VB-Cable agrega 61–73 ms. Falta probar su ajuste de latencia. |
 | 0.5 Loopback por proceso | Hecho | Viable en los modos incluir y excluir. |
 | 0.6 Prueba de Discord | Hecho | Discord capta la salida compartida al cable; con modo exclusivo no. Queda el monitoreo (Fase 6). |
-| 0.7 VB-Cable | Hecho | Instalado a 48 kHz; Wave Link desinstalado. |
+| 0.7 VB-Cable | Hecho | Instalado a 48 kHz. |
 | 0.8 Prototipo de voz IA | Pendiente | — |
 | 0.9 CI | Parcial | Workflow creado. Falta verlo pasar en GitHub. |
 
@@ -24,7 +24,7 @@
 |---|---|---|
 | Microphone (fifine Microphone), captura | 48 kHz, 2 canales, float 32 | 480 / 480 muestras (10 ms) |
 | Audifonos PRO, reproducción | 48 kHz, 2 canales, float 32 | 480 / 480 muestras (10 ms) |
-| Resto de endpoints (monitores, Elgato) | 48 kHz, 2 canales, float 32 | 480 / 480 muestras (10 ms) |
+| Resto de endpoints (monitores) | 48 kHz, 2 canales, float 32 | 480 / 480 muestras (10 ms) |
 
 Conclusiones:
 
@@ -80,12 +80,12 @@ El prototipo ahora mantiene en el render solo un período de audio en cola (`--r
 
 - **VB-Cable agrega entre 61 y 73 ms por sí solo**, más que todo nuestro tramo. Es el componente dominante de la latencia.
 - **Latencia total estimada del micrófono a la app que escucha `CABLE Output`: unos 85 ms** (22,6 ms + 61 ms) en el mejor caso medido, sin contar el ADC, el USB ni la red de Discord.
-- **Hipótesis a probar:** VB-Cable tiene un ajuste de latencia máxima en su panel de control (`VBCABLE_ControlPanel.exe`, opción *Max Latency*, 7168 muestras por defecto). Reducirlo debería bajar este retardo. Lo cambia el dueño y se vuelve a medir con `cable-loop`.
+- **Hipótesis a probar:** VB-Cable tiene un ajuste de latencia máxima en su panel de control (`VBCABLE_ControlPanel.exe`, opción *Max Latency*, 7168 muestras por defecto). Reducirlo debería bajar este retardo. Se cambia y se vuelve a medir con `cable-loop`.
 - Para voz en una llamada, 85 ms no se nota al hablar. Sí se notaría en el monitoreo, pero el monitoreo no pasa por VB-Cable: va directo a los audífonos.
 
 ### Mute táctil
 
-**Medido** con `latency-probe mute-watch` mientras el dueño tocaba el botón: cada toque deja la captura en **silencio digital** (ceros exactos) y el estado de mute del endpoint **no cambia**. El firmware silencia la señal sin avisar al PC.
+**Medido** con `latency-probe mute-watch` mientras se tocaba el botón: cada toque deja la captura en **silencio digital** (ceros exactos) y el estado de mute del endpoint **no cambia**. El firmware silencia la señal sin avisar al PC.
 
 - La tarea 7.3 debe detectar el mute por silencio digital. Es la única vía.
 - La app puede reflejar el mute físico, pero no controlarlo ni encender el LED.
@@ -112,7 +112,7 @@ El prototipo ahora mantiene en el render solo un período de audio en cola (`--r
 
 ### Mute táctil y perillas (2026-11-11)
 
-**Medido:** 30 segundos de `monitor` mientras el dueño tocaba el mute y giraba las dos perillas. **No llegó ningún reporte** por ninguna de las dos interfaces.
+**Medido:** 30 segundos de `monitor` mientras se tocaba el mute y giraba las dos perillas. **No llegó ningún reporte** por ninguna de las dos interfaces.
 
 Conclusiones:
 
@@ -148,7 +148,7 @@ Conclusión: **el loopback por proceso recoge el audio de un proceso sea cual se
 
 ### Prueba real en Discord (2026-11-11)
 
-**Medido** por el dueño en una llamada: con `latency-probe` enviando el micrófono a `CABLE Input` y el usuario **silenciado en Discord**, al compartir **pantalla completa** con audio los demás **oyen su voz a través de la transmisión**.
+**Medido** en una llamada: con `latency-probe` enviando el micrófono a `CABLE Input` y el usuario **silenciado en Discord**, al compartir **pantalla completa** con audio los demás **oyen su voz a través de la transmisión**.
 
 Conclusión: **Discord, al compartir pantalla completa, captura lo que nuestra app reproduce en `CABLE Input`.** El riesgo de Stream Safe queda confirmado en la práctica: tal como está, la voz del usuario llegaría dos veces (por el micrófono virtual y por el audio de la transmisión).
 
@@ -179,9 +179,9 @@ Datos para la Fase 1:
 - **La app pasa a ser dueña única de `CABLE Input`:** al abrirlo en exclusivo, cualquier otra app que estuviera reproduciendo ahí pierde su flujo (`AUDCLNT_E_DEVICE_INVALIDATED`), y las nuevas reciben `AUDCLNT_E_DEVICE_IN_USE`. Quien lee de `CABLE Output` (Discord) no se ve afectado. El motor debe manejar esos dos errores.
 - Depende de que el ajuste de Windows "Permitir que las aplicaciones tomen el control exclusivo" esté activo en `CABLE Input` (lo está por defecto).
 
-**Confirmado en Discord (2026-11-11):** el dueño repitió la prueba de la llamada con `--exclusive-render`, silenciado en Discord y compartiendo pantalla completa: **no se le oye por la transmisión**. Decisión: salida a `CABLE Input` en modo exclusivo (regla actualizada en `AGENTS.md`).
+**Confirmado en Discord (2026-11-11):** se repitió la prueba de la llamada con `--exclusive-render`, silenciado en Discord y compartiendo pantalla completa: **no se le oye por la transmisión**. Decisión: salida a `CABLE Input` en modo exclusivo (regla actualizada en `AGENTS.md`).
 
-El dueño comparte siempre pantalla completa, así que compartir una ventana queda descartado como solución. Indica además que antes (con Wave Link) el eco también aparecía al compartir ventanas; no se ha vuelto a probar sin Wave Link.
+Stream Safe debe funcionar al compartir pantalla completa, así que compartir una ventana no es una solución.
 
 ### VB-Cable con *Max Latency* en `3x 512` (2026-11-11)
 
@@ -209,7 +209,7 @@ La captura del K688 y el monitoreo siguen en modo compartido.
 
 ## Entorno
 
-- **2026-11-11:** VB-Cable instalado (`CABLE Input`, `CABLE In 16ch` y `CABLE Output`, todos a 48 kHz) y Wave Link desinstalado: ya no hay endpoints de Elgato. Tarea 0.7 completa.
+- **2026-11-11:** VB-Cable instalado (`CABLE Input`, `CABLE In 16ch` y `CABLE Output`, todos a 48 kHz). Tarea 0.7 completa.
 
 ## CI
 

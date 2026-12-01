@@ -1,7 +1,7 @@
 # ADR 0001 — Stack: Rust + Tauri 2 + SvelteKit
 
 - **Estado:** Aceptada (2026-11-04)
-- **Contexto:** Se evaluó Go + Wails como alternativa más liviana en disco y más rápida de compilar. La regla del dueño fue: "Go si no nos limita en nada a futuro; si no, Rust".
+- **Contexto:** Se evaluó Go + Wails como alternativa más liviana en disco y más rápida de compilar. La regla fue: "Go si no nos limita en nada a futuro; si no, Rust".
 
 ## Evaluación
 Go **sí** limitaría funciones futuras:

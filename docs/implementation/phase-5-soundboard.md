@@ -118,5 +118,5 @@ Two layers in `crates/audio-engine`:
 * No crossfade at the loop point.
 * An MP3/OGG/FLAC truncated exactly at a packet boundary loads as a shorter file.
 * At the end of the phase nobody had heard the sounds in Discord or in the headphones; the real
-  window (file dialog, drag and drop, shortcuts) was tested later by the owner. Measuring the
+  window (file dialog, drag and drop, shortcuts) was tested later by hand. Measuring the
   start-up time of a long real MP3 was left open.

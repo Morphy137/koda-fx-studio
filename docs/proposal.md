@@ -1,8 +1,8 @@
 # Propuesta: "Koda FX" — software premium para cualquier micrófono (referencia: Fifine K688)
 
-> Nombre provisional. La idea: una app tipo Elgato Wave Link + Voicemod + NVIDIA Broadcast, **gratis, local y sin suscripciones**, pensada para **cualquier micrófono**. El Fifine K688 es el micrófono de referencia del dueño y tiene un perfil de modelo opcional.
+> La idea: una app de mezcla, efectos de voz y limpieza de audio, **gratis, local y sin suscripciones**, pensada para **cualquier micrófono**. El Fifine K688 es el micrófono de referencia y tiene un perfil de modelo opcional.
 >
-> **La app reemplaza a Wave Link**: se construye desde cero y no depende de ningún software con la misma función. Wave Link se desinstala. Las únicas dependencias externas son drivers de audio virtual firmados (VB-Audio).
+> La app se construye desde cero y no depende de ningún software con la misma función. Las únicas dependencias externas son drivers de audio virtual firmados (VB-Audio).
 
 ---
 
@@ -39,17 +39,17 @@
 
 ## 3. El problema del eco al compartir pantalla (causa probable)
 
-El diagnóstico se hizo con **Elgato Wave Link** instalado, con sus dispositivos virtuales (`Chat Mix`, `System`, `Stream Mix`, etc.). Wave Link **se desinstala**: esta app lo reemplaza. El mecanismo del eco sigue siendo relevante, porque nuestra app podría provocarlo de la misma manera.
+El problema aparece cuando la salida de Discord pasa por un mezclador de audio de terceros con dispositivos virtuales. El mecanismo es relevante porque nuestra app podría provocarlo de la misma manera.
 
 Así funcionaba, por lo que se ve:
 1. Discord, al compartir pantalla con audio, captura el audio del sistema y **excluye solo su propio proceso**.
-2. Si la salida de Discord pasa por Wave Link (por ejemplo, por `Chat Mix`), quien reproduce las voces ya no es Discord, sino **el proceso de Wave Link**.
+2. Si la salida de Discord pasa por un mezclador (un dispositivo virtual de chat), quien reproduce las voces ya no es Discord, sino **el proceso del mezclador**.
 3. Discord no lo excluye, así que captura la voz de tus amigos y se la reenvía: **eco**.
 
 ```mermaid
 flowchart LR
-    A["Discord: voz de amigos"] --> B["Elgato Chat Mix"]
-    B --> C["Proceso Wave Link"]
+    A["Discord: voz de amigos"] --> B["Dispositivo virtual de chat"]
+    B --> C["Proceso del mezclador"]
     C --> D["Audífonos"]
     C --> E["Mezcla del sistema"]
     E --> F["Captura de pantalla de Discord"]
@@ -113,7 +113,7 @@ El orden es configurable y cada módulo puede activarse o saltarse (bypass):
 - Enrutamiento por aplicación (ver la sección 3).
 
 **Después de la 1.0 (backlog):**
-- Mezclador completo estilo Wave Link, con canales por app (Sistema, Juego, Navegador, Música, Chat) y mezclas **Monitor** y **Stream** independientes. Requiere más dispositivos virtuales (un cable por canal o por mezcla), porque capturar el audio de una app y volver a reproducirlo lo duplicaría si la app sigue sonando en su salida original.
+- Mezclador completo, con canales por app (Sistema, Juego, Navegador, Música, Chat) y mezclas **Monitor** y **Stream** independientes. Requiere más dispositivos virtuales (un cable por canal o por mezcla), porque capturar el audio de una app y volver a reproducirlo lo duplicaría si la app sigue sonando en su salida original.
 
 ### 4.5 Control del hardware del micrófono (K688 como perfil de referencia)
 | Función | Vía | Estado |
@@ -257,13 +257,13 @@ Crates previstos que se crean cuando llegue su fase: `crates/soundboard` (decodi
 4. **Uso:** ~~solo personal, sin distribución~~. *(Cambiado el 2026-11-25: código abierto bajo MIT, repo público y distribución prevista en Microsoft Store.)*
 5. **Stream Safe:** ni la voz de los amigos ni **la propia** deben oírse en la transmisión.
 6. **Git:** repo en GitHub (público desde 2026-11-25), ramas `main` y `development`.
-7. **Ubicación:** carpeta local del propietario (sin ruta absoluta en el repo público).
+7. **Repositorio:** sin rutas absolutas ni datos personales.
 
 ### Decisiones del 2026-11-10 (revisión de la documentación)
 
-8. **Sin Wave Link:** la app lo reemplaza y se desinstala. No se depende de ningún software con la misma función; solo de drivers de audio virtual de VB-Audio.
+8. **Sin software de terceros:** no se depende de ningún software con la misma función; solo de drivers de audio virtual de VB-Audio.
 9. **WASAPI en modo compartido:** el micrófono debe seguir disponible para otras apps. *(Matizado el 2026-11-11, ver decisión 14.)*
-10. **Conexión:** el K688 va por USB-C al PC. No hay audífonos en el jack del micrófono, así que el monitoreo sale por los audífonos del PC.
+10. **Monitoreo:** sale por la salida de audio elegida en el PC (normalmente los audífonos), no por el jack del micrófono.
 11. **Hardware en solo lectura:** el canal privado no se escribe salvo que aparezca una referencia oficial.
 12. **Alcance de la 1.0:** el mezclador por app, el host VST3/CLAP y el overlay pasan al backlog.
 13. **CI:** GitHub Actions desde la Fase 0.
@@ -271,7 +271,7 @@ Crates previstos que se crean cuando llegue su fase: `crates/soundboard` (decodi
 ### Decisiones del 2026-11-11 (resultados de la Fase 0)
 
 14. **Modos de WASAPI:** captura y monitoreo en modo compartido; salida a `CABLE Input` en **modo exclusivo**. Medido: en modo compartido, Discord capta esa salida al compartir pantalla completa y duplica la voz; en modo exclusivo no la capta, y el retardo del cable baja de unos 60–90 ms a unos 36 ms.
-15. **Pantalla completa:** el dueño comparte siempre el escritorio completo. Stream Safe no puede depender de compartir una ventana.
+15. **Pantalla completa:** Stream Safe no puede depender de compartir una ventana.
 16. **Monitoreo al transmitir:** el monitoreo en los audífonos sí lo capta Discord. Se resuelve con un "modo transmisión" que lo silencia (Fase 6).
 17. **Presupuesto de latencia:** unos 21 ms del micrófono a `CABLE Input` y unos 36 ms dentro de VB-Cable; alrededor de 57 ms hasta Discord con la cadena vacía.
 18. **Mute táctil:** se detecta por silencio digital en la captura; la app lo refleja, no lo controla.

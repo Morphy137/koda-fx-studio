@@ -156,7 +156,7 @@ build:
 | No reference stream | level within 1.5 dB, nothing removed |
 | Voice delay through AEC3 | 430 frames by cross-correlation (declared 432) |
 
-Verified live on the owner's PC (ignored tests, run by hand):
+Verified live on a Windows 11 development PC (ignored tests, run by hand):
 
 * `reference_capture_live` (`fs-audio-engine`): the loopback delivers 95 520 frames in 2 s, no gaps.
 * `echo_reference_live` (`fs-core-service/tests`): a 440 Hz tone played by a process created
@@ -172,5 +172,5 @@ Verified live on the owner's PC (ignored tests, run by hand):
   estimate to check it. Still to measure on hardware with speakers (the delay estimate and the
   underrun count at 15 ms).
 * A live end-to-end measurement with speakers (ERLE on the real room, in a call) is still to be
-  recorded; the owner uses headphones, and the installed Koda FX was running, so the full app
+  recorded; headphones were in use, and the installed Koda FX was running, so the full app
   was not started from this branch.
