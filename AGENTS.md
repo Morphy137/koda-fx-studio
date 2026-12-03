@@ -52,3 +52,9 @@ Note: in PowerShell, `cargo ... 2>&1` reports a false failure; check `$LASTEXITC
   - `C` (patch): minor changes and bug fixes.
 - Keep the version in sync in `Cargo.toml` (workspace), `app/src-tauri/tauri.conf.json` and `app/package.json` (plus `app/package-lock.json`); `scripts/build-setup.ps1` checks they agree. The MSIX package uses `A.B.C.0`.
 - Release = merge `development` into `main`, tag `vA.B.C`, and publish a GitHub release with `KodaFX-Setup-A.B.C.exe` (built with `scripts/build-setup.ps1`) and English release notes. The release notes are the changelog.
+- Website (`https://koda.mrmorphy.com`, separate repo `koda-fx-web`): it reads the latest release only while it builds. Publishing a release runs `.github/workflows/web-redeploy.yml`, which calls the Vercel deploy hook so the site shows and downloads the new version. For that to work:
+  - Create the tag from `main`, after the merge: the workflow runs from the tagged commit, so that commit must contain `web-redeploy.yml`.
+  - Attach the installer before publishing. The site links to the first `.exe` asset of the release, so attach only one.
+  - Publish it as a stable release by hand or with a personal `gh` login. Drafts and pre-releases do not update the site, and neither does a release published by a workflow with `GITHUB_TOKEN`.
+  - Afterwards, check that the "Redeploy website" run passed and that the site offers the new version. If not, run it by hand: `gh workflow run web-redeploy.yml --ref main`.
+  - The hook URL lives only in the `VERCEL_DEPLOY_HOOK` Actions secret. Never print or commit it.
